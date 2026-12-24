@@ -35,6 +35,7 @@ use witty_api::{
         DiscMedia, PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat,
         TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
     },
+    module::RequestContextClock,
 };
 use wms_live::{
     Bytestream, End, Fut, Limits, NotYet, Open, Origin, Over, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
@@ -879,6 +880,16 @@ impl Drop for Playing {
     }
 }
 
+impl Inner {
+    /// The clock of whoever a call is made for: their zone and hours, or the server's.
+    fn clock_of(&self, c: &Call) -> Clock {
+        let came = c.came();
+        let zone = crate::time_zone(self, c.person.as_ref(), came.zone.as_deref());
+        let zone = zone.and_then(|z| TimeZone::get(&z).ok()).unwrap_or_else(wms_settings::clock::zone);
+        Clock { zone, h12: came.clock == Some(RequestContextClock::H12) }
+    }
+}
+
 impl Playing {
     async fn find(&self, n: usize) -> Result<Piece, Problem> {
         let e = &self.list[n];
@@ -936,7 +947,7 @@ impl Playing {
             tracing::info!(module = self.call.module, %problem, "the picture of what comes next isn't there");
             None
         });
-        let (over, title) = (when(next), next.title.clone());
+        let (over, title) = (when(next, &inner.clock_of(&self.call)), next.title.clone());
         let (dir, card) = (self.dir.clone(), self.dir.join(format!("next-{n}.png")));
         let to = card.clone();
         let drawn = tokio::task::spawn_blocking(move || {
@@ -985,7 +996,8 @@ impl Playing {
         let words = match next {
             None => wms_pictures::Slate { over: String::new(), title: text },
             Some(x) => {
-                let over = if text.is_empty() { when(x) } else { format!("{text} · {}", when(x)) };
+                let when = when(x, &inner.clock_of(&self.call));
+                let over = if text.is_empty() { when } else { format!("{text} · {when}") };
                 wms_pictures::Slate { over, title: x.title.clone() }
             }
         };
@@ -1006,8 +1018,8 @@ impl Playing {
 }
 
 /// When something comes: "Next · 20:30", or "Next" when nobody said.
-fn when(next: &SlateNext) -> String {
-    next.at.map_or_else(|| "Next".into(), |t| format!("Next · {}", clock(t)))
+fn when(next: &SlateNext, clock: &Clock) -> String {
+    next.at.map_or_else(|| "Next".into(), |t| format!("Next · {}", clock.time(t)))
 }
 
 /// Breaks a title into at most `lines` lines of about `long` letters. A longer word stays whole.
@@ -1099,9 +1111,18 @@ fn draw_card(over: &str, title: &str, art: Option<&Path>, to: &Path) -> Result<(
     card.save(to).map_err(|e| e.to_string())
 }
 
-/// A time of day here, as 20:30.
-fn clock(t: Timestamp) -> String {
-    t.to_zoned_datetime(TimeZone::system()).strftime("%H:%M").to_string()
+/// How someone reads the time of day.
+struct Clock {
+    zone: TimeZone,
+    h12: bool,
+}
+
+impl Clock {
+    /// As 20:30, or 8:30 PM.
+    fn time(&self, t: Timestamp) -> String {
+        let form = if self.h12 { "%-I:%M %p" } else { "%H:%M" };
+        t.to_zoned_datetime(self.zone.clone()).strftime(form).to_string()
+    }
 }
 
 impl Pieces for Playing {
@@ -1218,6 +1239,14 @@ mod tests {
 
     fn next(title: &str) -> SlateNext {
         SlateNext { title: title.into(), ..SlateNext::default() }
+    }
+
+    #[test]
+    fn a_time_of_day_is_said_in_the_persons_zone_and_hours() {
+        let at: Timestamp = "2026-12-24T20:30:00Z".parse().unwrap();
+        let zone = TimeZone::get("Europe/Berlin").unwrap();
+        assert_eq!(Clock { zone: zone.clone(), h12: false }.time(at), "21:30");
+        assert_eq!(Clock { zone, h12: true }.time(at), "9:30 PM");
     }
 
     #[test]

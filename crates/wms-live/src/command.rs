@@ -626,7 +626,8 @@ mod tests {
         let i = input();
         let timed = || Timed { input: input(), skip: 0.0, at: 5.0 };
         let sound = SecondSound { timed: timed(), gain: -3.0 };
-        let picture = SecondPicture { timed: timed(), x: 0.5, y: 0.5, width: 0.25 };
+        let moves = vec![wms_play::hls::Move { at: 9.0, x: 0.1, y: 0.2, width: 0.5 }];
+        let picture = SecondPicture { timed: timed(), x: 0.5, y: 0.5, width: 0.25, moves, see_through: 51 };
         let over = Over { subtitle: true, second: Second { sound: Some(sound), picture: Some(picture) } };
         let facts = Facts::from(&info("h264", 1080, |_| {}));
         let work = Work::File {
@@ -643,7 +644,7 @@ mod tests {
         let l = line(work, Shape { max_height: None, sound: false, convert: false, max_kbps: None }, Some(4.0));
         assert!(l.contains("[0:v:0][0:s:0]overlay=eof_action=pass") && l.contains("-map [drawn]"), "{l}");
         assert!(l.contains("adelay=3000:all=1") && l.contains("-map [aout]") && !l.contains("-af "), "{l}");
-        assert!(l.contains("overlay=x=W*0.5000:y=H*0.5000"), "{l}");
+        assert!(l.contains("overlay=x='W*(if(gte(t,7.000),0.1000,0.5000))'") && l.contains("aa=0.800"), "{l}");
     }
 
     #[test]

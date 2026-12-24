@@ -108,7 +108,7 @@ use std::{
 use tokio::{sync::Notify, task::JoinHandle};
 use witty_api::{
     Operation, Problem, host as api,
-    module::{RequestContext, RequestContextKind},
+    module::{RequestContext, RequestContextClock, RequestContextKind},
     socket,
 };
 use witty_hostkit::{
@@ -147,6 +147,7 @@ pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
+pub use witty_api::module::RequestContextClock as Clock;
 pub use witty_api::module::{
     CheckResult, Describe, Described, Identified, Identify, JobResult, JobRunWhy, NowPlaying as PlayShows, Person,
     PersonChannelsOff, PersonKindsOff, PlayRef, Reached,
@@ -202,6 +203,11 @@ fn own_programs(module: &str, allowed: bool) -> Option<(String, String)> {
 }
 
 const TUNER_FILES: &str = "WMS_TUNER_FILES";
+
+/// What tells WittyPlay to list its test console, when whoever started the server asked for it. No other module hears it.
+fn test_console(module: &str, asked: bool) -> Option<(String, String)> {
+    (asked && module == "wittyplay").then(|| ("WMS_GAMING_TESTCORE".to_owned(), "1".to_owned()))
+}
 
 /// Which of the folders named at the server WittyTuner may read, as they really are once links are followed. Nothing
 /// that isn't an absolute path to a folder that is there, no file system's root, and nothing in, at or above the
@@ -427,6 +433,8 @@ pub struct Setup {
     pub tools: BTreeMap<String, PathBuf>,
     /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
     pub tuner_commands: bool,
+    /// Whether WittyPlay is told to list its test console.
+    pub gaming_testcore: bool,
     /// The folders whoever started the server named for WittyTuner to read. Those that won't do are left out.
     pub tuner_files: Vec<PathBuf>,
     /// Hears which parental switches a module has, before the module starts.
@@ -521,6 +529,7 @@ pub(crate) struct Inner {
     launcher: Option<Launcher>,
     /// Whether WittyTuner may run the owner's own programs.
     tuner_commands: bool,
+    gaming_testcore: bool,
     tuner_files: Vec<PathBuf>,
     /// The server's own tools a module may ask to start, by name.
     tools: BTreeMap<String, PathBuf>,
@@ -764,6 +773,7 @@ impl Modules {
             command,
             tools,
             tuner_commands,
+            gaming_testcore,
             tuner_files,
             layers,
             knows,
@@ -828,6 +838,7 @@ impl Modules {
             no_forks,
             launcher,
             tuner_commands,
+            gaming_testcore,
             tuner_files,
             tools,
             only_official,
@@ -1202,6 +1213,7 @@ impl Modules {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
             env.extend(own_programs(&row.id, self.0.tuner_commands));
+            env.extend(test_console(&row.id, self.0.gaming_testcore));
             env.extend(own_files(&row.id, &self.0.tuner_files));
             // No administrator can give a module a library of their own here yet, so a helper gets none.
             let helper = p.helper.then(|| Helper { dir: process::bundled_dir(&dir), user_library: None });
@@ -1827,6 +1839,10 @@ pub struct Came {
     pub reached: Option<Reached>,
     /// Whether the person's password came with it, and the server found it right.
     pub confirmed: bool,
+    /// The time zone the person's app says it is in, as an IANA name.
+    pub zone: Option<String>,
+    /// The clock the person's app says they read.
+    pub clock: Option<RequestContextClock>,
 }
 
 impl From<Option<i64>> for Came {
@@ -1834,6 +1850,20 @@ impl From<Option<i64>> for Came {
     fn from(session: Option<i64>) -> Came {
         Came { session, ..Came::default() }
     }
+}
+
+/// The time zone a person goes by: the one their app says, else the one their quiet hours are kept in, else the
+/// server's.
+fn time_zone(inner: &Inner, person: Option<&Person>, said: Option<&str>) -> Option<String> {
+    let known = |z: &str| jiff::tz::TimeZone::get(z).is_ok().then(|| z.to_owned());
+    let quiet = || {
+        let account: i64 = person?.id.parse().ok()?;
+        let kept: Result<String, wms_db::Error> = inner.db.read_now(|c| {
+            Ok(c.query_row("SELECT quiet FROM notify_people WHERE account_id = ?1", [account], |r| r.get(0))?)
+        });
+        serde_json::from_str::<wms_notify::Quiet>(&kept.ok()?).ok().and_then(|q| known(&q.zone))
+    };
+    said.and_then(known).or_else(quiet).or_else(|| wms_settings::clock::zone().iana_name().map(str::to_owned))
 }
 
 /// What kind of profile a person has.
@@ -1882,9 +1912,8 @@ fn asked(
         away: came.away,
         reached: came.reached.clone(),
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
-        // The server keeps neither for a person yet; a module falls back to its own.
-        time_zone: None,
-        clock: None,
+        time_zone: time_zone(inner, person.as_ref(), came.zone.as_deref()),
+        clock: came.clock,
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);

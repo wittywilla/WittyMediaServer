@@ -180,6 +180,7 @@ impl App {
             secure: false,
             site: None,
             road: crate::gate::Road::default(),
+            person_clock: wms_screens::PersonClock::default(),
         }
     }
 

@@ -437,6 +437,57 @@ async fn a_picture_an_administrator_chose_stays() {
     assert!(matches!(set(None).await, Err(Error::Fixed(_))));
 }
 
+/// A module's picture is shown from the server's own folder for them, by its name alone, and from nowhere else.
+#[tokio::test]
+async fn a_modules_picture_comes_from_its_folder_only() {
+    let w = world().await;
+    let id = w.library.put_entries(1, "shelf", vec![entry("1", "One", None)]).await.unwrap()[0];
+    let dir = tempfile::tempdir().unwrap();
+    let (kept, outside) = (dir.path().join("module-pictures"), dir.path().join("private.jpg"));
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(&outside, "not theirs").unwrap();
+    std::fs::write(kept.join("one.jpg"), "a cover").unwrap();
+    let at = async |location: &std::path::Path| {
+        let location = location.to_string_lossy().into_owned();
+        w.library.set_module_picture(id, "poster".into(), Some(location)).await.unwrap();
+        w.library.module_picture_at(id, "poster".into()).await.unwrap()
+    };
+    assert_eq!(at(&kept.join("one.jpg")).await, None, "no folder is known yet");
+    w.library.keep_module_pictures_in(kept.clone());
+    assert_eq!(at(&kept.join("one.jpg")).await, Some(kept.join("one.jpg")));
+    assert_eq!(at("/before/the/move/one.jpg".as_ref()).await, Some(kept.join("one.jpg")));
+    for wrong in [outside.clone(), kept.join("../private.jpg"), kept.join(".."), kept.join("none.jpg")] {
+        assert_eq!(at(&wrong).await, None, "{}", wrong.display());
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, kept.join("link.jpg")).unwrap();
+        assert_eq!(at(&kept.join("link.jpg")).await, None, "a link out of it");
+    }
+}
+
+/// Only what no item has any more is taken away, and nothing that was made a moment ago.
+#[tokio::test]
+async fn pictures_nobody_has_any_more_are_swept() {
+    let w = world().await;
+    let id = w.library.put_entries(1, "shelf", vec![entry("1", "One", None)]).await.unwrap()[0];
+    let dir = tempfile::tempdir().unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    for (name, aged) in [("has.jpg", true), ("left.jpg", true), ("new.jpg", false)] {
+        let f = std::fs::File::create(dir.path().join(name)).unwrap();
+        if aged {
+            f.set_modified(old).unwrap();
+        }
+    }
+    let has = dir.path().join("has.jpg").to_string_lossy().into_owned();
+    w.library.set_module_picture(id, "poster".into(), Some(has)).await.unwrap();
+    assert_eq!(w.library.sweep_module_pictures().await.unwrap(), 0, "no folder is known yet");
+    w.library.keep_module_pictures_in(dir.path().to_owned());
+    assert_eq!(w.library.sweep_module_pictures().await.unwrap(), 1);
+    let left = |n: &str| dir.path().join(n).exists();
+    assert!(left("has.jpg") && !left("left.jpg") && left("new.jpg"));
+}
+
 /// Writing a title's details again, as looking it up does, loses no rating of its module's: not even one nobody knows,
 /// which would leave the title as one without any.
 #[tokio::test]

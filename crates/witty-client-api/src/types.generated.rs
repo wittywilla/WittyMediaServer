@@ -14478,6 +14478,9 @@ pub enum HealthSectionId {
     /// `unmatched`
     #[serde(rename = "unmatched")]
     Unmatched,
+    /// `ratings`
+    #[serde(rename = "ratings")]
+    Ratings,
     /// `duplicates`
     #[serde(rename = "duplicates")]
     Duplicates,
@@ -14510,6 +14513,7 @@ impl HealthSectionId {
         match self {
             Self::Missing => "missing",
             Self::Unmatched => "unmatched",
+            Self::Ratings => "ratings",
             Self::Duplicates => "duplicates",
             Self::Names => "names",
             Self::Nfo => "nfo",
@@ -14527,7 +14531,7 @@ impl Validate for HealthSectionId {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly, modules",
+                "must be one of missing, unmatched, ratings, duplicates, names, nfo, artwork, unreadable, endsearly, modules",
             )),
             _ => Ok(()),
         }

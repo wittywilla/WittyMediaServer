@@ -300,7 +300,12 @@ impl LibrarySources {
             out.push(button("station", "radio", "Start a station", ws::Action::play(song).with("radio", true)));
         }
         if library > 0 {
-            out.push(button("toLibrary", "library", "Go to the library", ws::Action::navigate(format!("/library/{library}"))));
+            out.push(button(
+                "toLibrary",
+                "library",
+                "Go to the library",
+                ws::Action::navigate(format!("/library/{library}")),
+            ));
         }
         if viewer.account.role.is_adult() && matches!(item.kind.as_str(), "movie" | "video" | "episode") {
             let page = ws::Action::navigate(format!("/page/together%2Fseen%2F{id}"));
@@ -314,18 +319,33 @@ impl LibrarySources {
             }
             if video || item.kind == "show" {
                 let which = if item.kind == "show" { format!("show-{id}") } else { id.to_string() };
-                out.push(button("fixMatch", "search", "Fix the match", ws::Action::navigate(format!("/manage/match/{which}"))));
+                out.push(button(
+                    "fixMatch",
+                    "search",
+                    "Fix the match",
+                    ws::Action::navigate(format!("/manage/match/{which}")),
+                ));
             }
             if item.kind == "show" {
                 let find = ws::Action::command("intros.find", id.to_string());
                 out.push(button("findIntros", "sparkles", "Find intros and credits", find));
             }
             if video {
-                out.push(button("markers", "clock", "Intros and credits", ws::Action::navigate(format!("/markers/{id}"))));
+                out.push(button(
+                    "markers",
+                    "clock",
+                    "Intros and credits",
+                    ws::Action::navigate(format!("/markers/{id}")),
+                ));
                 out.push(button("canvas", "photo", "Make a canvas", ws::Action::navigate(format!("/canvas/{id}"))));
             }
             if library > 0 {
-                out.push(button("scan", "refresh", "Scan the library", ws::Action::command("library.scan", library.to_string())));
+                out.push(button(
+                    "scan",
+                    "refresh",
+                    "Scan the library",
+                    ws::Action::command("library.scan", library.to_string()),
+                ));
             }
         }
         Ok(out)

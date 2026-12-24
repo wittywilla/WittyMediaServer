@@ -397,16 +397,23 @@ impl App {
         // What the canvas's own answer wouldn't name isn't sent either.
         let found = self.canvas_of(item, title.kind).await?.filter(|f| f.refused().is_none()).ok_or_else(no_canvas)?;
         let held = caller.if_none_match.as_deref().unwrap_or_default();
+        // A canvas of someone's own may be any video of theirs.
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let mime = found.clip.mime.unwrap_or("video/mp4");
+        let (path, mime, written) = self.plays_for(may_see, found.path.clone(), mime).await?;
+        let tag = match &written {
+            Some(_) => format!("{}-noplace\"", found.tag.trim_end_matches('"')),
+            None => found.tag.clone(),
+        };
         let mut headers = http::HeaderMap::new();
-        headers.insert(header::ETAG, HeaderValue::from_str(&found.tag).map_err(|e| Problem::internal(&e))?);
+        headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         // A file from a media folder is only ever a video to the browser.
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
-        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == found.tag) {
+        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
             return Ok((StatusCode::NOT_MODIFIED, headers).into_response().into());
         }
-        let mime = found.clip.mime.unwrap_or("video/mp4");
-        let mut response = super::ranged::serve(&found.path, mime, caller.range(), None, None).await?;
+        let mut response = super::ranged::serve_written(&path, mime, caller.range(), None, None, written).await?;
         response.headers_mut().extend(headers);
         Ok(response.into())
     }

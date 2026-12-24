@@ -11,6 +11,7 @@ use std::{
 use serde_json::json;
 use witty_screens as ws;
 use wms_core::{Channels, Feature, Limits, Viewer};
+use wms_words::Words;
 
 use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, Subject, looks};
 
@@ -119,6 +120,65 @@ pub struct Brought {
 /// Whether a profile is kept from a module that is about `about` ([`wms_core::Limits::keeps_from`]).
 pub fn kept_from_module(viewer: &Viewer, module: &str, about: &[String]) -> bool {
     viewer.limits.keeps_from(module, about)
+}
+
+/// The menu to render: the published one, or the built-in one. A television lists the libraries in its bar as a
+/// computer does. Signing out stands in no bar: it is under You and in Settings.
+pub(crate) fn menu_for(published: Option<ws::Navigation>, form_factor: &str) -> ws::Navigation {
+    let built_in = published.is_none();
+    let mut nav = published.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
+    if built_in && form_factor == "tv" {
+        nav.items.retain(|i| i.page != "libraries");
+        for i in nav.items.iter_mut().filter(|i| i.kind == "libraries") {
+            i.placement.insert("tv".into(), "primary".into());
+        }
+    }
+    if form_factor != "phone" {
+        nav.items.retain(|i| i.kind != "native" || i.screen != "signOut");
+    }
+    nav
+}
+
+/// A library and a module's page of the same name are one entry where the module draws that library: the module's,
+/// where the library's stood. Where it doesn't, both stay and the library says which it is.
+pub(crate) fn one_of_each(menu: &mut ws::Menu, ui: &InUse, libraries: &[ws::MenuLibrary], words: &Words) {
+    let mut at = 0;
+    while at < menu.items.len() {
+        let entry = &menu.items[at];
+        let library = entry.params.get("library").filter(|_| entry.page == "library");
+        let Some(library) = library.and_then(|id| libraries.iter().find(|l| l.id.to_string() == *id)) else {
+            at += 1;
+            continue;
+        };
+        let name = entry.label.to_lowercase();
+        let twin = menu
+            .items
+            .iter()
+            .position(|e| e.page != "library" && e.label.to_lowercase() == name && ui.page_module(&e.page).is_some());
+        let Some(twin) = twin else {
+            at += 1;
+            continue;
+        };
+        let drawn_by = ui.library_page(&library.kind).and_then(|p| ui.page_module(&p.id));
+        if drawn_by != ui.page_module(&menu.items[twin].page) {
+            let label = &mut menu.items[at].label;
+            *label = format!("{label} (library)");
+            words.put(label);
+            at += 1;
+            continue;
+        }
+        let mut module = menu.items[twin].clone();
+        module.placement.clone_from(&menu.items[at].placement);
+        module.group.clone_from(&menu.items[at].group);
+        let gone = std::mem::replace(&mut menu.items[at], module).id;
+        menu.items.remove(twin);
+        if twin > at {
+            at += 1;
+        }
+        if let Some(p) = menu.personal.as_mut() {
+            p.sections.retain(|s| s.id != gone);
+        }
+    }
 }
 
 /// Takes off a page what shows a source of a module's that whoever `ui` was made for is kept from: `all` has it, and

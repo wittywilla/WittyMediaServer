@@ -62,6 +62,7 @@ mod scan_files;
 mod scans;
 mod server_calls;
 mod setup_steps;
+mod sound_file;
 mod start_guard;
 mod stats;
 mod stores;
@@ -1900,6 +1901,9 @@ fn asked(
         away: came.away,
         reached: came.reached.clone(),
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
+        // The zone chosen for the server, which needn't be the computer's; a person's own isn't told to the server.
+        time_zone: wms_settings::clock::zone().iana_name().map(str::to_owned),
+        clock: None,
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);

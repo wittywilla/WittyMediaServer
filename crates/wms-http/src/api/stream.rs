@@ -46,9 +46,11 @@ impl App {
         // A MIDI song is played into a WAV file first.
         let path =
             if wms_midi::is_midi_name(&file.path) { self.midi_wav(&file.path).await? } else { file.path.clone() };
-        ranged::serve(
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let (path, mime, written) = self.plays_for(may_see, path.clone(), sound_type(&path)).await?;
+        ranged::serve_written(
             &path,
-            sound_type(&path),
+            mime,
             caller.range(),
             Some(playing),
             Some(ranged::Hold {
@@ -57,6 +59,7 @@ impl App {
                 touch: None,
                 counting: Some(Counting::new(&stream)),
             }),
+            written,
         )
         .await
     }
@@ -112,7 +115,14 @@ impl App {
             None
         };
         let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None, counting };
-        let mut answer = ranged::serve(&sent, mime, caller.range(), playing, Some(hold)).await?;
+        // A video or a song is its own file, with where it was recorded written over for who may not see that.
+        let written = if video {
+            let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+            super::places::download_of(may_see, &sent).await?
+        } else {
+            None
+        };
+        let mut answer = ranged::serve_written(&sent, mime, caller.range(), playing, Some(hold), written).await?;
         let headers = answer.headers_mut();
         headers.insert(http::header::X_CONTENT_TYPE_OPTIONS, http::HeaderValue::from_static("nosniff"));
         // A browser's own viewer may show a PDF; nothing else a library holds runs or is drawn as a page.

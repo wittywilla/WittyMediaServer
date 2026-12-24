@@ -340,6 +340,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.profileName", "A profile's name and picture", &["account"]),
     ("server.profilePassword", "A profile's new password", &["account"]),
     ("server.profileSee", "What a profile sees", &["account"]),
+    ("server.profileUnknownRatings", "Titles a profile's age limit hides for a rating nobody knows", &["account"]),
     ("server.profileUnread", "Whether a profile's limits can't be read", &["account"]),
     ("server.profileDo", "What a profile can do", &["account"]),
     ("server.profileTime", "A profile's screen time", &["account"]),

@@ -270,14 +270,18 @@ fn one(ask: &Ask, a: &Account) -> Page {
     parts.push(("password", password_label, password_part));
     if limited {
         let undo = "Undo these changes";
-        parts.push((
-            "see",
-            "What they see",
-            vec![
-                form_with_cancel("see-form", "profiles.see", id, undo, vec![list_of("see-rows", "server.profileSee")]),
-                text("see-ratings", "caption", "Age limits go by the ratings country an administrator chooses. A title with no rating is shown only when that is allowed."),
-            ],
-        ));
+        let mut see = vec![
+            form_with_cancel("see-form", "profiles.see", id, undo, vec![list_of("see-rows", "server.profileSee")]),
+            text(
+                "see-ratings",
+                "caption",
+                "Age limits go by the ratings country an administrator chooses. A title with no rating is shown only when that is allowed.",
+            ),
+        ];
+        if ask.viewer.is_admin() {
+            see.push(list_of("see-unknown", "server.profileUnknownRatings"));
+        }
+        parts.push(("see", "What they see", see));
         parts.push(("genres", "Genres", looking_after::genres(id)));
         parts.push(("titles", "Titles and collections", looking_after::titles(id)));
         parts.push((
@@ -711,6 +715,20 @@ pub(crate) async fn items(
                 tags,
             ));
             rows.into()
+        }
+        "server.profileUnknownRatings" if admin && role != "admin" => {
+            let hidden: i64 = get(backend, v, Read::HiddenByRating(a.id.clone())).await?;
+            let says = match hidden {
+                0 => return Ok(Vec::new().into()),
+                1 => "1 title is hidden from this profile because its age rating isn't known.".to_owned(),
+                n => format!("{n} titles are hidden from this profile because their age rating isn't known."),
+            };
+            let mut it = item("unknown-ratings", &says, "");
+            // The list is a page of the web app's own.
+            if ask.platform == "web" {
+                it.action = Some(witty_screens::Action::navigate("/settings/library-health#health-ratings"));
+            }
+            vec![it].into()
         }
         "server.profileUnread" if role != "admin" => {
             match get::<Limits>(backend, v, Read::Limits(a.id.clone())).await {

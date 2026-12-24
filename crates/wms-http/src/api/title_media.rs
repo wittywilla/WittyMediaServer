@@ -157,9 +157,14 @@ impl TitlemediaApi for App {
             None
         };
         let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None, counting };
-        // Where a photo was taken goes only to who may see that. A video is its own file, whatever it holds.
-        let sent = if video { path.clone() } else { self.picture_file_for(viewer, path.clone()).await? };
-        let mut answer = ranged::serve(&sent, mime, caller.range(), playing, Some(hold)).await?;
+        // Where a photo or a video was taken goes only to who may see that.
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let (sent, written) = if video {
+            (path.clone(), super::places::download_of(may_see, &path).await?)
+        } else {
+            (self.picture_file_for(viewer, path.clone()).await?, None)
+        };
+        let mut answer = ranged::serve_written(&sent, mime, caller.range(), playing, Some(hold), written).await?;
         let headers = answer.headers_mut();
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));

@@ -16,8 +16,8 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, ChannelKind, DiscAsk, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy, check_disc_choices,
-        failed, fixed, inside, later, mismatch, none, not_offered, relative, session_id,
+        Also, Bound, ChannelKind, DiscAsk, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy,
+        check_disc_choices, failed, fixed, inside, mismatch, none, not_offered, relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -37,7 +37,7 @@ use witty_api::{
     },
 };
 use wms_live::{
-    Bytestream, End, Fut, Limits, NotYet, Open, Origin, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
+    Bytestream, End, Fut, Limits, NotYet, Open, Origin, Over, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
 };
 use wms_play::hls::Input;
 
@@ -68,7 +68,8 @@ pub(crate) fn is_live(b: &TranscodeRequest) -> bool {
 /// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one
 /// from a tuner: a limit holds for a stream that can't be told from television.
 fn channel_of(b: &TranscodeRequest) -> Option<ChannelKind> {
-    if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
+    // With media, a route is where an item's bytes are, not a channel.
+    if b.stream.is_some() || b.feature.is_some() || (b.route.is_some() && b.media.is_none()) {
         Some(ChannelKind::Tuner)
     } else {
         (!b.playout.is_empty()).then_some(ChannelKind::Library)
@@ -123,9 +124,6 @@ impl Inner {
                 return Err(mismatch("live is a playlist: output hls to stream, and no audio file"));
             }
         }
-        if b.media.is_some() && b.route.is_some() {
-            return Err(later("media with route as a live stream"));
-        }
         match b.hdr {
             Some(TranscodeRequestHdr::Keep) if !recording => {
                 return Err(not_offered("hdr keep: a live picture is made in the normal range"));
@@ -154,7 +152,7 @@ impl Inner {
             self.server().await?.time_left(account(&person.id)?).await?;
         }
         // What is certain to be converted is refused at once when there is no room; the rest once it turns out to need it.
-        let pieces = b.stream.is_none() && b.feature.is_none() && b.route.is_none();
+        let pieces = b.stream.is_none() && b.feature.is_none() && (b.route.is_none() || b.media.is_some());
         let place = if !recording && !sound && (convert || pieces) {
             let place = self.transcoding()?.sessions.slot(wms_play::hls::Load::default()).ok_or_else(busy)?;
             Some(Box::new(place) as wms_live::Slot)
@@ -211,7 +209,7 @@ impl Inner {
         }
         let (mut route, by) = if let Some(f) = &b.feature {
             self.feature_route(c, &f.name, &f.route)?
-        } else if let Some(r) = &b.route {
+        } else if let Some(r) = b.route.as_ref().filter(|_| b.media.is_none()) {
             self.own_route(c, r)?
         } else {
             return self.pieces(c, b, title, shown, broke).await;
@@ -240,15 +238,17 @@ impl Inner {
         broke: &mut Option<Broke>,
     ) -> Result<Origin, Problem> {
         let mut whole = None;
-        let mut lists = None;
-        let mut feed = None;
+        let mut lists = Vec::new();
+        let mut feeds = Vec::new();
         let list = if let Some(input) = &b.input {
             whole = Some(self.own_file(c, input, b).await?);
             vec![PlayoutEntry::default()]
         } else if let Some(media) = &b.media {
-            let (piece, dir, own) = self.disc_piece(c, b, media).await?;
-            *broke = own.as_ref().map(|f: &Feed| f.source.watch());
-            (whole, lists, feed) = (Some(piece), dir, own);
+            let (piece, also) = self.disc_piece(c, b, media).await?;
+            // The last one is the first stream's.
+            *broke = also.feeds.last().map(|f: &Feed| f.source.watch());
+            shown.lock().unwrap_or_else(PoisonError::into_inner).parts.extend(also.parts);
+            (whole, lists, feeds) = (Some(piece), also.lists, also.feeds);
             shown.lock().unwrap_or_else(PoisonError::into_inner).next(b.item.as_deref());
             vec![PlayoutEntry::default()]
         } else if b.playout.is_empty() {
@@ -278,12 +278,12 @@ impl Inner {
             call: keep(c),
             list,
             dir: root.join(format!("{}-lists", session_id())),
-            made: Mutex::new(lists.into_iter().collect()),
+            made: Mutex::new(lists),
             first: Mutex::default(),
             deinterlace: b.deinterlace == Some(true),
             title: title.clone(),
             shown: shown.clone(),
-            _feed: feed,
+            _feeds: feeds,
         };
         // What is on now is found before the answer, so the module hears at once when it can't be played.
         let first = match whole {
@@ -300,16 +300,8 @@ impl Inner {
 
     /// A disc stream the module described, played from `start` for the length asked for, or to its end, and the folder
     /// of its lists.
-    async fn disc_piece(
-        &self,
-        c: &Call,
-        b: &TranscodeRequest,
-        media: &DiscMedia,
-    ) -> Result<(Piece, Option<PathBuf>, Option<Feed>), Problem> {
+    async fn disc_piece(&self, c: &Call, b: &TranscodeRequest, media: &DiscMedia) -> Result<(Piece, Also), Problem> {
         check_disc_choices(b)?;
-        if b.subtitle.is_some() {
-            return Err(later("a disc's subtitle in a stream with a live window"));
-        }
         let ask = DiscAsk::of(media, b)?;
         let start = b.start.or(media.start_sec).unwrap_or(0.0);
         let length = b.length.unwrap_or(0.0);
@@ -318,7 +310,7 @@ impl Inner {
         }
         let item = b.item.as_deref().unwrap_or_default();
         // A route of the module's own in place of files.
-        let s = match &b.route {
+        let mut s = match &b.route {
             Some(route) => {
                 if b.file.is_some() {
                     return Err(mismatch("give exactly one of input, file or media.route"));
@@ -328,13 +320,26 @@ impl Inner {
             }
             None => self.disc_source(&self.found(c, item).await?, &ask, start, length)?,
         };
+        if let Err(e) = self.add_second(c, b, item, &mut s).await {
+            if let Some(d) = &s.lists {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            s.also.clear();
+            return Err(e);
+        }
+        let over = Over { subtitle: s.disc.subtitle, second: s.second };
         let what = What::File {
             input: s.input,
             start: s.start,
             deinterlace: s.deinterlace || b.deinterlace == Some(true),
             aspect: s.disc.aspect,
+            over,
         };
-        Ok((Piece { what, length: s.length, squeeze: None }, s.lists, s.feed))
+        let mut also = s.also;
+        also.parts.extend(s.part);
+        also.lists.extend(s.lists);
+        also.feeds.extend(s.feed);
+        Ok((Piece { what, length: s.length, squeeze: None }, also))
     }
 
     /// A file of the module's data folder, played from `start` for the length asked for, or to its end.
@@ -362,8 +367,13 @@ impl Inner {
         let length = length.ok_or_else(|| {
             Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end, or give length")
         })?;
-        let what =
-            What::File { input: Input::file(checked), start, deinterlace: b.deinterlace == Some(true), aspect: None };
+        let what = What::File {
+            input: Input::file(checked),
+            start,
+            deinterlace: b.deinterlace == Some(true),
+            aspect: None,
+            over: Over::default(),
+        };
         Ok(Piece { what, length, squeeze: None })
     }
 
@@ -428,7 +438,7 @@ impl Inner {
         (any || listed).then_some(false).ok_or_else(|| no("it isn't one of the hosts the module may reach"))
     }
 
-    fn running(&self, module: &str) -> Result<Arc<crate::Running>, Problem> {
+    pub(crate) fn running(&self, module: &str) -> Result<Arc<crate::Running>, Problem> {
         let all = self.running.read().unwrap_or_else(PoisonError::into_inner);
         all.get(module)
             .cloned()
@@ -516,7 +526,8 @@ impl Inner {
             (s.id, s.window) = (id.clone(), std::time::Duration::from_secs_f64(window.max(LEAST_WINDOW)));
         }
         let (module, kind) = (c.module.clone(), Kind::Live);
-        let owned = Owned { module, bound, lists: None, feed: None, kind, channel, title, shown };
+        let owned =
+            Owned { module, bound, lists: None, feed: None, also: Also::default(), kind, channel, title, shown };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -570,39 +581,13 @@ impl Inner {
         }
         let append = o.append == Some(true);
         let to = o.to.as_deref().unwrap_or("stream");
-        let may = |cap: &str, what: &str| {
-            c.capabilities.iter().any(|x| x == cap).then_some(()).ok_or_else(|| {
-                denied(
-                    format!("{what} needs the capability {cap}"),
-                    &format!("Ask for {cap} in witty.json's permissions."),
-                )
-            })
-        };
-        let path = if let Some(p) = to.strip_prefix("data:") {
-            if append {
-                return Err(mismatch(
-                    "append goes on at the end of a recording: mpegts to folder:<setting>/<relative path>",
-                ));
-            }
-            may("data", "writing to the data folder")?;
-            inside(self.data.join(&c.module), p, "output.to").await?
-        } else if let Some((setting, rest)) = to.strip_prefix("folder:").and_then(|t| t.split_once('/')) {
-            let m = self.running(&c.module)?;
-            let p = m.settings.as_ref().map_or(Value::Null, |s| s.0["properties"][setting].clone());
-            if p["format"] != "folder" || p["x-witty-access"] != "write" {
-                return Err(mismatch(format!(
-                    "{setting} isn't a folder setting the module writes (format folder, x-witty-access write)"
-                )));
-            }
-            may("files.write", "writing to a picked folder")?;
-            let (module, schema) = (c.module.clone(), m.settings.clone());
-            let now = self.db.read(move |db| crate::data::settings(db, &module, schema.as_deref(), None)).await?;
-            let picked = now.values.get(setting).and_then(Value::as_str).filter(|v| !v.is_empty());
-            let folder = picked.map_or_else(|| self.data.join(&c.module), PathBuf::from);
-            inside(folder, rest, "output.to").await?
-        } else {
-            return Err(mismatch("a recording goes to a file: data:<path> or folder:<setting>/<path>"));
-        };
+        if append && to.starts_with("data:") {
+            return Err(mismatch(
+                "append goes on at the end of a recording: mpegts to folder:<setting>/<relative path>",
+            ));
+        }
+        let path =
+            self.output_file(c, to, "a recording goes to a file: data:<path> or folder:<setting>/<path>").await?;
         if append && !path.is_file() {
             return Err(none("the file to append to"));
         }
@@ -624,7 +609,17 @@ impl Inner {
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
         let (module, title, shown) = (c.module.clone(), Title::default(), Shown::default());
-        let owned = Owned { module, bound: Vec::new(), lists: None, feed: None, kind, channel: None, title, shown };
+        let owned = Owned {
+            module,
+            bound: Vec::new(),
+            lists: None,
+            feed: None,
+            also: Also::default(),
+            kind,
+            channel: None,
+            title,
+            shown,
+        };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");
@@ -869,7 +864,7 @@ struct Playing {
     /// What is in it now.
     shown: Shown,
     /// What hands a module's own bytes to FFmpeg, for as long as the stream.
-    _feed: Option<Feed>,
+    _feeds: Vec<Feed>,
 }
 
 /// Says when a module's own bytes stop being usable.
@@ -912,6 +907,7 @@ impl Playing {
             start: s.start,
             deinterlace: s.deinterlace || self.deinterlace,
             aspect: s.disc.aspect,
+            over: Over::default(),
         };
         let squeeze = match squeezed_for(e) {
             Some(next) => self.squeeze(&inner, n, next).await,

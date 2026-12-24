@@ -30,7 +30,7 @@ use wms_core::{Origin, Viewer};
 use wms_screens::BoxFuture;
 use wms_words::isolate;
 
-use super::library_problem;
+use super::{library_problem, number, problem};
 use crate::{App, Caller};
 
 /// What a command answers when it worked and the page should be read again.
@@ -262,6 +262,14 @@ impl App {
             Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
             Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::HiddenByRating(id) => {
+                if !viewer.is_admin() {
+                    return Err(problem(wms_core::Error::NotAllowed("Only an administrator may see this.")));
+                }
+                let account = self.core.viewer_for(number(&id)?).await.map_err(problem)?;
+                let limits = account.ok_or_else(|| problem(wms_core::Error::NotFound))?.limits;
+                Ok(json!(self.library.hidden_for_unknown_rating(&limits).await.map_err(library_problem)?))
+            }
             Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
             Read::Genres => {
                 // As titles write them: a limit matches that, and not a category's name.

@@ -560,6 +560,31 @@ async fn adult(owner: &witty_client_api::Client<support::Wire>, name: &str) {
         .unwrap();
 }
 
+/// Nobody has to use an address again for a sign-in's playback to stop.
+#[tokio::test]
+async fn signing_out_stops_what_was_playing() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let (song_file, film_file) = make_media(&ffmpeg_path().await, folder.path());
+    let srt = folder.path().join("test film.en.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nA line of words\n").unwrap();
+    let (song, ..) = seed_media(&server, &song_file, &film_file, &srt).await;
+    let device = web_device(&server, token.expose()).await;
+    start_with(&server, token.expose(), song, &device).await;
+    assert_eq!(server.core.playing_now(), 1);
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    server.core.sign_out(&viewer, viewer.session).await.unwrap();
+    for _ in 0..100 {
+        if server.core.playing_now() == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(server.core.playing_now(), 0);
+}
+
 #[tokio::test]
 async fn a_playback_address_only_fetches_and_dies_with_its_sign_in() {
     let Some(server) = Server::start_media().await else { return };

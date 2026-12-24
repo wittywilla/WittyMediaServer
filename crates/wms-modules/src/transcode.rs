@@ -14,6 +14,7 @@
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
 use crate::route_media::{self, Feed, OwnRoute, Span};
+use crate::sound_file::{SoundFile, check_sound_file};
 use crate::{Answer, Inner, Running, guard, guard::Want, host::Call, server_calls::account};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -37,7 +38,7 @@ use witty_api::{
 };
 use wms_guard::Range;
 use wms_play::hls::{
-    Burn, HdrRange, HlsError, Input, Load, Session, Sessions, Spec,
+    Burn, HdrRange, HlsError, Input, Load, Second, SecondPicture, SecondSound, Session, Sessions, Spec, Timed,
     disc::{Listed, Stretch, write_list},
 };
 
@@ -170,6 +171,8 @@ pub(crate) struct Owned {
     pub(crate) lists: Option<PathBuf>,
     /// What hands a module's own bytes to FFmpeg, for as long as the stream is there.
     pub(crate) feed: Option<Feed>,
+    /// The same for the second streams over it.
+    pub(crate) also: Also,
     pub(crate) kind: Kind,
     /// The kind of channel it is, for a parental limit on channels.
     pub(crate) channel: Option<ChannelKind>,
@@ -284,6 +287,33 @@ pub(crate) struct Source {
     pub(crate) feed: Option<Feed>,
     /// The route those bytes come from.
     pub(crate) part: Option<crate::Part>,
+    /// A second sound and picture to lay over it, and what they keep.
+    pub(crate) second: Second,
+    pub(crate) also: Also,
+}
+
+/// What second streams keep for as long as what they are laid over.
+#[derive(Default)]
+pub(crate) struct Also {
+    pub(crate) lists: Vec<PathBuf>,
+    pub(crate) feeds: Vec<Feed>,
+    /// The routes they are read from, which whoever watches has to be allowed too.
+    pub(crate) parts: Vec<crate::Part>,
+}
+
+impl Also {
+    fn keep(&mut self, mut s: Source) -> Input {
+        self.lists.extend(s.lists.take());
+        self.feeds.extend(s.feed.take());
+        self.parts.extend(s.part.take());
+        s.input
+    }
+
+    pub(crate) fn clear(&self) {
+        for d in &self.lists {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
 }
 
 /// How a disc's streams are shown, beside which ones are read.
@@ -456,27 +486,42 @@ pub(crate) fn busy() -> Problem {
     )
 }
 
-pub(crate) fn later(what: &str) -> Problem {
-    Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
-}
-
 /// What a module must hear of rather than miss: this server doesn't do it to a picture or a sound.
 pub(crate) fn not_offered(what: &str) -> Problem {
-    Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server can't do {what} yet"))
+    Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server doesn't do {what}"))
         .fix("Ask again without it, and say what is missing.")
 }
 
-/// Refuses the second streams of a disc, which aren't mixed here: the first alone would be less than was asked for.
+/// Whether what is said of a second sound or picture can be done at all.
 fn check_seconds(b: &TranscodeRequest) -> Result<(), Problem> {
-    let what = match (&b.second_audio, &b.second_video) {
-        (None, None) => return Ok(()),
-        (Some(_), _) => "secondAudio",
-        (None, Some(_)) => "secondVideo",
-    };
+    let (sound, picture) = (b.second_audio.as_ref(), b.second_video.as_ref());
+    if sound.is_none() && picture.is_none() {
+        return Ok(());
+    }
     if b.media.is_none() || b.still == Some(true) {
         return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
     }
-    Err(not_offered(what))
+    let when = |at: Option<f64>| at.is_none_or(|at| at >= 0.0 && at.is_finite());
+    if !when(sound.and_then(|s| s.at)) || !when(picture.and_then(|p| p.at)) {
+        return Err(mismatch("at is 0 or more"));
+    }
+    if sound.and_then(|s| s.gain).is_some_and(|g| !(-60.0..=30.0).contains(&g)) {
+        return Err(mismatch("secondAudio.gain is -60 to 30 decibels"));
+    }
+    let ids = sound.map(|s| s.audio).into_iter().chain(picture.map(|p| p.video));
+    if ids.into_iter().any(|id| !(1..=0x1FFF).contains(&id)) {
+        return Err(mismatch("a second stream is named by its id, such as 0x81"));
+    }
+    if let Some(p) = picture {
+        let share = 0.0..=1.0;
+        if !(share.contains(&p.x) && share.contains(&p.y) && p.width > 0.0 && p.x + p.width <= 1.0) {
+            return Err(mismatch("secondVideo lies within the first: x, y and width are shares of it"));
+        }
+        if matches!(b.profile, TranscodeRequestProfile::AudioHls | TranscodeRequestProfile::AudioFile) {
+            return Err(mismatch("secondVideo needs a profile with a picture"));
+        }
+    }
+    Ok(())
 }
 
 /// Whether a disc's other audio, subtitle, aspect or angle is asked for where there is a disc stream to choose from.
@@ -858,6 +903,8 @@ impl Inner {
             disc: look,
             feed: None,
             part: None,
+            second: Second::default(),
+            also: Also::default(),
         })
     }
 
@@ -892,6 +939,60 @@ impl Inner {
             return Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", "a bad start or length"));
         }
         self.disc_source(&found, &DiscAsk::plain(a.media), a.start, a.length)
+    }
+
+    /// Reads the second sound and picture a request asks for, held to the same as the first: the item's own files or
+    /// the module's route, looked at by the encryption guard.
+    pub(crate) async fn add_second(
+        &self,
+        c: &Call,
+        b: &TranscodeRequest,
+        item: &str,
+        s: &mut Source,
+    ) -> Result<(), Problem> {
+        if let Some(a) = &b.second_audio {
+            let other = a.media.as_ref();
+            let input = self.second_stream(c, b, item, other, &mut s.also, |m| m.audio = Some(a.audio)).await?;
+            // The same media goes on in step with the first; another starts at its own beginning.
+            let skip = if other.is_none() { s.start } else { 0.0 };
+            let timed = Timed { input, skip, at: a.at.unwrap_or(0.0) };
+            s.second.sound = Some(SecondSound { timed, gain: a.gain.unwrap_or(0.0) });
+        }
+        if let Some(v) = &b.second_video {
+            let other = v.media.as_ref();
+            let input = self.second_stream(c, b, item, other, &mut s.also, |m| m.video = Some(v.video)).await?;
+            let skip = if other.is_none() { s.start } else { 0.0 };
+            let timed = Timed { input, skip, at: v.at.unwrap_or(0.0) };
+            s.second.picture = Some(SecondPicture { timed, x: v.x, y: v.y, width: v.width });
+        }
+        Ok(())
+    }
+
+    async fn second_stream(
+        &self,
+        c: &Call,
+        b: &TranscodeRequest,
+        item: &str,
+        other: Option<&DiscMedia>,
+        also: &mut Also,
+        choose: impl FnOnce(&mut DiscMedia),
+    ) -> Result<Input, Problem> {
+        let mut media = other.or(b.media.as_ref()).cloned().ok_or_else(|| mismatch("give media"))?;
+        (media.audio_first, media.front_only) = (None, None);
+        choose(&mut media);
+        if !(media.video > Some(0) && media.audio > Some(0)) {
+            return Err(mismatch("a second stream is picked out of a media that names its video and audio"));
+        }
+        let ask = DiscAsk { media, subtitle: None };
+        // It plays to its own end, or the first's: a length of its own is not asked of it.
+        let source = match &b.route {
+            Some(route) => {
+                let me = self.me.upgrade().ok_or_else(|| none("the server"))?;
+                me.route_source(c, item, &ask, route, 0.0, 1.0).await?
+            }
+            None => self.disc_source(&self.found(c, item).await?, &ask, 0.0, 1.0)?,
+        };
+        Ok(also.keep(source))
     }
 
     /// A disc stream whose bytes come from a GET route of the calling module, in place of files. The extents count in
@@ -975,6 +1076,8 @@ impl Inner {
             disc: look,
             feed: Some(feed),
             part: Some(part),
+            second: Second::default(),
+            also: Also::default(),
         })
     }
 
@@ -1014,6 +1117,8 @@ impl Inner {
             disc: DiscLook::default(),
             feed: None,
             part: None,
+            second: Second::default(),
+            also: Also::default(),
         })
     }
 
@@ -1057,9 +1162,6 @@ impl Inner {
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
     pub(crate) async fn transcode(&self, c: &Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let length = b.length;
-        if b.media.is_some() && b.route.is_some() {
-            return Err(later("media whose bytes come from a route"));
-        }
         let sources = [
             b.item.is_some(),
             b.input.is_some(),
@@ -1093,12 +1195,21 @@ impl Inner {
         if picture.is_some() && !still {
             return Err(mismatch("jpeg and png are one picture, only with still"));
         }
-        let other = |o: &TranscodeOutput| {
-            o.format != TranscodeOutputFormat::Hls || o.to.as_deref().is_some_and(|t| t != "stream")
-        };
-        if picture.is_none() && b.output.as_ref().is_some_and(other) || b.profile == TranscodeRequestProfile::AudioFile
-        {
-            return Err(later("anything but HLS to a stream"));
+        let sound = b.output.as_ref().filter(|o| SoundFile::of(o.format).is_some());
+        if let Some(o) = sound {
+            check_sound_file(&b, o)?;
+        } else if b.profile == TranscodeRequestProfile::AudioFile {
+            return Err(mismatch("an audio file needs output aac, flac, opus or wav, to a file"));
+        } else if picture.is_none() {
+            match &b.output {
+                Some(o) if o.format == TranscodeOutputFormat::Mpegts => {
+                    return Err(mismatch("mpegts records a stream or feature source: give one of those"));
+                }
+                Some(o) if o.to.as_deref().is_some_and(|t| t != "stream") => {
+                    return Err(mismatch("an hls stream is played through its session: output.to is stream"));
+                }
+                _ => {}
+            }
         }
         check_disc_choices(&b)?;
         let start = b.start.unwrap_or(0.0);
@@ -1117,6 +1228,10 @@ impl Inner {
         }
         let file = match picture {
             Some(o) => Some(self.picture_to(c, o).await?),
+            None => None,
+        };
+        let sound_to = match sound {
+            Some(o) => Some(self.sound_to(c, o).await?),
             None => None,
         };
         let to = length.map(|l| start + l);
@@ -1151,6 +1266,19 @@ impl Inner {
                 self.playout_source(c, e).await?
             }
         };
+        let mut source = source;
+        if let (Some(item), Some(_)) = (&b.item, &b.media)
+            && let Err(e) = self.add_second(c, &b, item, &mut source).await
+        {
+            if let Some(d) = &source.lists {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            source.also.clear();
+            return Err(e);
+        }
+        if let (Some(to), Some(o)) = (sound_to, sound) {
+            return self.sound_file(c, source, o, to);
+        }
         let look = b.hdr.is_some() || (b.copy_video == Some(true) && !still);
         let facts = if look { self.facts(&source).await } else { None };
         let range = tone(&b, facts.as_ref()).inspect_err(|_| {
@@ -1237,6 +1365,7 @@ impl Inner {
             bound,
             lists: Some(dir),
             feed: None,
+            also: Also::default(),
             kind: Kind::Still { made: Instant::now() },
             channel: None,
             title: Title::default(),
@@ -1259,23 +1388,9 @@ impl Inner {
             return Err(mismatch("sampleRate, bits, channels and append are not for a picture"));
         }
         let to = o.to.as_deref().unwrap_or("stream");
-        if to.starts_with("folder:") {
-            return Err(later("a picture to a picked folder"));
-        }
-        let Some(path) = to.strip_prefix("data:") else {
-            return Err(mismatch("a jpeg or png goes to a file: data:<path>. A still without output has an address"));
-        };
-        if !c.capabilities.iter().any(|x| x == "data") {
-            return Err(Problem::new(
-                403,
-                "WM2003",
-                "The module may not do this",
-                "writing to the data folder needs the capability data",
-            )
-            .fix("Ask for data in witty.json's permissions."));
-        }
-        let folder = self.data.join(&c.module);
-        let file = inside(folder.clone(), path, "output.to").await?;
+        let other = "a jpeg or png goes to a file: data:<path> or folder:<setting>/<path>. A still without output has an \
+                     address";
+        let file = self.output_file(c, to, other).await?;
         let ends: &[&str] = if o.format == TranscodeOutputFormat::Png { &["png"] } else { &["jpg", "jpeg"] };
         if !file.extension().and_then(|e| e.to_str()).is_some_and(|e| ends.iter().any(|x| e.eq_ignore_ascii_case(x))) {
             return Err(mismatch(format!("output.to ends in .{}", ends.join(" or ."))));
@@ -1283,7 +1398,10 @@ impl Inner {
         if file.exists() {
             return Err(there_already());
         }
-        let kept = tokio::task::spawn_blocking(move || pictures_in(&folder, MOST_PICTURES));
+        // The count keeps a module's own folder from filling the disk. A picked folder has its owner's pictures in it.
+        let folder = self.data.join(&c.module);
+        let own = to.starts_with("data:");
+        let kept = tokio::task::spawn_blocking(move || if own { pictures_in(&folder, MOST_PICTURES) } else { 0 });
         if kept.await.map_err(|e| failed("a still couldn't be made", e))? >= MOST_PICTURES {
             return Err(Problem::new(
                 422,
@@ -1389,6 +1507,7 @@ impl Inner {
         let combed = s.deinterlace || b.deinterlace == Some(true);
         let first = combed.then(|| "yadif".to_owned()).into_iter().chain(s.disc.aspect.map(shape));
         spec.video_filter = Some(first.collect::<Vec<_>>().join(",")).filter(|f| !f.is_empty());
+        spec.second = s.second.clone();
         if s.disc.subtitle && !spec.no_video {
             spec.burn = Some(Burn { index: 0, text: false, file: None });
         }
@@ -1428,12 +1547,14 @@ impl Inner {
         let bound = Self::bound(c)?;
         let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));
         let title = Arc::new(Mutex::new(self.title_of(c, item).await));
-        let shown = InStream { id: id.clone(), parts: s.part.into_iter().collect(), ..InStream::of(item) };
+        let parts = s.part.into_iter().chain(s.also.parts.iter().cloned()).collect();
+        let shown = InStream { id: id.clone(), parts, ..InStream::of(item) };
         let owned = Owned {
             module: c.module.clone(),
             bound: vec![bound],
             lists: s.lists,
             feed: s.feed,
+            also: s.also,
             kind: Kind::Film,
             channel: None,
             title,
@@ -1546,6 +1667,7 @@ impl Inner {
         if let Some(d) = owned.lists {
             let _ = std::fs::remove_dir_all(d);
         }
+        owned.also.clear();
     }
 
     /// `getTranscode`: whether a session this module started runs. Asking doesn't keep it going.

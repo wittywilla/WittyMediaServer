@@ -33,4 +33,4 @@ mod source;
 pub use command::{Facts, Run, Shape, Shrink, Work, command_line};
 pub use record::{RecordTo, record};
 pub use session::{Config, Engine, Limits, Live, NotYet, Room, Slot, Start};
-pub use source::{Bytestream, End, Fut, NetStream, Open, Origin, Piece, Pieces, Squeeze, What, open_address};
+pub use source::{Bytestream, End, Fut, NetStream, Open, Origin, Over, Piece, Pieces, Squeeze, What, open_address};

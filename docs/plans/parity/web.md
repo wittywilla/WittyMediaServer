@@ -27,7 +27,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-017 | Featured hero | shown only for discs that have menus | web/src/pages/HomePage.tsx:317 | none | module WittyDisc | todo | module |
 | WEB-018 | Featured hero | one link | web/src/pages/HomePage.tsx:318 | none | web | built | server draws it |
 | WEB-019 | Hub row | shown only when a row names a library | web/src/pages/HomePage.tsx:215 | none | web | built | server draws it |
-| WEB-020 | Hub row | card per title or show; wide cards for photos, channels and music videos libraries | web/src/pages/HomePage.tsx:207-223 | none | web | partial | WMS#1100 web `npm run test:screens`: card-styles, card-styles-tv-4k, banners, backdrops-iphone |
+| WEB-020 | Hub row | card per title or show; wide cards for photos, channels and music videos libraries | web/src/pages/HomePage.tsx:207-223 | none | web | built | WMS#1100 web `npm run test:screens`: card-styles, card-styles-tv-4k, banners, backdrops-iphone |
 | WEB-021 | Your libraries tiles | one tile per library in the main menus (hidden on TV, where Libraries is its own tab) | web/src/pages/HomePage.tsx:230-253 | none | web | built | server draws it |
 | WEB-022 | Your libraries | admins only | web/src/pages/HomePage.tsx:236 | none | web | built |  |
 | WEB-023 | Your libraries | admins only | web/src/pages/HomePage.tsx:244-249 | none | web | built |  |
@@ -358,7 +358,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-348 | Live transcoding | Expert mode | web/src/spec/specs/transcode.ts (ffmpegVideoArgs) | none | web | built |  |
 | WEB-349 | Live transcoding | Expert mode | web/src/spec/specs/transcode.ts (ffmpegOutputArgs) | none | web | built |  |
 | WEB-350 | Live transcoding | shows each encoder’s status (working, device, not included in this FFmpeg build, not supported on this operating system, testing, not found) | web/src/pages/TranscodeSettings.tsx:54-55,82-96 | none | web | built |  |
-| WEB-351 | Live transcoding | shows the tasks the chip can take from the processor, each tested with a small job; a note on which encoder new streams use | web/src/pages/TranscodeSettings.tsx:56-57,97-122 | none | web | partial | web/src/app/settings/server/Hardware.tsx. Missing: the note on which encoder new streams use; no route says it (SystemFacts has no encoder in use) |
+| WEB-351 | Live transcoding | shows the tasks the chip can take from the processor, each tested with a small job; a note on which encoder new streams use | web/src/pages/TranscodeSettings.tsx:56-57,97-122 | none | web | built | web/src/app/settings/server/Hardware.tsx (the encoder new streams use is said above the list) |
 | WEB-352 | Live transcoding | read-only | web/src/pages/TranscodeSettings.tsx:123-136 | none | web | partial |  |
 | WEB-353 | Live transcoding | read-only | web/src/pages/TranscodeSettings.tsx:137-150 | none | web | built |  |
 | WEB-354 | Live transcoding | appears when a change is waiting; saves all settings on the page | web/src/pages/TranscodeSettings.tsx:60,154 | none | web | built |  |

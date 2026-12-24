@@ -18,9 +18,7 @@ use http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use support::{IntoSecret, PASSWORD, Server, Wire, people::People};
-use witty_api::host;
 use witty_client_api::{Client, Error, types::*};
-use wms_modules::Answer;
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;

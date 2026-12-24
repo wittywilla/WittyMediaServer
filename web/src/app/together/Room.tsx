@@ -17,6 +17,7 @@ import { Section } from '../ui/parts'
 import { added, moved, removed, whole, type Edit } from './party'
 import { partyWhy } from './seat'
 import { useTitles } from './useTitles'
+import { serverOrigin } from '../api/http.ts'
 
 const stateWords = (m: SyncMember) => {
   switch (m.state) {
@@ -128,7 +129,7 @@ function Invite({ room, host }: { room: SyncRoom; host: boolean }) {
   useEffect(() => { if (host) listProfiles(http).then((p) => setProfiles(p.shown ? p.profiles : []), () => {}) }, [http, host])
   const here = new Set([me.id, ...room.members.map((m) => m.userId)])
   const others = profiles.filter((p) => !here.has(p.id))
-  const link = `${window.location.origin}/party/${encodeURIComponent(room.code)}`
+  const link = `${serverOrigin()}/party/${encodeURIComponent(room.code)}`
   const make = async (accounts: string[]) => {
     setBusy(true); setProblem(''); setSaid('')
     try {

@@ -33,6 +33,7 @@ import { BY_ROW, PAGES } from './pages'
 import { find, type Findable } from './search'
 import { useTvMode } from '../../tvmode/mode'
 import { BackToTv } from './TvMode'
+import { serverOrigin } from '../api/http.ts'
 
 const SLUGS = new Set(PAGES.map((p) => p.slug))
 // Addresses outside Settings that this app draws itself.
@@ -333,7 +334,7 @@ function ThisServer({ signOut }: { signOut: boolean }) {
         <BrandMark server={server} />
         <div className="sm-server-text">
           <b><Brand server={server} /></b>
-          <span><bdi>{window.location.origin}</bdi></span>
+          <span><bdi>{serverOrigin()}</bdi></span>
           {server.fingerprint && <small>{t('Server fingerprint {fingerprint}', { fingerprint: bidi(server.fingerprint) })}</small>}
         </div>
       </div>

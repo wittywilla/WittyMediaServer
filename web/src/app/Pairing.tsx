@@ -14,6 +14,7 @@ import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { Spinner, StandaloneCard } from './ui/parts'
 import { why } from './words'
+import { serverOrigin } from './api/http.ts'
 
 // Sign in with a phone: this page shows a code, and someone who is already signed in types it under Settings, Your
 // account, Approve a device. The server signs this page in once they have. The secret that proves it asked stays here.
@@ -109,7 +110,7 @@ export default function Pairing({ back }: { back: () => void }) {
   }, [back])
 
   // Another device can't open an address that only means this one.
-  const reachable = !/^(localhost|127\.|\[::1\])/.test(window.location.hostname)
+  const reachable = !/^(localhost|127\.|\[::1\])/.test(new URL(serverOrigin()).hostname)
   // The dash is only there to read the code by, and needn't be typed.
   const chars = pairing ? Array.from(pairing.code).filter((c) => c.trim()) : []
   const codeLeft = useCountdown(pairing ? Date.parse(pairing.expiresAt) : 0)
@@ -133,7 +134,7 @@ export default function Pairing({ back }: { back: () => void }) {
               {pinLeft > 0 && <p className="sa-foot">{t('A new PIN in {time}.', { time: clock(pinLeft) })}</p>}
             </>
           )}
-          {reachable && <div className="app-qr"><QrCode text={`${window.location.origin}/pair#${pairing.code}`} label={t('QR code that opens this server with the code filled in')} /></div>}
+          {reachable && <div className="app-qr"><QrCode text={`${serverOrigin()}/pair#${pairing.code}`} label={t('QR code that opens this server with the code filled in')} /></div>}
           <p className="sa-lead" role="status">{trouble || t('Waiting for it to be approved…')}</p>
           <p className="sa-foot">{t('The code works until {time}.', { time: date(pairing.expiresAt, { timeStyle: 'short' }) })}{codeLeft > 0 && <> <span aria-hidden="true">{clock(codeLeft)}</span></>}</p>
         </>

@@ -20,6 +20,7 @@ import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { mayShare, prefixedShow } from './rules.ts'
 import { Note } from './Note'
+import { serverOrigin } from '../api/http.ts'
 
 export function ShareDialog({ itemId, close }: { itemId: string; close: () => void }) {
   const { http } = useSession()
@@ -41,7 +42,7 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
     return <Dialog title={t('Share')} onClose={close}>{failed ? <p className="error" role="alert">{why(failed)}</p> : <Spinner />}</Dialog>
   }
   const { item, may } = value
-  const link = window.location.origin + (item.kind === 'show' ? '/show/' : '/item/') + encodeURIComponent(item.id)
+  const link = serverOrigin() + (item.kind === 'show' ? '/show/' : '/item/') + encodeURIComponent(item.id)
   const file = ['movie', 'episode', 'video'].includes(item.kind)
   const copy = async (text: string, field: HTMLInputElement | null) => {
     try { await navigator.clipboard.writeText(text); toast(t('Link copied')) } catch { field?.select(); toast(t('Press Copy on your keyboard to copy the link.'), { tone: 'warn' }) }
@@ -54,7 +55,7 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
     if (!made || !await ask({ title: t('End the link to “{title}”?', { title: item.title }), body: t('Anyone who has it will no longer be able to open it. This can’t be undone.'), confirm: t('End link'), danger: true })) return
     try { await endShare(http, made.share.id); setMade(null); toast(t('Link ended')) } catch (e) { setErr(why(e)) }
   }
-  const secretLink = made ? window.location.origin + '/s/' + encodeURIComponent(made.secret) : ''
+  const secretLink = made ? serverOrigin() + '/s/' + encodeURIComponent(made.secret) : ''
   return (
     <Dialog title={t('Share “{title}”', { title: item.title })} onClose={close} actions={<Button variant="primary" onClick={close}>{t('Done')}</Button>}>
       <div className="te-stack">

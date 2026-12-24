@@ -2253,5 +2253,9 @@
   },
   "All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.": "Alle innstillinger og API-nøkler, ekstern tilgang, TV-tunere, kanaler og planlagte opptak.",
   "Remote access": "Fjerntilgang",
-  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Innlogging ber også om en 6-sifret kode fra en app på telefonen din, så et stjålet passord er ikke nok. Det er valgfritt, og verdt å ha hvis du bruker ekstern tilgang. Alle autentiseringsapper fungerer."
+  "Signing in also asks for a 6-digit code from an app on your phone, so a stolen password isn't enough. It is optional, and worth having if you use Remote access. Any authenticator app works.": "Innlogging ber også om en 6-sifret kode fra en app på telefonen din, så et stjålet passord er ikke nok. Det er valgfritt, og verdt å ha hvis du bruker ekstern tilgang. Alle autentiseringsapper fungerer.",
+  "A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.": "Profilens egen regel går foran regelen for typen, og den går foran regelen for alle. Utseende og tema avgjøres hver for seg.",
+  "Required by {name} for adults": "Påkrevd av {name} for voksne",
+  "Required by {name} for guest profiles": "Påkrevd av {name} for gjesteprofiler",
+  "Guests": "Gjester"
 }

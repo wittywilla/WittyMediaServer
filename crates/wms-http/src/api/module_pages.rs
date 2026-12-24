@@ -172,6 +172,7 @@ impl wms_screens::Modules for ModulePages {
             let grown_ups = views_for_grown_ups(&b.categories);
             Brought {
                 module: b.module,
+                name: b.name,
                 screens: b.screens,
                 views: b.views,
                 library_kinds: b.library_kinds,

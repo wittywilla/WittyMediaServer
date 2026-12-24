@@ -103,6 +103,8 @@ pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool
 pub struct Brought {
     /// The module's id.
     pub module: String,
+    /// What it calls itself.
+    pub name: String,
     /// Its screens files.
     pub screens: Vec<ws::ModuleUi>,
     /// Its views: each one's name and title.
@@ -140,8 +142,11 @@ pub(crate) fn menu_for(published: Option<ws::Navigation>, form_factor: &str) -> 
 }
 
 /// A library and a module's page of the same name are one entry where the module draws that library: the module's,
-/// where the library's stood. Where it doesn't, both stay and the library says which it is.
+/// where the library's stood. Where entries of one name stay apart, a library keeps the plain name and each module's
+/// entry says whose it is.
 pub(crate) fn one_of_each(menu: &mut ws::Menu, ui: &InUse, libraries: &[ws::MenuLibrary], words: &Words) {
+    // The modules' entries that stand for a library, which are named as it was.
+    let mut as_libraries = BTreeSet::new();
     let mut at = 0;
     while at < menu.items.len() {
         let entry = &menu.items[at];
@@ -151,25 +156,20 @@ pub(crate) fn one_of_each(menu: &mut ws::Menu, ui: &InUse, libraries: &[ws::Menu
             continue;
         };
         let name = entry.label.to_lowercase();
-        let twin = menu
-            .items
-            .iter()
-            .position(|e| e.page != "library" && e.label.to_lowercase() == name && ui.page_module(&e.page).is_some());
+        let drawn_by = ui.library_page(&library.kind).and_then(|p| ui.page_module(&p.id));
+        let twin = drawn_by.and_then(|module| {
+            menu.items.iter().position(|e| {
+                e.page != "library" && e.label.to_lowercase() == name && ui.page_module(&e.page) == Some(module)
+            })
+        });
         let Some(twin) = twin else {
             at += 1;
             continue;
         };
-        let drawn_by = ui.library_page(&library.kind).and_then(|p| ui.page_module(&p.id));
-        if drawn_by != ui.page_module(&menu.items[twin].page) {
-            let label = &mut menu.items[at].label;
-            *label = format!("{label} (library)");
-            words.put(label);
-            at += 1;
-            continue;
-        }
         let mut module = menu.items[twin].clone();
         module.placement.clone_from(&menu.items[at].placement);
         module.group.clone_from(&menu.items[at].group);
+        as_libraries.insert(module.id.clone());
         let gone = std::mem::replace(&mut menu.items[at], module).id;
         menu.items.remove(twin);
         if twin > at {
@@ -177,6 +177,27 @@ pub(crate) fn one_of_each(menu: &mut ws::Menu, ui: &InUse, libraries: &[ws::Menu
         }
         if let Some(p) = menu.personal.as_mut() {
             p.sections.retain(|s| s.id != gone);
+        }
+    }
+    say_whose(menu, ui, &as_libraries, words);
+}
+
+/// Adds its module's name to each module's entry whose name another entry has too.
+fn say_whose(menu: &mut ws::Menu, ui: &InUse, as_libraries: &BTreeSet<String>, words: &Words) {
+    let mut named: BTreeMap<String, usize> = BTreeMap::new();
+    for e in &menu.items {
+        *named.entry(e.label.to_lowercase()).or_default() += 1;
+    }
+    for e in &mut menu.items {
+        if e.page == "library" || as_libraries.contains(&e.id) || named[&e.label.to_lowercase()] < 2 {
+            continue;
+        }
+        let Some(module) = ui.page_module(&e.page).and_then(|id| ui.names.get(id)) else { continue };
+        // Said in the person's language first: the two names together are in no list of words.
+        words.put(&mut e.label);
+        e.label = format!("{} ({module})", e.label);
+        if let Some(p) = menu.personal.as_mut() {
+            p.sections.iter_mut().filter(|s| s.id == e.id).for_each(|s| s.title.clone_from(&e.label));
         }
     }
 }
@@ -265,6 +286,8 @@ pub trait Modules: Send + Sync {
 /// What the server's areas and the modules that are on bring.
 pub(crate) struct InUse {
     pub set: ws::ModuleSet,
+    /// What each module that is on calls itself, by its id.
+    pub names: BTreeMap<String, String>,
     /// The modules that are on, whatever they bring.
     pub on: Vec<String>,
     /// The modules' own parental switches that are on for whoever this was made for, each as `<module>.<switch>`.
@@ -399,8 +422,9 @@ impl Screens {
             let gives = gives(&brought);
             let switches_on = switches_on(&brought, &off.switches);
             let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
+            let names = brought.iter().map(|b| (b.module.clone(), b.name.clone())).collect();
             let on = brought.into_iter().map(|b| b.module).collect();
-            let set = Arc::new(InUse { set, on, switches_on, actions, gives, library_actions });
+            let set = Arc::new(InUse { set, names, on, switches_on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -662,5 +686,41 @@ mod tests {
             page.sections.len()
         };
         assert_eq!((shown(false), shown(true)), (1, 0), "nor there for a child");
+    }
+
+    #[test]
+    fn entries_of_one_name_say_which_module_they_are_from() {
+        let page = |module: &str, id: &str| {
+            serde_json::from_value(json!({"sdui": ws::VERSION, "module": module,
+                "pages": [{"id": id, "kind": "custom", "title": "Shelves", "sections": []}]}))
+            .expect("a module's screens")
+        };
+        let ui = InUse {
+            set: ws::ModuleSet::new(vec![page("aerial", "aerial.shelves"), page("arcade", "arcade.shelves")]),
+            names: [("aerial", "Sky Reader"), ("arcade", "Game Corner")]
+                .map(|(id, name)| (id.to_owned(), name.to_owned()))
+                .into(),
+            on: Vec::new(),
+            switches_on: Vec::new(),
+            actions: Vec::new(),
+            gives: BTreeSet::new(),
+            library_actions: Vec::new(),
+        };
+        let entry = |id: &str, page: &str| ws::MenuEntry {
+            id: id.into(),
+            label: "Shelves".into(),
+            page: page.into(),
+            params: [("library".to_owned(), "1".to_owned())].into(),
+            ..ws::MenuEntry::default()
+        };
+        let libraries = [ws::MenuLibrary { id: 1, name: "Shelves".into(), kind: "books".into(), count: 0 }];
+        let labels = |entries: Vec<ws::MenuEntry>| {
+            let mut menu = ws::Menu { items: entries, ..ws::Menu::default() };
+            one_of_each(&mut menu, &ui, &libraries, &Words::of("en"));
+            menu.items.into_iter().map(|e| e.label).collect::<Vec<_>>()
+        };
+        let all = vec![entry("lib-1", "library"), entry("a", "aerial.shelves"), entry("b", "arcade.shelves")];
+        assert_eq!(labels(all), ["Shelves", "Shelves (Sky Reader)", "Shelves (Game Corner)"]);
+        assert_eq!(labels(vec![entry("a", "aerial.shelves")]), ["Shelves"], "alone, it needs no telling apart");
     }
 }

@@ -147,6 +147,7 @@ pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
+pub use witty_api::module::RequestContextClock as Clock;
 pub use witty_api::module::{
     CheckResult, Describe, Described, Identified, Identify, JobResult, JobRunWhy, NowPlaying as PlayShows, Person,
     PersonChannelsOff, PersonKindsOff, PlayRef, Reached,

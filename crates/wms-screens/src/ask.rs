@@ -38,6 +38,17 @@ pub struct Ask {
     pub reached: Option<(String, u16)>,
     /// What the server can do now.
     pub server: ServerCan,
+    /// How the person reads times.
+    pub clock: PersonClock,
+}
+
+/// How a person reads times, as their app says it, for the modules. Nothing where it doesn't.
+#[derive(Debug, Clone, Default)]
+pub struct PersonClock {
+    /// The time zone, by its IANA name.
+    pub zone: Option<String>,
+    /// h12 or h24.
+    pub hours: Option<String>,
 }
 
 /// What the server can do now, which pages show or leave out sections by.

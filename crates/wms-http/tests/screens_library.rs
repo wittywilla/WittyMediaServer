@@ -249,6 +249,7 @@ fn ask_for(viewer: wms_core::Viewer, params: &[(&str, &str)]) -> Ask {
         away: None,
         reached: None,
         server: wms_screens::ServerCan::default(),
+        clock: wms_screens::PersonClock::default(),
     }
 }
 

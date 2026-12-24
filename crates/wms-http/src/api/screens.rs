@@ -196,6 +196,7 @@ impl ScreensApi for App {
             away: Some(caller.road.away),
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
+            clock: caller.person_clock.clone(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
@@ -785,6 +786,7 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest, server: ServerCan) -> Re
         away: Some(caller.road.away),
         reached: caller.road.reached.clone(),
         server,
+        clock: caller.person_clock.clone(),
     })
 }
 
@@ -940,6 +942,7 @@ impl App {
             away: Some(caller.road.away),
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
+            clock: caller.person_clock.clone(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

@@ -79,6 +79,9 @@ fn of(what: &'static str, id: &str) -> impl FnOnce(wms_library::Error) -> Module
     }
 }
 
+/// The most of a description a module is told, in characters.
+const MOST_OVERVIEW: usize = 10_000;
+
 fn time(seconds: i64) -> Option<Timestamp> {
     Timestamp::from_second(seconds).ok()
 }
@@ -219,6 +222,7 @@ impl Beside {
             genres: t.genres.clone(),
             network: t.network.clone().or_else(|| show.as_ref().and_then(|s| s.network.clone())),
             studio: t.studio.clone(),
+            overview: t.overview.as_ref().map(|o| o.chars().take(MOST_OVERVIEW).collect()),
             aired: t.released.clone(),
             year: t.year,
             certificate: t.certificate.clone(),

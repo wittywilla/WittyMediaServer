@@ -209,6 +209,7 @@ async fn the_settings_page_is_for_administrators_and_its_rows_keep_the_key_secre
         away: None,
         reached: None,
         server: wms_screens::ServerCan::default(),
+        clock: wms_screens::PersonClock::default(),
     };
     let request = |kind: &str, limit: usize| SourceRequest {
         source: json!({"type": kind, "library": "1"}).as_object().unwrap().clone(),

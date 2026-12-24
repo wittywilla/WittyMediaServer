@@ -32,10 +32,10 @@ use witty_api::{
         LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams,
         ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places,
         PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams,
-        RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted,
-        Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
-        StoreList, StorePut, StoreValue, TaskMade, TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits,
-        TranscodeRequest, TranscodeStream, Users, VersionReport, WakePut,
+        RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RoomStart, RoomStarted,
+        RoomSupport, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives,
+        StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade, TaskNew, TaskPatch,
+        TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users, VersionReport, WakePut,
     },
     module::{Person, PersonLimits},
 };
@@ -573,6 +573,18 @@ impl HostApi for Api {
 
     async fn remove_native(&self, c: Call, name: String) -> Result<(), Problem> {
         self.inner()?.remove_native(&c, name).await
+    }
+
+    async fn get_room_support(&self, _: Call) -> Result<RoomSupport, Problem> {
+        Ok(self.inner()?.room_support().await)
+    }
+
+    async fn start_room(&self, c: Call, b: RoomStart) -> Result<RoomStarted, Problem> {
+        self.inner()?.start_room(&c, b).await
+    }
+
+    async fn stop_room(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.stop_room(&c, &id).await
     }
 
     async fn create_ticket(&self, c: Call, b: TicketRequest) -> Result<RouteTicket, Problem> {

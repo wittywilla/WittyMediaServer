@@ -25,6 +25,8 @@ pub(crate) struct Given<'a> {
     pub(crate) temporary: &'a Path,
     /// The folder its socket is in.
     pub(crate) sockets: &'a Path,
+    /// The folder of the channels of its rooms, when it may have any.
+    pub(crate) rooms: Option<&'a Path>,
     /// The address of the Host API.
     pub(crate) host: &'a str,
     /// The port of its way out, when it has one.
@@ -54,7 +56,7 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
         libraries: given.libraries.map(Path::to_owned),
         ..Policy::default()
     };
-    p.write.extend(given.data.into_iter().chain(given.cache).map(Path::to_owned));
+    p.write.extend(given.data.into_iter().chain(given.cache).chain(given.rooms).map(Path::to_owned));
     if let Some(asked) = granted("programs") {
         for name in &asked.programs {
             if let Some(tool) = name.strip_prefix("tool:") {
@@ -147,6 +149,7 @@ mod tests {
             libraries: None,
             temporary: Path::new("/t"),
             sockets: Path::new("/s"),
+            rooms: None,
             host: "/run/host.sock",
             way_out,
             folders: &Picked { read: vec!["/films".into()], write: vec!["/recordings".into()], ..Picked::default() },

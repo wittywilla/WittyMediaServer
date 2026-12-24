@@ -3021,6 +3021,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["reset", "request"])?, None::<&()>).await
     }
 
+    /// The rooms that run now, the oldest first, and whether this server can close a room at all.
+    pub async fn list_module_rooms(&self) -> Result<ModuleRooms, Error> {
+        self.send(Method::GET, path(&["module-rooms"])?, None::<&()>).await
+    }
+
+    /// End a room. Its program is asked to end, and what still runs after 5 seconds is ended. The module hears of it.
+    pub async fn end_module_room(&self, room_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["module-rooms", room_id])?, None::<&()>).await
+    }
+
     /// This account's saved views, in its order. Only views of libraries it may open.
     pub async fn list_saved_views(&self) -> Result<SavedViewList, Error> {
         self.send(Method::GET, path(&["saved-views"])?, None::<&()>).await

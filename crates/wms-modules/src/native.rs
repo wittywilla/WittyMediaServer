@@ -107,6 +107,24 @@ impl Native {
         &self.dir
     }
 
+    /// Where a file that was accepted is, and the SHA-256 it was accepted with. On Windows a program goes by its name
+    /// without `.exe` too.
+    pub(crate) fn accepted(&self, name: &str) -> Option<(PathBuf, [u8; 32])> {
+        let called = |e: &&Entry| e.name == name || cfg!(windows) && e.name.strip_suffix(".exe") == Some(name);
+        let entry = self.list.iter().find(called)?;
+        let path = self.dir.join(&entry.name);
+        let there = std::fs::symlink_metadata(&path).ok()?;
+        let digits = entry.sha256.as_bytes();
+        if !there.is_file() || there.len() != entry.size || digits.len() != 64 {
+            return None;
+        }
+        let mut sum = [0; 32];
+        for (byte, two) in sum.iter_mut().zip(digits.chunks(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(two).ok()?, 16).ok()?;
+        }
+        Some((path, sum))
+    }
+
     /// A plain file of the data folder, and its name.
     fn file(&self, rel: &str) -> Result<(PathBuf, String), Problem> {
         let path = Path::new(rel);

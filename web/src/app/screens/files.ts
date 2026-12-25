@@ -18,6 +18,25 @@ export function pickFile(accept: string[]): Promise<File | null> {
   })
 }
 
+/** Whether this browser can hand over a whole folder: most phones and TVs can't. */
+export const picksFolders = () => 'webkitdirectory' in document.createElement('input')
+
+/** Asks for several files, or for a folder with everything in it. Empty when the person closes the box. */
+export function pickFiles(folder = false): Promise<File[]> {
+  return new Promise((done) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.webkitdirectory = folder
+    input.hidden = true
+    const end = () => { input.remove(); done([...(input.files ?? [])]) }
+    input.addEventListener('change', end, { once: true })
+    input.addEventListener('cancel', () => { input.remove(); done([]) }, { once: true })
+    document.body.append(input)
+    input.click()
+  })
+}
+
 /** Saves a file of this server's, signed in by the cookie. */
 export function saveFile(url: string, filename?: string) {
   const a = document.createElement('a')

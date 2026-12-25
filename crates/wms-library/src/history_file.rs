@@ -205,21 +205,31 @@ fn take_along(c: &Connection, viewer: &Viewer) -> Result<Vec<Kept>, Error> {
     Ok(all.into_iter().map(|(_, k)| k).collect())
 }
 
-/// Which titles here each of these is. A title that is here twice is both.
-pub(crate) fn found(c: &Connection, viewer: &Viewer, list: &[Kept]) -> Result<Vec<Vec<i64>>, Error> {
+/// Told only by its name: another title may have the same.
+pub(crate) const BY_NAME: u8 = 3;
+
+/// Which titles here each of these is, and how surely: 0 by its own number, up to [`BY_NAME`]. A title that is here
+/// twice is both.
+pub(crate) fn found<'a>(
+    c: &Connection,
+    viewer: &Viewer,
+    list: impl IntoIterator<Item = &'a Kept>,
+) -> Result<Vec<(u8, Vec<i64>)>, Error> {
     let mut wanted: HashMap<String, Vec<(usize, u8)>> = HashMap::new();
-    for (at, kept) in list.iter().enumerate() {
+    let mut many = 0;
+    for (at, kept) in list.into_iter().enumerate() {
+        many = at + 1;
         for (sure, key) in told_by(kept) {
             wanted.entry(key).or_default().push((at, sure));
         }
     }
-    let mut best: Vec<(u8, Vec<i64>)> = vec![(u8::MAX, Vec::new()); list.len()];
+    let mut best: Vec<(u8, Vec<i64>)> = vec![(u8::MAX, Vec::new()); many];
     let (seen, args) = seen_by(viewer);
     told(c, &seen, &args, |id, here| {
         let mut keys = told_by(&here);
         // One written down without its year is looked for by its name alone.
         if here.artist.is_none() && !matches!(here.kind.as_str(), "episode" | "season") {
-            keys.push((3, format!("name/{}/{}", here.kind, bare(&here.title))));
+            keys.push((BY_NAME, format!("name/{}/{}", here.kind, bare(&here.title))));
         }
         for (_, key) in keys {
             for (at, sure) in wanted.get(&key).into_iter().flatten() {
@@ -232,7 +242,7 @@ pub(crate) fn found(c: &Connection, viewer: &Viewer, list: &[Kept]) -> Result<Ve
             }
         }
     })?;
-    Ok(best.into_iter().map(|(_, ids)| ids).collect())
+    Ok(best)
 }
 
 fn put(tx: &Connection, account: i64, item: i64, k: &Kept, now: i64) -> Result<(), Error> {
@@ -283,7 +293,7 @@ impl Library {
             let (now, account) = (crate::now(), viewer.account.id);
             let mut came = TakenIn::default();
             let mut later = Vec::new();
-            for (at, (kept, ids)) in list.iter().zip(found(tx, &viewer, &list)?).enumerate() {
+            for (at, (kept, (_, ids))) in list.iter().zip(found(tx, &viewer, &list)?).enumerate() {
                 if ids.is_empty() {
                     came.missing.push(at);
                     continue;

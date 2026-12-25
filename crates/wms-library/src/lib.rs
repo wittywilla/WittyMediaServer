@@ -12,6 +12,7 @@ mod among;
 mod artist_facts;
 mod beside;
 mod bookmarks;
+mod bring;
 mod browse;
 mod browse_music;
 mod canvases;
@@ -88,6 +89,10 @@ pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use bookmarks::{Bookmark, Place as BookmarkPlace};
+pub use bring::{
+    BringSource, Brought, BroughtCounts, BroughtMatches, BroughtPerson, BroughtRun, MOST_LIST_BYTES, TakeIn, Undone,
+    Unread, read_brought,
+};
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, OnlyBooks, Person, SeasonRow,
     credit_group, credit_in_part,
@@ -352,6 +357,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0045_music_names.sql"),
     include_str!("../migrations/0046_read_aloud.sql"),
     include_str!("../migrations/0047_music_tidy.sql"),
+    include_str!("../migrations/0048_brought.sql"),
 ];
 
 /// Seconds since 1970.

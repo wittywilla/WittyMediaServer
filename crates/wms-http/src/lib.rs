@@ -155,6 +155,10 @@ pub struct App {
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
     uploads: uploads::Uploads,
+    /// What was read of another server's file and waits to be taken in.
+    bringing: Arc<api::Bringing>,
+    /// Folders about to be added that nothing is to be written into, and until when that is remembered.
+    keep_off: Arc<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>>,
     /// The signed addresses of outside streams and books' files.
     signed: std::sync::Arc<api::Signed>,
     /// Where the data is. Without it the operations that move it answer 503.
@@ -401,6 +405,8 @@ impl App {
             p2p: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
+            bringing: Arc::default(),
+            keep_off: Arc::default(),
             signed: Arc::default(),
             place: None,
             allow_network_paths: false,

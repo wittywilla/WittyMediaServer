@@ -939,10 +939,16 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
 .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn { border-radius: 0; }
 .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn:first-child { border-start-start-radius: 999px; border-end-start-radius: 999px; }
 .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn:last-child { border-start-end-radius: 999px; border-end-end-radius: 999px; }
-.sdui [data-sdui-section="sofa-picks"] { align-items: flex-start; }
+/* The three rows of buttons stand at one height, however many lines the words above them take. */
+.sdui [data-sdui-section="sofa-picks"] { align-items: stretch !important; /* the page writes it inline */ }
+.sdui [data-sdui-section="sofa-picks"] > * > .row-dir { margin-block-start: auto; }
 .sdui [data-sdui-section="sofa-picks"] > * { flex: 0 1 12.5rem; min-inline-size: 9rem; align-items: center !important; /* as above */ }
 .sdui [data-sdui-section="sofa-picks"] > * > * { max-inline-size: 100%; text-align: center; }
 .sdui [data-sdui-section="sofa-picks"] > * > :is(.sdui-image, .sdui-image-link), .sdui [data-sdui-section="sofa-picks"] .sdui-image { inline-size: 100%; }
+/* A wide, tall window has room for larger posters and still shows the buttons. */
+@media (min-width: 1200px) and (min-height: 860px) {
+  .sdui [data-sdui-section="sofa-picks"] > * { flex-basis: 15rem; }
+}
 @media (max-width: 599px) {
   /* A phone: one suggestion to a row, its poster at the start and its words and buttons beside it. */
   .sdui [data-sdui-section="sofa-picks"] { flex-direction: column; align-items: stretch !important; /* as above */ }

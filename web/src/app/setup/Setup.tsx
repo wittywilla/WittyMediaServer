@@ -21,7 +21,7 @@ import { ListingsStep } from './Listings'
 import { LookStep } from './Look'
 import { MediaStep } from './Media'
 import { ModulesStep, ModuleStepPage } from './ModulesStep'
-import { NameStep, NetworkStep, PeopleStep, ReadyStep, RemoteStep, TwoStepStep } from './more'
+import { BringStep, NameStep, NetworkStep, PeopleStep, ReadyStep, RemoteStep, TwoStepStep } from './more'
 import { MusicStep } from './Music'
 import { RestoreStep } from './Restore'
 import { LocaleStep } from './Locale'
@@ -43,6 +43,7 @@ const label = (s: Step): string => {
     case 'people': return t('People')
     case 'modules': return t('Modules')
     case 'media': return t('Media')
+    case 'bring': return t('Bring your things over')
     case 'details': return t('Posters and details')
     case 'logos': return t('Logos')
     case 'music': return t('Lyrics and karaoke')
@@ -253,6 +254,7 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
       case 'people': return <PeopleStep advanced={advanced} head={head(t('Who will use it?'), t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.'))} actions={actions} />
       case 'modules': return <ModulesStep advanced={advanced} head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} row={row} next={next} changed={facts.reload} />
       case 'media': return <MediaStep advanced={advanced} head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} row={row} next={next} />
+      case 'bring': return <BringStep head={head(t('Bring your things over'), t('Coming from another media server? Bring what people watched, where they were, their ratings and their lists. If not, press Continue. It is in Settings later too.'))} actions={actions} />
       case 'details': return <DetailsStep head={head(t('Posters and details'), t('Where the server looks up what your files are.'))} actions={actions} />
       case 'logos': return <LogosStep head={head(t('Logos'))} actions={actions} />
       case 'music': return <MusicStep head={head(t('Lyrics and karaoke'), t('Lyrics beside your songs work already. These find the rest online.'))} actions={actions} />

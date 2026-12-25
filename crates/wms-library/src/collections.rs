@@ -15,7 +15,7 @@ use crate::{Error, Library, now};
 /// The most titles a smart playlist holds, whatever its rule asks.
 const MAX_SMART_ITEMS: i64 = 500;
 /// The most collections one account may have.
-const MAX_PER_ACCOUNT: i64 = 200;
+pub(crate) const MAX_PER_ACCOUNT: i64 = 200;
 /// The most titles one request adds or takes away.
 pub const MAX_BATCH: usize = 2000;
 
@@ -496,7 +496,7 @@ fn clean_text(name: &str, description: &str) -> Result<(String, String), Error> 
 }
 
 /// Watch later for an account, made the first time it is needed.
-fn watch_later(tx: &Connection, account: i64) -> Result<i64, Error> {
+pub(crate) fn watch_later(tx: &Connection, account: i64) -> Result<i64, Error> {
     let now = now();
     tx.execute(
         "INSERT OR IGNORE INTO collections (owner_id, name, kind, system, created_at, updated_at)

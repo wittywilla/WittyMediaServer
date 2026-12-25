@@ -51,6 +51,41 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Library' }
         default: { $ref: '#/components/responses/Problem' }
+  /libraries/folders/check:
+    post:
+      operationId: checkLibraryFolders
+      tags: [libraries]
+      summary: Look into folders, before they are added, for information files and pictures another program put there.
+      description: Only looks, for a few seconds at most, and writes nothing.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FolderCheckInput' }
+      responses:
+        '200':
+          description: What lies there.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FolderCheck' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/folders/keep-off:
+    post:
+      operationId: keepOffFolders
+      tags: [libraries]
+      summary: Have nothing written into folders that are about to be added. The library they go into is read-only before its first scan.
+      description: >-
+        Remembered for an hour, and only for the next time each folder is added. setLibraryReadOnly changes it later.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FolderCheckInput' }
+      responses:
+        '204': { description: Remembered. }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}:
     get:
       operationId: getLibrary
@@ -145,6 +180,26 @@ components:
         What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest
         when there are several; separate makes it a library of its own.
       enum: [combine, separate]
+    FolderCheckInput:
+      type: object
+      additionalProperties: false
+      required: [folders]
+      properties:
+        folders:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 4096 }
+    FolderCheck:
+      type: object
+      required: [others, nfoFiles, pictures, decided, saving]
+      properties:
+        others: { type: boolean, description: Whether files of another program were found. }
+        nfoFiles: { type: integer, format: int32, description: 'NFO files another program wrote, as far as was looked.' }
+        pictures: { type: integer, format: int32, description: 'Posters and other artwork beside them, as far as was looked.' }
+        example: { type: string, description: 'One of them, by its path.' }
+        decided: { type: boolean, description: Whether saveMetadata was ever chosen on this server. }
+        saving: { type: boolean, description: What saveMetadata is now. }
     LibraryFoldersInput:
       type: object
       additionalProperties: false

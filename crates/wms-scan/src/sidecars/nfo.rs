@@ -47,6 +47,42 @@ impl NfoKind {
     }
 }
 
+/// What some programs write into an NFO about the person who used them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NfoOwn {
+    /// `<watched>`.
+    pub watched: bool,
+    /// `<playcount>`.
+    pub plays: i64,
+    /// `<lastplayed>`, as it is written.
+    pub last_played: String,
+    /// `<userrating>`, above 0 and up to 10.
+    pub rating: Option<f64>,
+    /// `<resume><position>`, in seconds.
+    pub position_s: f64,
+    /// `<set>`, or its `<name>`: the collection a film is in.
+    pub set: String,
+    /// `<showtitle>`: the show an episode is from.
+    pub show: String,
+}
+
+impl NfoOwn {
+    fn from_root(r: &Element) -> NfoOwn {
+        let position = r.child("resume").and_then(|e| e.child_text("position").trim().parse::<f64>().ok());
+        let set =
+            r.child("set").map(|e| if e.child("name").is_some() { e.child_text("name") } else { e.text.as_str() });
+        NfoOwn {
+            watched: r.child_text("watched").trim().eq_ignore_ascii_case("true"),
+            plays: r.child_text("playcount").trim().parse::<i64>().unwrap_or(0).clamp(0, 100_000),
+            last_played: clean::line(r.child_text("lastplayed"), 40),
+            rating: rating_of(r.child_text("userrating")).filter(|v| *v > 0.0),
+            position_s: position.filter(|p| (0.0..1e7).contains(p)).unwrap_or(0.0),
+            set: clean::line(set.unwrap_or_default(), 200),
+            show: clean::line(r.child_text("showtitle"), 300),
+        }
+    }
+}
+
 /// An NFO read and cleaned. Fields a kind doesn't have stay empty.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Nfo {
@@ -116,6 +152,8 @@ pub struct Nfo {
     pub last_played: Option<(i32, u8, u8)>,
     /// Who it names.
     pub people: NfoPeople,
+    /// What the one person who used it did with the title. No scan takes it: it isn't known whose it is.
+    pub own: NfoOwn,
     /// The line the root starts on.
     pub line: usize,
 }
@@ -200,6 +238,7 @@ impl Nfo {
             thumbs: r.texts("thumb"),
             fanart: r.child("fanart").map(|f| f.texts("thumb")).unwrap_or_default(),
             people: NfoPeople::from_element(r),
+            own: NfoOwn::from_root(r),
             play_count: int(t("playcount")).map_or(0, |n| i64::from(n.clamp(0, 100_000))),
             last_played: day_of(t("lastplayed")),
             ..Nfo::default()

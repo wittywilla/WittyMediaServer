@@ -163,7 +163,7 @@ pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wishes::{NewWish, Wish, Wished};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
-pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
+pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSubtitle, InfoSummary, ItemInfos};
 use wms_core::Core;
 use wms_db::Db;
 

@@ -23,8 +23,9 @@ test('which title or library a page is about', () => {
 })
 
 test('an administrator gets the editing entries', () => {
-  assert.deepEqual(all(film, 'admin', shared), ['save', 'share', 'extras', 'edit', 'match', 'refresh', 'artwork', 'canvas', 'markers'])
+  assert.deepEqual(all(film, 'admin', shared), ['save', 'share', 'extras', 'edit', 'match', 'refresh', 'artwork', 'canvas', 'markers', 'subtitles'])
   assert.ok(all(show, 'admin').includes('intros'))
+  assert.ok(!all(show, 'admin').includes('subtitles'))
   assert.deepEqual(all(movies, 'admin'), ['matches', 'libraryRefresh', 'scan', 'bulk', 'categories'])
   assert.deepEqual(all(music, 'admin'), ['matches', 'libraryRefresh', 'scan'])
 })

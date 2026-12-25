@@ -68,7 +68,7 @@ import { missingWords } from './words'
 import { modulePlayPath } from '../listen/modulePlay'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
-import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconWand } from '../../icons'
+import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconSubs, IconWand } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
@@ -635,6 +635,7 @@ const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }
   canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
   markers: { label: () => t('Skip times'), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
+  subtitles: { label: () => t('Subtitles'), icon: <IconSubs /> },
 }
 
 /** A film's, a show's or an episode's Manage and module actions, offered to its header's "…" menu

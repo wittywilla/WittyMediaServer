@@ -115,9 +115,19 @@ These save at once, with their own button, not with the dialog's **Save**.
 
 Save or undo your other changes first, because picking a time leaves the dialog. Discs have their own menus, so none of this is offered for them.
 
+### Subtitles
+
+For administrators: **⋯ → Subtitles** on a film's or an episode's page lists every subtitle the title has and where each comes from: inside the video file, a file beside it, or added to its `.wittyinfo`. Only the last kind can be changed here.
+
+- **Add a subtitle file**: an SRT, VTT or ASS file of up to 4 MB, saved as UTF-8. The language and kind are guessed from a name such as `name.en.forced.srt`, and can be changed.
+- **Kind**: **Normal**, **Forced** (only the parts in another language) or **For the deaf and hard of hearing**.
+- **Rename** sets the name shown in the player, **Download** saves the file, and **Remove** asks first.
+
+Each change is saved at once. The file is kept in the title's `.wittyinfo` beside the video. If it can't be written there (the library is read-only, writing beside media is turned off, or the folder can't be written to), the server keeps it, says which, and it still shows in the player. The player offers these subtitles with the others, under the same access rules as the title. If the `.wittyinfo` was made for another cut of the video they aren't offered until you press **Use it anyway**.
+
 ### Scenes and skips
 
-> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's skips, scenes, details and pictures on a much smaller page: no timeline, no adding or removing subtitles, no translations. The rest of this section, and **Songs and albums** below, describe the editor that is coming back.
+> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's skips, scenes, details and pictures on a much smaller page: no timeline, no translations. (Subtitles are back: see **Subtitles** below.) The rest of this section, and **Songs and albums** below, describe the editor that is coming back.
 
 **⋯ → Edit scenes and skips** on a film's or an episode's page (or the player's ⋯ menu while it plays) edits the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)), which can say much more than the section above and wins over it:
 

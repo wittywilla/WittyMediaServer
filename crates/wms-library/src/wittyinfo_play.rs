@@ -83,6 +83,21 @@ pub struct InfoFilter {
     pub label: String,
 }
 
+/// A subtitle file kept inside an item's `.wittyinfo`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoSubtitle {
+    /// Its name under `subtitles/`.
+    pub name: String,
+    /// The file as it is.
+    pub data: Vec<u8>,
+    /// Its language.
+    pub language: Option<String>,
+    /// What to call it.
+    pub label: Option<String>,
+    /// full, forced, sdh and so on.
+    pub kind: String,
+}
+
 /// What playing takes from an item's `.wittyinfo` files.
 #[derive(Debug, Clone, Default)]
 pub struct InfoPlayback {
@@ -112,6 +127,8 @@ pub struct InfoPlayback {
     pub subtitle_language: String,
     /// The audio language to prefer.
     pub audio_language: String,
+    /// The subtitle files inside the item's own file.
+    pub subtitles: Vec<InfoSubtitle>,
 }
 
 /// A title's parent, its kind and its number.
@@ -267,6 +284,20 @@ impl Library {
             out.subtitle_mode = p.subtitle_mode.unwrap_or_default();
             out.subtitle_language = p.subtitle_language.unwrap_or_default();
             out.audio_language = p.audio_language.unwrap_or_default();
+            let files = infos.item.archive.as_ref().map(|a| &a.files);
+            out.subtitles = info::subtitles(doc)
+                .into_iter()
+                .filter_map(|s| {
+                    let member = s.file?;
+                    Some(InfoSubtitle {
+                        data: files?.get(&member)?.clone(),
+                        name: member.strip_prefix("subtitles/")?.to_owned(),
+                        language: s.language,
+                        label: s.label,
+                        kind: s.kind,
+                    })
+                })
+                .collect();
         }
         for (loaded, source) in [(&infos.season, Source::SeasonInfo), (&infos.show, Source::ShowInfo)] {
             if let Some(file) = loaded.as_ref().and_then(|l| l.archive.as_ref()) {

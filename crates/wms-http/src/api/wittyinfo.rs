@@ -15,6 +15,7 @@ use witty_format::{Package, VERSION};
 use wms_api::Problem;
 use wms_library as lib;
 
+use super::playback;
 use super::*;
 use crate::{App, Caller};
 
@@ -168,6 +169,7 @@ impl App {
             problems,
             defaults,
             chapters,
+            kept_because: None,
             kind: match t {
                 lib::InfoTarget::Item(_) => "item",
                 lib::InfoTarget::Album(_) => "album",
@@ -196,7 +198,12 @@ impl App {
     }
 
     /// Saves a file for a target, then takes what it says into the title at once.
-    async fn info_keep(&self, caller: &Caller, t: lib::InfoTarget, file: Package) -> Result<(), Problem> {
+    async fn info_keep(
+        &self,
+        caller: &Caller,
+        t: lib::InfoTarget,
+        file: Package,
+    ) -> Result<Option<&'static str>, Problem> {
         let viewer = caller.viewer()?;
         let author = viewer
             .account
@@ -205,14 +212,28 @@ impl App {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| viewer.account.name.clone());
         let allowed = self.info_may_write().await?;
-        self.library
+        let saved = self
+            .library
             .info_save(t, file, &author, env!("CARGO_PKG_VERSION"), &witty_format::record::now(), allowed)
             .await
             .map_err(library_problem)?;
         if let lib::InfoTarget::Item(id) | lib::InfoTarget::Show(id) = t {
             self.info_take(id).await;
         }
-        Ok(())
+        Ok(saved.kept_because)
+    }
+
+    /// Saves a changed file and answers with what is now in use, saying why when the server had to keep it.
+    async fn info_saved(
+        &self,
+        caller: &Caller,
+        (target, t): (&str, lib::InfoTarget),
+        file: Package,
+    ) -> Result<api::WittyInfo, Problem> {
+        let kept = self.info_keep(caller, t, file).await?;
+        let mut answer = self.info_answer(target, t).await?;
+        answer.kept_because = kept.map(str::to_owned);
+        Ok(answer)
     }
 
     /// Takes a file's details into the title by describing it again; a failure is logged and the edit stands.
@@ -280,8 +301,7 @@ impl App {
             return Err(invalid(format!("This has to stay a {} file.", next.doc.format.extension)));
         }
         next.change(|m| *m = sent).map_err(refused)?;
-        self.info_keep(caller, t, next).await?;
-        self.info_answer(target, t).await
+        self.info_saved(caller, (target, t), next).await
     }
 
     pub(super) async fn wittyinfo_delete(
@@ -341,8 +361,7 @@ impl App {
         if a.doc.format != wanted.doc.format || a.doc.scope() != wanted.doc.scope() {
             return Err(invalid(format!("This file is for a {}, not a {}.", a.doc.scope(), wanted.doc.scope())));
         }
-        self.info_keep(caller, t, a).await?;
-        self.info_answer(target, t).await
+        self.info_saved(caller, (target, t), a).await
     }
 
     pub(super) async fn wittyinfo_force(
@@ -374,8 +393,7 @@ impl App {
             ImageChange::Remove(name) => a.remove_pictures(role, name.as_deref()),
         }
         .map_err(refused)?;
-        self.info_keep(caller, t, a).await?;
-        self.info_answer(target, t).await
+        self.info_saved(caller, (target, t), a).await
     }
 
     pub(super) async fn wittyinfo_subtitle(
@@ -389,7 +407,7 @@ impl App {
         if !matches!(t, lib::InfoTarget::Item(_)) {
             return Err(invalid("Subtitles belong to one video."));
         }
-        if !subtitle_name_ok(name) {
+        if put.is_some() && !subtitle_name_ok(name) {
             return Err(invalid(
                 "Name it like de.forced.srt: letters, digits, dots and dashes, ending .srt, .vtt, .ass or .ssa.",
             ));
@@ -406,10 +424,162 @@ impl App {
                 }
                 a.put_subtitle(&member, body, entry).map_err(refused)?;
             }
-            None => a.remove_subtitle(&member).map_err(refused)?,
+            None => {
+                if !a.files.contains_key(&member) {
+                    return Err(Problem::not_found());
+                }
+                a.remove_subtitle(&member).map_err(refused)?;
+            }
         }
-        self.info_keep(caller, t, a).await?;
-        self.info_answer(target, t).await
+        self.info_saved(caller, (target, t), a).await
+    }
+
+    /// The video a subtitle call is about: one the caller may see.
+    async fn subtitled(&self, caller: &Caller, target: &str, id: &str) -> Result<i64, Problem> {
+        let t = self.info_target(target, id, None).await?;
+        let lib::InfoTarget::Item(item) = t else { return Err(invalid("Subtitles belong to one video.")) };
+        self.library.item(caller.viewer()?, item).await.map_err(library_problem)?;
+        Ok(item)
+    }
+
+    /// Every subtitle of a video: the tracks inside it, the files beside it and the ones in its `.wittyinfo`.
+    pub(super) async fn wittyinfo_subtitles(
+        &self,
+        caller: &Caller,
+        target: &str,
+        id: &str,
+    ) -> Result<api::WittyInfoSubtitles, Problem> {
+        let item = self.subtitled(caller, target, id).await?;
+        let viewer = caller.viewer()?;
+        let mut subtitles = Vec::new();
+        let files = self.library.media_files(viewer, item).await.map_err(library_problem)?;
+        // A video that can't be read still has its other subtitles; a disc's are its own.
+        if let Some(file) = files.first().filter(|f| !f.path.is_dir())
+            && let Ok(info) = self.info_of(file).await
+        {
+            for s in info.subtitles() {
+                let title = s.title.clone().unwrap_or_default();
+                let kind = if s.forced {
+                    "forced"
+                } else if playback::says_sdh(&title) {
+                    "sdh"
+                } else {
+                    "full"
+                };
+                subtitles.push(api::WittyInfoSubtitle {
+                    from: "video".into(),
+                    name: title,
+                    language: s.language.clone(),
+                    kind: kind.into(),
+                    label: None,
+                    size: None,
+                });
+            }
+        }
+        let sides = self.library.side_files(viewer, item, "subtitle").await.map_err(library_problem)?;
+        for b in playback::beside(sides) {
+            let name = b.path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            let sdh = playback::says_sdh(b.title.as_deref().unwrap_or(&name));
+            subtitles.push(api::WittyInfoSubtitle {
+                from: "beside".into(),
+                language: b.language,
+                kind: if b.forced {
+                    "forced"
+                } else if sdh {
+                    "sdh"
+                } else {
+                    "full"
+                }
+                .into(),
+                label: b.title,
+                size: std::fs::metadata(&b.path).ok().and_then(|m| i64::try_from(m.len()).ok()),
+                name,
+            });
+        }
+        let loaded = self.library.info_load(lib::InfoTarget::Item(item)).await.map_err(library_problem)?;
+        let mut other_cut = false;
+        if let Some(a) = &loaded.archive {
+            let text = |o: &Value, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
+            let before = subtitles.len();
+            for o in a.doc.manifest.get("subtitles").and_then(Value::as_array).into_iter().flatten() {
+                let Some(member) = text(o, "file") else { continue };
+                let (Some(name), Some(data)) = (member.strip_prefix("subtitles/"), a.files.get(&member)) else {
+                    continue;
+                };
+                subtitles.push(api::WittyInfoSubtitle {
+                    from: "info".into(),
+                    name: name.to_owned(),
+                    language: text(o, "language"),
+                    kind: text(o, "kind").unwrap_or_else(|| "full".into()),
+                    label: text(o, "label"),
+                    size: i64::try_from(data.len()).ok(),
+                });
+            }
+            other_cut = subtitles.len() > before && self.library.info_fit(&loaded).await.is_some_and(|m| !m.usable);
+        }
+        Ok(api::WittyInfoSubtitles { subtitles, other_cut })
+    }
+
+    /// A subtitle file out of a video's `.wittyinfo`.
+    pub(super) async fn wittyinfo_subtitle_file(
+        &self,
+        caller: &Caller,
+        target: &str,
+        id: &str,
+        name: &str,
+    ) -> Result<Response, Problem> {
+        let item = self.subtitled(caller, target, id).await?;
+        let loaded = self.library.info_load(lib::InfoTarget::Item(item)).await.map_err(library_problem)?;
+        let body = loaded
+            .archive
+            .and_then(|a| a.files.get(&format!("subtitles/{name}")).cloned())
+            .ok_or_else(Problem::not_found)?;
+        let mut response = body.into_response();
+        let h = response.headers_mut();
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+        h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+        let safe: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
+        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{safe}\"")) {
+            h.insert(header::CONTENT_DISPOSITION, v);
+        }
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        Ok(response)
+    }
+
+    /// Changes what a subtitle in a video's `.wittyinfo` says of itself: its language, kind and name.
+    pub(super) async fn wittyinfo_subtitle_edit(
+        &self,
+        caller: &Caller,
+        (target, id): (&str, &str),
+        name: &str,
+        changes: [(&str, Option<String>); 3],
+    ) -> Result<api::WittyInfo, Problem> {
+        let item = self.subtitled(caller, target, id).await?;
+        let t = lib::InfoTarget::Item(item);
+        let member = format!("subtitles/{name}");
+        let mut a = self.info_current(t).await?;
+        let listed = a.doc.manifest.get("subtitles").and_then(Value::as_array).into_iter().flatten();
+        if !listed.into_iter().any(|s| s.get("file").and_then(Value::as_str) == Some(member.as_str())) {
+            return Err(Problem::not_found());
+        }
+        a.change(|m| {
+            let list = m.get_mut("subtitles").and_then(Value::as_array_mut);
+            let entry = list
+                .into_iter()
+                .flatten()
+                .find(|s| s.get("file").and_then(Value::as_str) == Some(member.as_str()))
+                .and_then(Value::as_object_mut);
+            let Some(entry) = entry else { return };
+            for (key, value) in changes {
+                match value {
+                    Some(v) if v.is_empty() => drop(entry.remove(key)),
+                    Some(v) => drop(entry.insert(key.to_owned(), v.into())),
+                    None => {}
+                }
+            }
+        })
+        .map_err(refused)?;
+        self.info_saved(caller, (target, t), a).await
     }
 
     pub(super) async fn wittyinfo_file(

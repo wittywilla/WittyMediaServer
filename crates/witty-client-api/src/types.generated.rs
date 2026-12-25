@@ -13395,6 +13395,10 @@ pub struct WittyInfo {
     /// An edit is written beside the media; otherwise the server keeps it.
     #[serde(rename = "canWrite")]
     pub can_write: bool,
+    /// In the answer to a change the server kept instead of writing it beside the media, why: readOnlyLibrary, off (writing is turned off in Settings) or folder (the folder could not be written to).
+    #[serde(rename = "keptBecause")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_because: Option<String>,
     /// Which video a new file is for, as an entry of cuts (items only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<serde_json::Map<String, serde_json::Value>>,
@@ -13444,6 +13448,85 @@ impl Validate for WittyInfo {
                     v.validate(&format!("{at}/{i}"))?;
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+/// `WittyInfoSubtitles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoSubtitles {
+    /// `subtitles`
+    pub subtitles: Vec<WittyInfoSubtitle>,
+    /// The .wittyinfo was made for another cut of the video, so its subtitles are not offered while playing.
+    #[serde(rename = "otherCut")]
+    pub other_cut: bool,
+}
+
+impl Validate for WittyInfoSubtitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.subtitles;
+        {
+            let at = &format!("{at}/subtitles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `WittyInfoSubtitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoSubtitle {
+    /// video (inside the video file), beside (a file next to it) or info (inside its .wittyinfo, the only ones that can be changed).
+    pub from: String,
+    /// The file's name, or the track's; may be empty for a track inside the video.
+    pub name: String,
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// full, forced, sdh, easy-read, signs, commentary or karaoke.
+    pub kind: String,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `size`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
+}
+
+impl Validate for WittyInfoSubtitle {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WittyInfoSubtitleEdit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct WittyInfoSubtitleEdit {
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// `kind`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Validate for WittyInfoSubtitleEdit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.language {
+            check::length(v, None, Some(35), &format!("{at}/language"))?;
+        }
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(20), &format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.label {
+            check::length(v, None, Some(200), &format!("{at}/label"))?;
         }
         Ok(())
     }

@@ -478,6 +478,8 @@ pub(crate) struct Entry {
     pub stream: Option<Arc<Stream>>,
     /// The list that joins the parts of a film, removed with the playback.
     list: Option<PathBuf>,
+    /// Files written out for this playback, removed with it.
+    scratch: Option<tempfile::TempDir>,
     stopper: Option<Stopper>,
     /// Closed with the playback, which ends the answers still being sent.
     pub cut: tokio::sync::watch::Sender<bool>,
@@ -509,6 +511,7 @@ impl Entry {
             playing,
             stream: None,
             list: None,
+            scratch: None,
             stopper: None,
             cut: tokio::sync::watch::channel(false).0,
             watch: None,
@@ -532,6 +535,13 @@ impl Entry {
     #[must_use]
     pub(crate) fn replaceable(mut self, yes: bool) -> Entry {
         self.replaceable = yes;
+        self
+    }
+
+    /// Keeps these files for as long as the playback lasts.
+    #[must_use]
+    pub(crate) fn scratch(mut self, scratch: Option<tempfile::TempDir>) -> Entry {
+        self.scratch = scratch;
         self
     }
 

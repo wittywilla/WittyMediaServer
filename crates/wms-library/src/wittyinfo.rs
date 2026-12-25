@@ -107,6 +107,9 @@ pub struct LoadedInfo {
 pub struct InfoSaved {
     /// It was written beside the media; otherwise the server keeps it.
     pub beside: bool,
+    /// Why the server keeps it: `readOnlyLibrary` (never written to), `off` (writing beside media is turned off in
+    /// Settings) or `folder` (it couldn't be written there).
+    pub kept_because: Option<&'static str>,
 }
 
 struct Place {
@@ -362,6 +365,11 @@ impl Library {
         let beside = wittyinfo::may_write(allowed, pl.read_only);
         let target_path = pl.paths.first().cloned();
         let mut wrote = false;
+        let mut kept_because = match (pl.read_only, allowed) {
+            (true, _) => Some("readOnlyLibrary"),
+            (false, false) => Some("off"),
+            _ => None,
+        };
         if beside && let Some(path) = target_path.clone() {
             let (body2, roots) = (body.clone(), pl.roots.clone());
             let loaded = self.info_load(t).await?;
@@ -383,12 +391,13 @@ impl Library {
             match result {
                 Ok(()) => wrote = true,
                 Err(error) => {
+                    kept_because = Some("folder");
                     tracing::warn!(%error, "couldn't write a .wittyinfo beside the media; kept by the server instead")
                 }
             }
         }
         self.keep_info(t, if wrote { Vec::new() } else { body }).await?;
-        Ok(InfoSaved { beside: wrote })
+        Ok(InfoSaved { beside: wrote, kept_because })
     }
 
     async fn keep_info(&self, t: InfoTarget, body: Vec<u8>) -> Result<(), Error> {

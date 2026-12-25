@@ -388,6 +388,37 @@ impl LibrariesApi for App {
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
     }
 
+    async fn list_wittyinfo_subtitles(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+    ) -> Outcome<WittyInfoSubtitles> {
+        Ok(self.wittyinfo_subtitles(&caller, &target, &id).await?.into())
+    }
+
+    async fn get_wittyinfo_subtitle(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        name: String,
+    ) -> Outcome<Response> {
+        Ok(self.wittyinfo_subtitle_file(&caller, &target, &id, &name).await?.into())
+    }
+
+    async fn edit_wittyinfo_subtitle(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        name: String,
+        body: WittyInfoSubtitleEdit,
+    ) -> Outcome<WittyInfo> {
+        let changes = [("language", body.language), ("kind", body.kind), ("label", body.label)];
+        Ok(self.wittyinfo_subtitle_edit(&caller, (&target, &id), &name, changes).await?.into())
+    }
+
     async fn put_wittyinfo_subtitle(
         &self,
         caller: Caller,

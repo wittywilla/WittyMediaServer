@@ -10,7 +10,7 @@ import { mayManage, mayShare, maySave } from '../edit/rules.ts'
 export type About = { page: 'title'; id: string; kind: string } | { page: 'library'; id: string; kind: string }
 
 export type ManageKey =
-  | 'edit' | 'match' | 'refresh' | 'artwork' | 'canvas' | 'markers' | 'intros' | 'save' | 'share' | 'extras'
+  | 'edit' | 'match' | 'refresh' | 'artwork' | 'canvas' | 'markers' | 'subtitles' | 'intros' | 'save' | 'share' | 'extras'
   | 'libraryRefresh' | 'scan' | 'bulk' | 'categories' | 'matches'
 
 // The title pages that are about one film, show or episode (a disc or a home video is one of those).
@@ -68,7 +68,9 @@ export function manageEntries(about: About | null, me: Pick<Account, 'role'> | n
   if (maySave(me)) mine.push('extras')
   if (mine.length) groups.push(mine)
   if (mayManage(me)) {
-    groups.push(['edit', 'match', 'refresh', 'artwork', ...(about.kind === 'show' ? ['markers', 'intros'] as const : ['canvas', 'markers'] as const)])
+    // Subtitles belong to one video: not to a whole show, and a disc has its own.
+    const subtitles = about.kind === 'show' || about.kind === 'disc' ? [] : ['subtitles'] as const
+    groups.push(['edit', 'match', 'refresh', 'artwork', ...(about.kind === 'show' ? ['markers', 'intros'] as const : ['canvas', 'markers'] as const), ...subtitles])
   }
   return groups
 }

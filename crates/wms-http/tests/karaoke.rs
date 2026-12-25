@@ -422,7 +422,8 @@ async fn songs_are_made_ready_ahead_of_time() {
     let (status, all) = rig.call("POST", "/me/karaoke", &rig.token, Some(json!({ "itemIds": [rig.reef] }))).await;
     assert_eq!((status, &all["waiting"], &all["mayChoose"]), (StatusCode::OK, &json!(1), &json!(true)), "{all}");
     // Chosen twice is chosen once.
-    let (_, all) = rig.call("POST", "/me/karaoke", &rig.token, Some(json!({ "itemIds": [rig.reef, rig.lantern] }))).await;
+    let (_, all) =
+        rig.call("POST", "/me/karaoke", &rig.token, Some(json!({ "itemIds": [rig.reef, rig.lantern] }))).await;
     assert_eq!((&all["waiting"], all["songs"].as_array().unwrap().len()), (&json!(2), 2), "{all}");
     assert!(rig.server.app.karaoke_ahead_step().await && rig.server.app.karaoke_ahead_step().await);
     assert!(!rig.server.app.karaoke_ahead_step().await, "nothing is left");

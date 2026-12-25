@@ -3972,6 +3972,15 @@
             "description": "Someone in it, or in one of its episodes."
           },
           {
+            "name": "pictured",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Only photos with this person in them, by a name listPhotoPeople gives. Photos are looked in, the last taken first, unless another sort is asked for."
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -9213,6 +9222,108 @@
         "responses": {
           "204": {
             "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/karaoke": {
+      "get": {
+        "operationId": "getKaraokeAhead",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "The songs you chose to have ready to sing to, and how far they are.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeAhead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "chooseKaraokeAhead",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Have songs made ready to sing to, one after another while nobody plays anything.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaraokeChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All you chose, these among them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaraokeAhead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearKaraokeAhead",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Empty your list. What was made stays until its space is needed.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "Emptied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/karaoke/{itemId}": {
+      "delete": {
+        "operationId": "removeKaraokeAhead",
+        "tags": [
+          "karaoke"
+        ],
+        "summary": "Take a song off your list.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken off."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -19595,6 +19706,41 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/photos/people": {
+      "get": {
+        "operationId": "listPhotoPeople",
+        "tags": [
+          "photos"
+        ],
+        "summary": "Who is in the photos, by the names a photo program wrote into the files. The server looks for no faces.",
+        "description": "Whoever is in the most photos comes first. Their photos come from browseTitles with pictured.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people; none when no file names any.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPeople"
                 }
               }
             }
@@ -37383,6 +37529,96 @@
           }
         }
       },
+      "KaraokeChoice": {
+        "type": "object",
+        "required": [
+          "itemIds"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "Songs, albums or artists."
+          }
+        }
+      },
+      "KaraokeAhead": {
+        "type": "object",
+        "required": [
+          "songs",
+          "waiting",
+          "ready",
+          "failed",
+          "most",
+          "full",
+          "mayChoose"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeAheadSong"
+            },
+            "description": "In the order they are made."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "most": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many songs can wait at once."
+          },
+          "full": {
+            "type": "boolean",
+            "description": "The space for karaoke versions is used up. The songs that wait go on when there is room again."
+          },
+          "mayChoose": {
+            "type": "boolean",
+            "description": "False where only an administrator may, or nobody."
+          }
+        }
+      },
+      "KaraokeAheadSong": {
+        "type": "object",
+        "required": [
+          "song",
+          "state",
+          "message"
+        ],
+        "properties": {
+          "song": {
+            "$ref": "#/components/schemas/MusicSong"
+          },
+          "state": {
+            "type": "string",
+            "description": "waiting, making, ready, cleared (made, and removed since to make room) or failed."
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of the song being made, 0 to 100, when known."
+          },
+          "message": {
+            "type": "string",
+            "description": "Why it could not be made; empty otherwise."
+          }
+        }
+      },
       "KaraokePart": {
         "type": "object",
         "description": "One thing to play.",
@@ -48444,6 +48680,41 @@
           }
         }
       },
+      "PhotoPeople": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoPerson"
+            }
+          }
+        }
+      },
+      "PhotoPerson": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "photos"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/Pictures"
+          }
+        }
+      },
       "PhotoRotate": {
         "type": "object",
         "required": [
@@ -49838,6 +50109,13 @@
           "takenAt": {
             "type": "string",
             "description": "By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who is in it, by the names a photo program wrote into the file."
           },
           "cameraMake": {
             "type": "string"

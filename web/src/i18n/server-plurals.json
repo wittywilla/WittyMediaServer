@@ -35,6 +35,7 @@
   "{count} new crash report": "{count} new crash reports",
   "{count} new film in {place}": "{count} new films in {place}",
   "{count} new title in {place}": "{count} new titles in {place}",
+  "{count} photo": "{count} photos",
   "{count} picked": "{count} picked",
   "{count} picture belonging to no title is in the artwork folder.": "{count} pictures belonging to no title are in the artwork folder.",
   "{count} picture is missing from the artwork folder, so those titles show a blank.": "{count} pictures are missing from the artwork folder, so those titles show a blank.",

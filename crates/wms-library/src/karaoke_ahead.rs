@@ -80,7 +80,8 @@ impl Library {
     pub async fn karaoke_choose(&self, viewer: &Viewer, wanted: Vec<i64>) -> Result<usize, Error> {
         let viewer = viewer.clone();
         let of = viewer.account.id;
-        let found = self.db
+        let found = self
+            .db
             .read(move |c| {
                 let all = fill(c, &viewer, &wanted)?;
                 Ok::<_, Error>(heard(c, &viewer, &all)?.into_iter().map(|s| s.id).collect::<Vec<_>>())
@@ -129,8 +130,7 @@ impl Library {
 
     /// Notes what became of a song, for everybody who chose it.
     pub async fn karaoke_note(&self, song: i64, state: Ahead, reason: &str) -> Result<(), Error> {
-        let (sql, reason) =
-            ("UPDATE karaoke_ahead SET state = ?2, reason = ?3 WHERE item_id = ?1", reason.to_owned());
+        let (sql, reason) = ("UPDATE karaoke_ahead SET state = ?2, reason = ?3 WHERE item_id = ?1", reason.to_owned());
         self.db.write(move |tx| Ok::<_, Error>(tx.execute(sql, params![song, state.word(), reason])?)).await?;
         Ok(())
     }

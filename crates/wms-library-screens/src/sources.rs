@@ -1001,34 +1001,32 @@ impl LibrarySources {
             Some(item)
         });
         let daily: Vec<ws::Item> = daily.collect();
-        let shown = mixes
-            .into_iter()
-            .map(|mix| {
-                let id = mix.seed.to_string();
-                let mut item = ws::Item {
-                    id: id.clone(),
-                    kind: "mix".into(),
-                    title: mix.title,
-                    subtitle: mix.artists.join(", "),
-                    ..ws::Item::default()
-                };
-                if let Some(picture) = mix.picture {
-                    let url = format!("/api/v2/pictures/{picture}-poster");
-                    item.images.insert("poster".into(), url.clone());
-                    item.images.insert("square".into(), url);
-                }
-                if !no_play {
-                    let action = ws::Action::play(id).with("radio", true);
-                    item.action = Some(action.clone());
-                    item.actions = vec![ws::ItemAction {
-                        id: "play".into(),
-                        label: "Play".into(),
-                        action: Some(action),
-                        ..ws::ItemAction::default()
-                    }];
-                }
-                item
-            });
+        let shown = mixes.into_iter().map(|mix| {
+            let id = mix.seed.to_string();
+            let mut item = ws::Item {
+                id: id.clone(),
+                kind: "mix".into(),
+                title: mix.title,
+                subtitle: mix.artists.join(", "),
+                ..ws::Item::default()
+            };
+            if let Some(picture) = mix.picture {
+                let url = format!("/api/v2/pictures/{picture}-poster");
+                item.images.insert("poster".into(), url.clone());
+                item.images.insert("square".into(), url);
+            }
+            if !no_play {
+                let action = ws::Action::play(id).with("radio", true);
+                item.action = Some(action.clone());
+                item.actions = vec![ws::ItemAction {
+                    id: "play".into(),
+                    label: "Play".into(),
+                    action: Some(action),
+                    ..ws::ItemAction::default()
+                }];
+            }
+            item
+        });
         Ok(cut(daily.into_iter().chain(shown).collect(), &req))
     }
 

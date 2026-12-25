@@ -96,8 +96,6 @@ pub use browse_music::{
     Album, AlbumQuery, AlbumSort, Artist, ArtistPage, DailyMix, FrontMix, Listing, Mix, MusicHome, Song, SongQuery,
     SongSort, SongView,
 };
-pub use photos::PhotoPerson;
-pub use karaoke_ahead::{Ahead, AheadSong, MAX_AHEAD};
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
@@ -134,6 +132,7 @@ pub use history_file::{Kept, TakenIn};
 pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
+pub use karaoke_ahead::{Ahead, AheadSong, MAX_AHEAD};
 pub use links::{Attached, Link};
 pub use logos::LogoRows;
 pub use matching::{
@@ -150,6 +149,7 @@ pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
+pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{

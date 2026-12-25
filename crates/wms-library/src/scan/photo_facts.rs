@@ -251,9 +251,8 @@ fn keep(c: &Connection, of: &Source, f: &PhotoFacts) -> Result<(), Error> {
         ],
     )?;
     c.execute("DELETE FROM photo_people WHERE item_id = ?1", [of.item])?;
-    let mut name = c.prepare_cached(
-        "INSERT OR IGNORE INTO photo_people (item_id, name) SELECT id, ?2 FROM items WHERE id = ?1",
-    )?;
+    let mut name =
+        c.prepare_cached("INSERT OR IGNORE INTO photo_people (item_id, name) SELECT id, ?2 FROM items WHERE id = ?1")?;
     for person in &f.people {
         name.execute(params![of.item, person])?;
     }

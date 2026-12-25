@@ -10934,6 +10934,81 @@ impl Validate for ItemPage {
     }
 }
 
+/// `KaraokeChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KaraokeChoice {
+    /// Songs, albums or artists.
+    #[serde(rename = "itemIds")]
+    pub item_ids: Vec<String>,
+}
+
+impl Validate for KaraokeChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.item_ids;
+        check::count(v.len(), Some(1), Some(500), &format!("{at}/itemIds"))?;
+
+        Ok(())
+    }
+}
+
+/// `KaraokeAhead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeAhead {
+    /// In the order they are made.
+    pub songs: Vec<KaraokeAheadSong>,
+    /// `waiting`
+    pub waiting: i32,
+    /// `ready`
+    pub ready: i32,
+    /// `failed`
+    pub failed: i32,
+    /// How many songs can wait at once.
+    pub most: i32,
+    /// The space for karaoke versions is used up. The songs that wait go on when there is room again.
+    pub full: bool,
+    /// False where only an administrator may, or nobody.
+    #[serde(rename = "mayChoose")]
+    pub may_choose: bool,
+}
+
+impl Validate for KaraokeAhead {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.songs;
+        {
+            let at = &format!("{at}/songs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `KaraokeAheadSong`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KaraokeAheadSong {
+    /// `song`
+    pub song: MusicSong,
+    /// waiting, making, ready, cleared (made, and removed since to make room) or failed.
+    pub state: String,
+    /// Of the song being made, 0 to 100, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<i32>,
+    /// Why it could not be made; empty otherwise.
+    pub message: String,
+}
+
+impl Validate for KaraokeAheadSong {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.song;
+        v.validate(&format!("{at}/song"))?;
+
+        Ok(())
+    }
+}
+
 /// One thing to play.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KaraokePart {
@@ -24489,6 +24564,50 @@ impl Validate for PersonServiceId {
     }
 }
 
+/// `PhotoPeople`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhotoPeople {
+    /// `people`
+    pub people: Vec<PhotoPerson>,
+}
+
+impl Validate for PhotoPeople {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.people;
+        {
+            let at = &format!("{at}/people");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `PhotoPerson`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhotoPerson {
+    /// `name`
+    pub name: String,
+    /// `photos`
+    pub photos: i32,
+    /// `pictures`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Pictures>,
+}
+
+impl Validate for PhotoPerson {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.pictures {
+            v.validate(&format!("{at}/pictures"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `PhotoRotate`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26408,6 +26527,9 @@ pub struct PhotoDetails {
     #[serde(rename = "takenAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken_at: Option<String>,
+    /// Who is in it, by the names a photo program wrote into the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<String>>,
     /// `cameraMake`
     #[serde(rename = "cameraMake")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36455,6 +36577,9 @@ pub struct BrowseTitlesQuery {
     /// Someone in it, or in one of its episodes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// Only photos with this person in them, by a name listPhotoPeople gives. Photos are looked in, the last taken first, unless another sort is asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictured: Option<String>,
     /// `sort`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<BrowseOrder>,
@@ -36527,6 +36652,9 @@ impl Validate for BrowseTitlesQuery {
         }
         if let Some(v) = &self.service {
             check::length(v, None, Some(80), &format!("{at}/service"))?;
+        }
+        if let Some(v) = &self.pictured {
+            check::length(v, None, Some(120), &format!("{at}/pictured"))?;
         }
         if let Some(v) = &self.sort {
             v.validate(&format!("{at}/sort"))?;
@@ -38823,6 +38951,21 @@ pub struct GetPersonPhotoQuery {
 }
 
 impl Validate for GetPersonPhotoQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listPhotoPeople` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListPhotoPeopleQuery {
+    /// `library`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for ListPhotoPeopleQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }

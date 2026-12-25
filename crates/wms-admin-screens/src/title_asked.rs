@@ -149,14 +149,14 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str, found: Opti
         // Without words yet, there is only the form.
         let words = if words.is_empty() { None } else { Some(typed(words)?) };
         if let Some(words) = words {
-        s.push(text("found-for", "title", &format!("Titles with \"{}\"", isolate(&words))));
-        s.push(list(
-            "found",
-            "",
-            "server.profileAskedFound",
-            json!({"account": id, "words": found}),
-            "No title has that in its name.",
-        ));
+            s.push(text("found-for", "title", &format!("Titles with \"{}\"", isolate(&words))));
+            s.push(list(
+                "found",
+                "",
+                "server.profileAskedFound",
+                json!({"account": id, "words": found}),
+                "No title has that in its name.",
+            ));
         }
         s.push(look_for(id, request));
         s.push(links("back", "", vec![go("asked", "What was asked for", "", &format!("profiles/{id}/asked"), "user")]));

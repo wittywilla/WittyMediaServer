@@ -1332,6 +1332,26 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "stems", stem])?, None::<&()>).await
     }
 
+    /// The songs you chose to have ready to sing to, and how far they are.
+    pub async fn get_karaoke_ahead(&self) -> Result<KaraokeAhead, Error> {
+        self.send(Method::GET, path(&["me", "karaoke"])?, None::<&()>).await
+    }
+
+    /// Have songs made ready to sing to, one after another while nobody plays anything.
+    pub async fn choose_karaoke_ahead(&self, body: &KaraokeChoice) -> Result<KaraokeAhead, Error> {
+        self.send(Method::POST, path(&["me", "karaoke"])?, Some(body)).await
+    }
+
+    /// Empty your list. What was made stays until its space is needed.
+    pub async fn clear_karaoke_ahead(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "karaoke"])?, None::<&()>).await
+    }
+
+    /// Take a song off your list.
+    pub async fn remove_karaoke_ahead(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "karaoke", item_id])?, None::<&()>).await
+    }
+
     /// The ways of taking the voice out, and what the karaoke made takes.
     pub async fn get_karaoke_status(&self) -> Result<KaraokeStatus, Error> {
         self.send(Method::GET, path(&["karaoke", "status"])?, None::<&()>).await
@@ -2877,6 +2897,11 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_person_photo_path(&self, person_id: &str, query: &GetPersonPhotoQuery) -> Result<String, Error> {
         with_query(path(&["people", person_id, "photo"])?, query)
+    }
+
+    /// Who is in the photos, by the names a photo program wrote into the files. The server looks for no faces.
+    pub async fn list_photo_people(&self, query: &ListPhotoPeopleQuery) -> Result<PhotoPeople, Error> {
+        self.send(Method::GET, with_query(path(&["photos", "people"])?, query)?, None::<&()>).await
     }
 
     /// Delete a photo, or a video in a photo library, with its files.

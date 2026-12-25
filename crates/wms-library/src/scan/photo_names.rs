@@ -52,11 +52,11 @@ fn said(e: &BytesStart<'_>, regions: &mut [Region], all: &mut Vec<String>) {
 }
 
 /// One thing said, as an attribute or as an element's words.
-fn tell(what: &[u8], value: &str, regions: &mut [Region], all: &mut Vec<String>) {
+fn tell(what: &str, value: &str, regions: &mut [Region], all: &mut Vec<String>) {
     match (what, regions.last_mut()) {
-        (b"mwg-rs:Name", Some(region)) => region.name = Some(value.to_owned()),
-        (b"mwg-rs:Type", Some(region)) => region.kind = Some(value.to_owned()),
-        (b"MPReg:PersonDisplayName", _) => add(all, value),
+        ("mwg-rs:Name", Some(region)) => region.name = Some(value.to_owned()),
+        ("mwg-rs:Type", Some(region)) => region.kind = Some(value.to_owned()),
+        ("MPReg:PersonDisplayName", _) => add(all, value),
         _ => {}
     }
 }
@@ -64,19 +64,19 @@ fn tell(what: &[u8], value: &str, regions: &mut [Region], all: &mut Vec<String>)
 /// The people named in one block of notes. What can't be read ends it; the names before that stay.
 fn in_notes(notes: &str, all: &mut Vec<String>) {
     let mut reader = Reader::from_str(notes);
-    let (mut path, mut regions, mut words): (Vec<Vec<u8>>, Vec<Region>, String) = Default::default();
+    let (mut path, mut regions, mut words): (Vec<String>, Vec<Region>, String) = Default::default();
     loop {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
-                if e.name().as_ref() == b"rdf:li" {
+                if e.name().as_ref() == "rdf:li" {
                     regions.push(Region::default());
                 }
                 said(&e, &mut regions, all);
-                path.push(e.name().as_ref().to_vec());
+                path.push(e.name().as_ref().to_owned());
                 words.clear();
             }
             Ok(Event::Empty(e)) => {
-                let own = e.name().as_ref() == b"rdf:li";
+                let own = e.name().as_ref() == "rdf:li";
                 if own {
                     regions.push(Region::default());
                 }
@@ -85,17 +85,16 @@ fn in_notes(notes: &str, all: &mut Vec<String>) {
                     close(all, regions.pop());
                 }
             }
-            Ok(Event::Text(t)) => words.push_str(&t.decode().unwrap_or_default()),
-            Ok(Event::GeneralRef(r)) => match (r.resolve_char_ref(), r.decode()) {
+            Ok(Event::Text(t)) => words.push_str(t.as_ref()),
+            Ok(Event::GeneralRef(r)) => match (r.resolve_char_ref(), r.as_ref()) {
                 (Ok(Some(c)), _) => words.push(c),
-                (_, Ok(name)) => words.push_str(quick_xml::escape::resolve_predefined_entity(&name).unwrap_or(" ")),
-                _ => {}
+                (_, name) => words.push_str(quick_xml::escape::resolve_predefined_entity(name).unwrap_or(" ")),
             },
             Ok(Event::End(e)) => {
                 path.pop();
                 let name = e.name();
-                if name.as_ref() == b"rdf:li" {
-                    if path.iter().rev().nth(1).is_some_and(|p| p == b"Iptc4xmpExt:PersonInImage") {
+                if name.as_ref() == "rdf:li" {
+                    if path.iter().rev().nth(1).is_some_and(|p| p == "Iptc4xmpExt:PersonInImage") {
                         add(all, &words);
                     }
                     close(all, regions.pop());
@@ -111,9 +110,8 @@ fn in_notes(notes: &str, all: &mut Vec<String>) {
 }
 
 fn look_through(bytes: &[u8], all: &mut Vec<String>) {
-    let find = |from: usize, what: &[u8]| {
-        bytes.get(from..)?.windows(what.len()).position(|w| w == what).map(|at| from + at)
-    };
+    let find =
+        |from: usize, what: &[u8]| bytes.get(from..)?.windows(what.len()).position(|w| w == what).map(|at| from + at);
     let mut from = 0;
     // A file has one block, and at most a second that a program added.
     for _ in 0..3 {

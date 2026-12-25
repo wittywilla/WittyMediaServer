@@ -3077,6 +3077,35 @@ export interface ItemPage {
   nextCursor?: string
 }
 
+export interface KaraokeChoice {
+  /** Songs, albums or artists. */
+  itemIds: string[]
+}
+
+export interface KaraokeAhead {
+  /** In the order they are made. */
+  songs: KaraokeAheadSong[]
+  waiting: number
+  ready: number
+  failed: number
+  /** How many songs can wait at once. */
+  most: number
+  /** The space for karaoke versions is used up. The songs that wait go on when there is room again. */
+  full: boolean
+  /** False where only an administrator may, or nobody. */
+  mayChoose: boolean
+}
+
+export interface KaraokeAheadSong {
+  song: MusicSong
+  /** waiting, making, ready, cleared (made, and removed since to make room) or failed. */
+  state: string
+  /** Of the song being made, 0 to 100, when known. */
+  progress?: number
+  /** Why it could not be made; empty otherwise. */
+  message: string
+}
+
 /** One thing to play. */
 export interface KaraokePart {
   /** vocals, instrumental, drums, bass, other or full. */
@@ -6584,6 +6613,16 @@ export interface PersonServiceId {
   id: string
 }
 
+export interface PhotoPeople {
+  people: PhotoPerson[]
+}
+
+export interface PhotoPerson {
+  name: string
+  photos: number
+  pictures?: Pictures
+}
+
 export interface PhotoRotate {
   /** How far to turn it from how it stands, clockwise: a multiple of 90. */
   degrees: number
@@ -7043,6 +7082,8 @@ export interface PhotoDetails {
   rotation: number
   /** By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone. */
   takenAt?: string
+  /** Who is in it, by the names a photo program wrote into the file. */
+  people?: string[]
   cameraMake?: string
   cameraModel?: string
   lens?: string
@@ -9990,6 +10031,9 @@ export const LIMITS = {
   LinkInput: {
     label: { maxLength: 80 },
   },
+  KaraokeChoice: {
+    itemIds: { minItems: 1, maxItems: 500 },
+  },
   Library: {
     titles: { minimum: 0 },
   },
@@ -10851,6 +10895,8 @@ export interface BrowseTitlesQuery {
   service?: string
   /** Someone in it, or in one of its episodes. */
   person?: string
+  /** Only photos with this person in them, by a name listPhotoPeople gives. Photos are looked in, the last taken first, unless another sort is asked for. */
+  pictured?: string
   sort?: BrowseOrder
   /** The other way round. */
   reverse?: boolean
@@ -11649,6 +11695,11 @@ export interface SearchPeopleQuery {
 export interface GetPersonPhotoQuery {
   /** The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept. */
   w?: number
+}
+
+/** What `listPhotoPeople` can be asked. */
+export interface ListPhotoPeopleQuery {
+  library?: string
 }
 
 /** What `getItemNeighbours` can be asked. */
@@ -12840,6 +12891,18 @@ export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob 
 /** Remove an uploaded part of a song. */
 export const deleteStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/stems/${segment(stem)}`, undefined, options)
 
+/** The songs you chose to have ready to sing to, and how far they are. */
+export const getKaraokeAhead = (http: Http, options?: Options): Promise<KaraokeAhead> => http.json('GET', '/me/karaoke', undefined, options)
+
+/** Have songs made ready to sing to, one after another while nobody plays anything. */
+export const chooseKaraokeAhead = (http: Http, body: KaraokeChoice, options?: Options): Promise<KaraokeAhead> => http.json('POST', '/me/karaoke', body, options)
+
+/** Empty your list. What was made stays until its space is needed. */
+export const clearKaraokeAhead = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/karaoke', undefined, options)
+
+/** Take a song off your list. */
+export const removeKaraokeAhead = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/me/karaoke/${segment(itemId)}`, undefined, options)
+
 /** The ways of taking the voice out, and what the karaoke made takes. */
 export const getKaraokeStatus = (http: Http, options?: Options): Promise<KaraokeStatus> => http.json('GET', '/karaoke/status', undefined, options)
 
@@ -13770,6 +13833,9 @@ export const getPersonPhotoPath = (personId: string, query?: GetPersonPhotoQuery
 
 /** A person's picture. */
 export const getPersonPhoto = (http: Http, personId: string, query?: GetPersonPhotoQuery, options?: Options): Promise<Response> => http.raw('GET', getPersonPhotoPath(personId, query), undefined, options)
+
+/** Who is in the photos, by the names a photo program wrote into the files. The server looks for no faces. */
+export const listPhotoPeople = (http: Http, query?: ListPhotoPeopleQuery, options?: Options): Promise<PhotoPeople> => http.json('GET', `/photos/people${search(query)}`, undefined, options)
 
 /** Delete a photo, or a video in a photo library, with its files. */
 export const deletePhotoFile = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/photos/${segment(itemId)}/file`, undefined, options)

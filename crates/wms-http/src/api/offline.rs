@@ -303,7 +303,9 @@ impl OfflineApi for App {
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {
         // Without what is lent for a while: a copy would outlast it.
-        let viewer = &wms_core::Viewer { limits: caller.viewer()?.limits.without_lent(), ..caller.viewer()?.clone() };
+        let mut viewer = caller.viewer()?.clone();
+        viewer.limits = viewer.limits.without_lent();
+        let viewer = &viewer;
         let allowed = viewer.limits.can(Feature::Downloads);
         let may_see = viewer.limits.can(Feature::SeePlaces);
         let mut items = Vec::with_capacity(body.items.len());

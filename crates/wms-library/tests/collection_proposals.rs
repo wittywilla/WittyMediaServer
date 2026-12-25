@@ -80,7 +80,8 @@ async fn suggestions_respect_limits_and_wait_for_a_yes() {
     assert!(matches!(library.make_proposed_collection(&admin, "season:christmas").await, Err(Error::NotFound)));
     assert!(library.collection_proposals(&admin).await.unwrap().is_empty());
 
-    // Someone who may not see the library isn't told of the collections at all.
+    // Someone else, who may see none of it, isn't told of the collections at all.
+    other.account.id += 1;
     other.limits.blocked.items.extend([1, 2, 3, 4, 5]);
     assert!(library.collections(&other).await.unwrap().is_empty());
 }

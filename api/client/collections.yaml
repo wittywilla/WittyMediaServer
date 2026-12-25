@@ -408,7 +408,7 @@ components:
         id: { type: string }
         title: { type: string }
         year: { type: integer, format: int32 }
-        posterId: { type: string, description: Its poster, when it has one. }
+        posterId: { type: string, description: 'Its poster, when it has one.' }
     CollectionProposal:
       type: object
       required: [key, kind, name, count, movies]

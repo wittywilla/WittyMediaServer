@@ -269,6 +269,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_reactions", HISTORY),
     ("wishes", HISTORY),
     ("title_notes", HISTORY),
+    // The music each account is woken by.
+    ("morning_music", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

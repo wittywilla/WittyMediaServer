@@ -509,6 +509,7 @@ async fn start(
     let together_tasks = together.start();
     remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
     let home = notify.home().clone();
+    tokio::spawn(commands::morning::watch(core.clone(), library.clone(), together.clone(), notify.clone()));
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).server_screens();
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.

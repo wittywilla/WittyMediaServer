@@ -46,6 +46,7 @@ mod module_covers;
 mod module_describe;
 mod module_rating;
 mod modules;
+mod morning;
 mod music_files;
 mod music_links;
 mod neighbours;
@@ -115,6 +116,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs, picture_path};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use morning::{Morning, MorningDays, may_have_morning};
 pub use disc_places::{DiscPlace, MAX_DISC_WORDS};
 pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES, next_title, title_route};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
@@ -336,6 +338,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0039_disc_places.sql"),
     include_str!("../migrations/0040_photo_days.sql"),
     include_str!("../migrations/0041_list_order.sql"),
+    include_str!("../migrations/0042_morning_music.sql"),
 ];
 
 /// Seconds since 1970.

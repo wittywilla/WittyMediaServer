@@ -76,7 +76,8 @@ fn facts(file: &ItemFile) -> Vec<(&'static str, &'static str, String)> {
     let mut out = Vec::new();
     if let Some((s, v)) = picture.and_then(|s| Some((s, s.video.as_ref()?))) {
         out.push(("picture", "Picture", format!("{} \u{d7} {} \u{b7} {}", v.width, v.height, codec(&s.codec))));
-        let range = dynamic_range_name(s).unwrap_or_else(|| if picture_range(s).is_hdr() { "HDR" } else { "Standard" }.into());
+        let range =
+            dynamic_range_name(s).unwrap_or_else(|| if picture_range(s).is_hdr() { "HDR" } else { "Standard" }.into());
         out.push(("range", "Colour range", range));
         if let Some((n, d)) = v.frame_rate.filter(|(n, d)| *n > 0 && *d > 0) {
             let rate = f64::from(n) / f64::from(d);
@@ -154,7 +155,8 @@ impl LibrarySources {
         let mut sides = Vec::new();
         for (side, id, file) in [("a", a, &one), ("b", b, &two)] {
             let path = std::path::Path::new(&file.path);
-            let named = |part: Option<&std::ffi::OsStr>| part.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let named =
+                |part: Option<&std::ffi::OsStr>| part.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let name = isolate(&named(path.file_name()));
             let folder = isolate(&named(path.parent().and_then(|p| p.file_name())));
             let part = |what: &str| format!("{side}-{what}");
@@ -177,7 +179,11 @@ impl LibrarySources {
             sides.push(ws::Section {
                 children: vec![
                     section(&part("name"), "Text", json!({"text": name, "role": "heading", "format": "plain"})),
-                    section(&part("folder"), "Text", json!({"text": format!("In the folder {folder}"), "role": "caption", "format": "plain"})),
+                    section(
+                        &part("folder"),
+                        "Text",
+                        json!({"text": format!("In the folder {folder}"), "role": "caption", "format": "plain"}),
+                    ),
                     section(&part("frame"), "Image", frame),
                     side_by_side(
                         &part("buttons"),

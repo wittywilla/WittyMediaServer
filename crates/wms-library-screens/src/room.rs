@@ -239,7 +239,11 @@ pub(crate) fn declaration() -> ws::ModuleUi {
     ws::ModuleUi {
         sdui: ws::VERSION,
         module: wms_screens::SERVER.into(),
-        sources: vec![source("server.roomTitles", "Titles that could go"), source("server.roomHeld", "Titles held"), source("server.roomCopy", "What is in a copy")],
+        sources: vec![
+            source("server.roomTitles", "Titles that could go"),
+            source("server.roomHeld", "Titles held"),
+            source("server.roomCopy", "What is in a copy"),
+        ],
         commands: vec![
             command("room.pick", "Pick it", "Picks a title to make room with (item)."),
             command("room.leave", "Don't pick it", "Leaves a picked title (item)."),

@@ -36312,6 +36312,9 @@ pub struct GetItemFrameQuery {
     /// `width`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<i32>,
+    /// As width: a page asks for each of its pictures by this name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<i32>,
 }
 
 impl Validate for GetItemFrameQuery {

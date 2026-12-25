@@ -129,6 +129,9 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     if ask.viewer.account.role != wms_core::Role::Guest {
         let last = places.len() - 1;
         places.insert(last, go("wishes", "Wishes", "Ask for something that isn't here", "wishes/mine", "star"));
+        if ask.viewer.limits.can(wms_core::Feature::RemoteControl) {
+            places.insert(last, go("morning", "Morning music", "Music that wakes you", "morning/music", "music"));
+        }
     }
     if adult {
         let last = places.len() - 1;

@@ -10817,6 +10817,8 @@ export interface PublishScreenDraftQuery {
 export interface GetItemFrameQuery {
   at: number
   width?: number
+  /** As width: a page asks for each of its pictures by this name. */
+  w?: number
 }
 
 /** What `listFolder` can be asked. */

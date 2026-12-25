@@ -8,6 +8,7 @@ use jiff::civil::{DateTime, Weekday};
 use wms_core::{Feature, Viewer};
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 
+use crate::browse_music::{SongQuery, SongSort, SongView};
 use crate::queue::expand;
 use crate::{Error, Library, collections};
 
@@ -204,10 +205,14 @@ impl Library {
 
     /// The songs of a choice that this person may play, in order. The liked ones are mixed anew each time.
     pub async fn morning_songs(&self, viewer: &Viewer, play: &str) -> Result<Vec<i64>, Error> {
-        let mut songs = if play == "liked" {
-            let mut liked = self.liked_songs(viewer, None).await?;
-            fastrand::shuffle(&mut liked);
-            liked
+        let mut songs: Vec<i64> = if play == "liked" {
+            let query = SongQuery {
+                view: SongView::Liked,
+                sort: Some(SongSort::Random),
+                limit: Some(MOST_SONGS as u32),
+                ..SongQuery::default()
+            };
+            self.songs(viewer, query).await?.rows.into_iter().map(|s| s.id).collect()
         } else {
             let Some((kind, id)) = play.split_once(':') else { return Ok(Vec::new()) };
             let Ok(id) = id.parse::<i64>() else { return Ok(Vec::new()) };
@@ -239,7 +244,7 @@ impl Library {
         if !self.liked_songs(viewer, None).await?.is_empty() {
             out.push(("liked".to_owned(), "Songs you like".to_owned()));
         }
-        let libraries: Vec<i64> = self.libraries(viewer).await?.iter().map(|l| l.library.id).collect();
+        let libraries: Vec<i64> = self.core.libraries(viewer).await?.iter().map(|l| l.id).collect();
         let lists = self.playlists(viewer, &libraries).await?;
         out.extend(lists.into_iter().map(|l| (format!("list:{}", l.id), l.name)));
         let home = self.music_home(viewer, None).await?;

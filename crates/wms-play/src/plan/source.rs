@@ -100,7 +100,8 @@ fn video_view((position, s): (u32, &StreamInfo)) -> VideoView {
         level: s.level,
         width: f.width,
         height: f.height,
-        fps: f.frame_rate.filter(|(_, d)| *d > 0).map(|(n, d)| n as f64 / d as f64),
+        // An old probe may have kept the ticks of the file's clock for its rate, which says nothing of it.
+        fps: f.frame_rate.filter(|(n, d)| *d > 0 && n / d <= 1000).map(|(n, d)| n as f64 / d as f64),
         bit_depth: f.bit_depth.unwrap_or(8),
         fine_colour: f
             .pixel_format

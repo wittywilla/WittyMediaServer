@@ -3,7 +3,6 @@
 // The pages Settings has of its own, by the last part of their address: one line each. Which of them the menu lists, in
 // which group, under which words and icon, is the SDK's settings menu (sdui/settingsMenu.ts), the same in every app.
 import { lazy, type ComponentType } from 'react'
-import { Navigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import type { Account } from '../api/client.generated'
 import { LegalSettings } from '../Legal'
@@ -36,7 +35,9 @@ const all = () => true
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })))
 
 // A page the server draws, the same in every app.
-const drawn = (id: string): ComponentType => function Drawn() { return <Navigate to={`/page/${encodeURIComponent(id)}`} replace /> }
+// A page the server draws stays among the settings, with their side list and the way back.
+const ScreenPage = lazy(() => import('../screens/ScreenPage'))
+const drawn = (id: string): ComponentType => function Drawn() { return <ScreenPage key={id} page={id} params={{}} /> }
 
 export const PAGES: Page[] = [
   // Yours
@@ -71,8 +72,8 @@ export const PAGES: Page[] = [
   { slug: 'metadata', title: () => t('Metadata and artwork'), shown: admin, page: named(() => import('./server/Metadata'), 'Metadata'), words: () => t('posters details sources keys metadata folder anime titles') },
   { slug: 'playback', title: () => t('Playback'), shown: admin, page: named(() => import('./server/Playback'), 'Playback'), words: () => t('resume next episode auto skip intros credits content filters') },
   { slug: 'autoskip', group: 'yours', icon: 'Skip', title: () => t('Auto skip and content filters'), shown: all, page: named(() => import('./server/AutoSkip'), 'AutoSkip'), words: () => t('skip intros credits recaps filters') },
-  { slug: 'transcoding', title: () => t('Live transcoding'), shown: admin, page: named(() => import('./server/Transcoding'), 'Transcoding'), words: () => t('convert while playing graphics chip hardware quality codec') },
-  { slug: 'library-transcoding', title: () => t('Library transcoding'), shown: admin, page: named(() => import('./server/LibraryTranscoding'), 'LibraryTranscoding'), words: () => t('convert the library ahead of time space saved originals') },
+  { slug: 'transcoding', title: () => t('Converting while you watch'), shown: admin, page: named(() => import('./server/Transcoding'), 'Transcoding'), words: () => t('convert while playing graphics chip hardware quality codec') },
+  { slug: 'library-transcoding', title: () => t('Converting your library'), shown: admin, page: named(() => import('./server/LibraryTranscoding'), 'LibraryTranscoding'), words: () => t('convert the library ahead of time space saved originals') },
   { slug: 'library-health', group: 'server', icon: 'Activity', title: () => t('Library health'), shown: admin, page: named(() => import('./server/LibraryHealth'), 'LibraryHealth'), words: () => t('missing files broken unmatched duplicates') },
   { slug: 'missing', group: 'server', icon: 'Calendar', title: () => t('Missing episodes'), shown: admin, page: drawn('coming/missing'), words: () => t('episodes that came out and are not here') },
   { slug: 'room', group: 'server', icon: 'Folder', title: () => t('Make room'), shown: admin, page: drawn('room/make'), words: () => t('free space delete biggest not watched duplicates holding folder') },

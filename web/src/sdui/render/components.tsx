@@ -264,6 +264,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     )
   }
   const channel = style === 'channel'
+  const faced = channel && !p.image && !!(text.title || text.number)
   // A shell may draw a game's picture its own way (WittyPlay's Game pictures: fitted, or in its case); null keeps the picture as sent.
   const gameArt = useContext(GameArtContext)
   const art = gameArt && p.kind === 'game' && p.itemId
@@ -275,9 +276,9 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
       <div className="poster">
         {art ?? (p.form && FORMS[p.form]
           ? <GameForm name={p.form} colour={p.formColour}><Picture image={p.image} kind={p.kind} icon={p.icon} title={gameName?.main || p.title} /></GameForm>
-          : channel && !p.image && (p.now?.title || text.number)
-          // A channel with no picture of what is on says it in words: never an empty box.
-          ? <span className="sdui-ch-face" aria-hidden="true">{text.number && <small>{text.number}</small>}<b className="sdui-clamp" style={clamp(3)}>{p.now?.title || text.title}</b></span>
+          : faced
+          // A channel with no picture of what is on says who it is in words: never an empty box. What is on is below.
+          ? <span className="sdui-ch-face" aria-hidden="true">{text.number && <small>{text.number}</small>}<b className="sdui-clamp" style={clamp(3)}>{text.title}</b></span>
           : <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />)}
         {badges.length > 0 && <span className="sdui-badges" data-part="badges">{badges}</span>}
         {text.unwatched && <span className="badge count" aria-hidden="true" data-part="unwatched">{text.unwatched}</span>}
@@ -288,7 +289,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
       </div>
       {/* A long name gets a second line: names that begin alike are told apart by their ends. */}
       {(text.title || text.number) && (
-        <div className="title sdui-clamp" style={clamp(lines.title && (text.title?.length ?? 0) > 22 ? Math.max(2, lines.title) : lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
+        <div className={'title sdui-clamp' + (faced ? ' sr-only' : '')} style={clamp(lines.title && (text.title?.length ?? 0) > 22 ? Math.max(2, lines.title) : lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
           {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title">{gameName ? gameName.main : text.title}</span>}
         </div>
       )}

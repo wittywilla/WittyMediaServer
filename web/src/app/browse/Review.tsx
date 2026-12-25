@@ -97,7 +97,7 @@ export function Review() {
           <div className="br-tops">
           <Top title={t('What it was spent on')} list={data.byType} name={(e) => kind(e.name)} />
           <Top title={t('Top shows')} list={data.topShows} to={(id) => '/show/' + encodeURIComponent(id)} />
-          <Top title={t('Top movies and videos')} list={data.topTitles} to={(id) => '/item/' + encodeURIComponent(id)} />
+          <Top title={t('Top films and videos')} list={data.topTitles} to={(id) => '/item/' + encodeURIComponent(id)} />
           <Top title={t('Top artists')} list={data.topArtists} />
           <Top title={t('Top creators')} list={data.topCreators} to={creatorPath} />
           <Top title={t('Top genres')} list={data.topGenres} />

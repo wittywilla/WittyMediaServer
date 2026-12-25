@@ -10,6 +10,9 @@ const read = (key: string, fallback: number, low: number, high: number) => {
 }
 const write = (key: string, value: number) => { try { localStorage.setItem(key, String(value)) } catch { /* for this visit only */ } }
 
+/** The minutes a sleep timer offers, for music and for films and episodes. */
+export const SLEEP_MINUTES = [15, 30, 45, 60, 90]
+
 export const volumeKept = () => read('wms.music.volume', 1, 0, 1)
 export const keepVolume = (v: number) => write('wms.music.volume', v)
 export const mutedKept = () => read('wms.music.muted', 0, 0, 1) === 1

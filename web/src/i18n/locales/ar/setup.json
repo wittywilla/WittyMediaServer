@@ -85,7 +85,7 @@
   "Add a Kids profile": "إضافة ملف شخصي للأطفال",
   "Also here when you want them": "متوفرة هنا أيضًا متى أردتها",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "يحوّل {name} ملفاتك مسبقًا، فتُشغَّل في أي مكان دون إجهاد الخادم. إنه يعيد كتابة ملفاتك، لذا يبقى متوقفًا حتى تشغّله من الإعدادات، تحويل ترميز المكتبة.",
-  "Library transcoding": "تحويل المكتبة",
+  "Converting your library": "تحويل المكتبة",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "تُنشأ {name} من مكتباتك بضغطة واحدة، في صفحة القنوات في الدليل ({button})، بعد فحصها.",
   "TV channels": "قنوات التلفزيون",
   "Edit channels": "تعديل القنوات",

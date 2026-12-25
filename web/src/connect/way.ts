@@ -18,6 +18,10 @@ export async function readFile(bytes: Uint8Array, password?: string): Promise<Re
   return JSON.parse(read_file(bytes, password)) as Read
 }
 
+// A page out of sight this long may have lost its connection without hearing of it; and how long it then has to answer.
+const AWAY_MS = 5000
+const ANSWER_MS = 4000
+
 export class Link {
   private way: Way
   private joining: Promise<void> | undefined
@@ -27,6 +31,30 @@ export class Link {
 
   private constructor(readonly id: string, readonly name: string, private addrs: string[], private seed: Uint8Array) {
     this.way = new Way(seed)
+    let since = 0
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) since = Date.now()
+      else if (since && Date.now() - since > AWAY_MS) this.back()
+    })
+  }
+
+  /**
+   * Seen again. Phones stop a page nobody looks at, and its connection ends on the other side while this one still
+   * believes in it: whatever was asked would wait for nothing. So it is tried first, and made again when it is silent.
+   */
+  private back() {
+    if (this.joining || !this.way.way(this.id)) return
+    this.joining = (async () => {
+      const there = await Promise.race([
+        this.way.whereabouts(this.id).then(() => true, () => false),
+        new Promise<boolean>((done) => setTimeout(done, ANSWER_MS, false)),
+      ])
+      if (there) return
+      this.way.leave(this.id)
+      await this.reach()
+    })().finally(() => { this.joining = undefined })
+    // Whoever asks next hears of it, or tries again.
+    this.joining.catch(() => undefined)
   }
 
   /** A new device, from a file with an invitation: enrols, connects, and signs in with the code the server gives. */
@@ -56,15 +84,17 @@ export class Link {
 
   /** Connects, and looks for a straight way while a relay is in use. One attempt at a time. */
   join(): Promise<void> {
-    return (this.joining ??= (async () => {
-      let how: string
-      try { how = await this.way.connect(this.id, this.addrs) } catch (e) { throw new Unreached('unreachable', String(e)) }
-      if (how !== 'direct') {
-        // The person's own relay goes on working without a straight way; a relay for everybody carries nothing.
-        try { await this.way.meet(this.id, this.addrs) } catch (e) { if (how !== 'relayed') throw new Unreached('noway', String(e)) }
-      }
-      try { this.addrs = await this.way.whereabouts(this.id) } catch { /* the ones it has */ }
-    })().finally(() => { this.joining = undefined }))
+    return (this.joining ??= this.reach().finally(() => { this.joining = undefined }))
+  }
+
+  private async reach(): Promise<void> {
+    let how: string
+    try { how = await this.way.connect(this.id, this.addrs) } catch (e) { throw new Unreached('unreachable', String(e)) }
+    if (how !== 'direct') {
+      // The person's own relay goes on working without a straight way; a relay for everybody carries nothing.
+      try { await this.way.meet(this.id, this.addrs) } catch (e) { if (how !== 'relayed') throw new Unreached('noway', String(e)) }
+    }
+    try { this.addrs = await this.way.whereabouts(this.id) } catch { /* the ones it has */ }
   }
 
   /** Asks the server, with this sign-in. Never a cookie. */

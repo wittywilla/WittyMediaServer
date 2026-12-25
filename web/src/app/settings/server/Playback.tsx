@@ -11,7 +11,7 @@ import { WhatsNew } from './WhatsNew'
 export function Playback() {
   return (
     <SettingsForm title={t('Playback')} sections={playbackSections}
-      desc={<>{t('How videos play for everyone on this server. Quality and hardware are under')} <Link to="/settings/transcoding">{t('Live transcoding')}</Link>.</>}>
+      desc={<>{t('How videos play for everyone on this server. Quality and hardware are under')} <Link to="/settings/transcoding">{t('Converting while you watch')}</Link>.</>}>
       <SkipAndContent />
       <WhatsNew />
     </SettingsForm>

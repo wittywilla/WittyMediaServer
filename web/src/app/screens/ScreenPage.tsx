@@ -15,7 +15,7 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayMakeCollection, mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
-import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome } from './Home'
+import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
@@ -599,6 +599,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       {about?.page === 'library' && about.kind === 'music' && !loc.search && <Greeting />}
+      {home && !!allLibraries?.length && !emptyHome(doc.root) && <ScanningLine libraries={allLibraries.map((l) => l.id)} />}
       <ControlSets.Provider value={sets}>
         <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
       </ControlSets.Provider>

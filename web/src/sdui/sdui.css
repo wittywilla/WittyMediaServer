@@ -1056,7 +1056,7 @@ html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-p
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > * { grid-column: 1 / -1; min-inline-size: 0; }
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > .sdui-detail { grid-row: 1; }
   html:not(.tv-mode) .sdui.sdui.sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > .sdui-detail > .detail { box-sizing: border-box; padding-inline-end: calc(22rem + var(--sp-8)); }
-  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table { grid-column: 2; grid-row: 1; align-self: end; z-index: 1; }
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table { grid-column: 2; grid-row: 1; align-self: start; margin-block-start: calc(max(300px, 38vh) - clamp(120px, 16vh, 190px) - var(--sp-2)); z-index: 1; }
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table table { inline-size: 100%; }
 }
 
@@ -1079,3 +1079,8 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
   html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > h1 { flex-basis: 100%; }
   html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > .btn { flex: 1 1 auto; justify-content: center; min-block-size: 44px; padding-inline: var(--sp-2); font-size: var(--text-sm); }
 }
+/* Details begins level with the title beside it, and a file's place has the whole row under its label. */
+.sdui-table tr:has(.sdui-place) { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* A page with one form reads as one column: the search as wide as the form, the parts evenly apart. */
+.sdui.sdui:has(> .sdui-form) { row-gap: var(--sp-6); }
+.sdui.sdui:has(> .sdui-form) .sdui-search { inline-size: 100%; max-inline-size: none; }

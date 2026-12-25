@@ -36,7 +36,7 @@ export const GROUPS: GuideGroup[] = [
     { file: 'FIRST-TIME-SETUP', title: tk('First-time setup, step by step'), about: tk('Every page of setup, with a picture of each.') },
     { file: 'POST-UPDATE-SETUP', title: tk('Setup after an update'), about: tk('Updating or removing the modules made for an older version, and what everyone else sees meanwhile.') },
     { file: 'LIBRARIES', title: tk('Libraries'), about: tk('Adding your folders, and how to name what’s in them.') },
-    { file: 'ACCOUNTS', title: tk('Accounts and profiles'), about: tk('People, kids and guests, passwords and two-factor sign-in.') },
+    { file: 'ACCOUNTS', title: tk('Accounts and profiles'), about: tk('People, kids and guests, passwords and two-step sign-in.') },
     { file: 'PROFILES', title: tk('Profiles and parental controls'), about: tk('Switching on a shared screen, limits by age and kind, screen time and reports.') },
     { file: 'APPS', title: tk('Apps and devices'), about: tk('Every way to reach your server, and what works where.') },
     { file: 'PLAYING', title: tk('Watching and listening'), about: tk('The player, its shortcuts, subtitles and TV remotes.') },
@@ -69,8 +69,8 @@ export const GROUPS: GuideGroup[] = [
     { file: 'METADATA-FOLDER', title: tk('The metadata folder'), about: tk('What’s in it, and what’s safe to change by hand.') },
   ] },
   { title: tk('Converting video'), guides: [
-    { file: 'TRANSCODING', title: tk('Live transcoding'), about: tk('Converting while someone watches: quality and hardware.') },
-    { file: 'LIBRARY-TRANSCODING', title: tk('Library transcoding'), about: tk('Converting your files ahead of time, with what can go wrong.') },
+    { file: 'TRANSCODING', title: tk('Converting while you watch'), about: tk('Converting while someone watches: quality and hardware.') },
+    { file: 'LIBRARY-TRANSCODING', title: tk('Converting your library'), about: tk('Converting your files ahead of time, with what can go wrong.') },
     { file: 'TDARR', title: tk('Using Tdarr'), about: tk('Connecting your own Tdarr server, and what it can and can’t do here.') },
   ] },
   { title: tk('Looking after the server'), guides: [
@@ -163,6 +163,8 @@ export const settingsPages: Record<string, string> = {
   'Game PCs': 'couch',
   'Live transcoding': 'transcoding',
   'Library transcoding': 'library-transcoding',
+  'Converting while you watch': 'transcoding',
+  'Converting your library': 'library-transcoding',
   Network: 'network',
   'Data folder': 'data-folder',
   'Remote access': 'remote',

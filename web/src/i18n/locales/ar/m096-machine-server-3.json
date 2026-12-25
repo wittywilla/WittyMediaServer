@@ -427,7 +427,6 @@
   "Or type the key: {key}": "أو اكتب المفتاح: {key}",
   "Or, if you do want it all in one folder, make this a portable install.": "أو، إن كنت تريدها كلها في مجلد واحد، فاجعل هذا التثبيت محمولًا.",
   "Other computers on the internet connected straight to this server. Your devices will too, from any network.": "أجهزة كمبيوتر أخرى على الإنترنت متصلة مباشرة بهذا الخادم. وستتصل أجهزتك به أيضًا من أي شبكة.",
-  "Other computers that keep the public address book, and the bootstrap nodes that introduce them": "أجهزة كمبيوتر أخرى تحتفظ بدفتر العناوين العام، والعقد الأولية (bootstrap) التي تعرّف بها",
   "PUID and PGID aren't used by this image, and the server runs as {uid}:{gid}. To run as {want_uid}:{want_gid}, set user: \"{want_uid}:{want_gid}\" in the compose file (--user with docker run) and recreate the container. The Docker guide in Help says more, under User and group IDs.": "لا تستخدم هذه الصورة PUID وPGID، ويعمل الخادم باسم {uid}:{gid}. للتشغيل باسم {want_uid}:{want_gid}، اضبط user: \"{want_uid}:{want_gid}\" في ملف compose (أو --user مع docker run) ثم أعد إنشاء الحاوية. يشرح دليل Docker في المساعدة المزيد ضمن «معرّفات المستخدم والمجموعة».",
   "Pages and themes": "الصفحات والسمات",
   "Pages of modules in the settings": "صفحات الوحدات في الإعدادات",

@@ -800,9 +800,9 @@ impl Runner {
     pub(crate) async fn blocking<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> R<T> {
         let work: Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send> = Box::new(move || Box::new(work()));
         let made = self.blocking_dyn(work).await?;
-        made.downcast::<T>()
-            .map(|b| *b)
-            .map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")))
+        made.downcast::<T>().map(|b| *b).map_err(|_| {
+            Fail::Error(Error::invalid("scan", "the scan stopped while reading a folder. Scan the library again"))
+        })
     }
 
     /// What `blocking` does, once for every kind of answer.
@@ -820,7 +820,7 @@ impl Runner {
             }
             tokio::select! {
                 r = &mut task => {
-                    return r.map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")));
+                    return r.map_err(|_| Fail::Error(Error::invalid("scan", "the scan stopped while reading a folder. Scan the library again")));
                 }
                 () = &mut n => {}
             }
@@ -832,7 +832,8 @@ impl Runner {
         let mut answer = None;
         let slot = &mut answer;
         self.raced_unit(Box::pin(async move { *slot = Some(work.await) })).await?;
-        answer.ok_or_else(|| Fail::Error(Error::invalid("scan", "the server hit a fault while waiting")))
+        answer
+            .ok_or_else(|| Fail::Error(Error::invalid("scan", "the scan stopped unexpectedly. Scan the library again")))
     }
 
     /// What `raced` does, once for every kind of answer.
@@ -922,7 +923,14 @@ impl Runner {
         });
         let (result, problems, files) = match task.await {
             Ok(x) => x,
-            Err(_) => (Err(Fail::Error(Error::invalid("scan", "the scan stopped on a fault in the server"))), 0, 0),
+            Err(_) => (
+                Err(Fail::Error(Error::invalid(
+                    "scan",
+                    "the scan stopped unexpectedly. Scan the library again. If it stops again, look in Settings, Logs",
+                ))),
+                0,
+                0,
+            ),
         };
         watching.abort();
         if let Some(waiting) = stopping_task {

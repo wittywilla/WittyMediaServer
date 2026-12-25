@@ -824,6 +824,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     // Escape leaves full screen first.
     if (e.key === 'Escape' && isFull()) { e.preventDefault(); leaveFull(); return }
     if (isBackKey(e) || e.key === 'Escape') { e.preventDefault(); view.dock(); return }
+    // While it asks whether anyone is still watching, no key steers the film behind the question.
+    if (still.asking) return
     if (onPicture && e.key === 'Enter') { e.preventDefault(); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.ap-play')?.focus({ preventScroll: true })); return }
     if (!onPicture && (e.key === ' ' || e.key === 'Enter')) return
     // The bar's own keys (bar/keys.ts), where the bar of a computer is drawn.
@@ -920,7 +922,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   }
   // Are you still watching?, the sleep timer and "What did they say?" (features/).
   const still = useStillWatching(http, playing, video)
-  const sleep = useSleepTimer(playing, video, !live && time.duration > 0 ? time.duration - time.now : null, () => setUpNextGone(playback?.next?.itemId ?? null))
+  const sleep = useSleepTimer(playing, video, !live && time.duration > 0 ? time.duration - time.now : null, item?.kind, () => setUpNextGone(playback?.next?.itemId ?? null))
   const autoNext = nextEpisode && (() => { if (!sleep.atEnd) still.auto(nextEpisode) })
   const sleepable = !!itemId && !party && !sound && !live
   const said = useWhatSaid({ playing, playback, shownSub, setShownSub, now: time.now, here: () => here() / 1000, seek: seekPlace,
@@ -1039,7 +1041,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {gaveUp ? <div className="ap-failed"><Unplayable slow={failed === SLOW} docked={view.docked} retry={tryAfresh} back={view.close} quality={choices.length ? () => setChoosing(true) : undefined} /></div>
         : failed && !(channel && !view.docked) ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
-      {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
+      {!failed && time.waiting && !view.docked && !party?.needsPress && <Waiting sound={sound} />}
       {view.docked ? !tv ? (
         <MiniChrome title={title} now={time.now} duration={time.duration} paused={time.paused} needsPress={party?.needsPress} locked={!!party && !party.canControl}
           onToggle={toggle} onSeekBy={seekBy} onNextEpisode={nextEpisode} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)} onExpand={view.expand} onClose={view.close} />
@@ -1176,7 +1178,11 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         setPicker={(which) => (detailed ? setPicker(which) : openSheet(which === 'audio' ? 'audio' : 'subtitles'))} close={view.close} onClose={() => { setRemoteUp(false); root.current?.focus({ preventScroll: true }) }} style={view_.remoteStyle} />}
       {picker && detailed && !view.docked && (picker === 'audio'
         ? <TilePicker heading={t('Audio & language')} tiles={audio.map((a) => ({ id: a.id, title: a.label, active: a.on }))} onPick={chooseAudio} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />
-        : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}
+        : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)}
+            looks={[
+              { label: t('Subtitle size'), value: String(view_.subtitleSize), options: SUBTITLE_SIZES().map(([v, name]) => [String(v), name]), set: (v) => changeView({ subtitleSize: Number(v) }) },
+              { label: t('Subtitle style'), value: view_.subtitleStyle, options: SUBTITLE_STYLES(), set: (v) => changeView({ subtitleStyle: v as ViewPrefs['subtitleStyle'] }) },
+            ]} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}
       {choosing && gaveUp && !view.docked && <TilePicker heading={t('Quality')} tiles={choices.map((o, id) => ({ id, title: o.label, active: o.on }))} onPick={(id) => chooseAfresh(choices[id].value)}
         onClose={() => { setChoosing(false); requestAnimationFrame(() => (root.current?.querySelector<HTMLElement>('[data-quality]') ?? root.current)?.focus({ preventScroll: true })) }} />}
       {party?.aside}
@@ -1193,6 +1199,21 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   )
 }
 
+// The spinner, with words once the wait is long enough to wonder about.
+function Waiting({ sound }: { sound: boolean }) {
+  const [long, setLong] = useState(0)
+  useEffect(() => {
+    const first = window.setTimeout(() => setLong(1), 3000), second = window.setTimeout(() => setLong(2), 15000)
+    return () => { window.clearTimeout(first); window.clearTimeout(second) }
+  }, [])
+  return (
+    <div className="ap-wait">
+      <Spinner />
+      <p className="ap-wait-words" role="status">{long === 2 ? t('Still working. This computer may be slow at converting this file.') : long === 1 ? (sound ? t('Getting it ready…') : t('Getting your film ready…')) : ''}</p>
+    </div>
+  )
+}
+
 // A title that can't be played: said, with the focus on Try again (again when the player comes back from the corner).
 function Unplayable({ slow, docked, retry, back, quality }: { slow: boolean; docked: boolean; retry: () => void; back: () => void; quality?: () => void }) {
   const first = useRef<HTMLButtonElement | null>(null)
@@ -1204,7 +1225,7 @@ function Unplayable({ slow, docked, retry, back, quality }: { slow: boolean; doc
   }, [docked])
   return (
     <div className="empty" role="alert">
-      <p>{slow ? t('This is taking too long to start. The server or your connection may be too slow.') : t('This couldn’t be played. The file may be damaged.')}</p>
+      <p>{slow ? t('This is taking too long to start. The server or your connection may be too slow.') : t('This couldn’t be played. Try again or choose a lower quality. If it still fails, the file may be damaged.')}</p>
       <button ref={first} type="button" className="btn" onClick={retry}>{t('Try again')}</button>
       {quality && !docked && <button type="button" className="btn" data-quality onClick={quality}>{t('Choose quality')}</button>}
       <button type="button" className="btn" onClick={back}>{t('Back')}</button>
@@ -1303,7 +1324,13 @@ function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streami
             </button>
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
         </div>}
-        {tab === 'sleep' && sleep?.stopsAt && <p className="ap-none" role="status">{sleep.stopsAt}</p>}
+        {tab === 'subtitles' && <div className="ap-list">
+          <label className="ap-set"><span>{t('Subtitle size')}</span>
+            <select className="input" value={String(view.subtitleSize)} onChange={(e) => changeView({ subtitleSize: Number(e.target.value) })}>{SUBTITLE_SIZES().map(([v, name]) => <option key={v} value={String(v)}>{name}</option>)}</select></label>
+          <label className="ap-set"><span>{t('Subtitle style')}</span>
+            <select className="input" value={view.subtitleStyle} onChange={(e) => changeView({ subtitleStyle: e.target.value as ViewPrefs['subtitleStyle'] })}>{SUBTITLE_STYLES().map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
+        </div>}
+        {tab === 'sleep' && sleep?.status && <p className="ap-none">{sleep.status}</p>}
         {tab === 'quality' && streaming && (
           <label className="ap-set"><span>{t('Streaming on this device')}</span>
             <select className="input" value={streaming.value} onChange={(e) => streaming.set(e.target.value as DeviceStreaming)}>

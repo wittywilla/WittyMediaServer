@@ -344,6 +344,7 @@ fn build_state(ctx: &Ctx, desk: &Desk) -> State {
     let status = &ctx.handle.status;
     let (port, started, own, whole, offers, pinholes) =
         shared.live(|l| (l.port, l.started, l.own.clone(), l.whole.clone(), l.offers.clone(), l.pinholes.clone()));
+    let local = shared.live(|l| l.local);
     status.read(|s| {
         let direct: Vec<String> = s
             .external
@@ -351,11 +352,11 @@ fn build_state(ctx: &Ctx, desk: &Desk) -> State {
             .filter(|a| crate::node::relay_of(a).is_none() && crate::node::spoken(a))
             .map(ToString::to_string)
             .collect();
-        // What other computers proved when asked (AutoNAT) comes first; until one has, an address they reached this one at
-        // says public, and a place on a relay with none says private.
+        // Only what another computer proved when asked (AutoNAT) is said. An address others saw this one's own connections
+        // come from is no proof: a router that lets nobody in shows one too.
         let reachability = match s.reachability() {
-            "unknown" if !direct.is_empty() => "public",
-            "unknown" if !s.reserved.is_empty() => "private",
+            "unknown" if local && !direct.is_empty() => "public",
+            "unknown" if direct.is_empty() && !s.reserved.is_empty() => "private",
             known => known,
         };
         let mut devices = Vec::new();
@@ -384,7 +385,7 @@ fn build_state(ctx: &Ctx, desk: &Desk) -> State {
             .collect();
         relays.sort_by(|a, b| a.id.cmp(&b.id));
         let mut reachable: Vec<String> = s.reachable.iter().map(ToString::to_string).collect();
-        for a in direct {
+        for a in direct.into_iter().filter(|_| local) {
             if !reachable.contains(&a) {
                 reachable.push(a);
             }

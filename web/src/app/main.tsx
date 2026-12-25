@@ -22,7 +22,6 @@ import { installTVInput } from '../tv'
 import { installTvMode, useTvMode } from '../tvmode/mode'
 import App from './App'
 // The looks, last of all (after the app's own parts and theirs), so a look's rules win over the shared ones.
-import '../looks/index.css'
 import '../ultrawide.css'
 
 // A TV remote, a game controller and the arrow keys move the focus, and Back goes back, as in every Witty app.

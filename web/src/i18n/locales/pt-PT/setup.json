@@ -85,7 +85,7 @@
   "Add a Kids profile": "Adicionar um perfil Crianças",
   "Also here when you want them": "Também aqui quando quiser",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "O {name} converte os seus ficheiros com antecedência, para que sejam reproduzidos em qualquer lado sem o servidor ter tanto trabalho. Reescreve os seus ficheiros, por isso fica desligado até o ligar em Definições, Transcodificação de bibliotecas.",
-  "Library transcoding": "Transcodificação da biblioteca",
+  "Converting your library": "Transcodificação da biblioteca",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "Os {name} são criados a partir das suas bibliotecas com um só toque, na página Canais do guia ({button}), depois de as bibliotecas serem analisadas.",
   "TV channels": "Canais de TV",
   "Edit channels": "Editar canais",

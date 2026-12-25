@@ -110,7 +110,7 @@ html.tv-mode .sdui-form { max-inline-size: 72rem; }
 .app.app.app .sdui-form .sdui-list-section .sdui-list, html.tv-mode .app.app .sdui-form .sdui-list-section .sdui-list { grid-template-columns: minmax(0, 1fr); columns: 1; }
 html.tv-mode .sdui .sdui-control-row .select { padding-inline-end: calc(var(--tvu) * 56); }
 .sdui-form-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; }
-@media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: calc(var(--frame-bottom, 0px) + var(--dock-space) + env(safe-area-inset-bottom)); z-index: 1; padding-block: var(--sp-3); background: var(--bg); } .sdui-form-actions > .btn { flex: 1; } }
+@media (max-width: 599px) { .sdui-form-actions > .btn { flex: 1; } }
 
 /* A track list's tick boxes: one above them all, and one before each row. */
 .tl-all { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }

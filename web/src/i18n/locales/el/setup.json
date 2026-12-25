@@ -85,7 +85,7 @@
   "Add a Kids profile": "Προσθήκη παιδικού προφίλ",
   "Also here when you want them": "Επίσης εδώ, όποτε τα θέλετε",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name}: μετατρέπει τα αρχεία σας εκ των προτέρων, ώστε να παίζουν παντού χωρίς να κουράζεται τόσο ο διακομιστής. Ξαναγράφει τα αρχεία σας, γι' αυτό μένει απενεργοποιημένη μέχρι να την ενεργοποιήσετε στην ενότητα Ρυθμίσεις, Μετατροπή βιβλιοθήκης.",
-  "Library transcoding": "Μετακωδικοποίηση βιβλιοθήκης",
+  "Converting your library": "Μετακωδικοποίηση βιβλιοθήκης",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name}: δημιουργούνται από τις βιβλιοθήκες σας με ένα πάτημα, στη σελίδα Κανάλια του οδηγού ({button}), αφού σαρωθούν.",
   "TV channels": "Τηλεοπτικά κανάλια",
   "Edit channels": "Επεξεργασία καναλιών",

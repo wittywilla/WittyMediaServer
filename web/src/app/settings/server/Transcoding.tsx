@@ -8,7 +8,7 @@ import { transcodingSections } from './transcoding.fields'
 /** What happens while someone watches a video their device can't play as it is. */
 export function Transcoding() {
   return (
-    <SettingsForm title={t('Live transcoding')} sections={transcodingSections}
-      desc={<>{t('What happens while someone watches a video their device can’t play as it is. Your files aren’t changed. To convert files ahead of time, see')} <Link to="/settings/library-transcoding">{t('Library transcoding')}</Link>.</>} />
+    <SettingsForm title={t('Converting while you watch')} sections={transcodingSections}
+      desc={<>{t('What happens while someone watches a video their device can’t play as it is. Your files aren’t changed. To convert files ahead of time, see')} <Link to="/settings/library-transcoding">{t('Converting your library')}</Link>.</>} />
   )
 }

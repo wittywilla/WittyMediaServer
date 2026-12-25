@@ -21,9 +21,9 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi, LooksApi,
-    MetaApi, ModuleBoxApi, HomeAutomationApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi, SettingsApi, StoreApi,
-    SystemApi, TasksApi, UpdateApi, UpdateChannelApi,
+    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, HomeAutomationApi, ItemsApi, LibrariesApi,
+    LogsApi, LooksApi, MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi,
+    SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi, UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};

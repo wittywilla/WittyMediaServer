@@ -21,7 +21,7 @@ const TITLE: &str = "Home automation";
 pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     let now: HomeAutomation = match get(backend, &ask.viewer, Read::HomeAutomation).await {
         Ok(v) => v,
-        Err(fault) => return fault_page(ID, TITLE, "bolt", &fault, "Home automation isn't available on this server."),
+        Err(fault) => return fault_page(ID, TITLE, "home", &fault, "Home automation isn't available on this server."),
     };
     let mut s = vec![text(
         "about",
@@ -65,7 +65,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         s.push(row("tools", buttons));
     }
     s.push(list("told", "What your hub is told", "server.homeAutomationTold", json!({}), ""));
-    document(ID, TITLE, "bolt", s)
+    document(ID, TITLE, "home", s)
 }
 
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Result<Listing, Fault> {

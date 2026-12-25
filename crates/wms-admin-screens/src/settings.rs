@@ -117,7 +117,7 @@ fn index() -> Page {
             "Home automation",
             "Lights down when a film starts, through a hub in your house",
             "admin/home-automation",
-            "bolt",
+            "home",
         ),
     ];
     let sections = vec![

@@ -591,13 +591,17 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               <Item label={t('Info')} onClick={openInfo} />
               <Item label={t('Go to channel')} onClick={() => setView('pad')} />
               <Item label={t('Recent channels')} onClick={() => open('recent')} />
-              <Item label={faves ? t('Remove from favourites') : t('Add to favourites')} onClick={setFavourite} />
+              <Item label={faves ? t('Remove from favorites') : t('Add to favorites')} onClick={setFavourite} />
               <Item label={t('Channel settings')} onClick={() => setView('settings')} />
               <Item label={t('Look')} value={LOOKS.find(([id]) => id === theme)?.[1]} onClick={() => { setTrying(null); setView('looks') }} />
-              {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
-              {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
-              {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
               <hr />
+              {/* Playing and moving about are not settings: a group of their own. */}
+              {(p.tvMode || behind) && <div className="cb-menu cb-transport">
+                {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
+                {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
+                {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
+              </div>}
+              {(p.tvMode || behind) && <hr />}
               <Item label={t('Stop watching')} onClick={p.close} />
               <Item label={t('Close')} onClick={shut} />
             </div>}
@@ -623,7 +627,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'looks' && <div className="cb-menu cb-looks-back"><Item label={t('Back')} onClick={() => setView('main')} /></div>}
             {view === 'settings' && <div className="cb-menu">
-              <Item first label={t('Channel up and down')} value={favOnly ? t('Favourites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
+              <Item first label={t('Channel up and down')} value={favOnly ? t('Favorites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
               <Item label={t('Banner stays')} value={bannerS ? t('{n} seconds', { n: bannerS }) : t('Until dismissed')} onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }} />
               <Item label={t('Picture')} value={p.fill ? t('Fill the screen') : t('Fit')} onClick={() => p.setFill(!p.fill)} />
               <Item label={t('Back')} onClick={() => setView('main')} />

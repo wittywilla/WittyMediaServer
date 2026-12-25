@@ -98,6 +98,8 @@
 .cb-item:hover, .cb-item:focus { background: rgb(255 255 255 / .2); } /* design-ok: on the dark panel */
 /* One left over before the rule has the row. */
 .cb-menu > .cb-item:nth-child(odd):has(+ hr) { grid-column: 1 / -1; }
+.cb-menu > .cb-transport { grid-column: 1 / -1; }
+.cb-transport > .cb-item:nth-child(odd):last-child { grid-column: 1 / -1; }
 .cb-tv .cb-options .cb-item { font-size: 1.15rem; }
 .cb-options > .cb-channel { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cb-menu > hr { grid-column: 1 / -1; inline-size: 100%; margin: 0; border: 0; border-block-start: 1px solid rgb(255 255 255 / .2); } /* design-ok: on the dark panel */

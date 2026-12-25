@@ -450,7 +450,7 @@ async fn a_modules_setup_step_waits_for_an_administrator_until_it_is_done_or_put
     // Home has one line for it all.
     let (_, home) = owner.page("home").await;
     let line = home.to_string();
-    assert!(line.contains("2 things to finish") && line.contains("Legal notice, Echo"), "{home}");
+    assert!(line.contains("2 things to finish"), "{home}");
     assert!(!line.contains(notice), "{home}");
     assert_eq!(sam.page(TO_DO).await.0, 404, "only for administrators");
     assert!(!sam.page("home").await.1.to_string().contains("to finish"));

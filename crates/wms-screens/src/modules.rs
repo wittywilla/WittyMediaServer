@@ -732,7 +732,8 @@ impl Screens {
         })
     }
 
-    /// Says on an administrator's Home, in one line, how many things wait for them. Not where there is no comfortable
+    /// Says on an administrator's Home how many things wait for them: on the greeting's line, or on a line of its own
+    /// where the page has no such line. Not where there is no comfortable
     /// way to go through them: a television and a headset.
     pub(crate) async fn add_to_do(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
         if page.kind != "home" || !ask.viewer.is_admin() || matches!(ask.form_factor.as_str(), "tv" | "headset") {
@@ -746,12 +747,21 @@ impl Screens {
         // Two steps of one module are one name.
         let mut names: Vec<String> = waiting.into_iter().map(|m| m.name).collect();
         names.dedup();
+        let title = counted("{count} thing to finish", "{count} things to finish", count);
+        let to = "/page/admin%2Fto-do";
+        let button = json!({"label": title, "icon": "check", "variant": "secondary", "to": to});
+        let button = ws::Section {
+            id: "to-do".into(),
+            component: "Button".into(),
+            props: button.as_object().cloned().unwrap_or_default(),
+            ..ws::Section::default()
+        };
         let props = json!({
             "tone": "info",
-            "title": counted("{count} thing to finish", "{count} things to finish", count),
+            "title": title,
             "text": names.join(", "),
             "buttonLabel": "Show",
-            "to": "/page/admin%2Fto-do",
+            "to": to,
         });
         let notice = ws::Section {
             id: "to-do".into(),
@@ -761,10 +771,12 @@ impl Screens {
         };
         // The big title stays at the very top.
         let below = |sections: &[ws::Section]| sections.iter().position(|s| s.component == "Hero").map_or(0, |n| n + 1);
-        for variant in &mut page.variants {
-            variant.sections.insert(below(&variant.sections), notice.clone());
+        for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+            match sections.iter_mut().find(|s| s.id == "greeting" && s.component == "Stack") {
+                Some(line) => line.children.push(button.clone()),
+                None => sections.insert(below(sections), notice.clone()),
+            }
         }
-        page.sections.insert(below(&page.sections), notice);
         Ok(())
     }
 }

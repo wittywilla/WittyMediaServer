@@ -2975,6 +2975,9 @@ async fn commercials_are_listed_to_whoever_looks_after_the_server_and_to_nobody_
     assert!(list.contains("play in the breaks of your channels") && !list.contains("been found"), "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();
     let rows = node(&list, "commercials").unwrap()["children"].as_array().unwrap().clone();
+    // It has no row on Home, as it is on no menu.
+    let home = page_on(&w, "web", "home", json!({})).await.to_string();
+    assert!(home.contains("Recently added in Films") && !home.contains("Breaks"), "{home}");
     let said: Vec<_> = rows.iter().map(|r| (r["props"]["title"].as_str(), r["props"]["trailing"].as_str())).collect();
     assert_eq!(said, [(Some("Hearthside Sale"), Some("0:30")), (Some("Lantern Fair"), Some("1:35"))]);
     assert_eq!((&rows[0]["action"]["type"], &rows[0]["action"]["item"]), (&json!("play"), &json!("901")));

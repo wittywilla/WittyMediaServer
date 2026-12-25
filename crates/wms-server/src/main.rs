@@ -465,6 +465,7 @@ async fn start(
         m.set_scans(scans).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     let happens = library.events();
+    let mornings = (core.clone(), library.clone());
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups)
@@ -509,7 +510,8 @@ async fn start(
     let together_tasks = together.start();
     remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
     let home = notify.home().clone();
-    tokio::spawn(commands::morning::watch(core.clone(), library.clone(), together.clone(), notify.clone()));
+    let (core, library) = mornings;
+    tokio::spawn(commands::morning::watch(core, library, together.clone(), notify.clone()));
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).server_screens();
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.

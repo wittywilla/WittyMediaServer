@@ -73,6 +73,7 @@ mod search;
 mod sofa;
 mod songs;
 mod stock;
+mod timeline;
 mod title_cast;
 mod title_reactions;
 mod told;
@@ -177,6 +178,7 @@ pub use scan::{
 pub use search::fts_query;
 pub use sofa::SofaWish;
 pub use stock::TitleExtras;
+pub use timeline::{TimelineCard, TimelinePart};
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};

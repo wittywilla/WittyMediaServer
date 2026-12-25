@@ -6,7 +6,7 @@
 
 .flight-open { position: fixed; inset: 0; z-index: calc(var(--z-fullscreen) + 1); overflow: hidden; pointer-events: none; display: grid; place-content: center; justify-items: center; background: var(--picture-bg); color: var(--on-image); animation: flight-in var(--dur-3) var(--ease-out) backwards; }
 .flight-art { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .55; animation: flight-near 6s var(--ease-out) forwards; }
-.flight-name { position: relative; margin: 0; padding-inline: var(--sp-6); max-inline-size: min(80vw, 56rem); text-align: center; animation: flight-rise var(--dur-4) var(--ease-out) backwards; }
+.flight-name { position: relative; margin: 0; padding-inline: var(--sp-6); max-inline-size: min(80vw, 56rem); text-align: center; animation: flight-rise var(--dur-3) var(--ease-out) backwards; }
 p.flight-name { font-size: var(--text-4xl); font-weight: 700; text-shadow: 0 1px 2px var(--picture-bg), 0 0 1em var(--picture-bg); }
 img.flight-name { max-block-size: 30vh; object-fit: contain; }
 @keyframes flight-in { from { opacity: 0; } }

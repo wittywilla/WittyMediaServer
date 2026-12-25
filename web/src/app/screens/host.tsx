@@ -13,6 +13,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { AppLibraries } from './libraries'
 import { useSongs } from './songs'
+import { useNowSong } from '../music/nowSong'
 import { appWire } from './wire'
 import { serverOrigin } from '../api/http.ts'
 
@@ -31,6 +32,7 @@ export function AppSduiHost({ children }: { children: ReactNode }) {
   const { http, me } = useSession()
   const { value, failed, reload } = useReload(() => listLibraries(http))
   useChanges(['libraries'], reload)
+  const audio = useNowSong()
   const who = me?.id ?? ''
   // Set while drawing, not in an effect: the page inside asks for itself in its own effect, which runs first.
   useMemo(() => setWire(appWire(http, () => who)), [http, who])
@@ -38,9 +40,8 @@ export function AppSduiHost({ children }: { children: ReactNode }) {
     user: me ? { id: me.id, name: me.displayName || me.name, admin: me.role === 'admin' } : null,
     libraries: (value?.libraries ?? []).map((l) => ({ id: l.id, name: l.name, type: l.kind })),
     who,
-    // The app's player tells this once it plays audio (the players' own step).
-    audio: { current: null, playing: false },
-  }), [me, value, who])
+    audio,
+  }), [me, value, who, audio])
   const libraries = useMemo(() => ({ list: value?.libraries ?? null, failed: !!failed, reload }), [value, failed, reload])
   return <AppLibraries.Provider value={libraries}><SduiHostProvider value={host}>{children}</SduiHostProvider></AppLibraries.Provider>
 }

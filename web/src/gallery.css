@@ -23,7 +23,7 @@
 /* The viewer */
 .gal-viewer { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; grid-template-rows: 1fr auto; background: var(--picture-bg); color: var(--on-image); --fg: #e8eaf0; --fg-2: #a9afbd; --fg-3: #6f7686; --bg-2: #171a21; --bg-3: #1f232c; --bg-4: #2a2f3a; color-scheme: dark; }
 .gal-stage { position: relative; min-height: 0; display: grid; place-items: center; overflow: hidden; outline: none; touch-action: pinch-zoom; }
-.gal-img-wrap { position: absolute; inset: 0; display: grid; place-items: center; transition: transform .12s ease-out; }
+.gal-img-wrap { position: absolute; inset: 0; display: grid; place-items: center; transition: transform var(--dur-2) var(--ease-out); }
 .gal-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; }
 .gal-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 56px; height: 72px; background: color-mix(in srgb, var(--scrim) 51%, transparent); border: 0; color: var(--on-image); border-radius: var(--r-md); display: grid; place-items: center; opacity: .75; }
 .gal-nav:hover, .gal-nav:focus-visible { opacity: 1; background: var(--scrim); }

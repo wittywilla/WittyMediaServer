@@ -1351,6 +1351,22 @@ export interface PortCheck {
   warnings: string[]
 }
 
+export interface CollectionFile {
+  format: CollectionFormat
+  name: string
+  description?: string
+  /** In their order. Only what tells a title is filled in, never what anybody watched. */
+  titles: HistoryTitle[]
+}
+
+/** What the file is. */
+export type CollectionFormat = 'witty-list-1' | (string & {})
+
+export interface CollectionRead {
+  collection?: Collection
+  read: HistoryRead
+}
+
 export type CollectionKind = 'manual' | 'smart' | (string & {})
 
 /** What a smart playlist asks for. Everything is optional and all of it must hold. */
@@ -9599,6 +9615,11 @@ export const LIMITS = {
     changes: { maxItems: 500 },
     order: { maxItems: 1000 },
   },
+  CollectionFile: {
+    name: { maxLength: 200 },
+    description: { maxLength: 4000 },
+    titles: { maxItems: 2000 },
+  },
   CollectionRule: {
     libraries: { maxItems: 100 },
     libraryTypes: { maxItems: 30 },
@@ -12085,6 +12106,15 @@ export const deleteCollection = (http: Http, collectionId: string, options?: Opt
 
 /** The title that follows another when a collection is played through. */
 export const getNextInCollection = (http: Http, collectionId: string, query: GetNextInCollectionQuery, options?: Options): Promise<NextInCollection> => http.json('GET', `/collections/${segment(collectionId)}/next${search(query)}`, undefined, options)
+
+/** Make a collection of your own from a file that exportCollection gave, here or on another server. */
+export const importCollection = (http: Http, body: CollectionFile, options?: Options): Promise<CollectionRead> => http.json('POST', '/collections/file', body, options)
+
+/** A collection as a small file, to keep or give to someone with a server of their own. */
+export const exportCollection = (http: Http, collectionId: string, options?: Options): Promise<CollectionFile> => http.json('GET', `/collections/${segment(collectionId)}/file`, undefined, options)
+
+/** Put one of your own collections in this order, such as the order a story is told in. */
+export const orderCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<void> => http.none('PUT', `/collections/${segment(collectionId)}/order`, body, options)
 
 /** Put titles in one of your own collections. A smart playlist fills itself, so it refuses. */
 export const addToCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<CollectionAdded> => http.json('POST', `/collections/${segment(collectionId)}/items`, body, options)

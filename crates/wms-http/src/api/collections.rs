@@ -243,8 +243,8 @@ impl CollectionsApi for App {
     }
 
     async fn order_collection(&self, caller: Caller, collection_id: String, body: CollectionTitles) -> Outcome<()> {
-        let ordered = self.library.order_collection(caller.viewer()?, number(&collection_id)?, &titles(body)?);
-        ordered.await.map_err(library_problem)?;
+        let (id, titles) = (number(&collection_id)?, titles(body)?);
+        self.library.order_collection(caller.viewer()?, id, &titles).await.map_err(library_problem)?;
         Ok(().into())
     }
 

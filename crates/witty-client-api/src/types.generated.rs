@@ -4952,6 +4952,96 @@ impl Validate for PortCheck {
     }
 }
 
+/// `CollectionFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionFile {
+    /// `format`
+    pub format: CollectionFormat,
+    /// `name`
+    pub name: String,
+    /// `description`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// In their order. Only what tells a title is filled in, never what anybody watched.
+    pub titles: Vec<HistoryTitle>,
+}
+
+impl Validate for CollectionFile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.format;
+        v.validate(&format!("{at}/format"))?;
+
+        let v = &self.name;
+        check::length(v, None, Some(200), &format!("{at}/name"))?;
+
+        if let Some(v) = &self.description {
+            check::length(v, None, Some(4000), &format!("{at}/description"))?;
+        }
+        let v = &self.titles;
+        check::count(v.len(), None, Some(2000), &format!("{at}/titles"))?;
+        {
+            let at = &format!("{at}/titles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What the file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CollectionFormat {
+    /// `witty-list-1`
+    #[serde(rename = "witty-list-1")]
+    WittyList1,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl CollectionFormat {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WittyList1 => "witty-list-1",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for CollectionFormat {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of witty-list-1")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `CollectionRead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionRead {
+    /// `collection`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<Collection>,
+    /// `read`
+    pub read: HistoryRead,
+}
+
+impl Validate for CollectionRead {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.collection {
+            v.validate(&format!("{at}/collection"))?;
+        }
+        let v = &self.read;
+        v.validate(&format!("{at}/read"))?;
+
+        Ok(())
+    }
+}
+
 /// `CollectionKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CollectionKind {

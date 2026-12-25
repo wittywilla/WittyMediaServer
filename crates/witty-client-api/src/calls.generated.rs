@@ -673,6 +673,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["collections", collection_id, "next"])?, query)?, None::<&()>).await
     }
 
+    /// Make a collection of your own from a file that exportCollection gave, here or on another server.
+    pub async fn import_collection(&self, body: &CollectionFile) -> Result<CollectionRead, Error> {
+        self.send(Method::POST, path(&["collections", "file"])?, Some(body)).await
+    }
+
+    /// A collection as a small file, to keep or give to someone with a server of their own.
+    pub async fn export_collection(&self, collection_id: &str) -> Result<CollectionFile, Error> {
+        self.send(Method::GET, path(&["collections", collection_id, "file"])?, None::<&()>).await
+    }
+
+    /// Put one of your own collections in this order, such as the order a story is told in.
+    pub async fn order_collection(&self, collection_id: &str, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["collections", collection_id, "order"])?, Some(body)).await
+    }
+
     /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
     pub async fn add_to_collection(
         &self,

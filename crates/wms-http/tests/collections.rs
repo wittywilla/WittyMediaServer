@@ -559,7 +559,11 @@ async fn a_list_keeps_its_order_in_a_file_and_names_nothing_a_reader_may_not_see
     let order = ["Paper Show", "Lantern B", "Lantern A", "Lantern D", "Second"];
     assert_eq!(names(&owner.get_collection(&made.id, &open()).await.unwrap().items), order);
     owner.add_to_collection(&made.id, &titles(&ids(&[s.films[4]]))).await.unwrap();
-    assert_eq!(names(&owner.get_collection(&made.id, &open()).await.unwrap().items)[5], "Kite E", "what is new is last");
+    assert_eq!(
+        names(&owner.get_collection(&made.id, &open()).await.unwrap().items)[5],
+        "Kite E",
+        "what is new is last"
+    );
     assert_eq!(code(kid.order_collection(&made.id, &titles(&all)).await), "not_found");
     assert_eq!(code(kid.export_collection(&made.id).await), "not_found");
 
@@ -575,7 +579,8 @@ async fn a_list_keeps_its_order_in_a_file_and_names_nothing_a_reader_may_not_see
     let seen = kid.get_collection(&list.id, &open()).await.unwrap();
     assert!(!names(&seen.items).contains(&"Lantern D"));
 
-    let nothing = CollectionFile { titles: vec![HistoryTitle { title: "Nowhere".into(), ..file.titles[1].clone() }], ..file };
+    let nothing =
+        CollectionFile { titles: vec![HistoryTitle { title: "Nowhere".into(), ..file.titles[1].clone() }], ..file };
     let read = owner.import_collection(&nothing).await.unwrap();
     assert!(read.collection.is_none() && read.read.found == 0);
 }

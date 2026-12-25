@@ -4594,6 +4594,118 @@
         }
       }
     },
+    "/collections/file": {
+      "post": {
+        "operationId": "importCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Make a collection of your own from a file that exportCollection gave, here or on another server.",
+        "description": "It keeps the file's order. Titles that aren't here, or that your limits hide, are named in the answer. With none here, no collection is made.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8388608,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/file": {
+      "get": {
+        "operationId": "exportCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "A collection as a small file, to keep or give to someone with a server of their own.",
+        "description": "Its titles in their order, told by their numbers in the open catalogues and by their names. Nothing in it says who watched what. Those your limits hide are left out. A smart playlist gives what it finds now.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/order": {
+      "put": {
+        "operationId": "orderCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Put one of your own collections in this order, such as the order a story is told in.",
+        "description": "What it holds and isn't named comes after, as it stood. A smart playlist's order is part of its rule, so it refuses.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Put in order."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections/{collectionId}/items": {
       "post": {
         "operationId": "addToCollection",
@@ -31101,6 +31213,56 @@
               "type": "string"
             },
             "description": "Worth knowing, though it would work."
+          }
+        }
+      },
+      "CollectionFile": {
+        "type": "object",
+        "required": [
+          "format",
+          "name",
+          "titles"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/CollectionFormat"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "titles": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/HistoryTitle"
+            },
+            "description": "In their order. Only what tells a title is filled in, never what anybody watched."
+          }
+        }
+      },
+      "CollectionFormat": {
+        "type": "string",
+        "description": "What the file is.",
+        "enum": [
+          "witty-list-1"
+        ]
+      },
+      "CollectionRead": {
+        "type": "object",
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/Collection"
+          },
+          "read": {
+            "$ref": "#/components/schemas/HistoryRead"
           }
         }
       },

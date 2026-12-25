@@ -14,11 +14,11 @@ use wms_words::{counted, isolate};
 
 use crate::sofa::{asks, page, section};
 use crate::sources::size_words;
-use crate::{Answer, LibrarySources, failed};
+use crate::{Answer, LibrarySources, compare, failed};
 
 const PREFIX: &str = "room/";
 /// The source types answered here.
-pub(crate) const TYPES: &[&str] = &["server.roomTitles", "server.roomHeld"];
+pub(crate) const TYPES: &[&str] = &["server.roomTitles", "server.roomHeld", "server.roomCopy"];
 
 /// The views: their name for a request, their tab, and what they say when there is nothing.
 const VIEWS: [(&str, RoomView, &str, &str); 5] = [
@@ -59,7 +59,11 @@ impl Pages for RoomPages {
             if !ask.viewer.is_admin() {
                 return Ok(None);
             }
-            Ok(match id.strip_prefix(PREFIX).unwrap_or_default() {
+            let rest = id.strip_prefix(PREFIX).unwrap_or_default();
+            if let Some(copies) = rest.strip_prefix("compare/") {
+                return Ok(self.0.compare(ask, id, copies).await);
+            }
+            Ok(match rest {
                 "make" => self.make(ask, id).await,
                 "held" => Some(page(
                     id,
@@ -155,10 +159,27 @@ impl LibrarySources {
                 });
                 return Ok(crate::sources::cut(rows.collect(), &req));
             }
+            if req.source.text("type") == "server.roomCopy" {
+                if !ask.viewer.is_admin() {
+                    return Err(SourceError::NotFound);
+                }
+                return Ok(crate::sources::cut(self.copy_rows(ask, &req.source).await?, &req));
+            }
             let wanted = req.source.text("view");
             let Some((_, view, ..)) = VIEWS.iter().find(|v| v.0 == wanted) else { return Err(SourceError::NotFound) };
             let found = self.library.room(&ask.viewer, *view).await.map_err(failed)?;
-            let rows = found.iter().map(|t| title_row(t, *view == RoomView::Twice)).collect();
+            let mut rows: Vec<ws::Item> = found.iter().map(|t| title_row(t, *view == RoomView::Twice)).collect();
+            if *view == RoomView::Twice {
+                for ((row, copy), other) in rows.iter_mut().zip(&found).zip(compare::partners(&found)) {
+                    let Some(other) = other else { continue };
+                    row.actions.push(ws::ItemAction {
+                        id: "compare".into(),
+                        label: "Compare".into(),
+                        action: Some(ws::Action::navigate(compare::link(copy.id, other))),
+                        ..ws::ItemAction::default()
+                    });
+                }
+            }
             Ok(crate::sources::cut(rows, &req))
         })
     }
@@ -206,7 +227,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         label: label.into(),
         yields: vec!["view".into()],
         card_style: "tile".into(),
-        params: crate::sofa::params(&["view"]),
+        params: crate::sofa::params(&["view", "item"]),
         ..SourceSpec::default()
     };
     let command = |op: &str, label: &str, what: &str| CommandSpec {
@@ -218,7 +239,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
     ws::ModuleUi {
         sdui: ws::VERSION,
         module: wms_screens::SERVER.into(),
-        sources: vec![source("server.roomTitles", "Titles that could go"), source("server.roomHeld", "Titles held")],
+        sources: vec![source("server.roomTitles", "Titles that could go"), source("server.roomHeld", "Titles held"), source("server.roomCopy", "What is in a copy")],
         commands: vec![
             command("room.pick", "Pick it", "Picks a title to make room with (item)."),
             command("room.leave", "Don't pick it", "Leaves a picked title (item)."),

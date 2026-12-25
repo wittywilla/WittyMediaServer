@@ -7,6 +7,7 @@
 
 mod about;
 mod coming;
+mod compare;
 mod disc_places;
 mod music;
 mod notes;

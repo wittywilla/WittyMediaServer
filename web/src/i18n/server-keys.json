@@ -282,6 +282,7 @@
   "A smart playlist fills itself.",
   "A smart playlist needs a rule.",
   "A smart playlist's choices",
+  "A smart playlist's order is part of its rule.",
   "A song's artist, title and length, with the key an administrator set.",
   "A song's artist, title, album and length.",
   "A song, album or title that has one plays a short, silent, looping video behind its page. A device set to reduce motion or save data leaves it out.",

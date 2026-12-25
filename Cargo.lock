@@ -8685,6 +8685,7 @@ dependencies = [
  "wms-share",
  "wms-together",
  "wms-update",
+ "wms-words",
  "zip",
 ]
 

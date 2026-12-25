@@ -15,12 +15,12 @@ use std::{
 
 use jiff::Timestamp;
 use wms_core::{Core, LibraryDraft, LibraryKind, Limits, Role};
-use wms_library::{Asked, BesidePatterns, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
+use wms_library::{Asked, BesidePatterns, Edit, Entry, ListsOf, Marks, Told, ToldExtra, ToldFacet, ToldSort, Watched};
 use wms_modules::{
     Answer, Catalogue, FacetCounts, Found, ItemsAsked, LibraryPlace, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
-        Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
-        ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan, RatingValue,
+        Item, ItemCollection, ItemDetail, ItemDetailSource, ItemExtra, ItemExtraKind, ItemFile, ItemMarkers, ItemPatch,
+        ItemPictures, ItemShow, ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan, RatingValue,
     },
 };
 
@@ -204,6 +204,9 @@ fn files(of: Vec<(String, i64, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<Item
     (told, places, source)
 }
 
+/// Whom something is told: whose lists they may hear of, and the limits they are held to.
+type TellTo = (ListsOf, Option<Limits>);
+
 /// What a page of titles has besides itself, asked for once for the whole page.
 #[derive(Default)]
 struct Beside {
@@ -213,6 +216,8 @@ struct Beside {
     marks: HashMap<i64, Marks>,
     /// The lists its titles, and their shows, were put in.
     lists: HashMap<i64, Vec<(i64, String)>>,
+    /// Their trailers and other extras.
+    extras: HashMap<i64, Vec<ToldExtra>>,
 }
 
 impl Beside {
@@ -261,8 +266,28 @@ impl Beside {
             missing: Some(t.missing),
             markers: (markers != ItemMarkers::default()).then_some(markers),
             providers: t.ids.clone(),
+            extras: self.extras.get(&t.id).map(|all| all.iter().map(extra).collect()).unwrap_or_default(),
             ..ItemDetail::default()
         }
+    }
+}
+
+/// An extra as a module is told of it.
+fn extra(e: &ToldExtra) -> ItemExtra {
+    ItemExtra {
+        id: e.id.to_string(),
+        kind: match e.kind.as_str() {
+            "trailer" => ItemExtraKind::Trailer,
+            "featurette" => ItemExtraKind::Featurette,
+            "behind-the-scenes" => ItemExtraKind::BehindTheScenes,
+            "deleted-scene" => ItemExtraKind::DeletedScene,
+            "interview" => ItemExtraKind::Interview,
+            "short" => ItemExtraKind::Short,
+            _ => ItemExtraKind::Other,
+        },
+        title: e.title.clone(),
+        runtime: e.runtime_ms.map(seconds),
+        min_age: e.min_age,
     }
 }
 
@@ -375,7 +400,7 @@ impl Shelves {
     }
 
     /// What this page of titles has besides itself, with one question for each kind of thing.
-    async fn beside(&self, all: &[Told], lists: ListsOf) -> Result<Beside, ModuleProblem> {
+    async fn beside(&self, all: &[Told], (lists, limits): TellTo) -> Result<Beside, ModuleProblem> {
         let mut shows: Vec<i64> = all.iter().filter_map(|t| t.show.filter(|s| *s != t.id)).collect();
         shows.sort_unstable();
         shows.dedup();
@@ -386,6 +411,7 @@ impl Shelves {
         let asked = Asked { ids: Some(shows), limit, ..Asked::default() };
         let shows = if limit > 0 { self.library.told(asked).await.map_err(unread)? } else { vec![] };
         Ok(Beside {
+            extras: self.library.extras_told(ids.clone(), limits).await.map_err(unread)?,
             shows: shows.into_iter().map(|s| (s.id, s)).collect(),
             marks: self.library.intro_and_credits(ids).await.map_err(unread)?,
             lists: self.library.lists_with(listed, lists).await.map_err(unread)?,
@@ -393,13 +419,9 @@ impl Shelves {
     }
 
     /// The items for these titles, each with where its files are.
-    async fn items_of(
-        &self,
-        all: Vec<Told>,
-        detail: Option<ListsOf>,
-    ) -> Result<Vec<(Item, Vec<Place>)>, ModuleProblem> {
+    async fn items_of(&self, all: Vec<Told>, detail: Option<TellTo>) -> Result<Vec<(Item, Vec<Place>)>, ModuleProblem> {
         let beside = match detail {
-            Some(lists) => Some(self.beside(&all, lists).await?),
+            Some(to) => Some(self.beside(&all, to).await?),
             None => None,
         };
         let on_disk: Vec<_> = all.iter().map(|t| t.files.clone()).collect();
@@ -477,13 +499,13 @@ impl wms_modules::Library for Shelves {
             let Some(number) = number(id) else { return Ok(None) };
             let person = person.map(|p| wms_modules::account(&p.id)).transpose()?;
             let (limits, lists) = self.asker(person).await?;
-            let asked = Asked { limits, ids: Some(vec![number]), limit: 1, ..Asked::default() };
+            let asked = Asked { limits: limits.clone(), ids: Some(vec![number]), limit: 1, ..Asked::default() };
             let all = self.library.told(asked).await.map_err(unread)?;
             let (identified_by, own_kind) = match all.first() {
                 Some(t) => (t.identified_by.clone(), t.own_kind.clone()),
                 None => (None, String::new()),
             };
-            let found = self.items_of(all, Some(lists)).await?.pop();
+            let found = self.items_of(all, Some((lists, limits))).await?.pop();
             // Who holds its library, the module host knows itself.
             Ok(found.map(|(item, places)| Found { item, own_kind, places, identified_by, holder: None }))
         })
@@ -511,8 +533,9 @@ impl Catalogue for Shelves {
         Box::pin(async move {
             let detail = q.detail;
             let Some((asked, lists)) = self.asked(q).await? else { return Ok(vec![]) };
+            let limits = asked.limits.clone();
             let all = self.library.told(asked).await.map_err(unread)?;
-            Ok(self.items_of(all, detail.then_some(lists)).await?.into_iter().map(|(item, _)| item).collect())
+            Ok(self.items_of(all, detail.then_some((lists, limits))).await?.into_iter().map(|(item, _)| item).collect())
         })
     }
 

@@ -6,7 +6,7 @@
 import type { Http } from '../../api/http'
 import type { Channel, Row } from './channel'
 
-export type Guide = { now: number; channels: Row[]; bannerSeconds?: number }
+export type Guide = { now: number; channels: Row[]; bannerSeconds?: number; /** The person's TV theme, else the owner's. */ look?: string }
 export type Info = {
   programme: { title: string; sub?: string; desc?: string; description?: string; rating?: string; genre?: string; year?: number; start: number; end: number; season?: number; episode?: number; itemId?: number }
   actions: { watch?: boolean; record?: boolean; remind?: boolean; reminded?: boolean; fromStart?: boolean; open?: boolean }

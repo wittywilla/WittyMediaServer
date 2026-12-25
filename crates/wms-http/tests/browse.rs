@@ -462,7 +462,7 @@ async fn a_librarys_shelves_and_categories_are_arranged_by_an_administrator() {
 async fn a_list_in_order_of_name_can_be_started_at_a_letter() {
     let server = Server::start().await;
     stock(&server).await;
-    let owner = server.sign_in("owner").await;
+    let owner = server.owner().await;
     let from = |letter: &str, reverse: bool| BrowseTitlesQuery {
         library: Some("1".into()),
         starts_at: Some(letter.into()),
@@ -513,7 +513,7 @@ async fn a_search_puts_the_best_names_first_and_forgives_a_slip() {
         })
         .await
         .unwrap();
-    let owner = server.sign_in("owner").await;
+    let owner = server.owner().await;
     let search = |words: &str| BrowseTitlesQuery {
         search: Some(words.into()),
         sort: Some(BrowseOrder::Relevance),

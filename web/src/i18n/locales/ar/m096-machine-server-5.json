@@ -73,7 +73,6 @@
   "The project doesn't give instructions on getting around copy protection and doesn't recommend tools for it. In many countries that's against the law, even for discs you own.": "لا يقدم المشروع تعليمات لتجاوز الحماية من النسخ، ولا يوصي بأدوات لذلك. وفي كثير من الدول يُعد ذلك مخالفًا للقانون، حتى بالنسبة إلى الأقراص التي تملكها.",
   "The proxy said no: {value}": "رفض الوكيل الطلب: {value}",
   "The public address book is off and no relay is held, so a device that is away finds this server only at an address it remembers.": "دفتر العناوين العام مُعطّل ولا يوجد ترحيل محفوظ، لذلك لا يجد الجهاز البعيد هذا الخادم إلا عبر عنوان يتذكره.",
-  "The public relays this server holds a place on, and your own WittyRelays": "ترحيلات WittyRelay العامة التي يشارك فيها هذا الخادم، وWittyRelay الخاصة بك",
   "The queue is full": "قائمة الانتظار ممتلئة",
   "The queue was changed since you last looked": "تغيّرت قائمة الانتظار منذ آخر مرة اطلعت فيها عليها",
   "The range must be 15m, 1h, 6h, 24h, 7d, 30d or 90d.": "يجب أن يكون النطاق 15m أو 1h أو 6h أو 24h أو 7d أو 30d أو 90d.",

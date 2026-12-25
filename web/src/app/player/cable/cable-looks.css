@@ -3,6 +3,7 @@
 /* The TV themes over a channel's picture: banner, mini guide, info and options. The guide draws its own. */
 :root { --cb-app-accent: var(--accent); } /* the app's own, kept from a theme that gives the page another */
 .cb-swatch[data-look="modern"] { --tv-panel: #0c0e14; --tv-second: #262932; --tv-text: #fff; --tv-soft: #b9bbc2; --tv-line: #3a3d46; --tv-highlight: #fff; --tv-on-highlight: #0c0e14; --tv-accent: var(--cb-app-accent); --tv-head: #0c0e14; } /* design-ok: a theme's own colours */
+.cb[data-look="own"] { --tv-panel: #0c0e14; --tv-second: #262932; --tv-text: #fff; --tv-soft: #b9bbc2; --tv-line: #3a3d46; --tv-highlight: #fff; --tv-on-highlight: #0c0e14; --tv-accent: var(--cb-app-accent); --tv-head: #0c0e14; } /* design-ok: modern's own colours, under a person's */
 :is(.cb, .cb-swatch)[data-look="classic"] { --tv-panel: #0b2472; --tv-second: #12318f; --tv-text: #ffffff; --tv-soft: #cfdcff; --tv-line: #6f94f2; --tv-highlight: #ffd60a; --tv-on-highlight: #10121a; --tv-accent: #ffd60a; --tv-head: #12318f; } /* design-ok: a theme's own colours */
 :is(.cb, .cb-swatch)[data-look="satellite"] { --tv-panel: #0c0e13; --tv-second: #1d2028; --tv-text: #f4f1ea; --tv-soft: #bdb9ae; --tv-line: #6a6f7c; --tv-highlight: #ffb300; --tv-on-highlight: #10121a; --tv-accent: #ffb300; --tv-head: #0c0e13; } /* design-ok: a theme's own colours */
 :is(.cb, .cb-swatch)[data-look="teletext"] { --tv-panel: #000000; --tv-second: #0000ff; --tv-text: #ffffff; --tv-soft: #00ffff; --tv-line: #00ffff; --tv-highlight: #ffff00; --tv-on-highlight: #000000; --tv-accent: #ffff00; --tv-head: #0000ff; } /* design-ok: a theme's own colours */
@@ -124,3 +125,18 @@
 .cb.cb[data-look="satellite"] .cb-row:is(:hover, :focus) .cb-line > span { background: var(--tv-accent); }
 .cb-tv .cb-info h2 { font-size: 1.75rem; }
 .cb-tv .cb-mini { max-block-size: calc(58vh / 1.35); }
+
+/* A person's own ground and "on now", over whatever a look paints there. */
+.cb.cb.cb.cb[data-own-bg] :is(.cb-panel, .cb-dial, .cb-sleep) { background: var(--tv-panel); }
+.cb.cb.cb.cb[data-own-live] .cb-row[aria-current]:not(:hover, :focus) { background: var(--tv-live); box-shadow: none; }
+
+/* Size: compact draws the lists closer (never smaller words on a television), large draws everything larger. */
+.cb[data-size="compact"] :is(.cb-item, .cb-row) { min-block-size: 2.4rem; padding-block: 0.15rem; }
+.cb[data-size="compact"] .cb-menu { gap: 0.3rem; }
+.cb[data-size="compact"]:not(.cb-tv) .cb-low > * { zoom: 0.9; }
+.cb[data-size="large"]:not(.cb-tv) .cb-low > * { zoom: 1.15; }
+.cb.cb-tv[data-size="large"] .cb-low > * { zoom: 1.5; }
+.cb-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-block: var(--sp-2); }
+.cb-sizes .cb-item { justify-items: center; }
+.cb-sizes .cb-item[aria-pressed="true"] > span::before, .cb-swatches .cb-item[aria-pressed="true"] > span::before { content: "\2713" / ""; margin-inline-end: 0.35em; }
+.cb-dot { display: inline-block; inline-size: 1em; block-size: 1em; margin-inline-end: 0.4em; border-radius: 50%; border: 1px solid currentColor; vertical-align: -0.15em; }

@@ -20,7 +20,8 @@ import './cable.css'
 import './cable-looks.css'
 import { LOOKS } from '../../tv/looks'
 import { keepTvLook } from '../../tvLook'
-import { saveModuleSettings } from '../../api/client.generated'
+import { getModuleSettings, saveModuleSettings } from '../../api/client.generated'
+import { ownVars, PALETTE, ROLES, SIZES, type Colors, type Role } from './ownLook'
 
 export type CableProps = {
   http: Http
@@ -113,10 +114,29 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const [info, setInfo] = useState<tv.Info | null>(null)
   const [recording, setRecording] = useState(false)
   const [picked, setPicked] = useState<Channel | null>(null)
-  const [view, setView] = useState<'main' | 'sleep' | 'settings' | 'pad' | 'tracks' | 'looks'>('main')
+  const [view, setView] = useState<'main' | 'sleep' | 'settings' | 'pad' | 'tracks' | 'looks' | 'colors' | 'color'>('main')
   // The TV theme: the one kept, and the one being looked at in the Look list, which Back puts away.
   const [theme, setTheme] = useState('')
   const [trying, setTrying] = useState<string | null>(null)
+  // The person's own colours and size, and what is being looked at before one is chosen.
+  const [colors, setColors] = useState<Colors>({})
+  const [size, setSize] = useState('normal')
+  const [role, setRole] = useState<Role>('guideColourBg')
+  const [tryColor, setTryColor] = useState<string | null>(null)
+  const [trySize, setTrySize] = useState<string | null>(null)
+  useEffect(() => {
+    getModuleSettings(http, link.module, { scope: 'person' }).then((got) => {
+      const v = (got.values ?? {}) as Record<string, unknown>
+      setColors(Object.fromEntries(ROLES.flatMap(([k]) => (typeof v[k] === 'string' && v[k] ? [[k, v[k]]] : []))))
+      if (typeof v.guideDensity === 'string' && v.guideDensity) setSize(v.guideDensity)
+    }, () => {})
+  }, [http, link.module])
+  const choosing = panel === 'options' && (view === 'looks' || view === 'colors' || view === 'color')
+  const back = () => { setTryColor(null); setTrySize(null); setTrying(null); setView(view === 'color' ? 'colors' : view === 'colors' ? 'looks' : 'main') }
+  const save = (values: Record<string, string>) => { saveModuleSettings(http, link.module, { values }, { scope: 'person' }).catch((e) => toast(why(e), { tone: 'danger' })) }
+  const worn = (choosing && trying !== null ? trying : theme) || 'modern'
+  const own = ownVars(worn, choosing && view === 'color' && tryColor !== null ? { ...colors, [role]: tryColor } : colors)
+  const sized = (choosing && trySize) || size
   const [recentRows, setRecentRows] = useState<Record<string, Row>>({})
   // A phone held upright: the picture at the top, and everything else under it.
   const [under, setUnder] = useState<number | null>(null)
@@ -285,7 +305,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
       const eat = () => { e.preventDefault(); e.stopPropagation(); return true }
       if (e.key === 'Escape' || e.key === 'BrowserBack' || isBackKey(e)) {
         if (typed) { setTyped(''); return eat() }
-        if (panel === 'options' && view !== 'main') { setView('main'); return eat() }
+        if (panel === 'options' && view !== 'main') { back(); return eat() }
         if (panel !== 'none' && panel !== 'banner') { shut(); return eat() }
         if (panel === 'banner' || bar) { setBar(false); shut(); return eat() }
         if (p.full?.on && e.key === 'Escape') return false
@@ -464,7 +484,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const hits = typed ? numbered(list, typed) : []
 
   return (
-    <div ref={stage} className={'cb' + (p.tvMode ? ' cb-tv' : '')} style={style} data-look={(view === 'looks' && panel === 'options' && trying !== null ? trying : theme) || undefined}>
+    <div ref={stage} className={'cb' + (p.tvMode ? ' cb-tv' : '')} style={{ ...style, ...own }} data-look={own && worn === 'modern' ? 'own' : (choosing && trying !== null ? trying : theme) || undefined} data-own-bg={own?.['--tv-panel'] ? '' : undefined} data-own-live={own?.['--tv-live'] ? '' : undefined} data-size={sized === 'normal' ? undefined : sized}>
       {typed && <div className="cb-dial" role="status"><strong>{typed}</strong>{hits.length ? <ul>{hits.map((c) => <li key={c.key}><b>{c.number}</b> <bdi>{c.name}</bdi></li>)}</ul> : <p>{t('No channel {number}', { number: typed })}</p>}</div>}
       {note && !typed && <div className="cb-dial" role="status"><p>{note}</p></div>}
       {sleepAt && panel === 'banner' && <div className="cb-sleep" role="status">{t('Sleep timer: {time}', { time: sleepAt.label })}</div>}
@@ -617,15 +637,34 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'looks' && <div className="cb-menu cb-looks" role="group" aria-label={t('Look')}>
               {LOOKS.map(([id, name]) => <button key={id} type="button" className="cb-item cb-look" data-first={id === (theme || 'modern') || undefined} aria-pressed={id === (theme || 'modern')}
-                onFocus={() => setTrying(id)} onPointerEnter={() => setTrying(id)}
+                onFocus={() => { setTrying(id); setTrySize(null) }} onPointerEnter={() => setTrying(id)}
                 onClick={() => {
-                  setTheme(id); keepTvLook(id); setView('main')
-                  saveModuleSettings(http, link.module, { values: { guideTheme: id } }, { scope: 'person' }).catch((e) => toast(why(e), { tone: 'danger' }))
+                  setTheme(id); keepTvLook(id); setTrySize(null); setView('main')
+                  save({ guideTheme: id })
                 }}>
                 <span className="cb-swatch" data-look={id} aria-hidden="true"><i /><i /><i /></span><span>{name}</span>
               </button>)}
             </div>}
-            {view === 'looks' && <div className="cb-menu cb-looks-back"><Item label={t('Back')} onClick={() => setView('main')} /></div>}
+            {view === 'looks' && <div className="cb-sizes" role="group" aria-label={t('Size')}>
+              {SIZES.map(([id, name]) => <button key={id} type="button" className="cb-item" aria-pressed={id === size} onFocus={() => { setTrying(null); setTrySize(id) }}
+                onClick={() => { setSize(id); setTrySize(null); save({ guideDensity: id }) }}><span>{t(name)}</span></button>)}
+            </div>}
+            {view === 'looks' && <div className="cb-menu cb-looks-back"><Item label={t('Colors')} onClick={() => { setTrySize(null); setTrying(null); setView('colors') }} /><Item label={t('Back')} onClick={back} /></div>}
+            {view === 'colors' && <div className="cb-menu" role="group" aria-label={t('Colors')}>
+              {ROLES.map(([k, name], i) => <button key={k} type="button" className="cb-item cb-role" data-first={i === 0 || undefined} onClick={() => { setRole(k); setTryColor(null); setView('color') }}>
+                <span>{t(name)}</span><small>{colors[k] ? <i className="cb-dot" style={{ background: colors[k] }} aria-hidden="true" /> : null}{colors[k] ? t(PALETTE.find(([c]) => c === colors[k])?.[1] ?? 'Your own') : t('From the look')}</small>
+              </button>)}
+              {ROLES.some(([k]) => colors[k]) && <Item label={t('All from the look')} onClick={() => { setColors({}); save(Object.fromEntries(ROLES.map(([k]) => [k, '']))) }} />}
+              <Item label={t('Back')} onClick={back} />
+            </div>}
+            {view === 'color' && <div className="cb-menu cb-swatches" role="group" aria-label={t(ROLES.find(([k]) => k === role)![1])}>
+              {[['', 'From the look'] as const, ...PALETTE].map(([c, name]) => <button key={c} type="button" className="cb-item cb-role" data-first={c === (colors[role] ?? '') || undefined} aria-pressed={c === (colors[role] ?? '')}
+                onFocus={() => setTryColor(c)} onPointerEnter={() => setTryColor(c)}
+                onClick={() => { setColors({ ...colors, [role]: c || undefined }); setTryColor(null); setView('colors'); save({ [role]: c }) }}>
+                <span>{c ? <i className="cb-dot" style={{ background: c }} aria-hidden="true" /> : null}{t(name)}</span>
+              </button>)}
+              <Item label={t('Back')} onClick={back} />
+            </div>}
             {view === 'settings' && <div className="cb-menu">
               <Item first label={t('Channel up and down')} value={favOnly ? t('Favorites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
               <Item label={t('Banner stays')} value={bannerS ? t('{n} seconds', { n: bannerS }) : t('Until dismissed')} onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }} />

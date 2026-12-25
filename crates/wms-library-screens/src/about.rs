@@ -102,6 +102,7 @@ impl LibrarySources {
             _ => String::new(),
         };
         let network = item.network.clone().unwrap_or_default();
+        let licence = item.tagline.clone().filter(|t| crate::shown::is_licence(t)).unwrap_or_default();
         let next = match item.kind {
             ItemKind::Show => self.library.next_of(&ask.viewer, item.id).await.map_err(failed)?,
             _ => None,
@@ -112,6 +113,7 @@ impl LibrarySources {
             ("next", "Next episode", next, None),
             ("studio", "Studio", item.studios.join(", "), item.studios.first().and_then(|s| by("studio", s))),
             ("network", "Network", network.clone(), by("network", &network)),
+            ("licence", "Licence", licence, None),
             ("picture", "Picture", picture, None),
             ("sound", "Sound", more.sound, None),
             ("size", "Size", size_words(more.size).unwrap_or_default(), None),

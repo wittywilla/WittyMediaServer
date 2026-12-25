@@ -80,18 +80,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let addrs = wms_p2p::invite_addrs(&status.addrs, &own);
                 println!("invite {}", invite.link(&status.server_id, "Home", &addrs));
             }
+            // `file open`: one that lets in whoever has it, without asking.
             "file" => {
+                let open = rest == "open";
                 let made = service
                     .make_file(wms_p2p::FileWish {
                         maker: wms_p2p::Maker { by: account, session, device: String::new(), account },
                         profile: "home".into(),
-                        administrator: true,
+                        administrator: !open,
                         from: "home".into(),
                         color: String::new(),
                         name: "A try".into(),
                         hours: 24,
                         uses: 1,
-                        asks: true,
+                        asks: !open,
                         lock: wms_p2p::Lock::Made,
                         tv: false,
                     })
@@ -104,6 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let secret = held.invite.map(|i| i.secret).unwrap_or_default();
                 let said = serde_json::json!({
                     "server": held.server.id, "addrs": held.addrs, "secret": secret, "bytes": made.bytes.len(),
+                    "file": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &made.bytes), "password": words,
                 });
                 println!("file {said}");
             }

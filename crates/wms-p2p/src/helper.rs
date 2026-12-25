@@ -25,6 +25,8 @@ pub const DEVICE_HEADER: &str = "x-witty-device";
 pub const SECRET_HEADER: &str = "x-witty-secret";
 /// The header that carries the way the device is connected: `local`, `direct` or `relayed`.
 pub const PATH_HEADER: &str = "x-witty-path";
+/// There when the device is a web page.
+pub const WEB_HEADER: &str = "x-witty-web";
 
 /// Starts the helper.
 pub trait Helper: Send + Sync + 'static {

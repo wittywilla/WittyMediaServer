@@ -865,13 +865,21 @@ impl Host for App {
             (None, Some(token)) => self.core.viewer(token).await.map_err(api::problem)?,
             (None, None) => None,
         };
+        // A sign-in made by a web page away from home is that page's alone.
+        let device = request.extensions.get::<trust::DeviceKey>().map(|k| k.0.as_str());
+        if let Some(v) = &viewer {
+            let web = request.extensions.get::<trust::WebPage>().is_some();
+            if !self.core.may_use_from(v, device, web).await.map_err(api::problem)? {
+                viewer = None;
+            }
+        }
         if let Some(viewer) = &viewer {
             let streaming = path.split('/').any(|part| matches!(part, "stream" | "hls" | "file"));
             if let Err(error) = self.core.touch(viewer.session, &origin, streaming).await {
                 tracing::warn!(%error, "a sign-in's use couldn't be noted");
             }
             // A sign-in used through the helper remembers which device it was used from.
-            if let Some(trust::DeviceKey(key)) = request.extensions.get::<trust::DeviceKey>()
+            if let Some(key) = device
                 && let Err(error) = self.core.mark_p2p_device(viewer.session, key).await
             {
                 tracing::warn!(%error, "a device of a sign-in couldn't be noted");

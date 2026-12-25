@@ -28,6 +28,21 @@ pub const PROTO_RELAY_INFO: &str = "/wittymedia/relay-info/1.0.0";
 /// What other nodes are told this is.
 pub const USER_AGENT: &str = "wittymedia/1";
 
+/// The server's HTTP for a browser, with the reader setting the pace.
+pub const PROTO_WEB: &str = "/wittymedia/web/1.0.0";
+/// A browser that came through a relay looks for a straight way.
+pub const PROTO_MEET: &str = "/wittymedia/meet/1.0.0";
+
+/// Where a browser is seen from, so that the server lets it in at its own router.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Meet {
+    /// The version of this message: 1.
+    pub v: u32,
+    /// IP addresses with ports.
+    pub seen: Vec<String>,
+}
+
 /// Where the server can be found, best first: straight addresses and those through its relays.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -261,6 +276,9 @@ pub struct Offer {
     /// How it is doing now, when it says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<Health>,
+    /// The hash of the certificate browsers know the relay by.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub web: String,
     /// What a relay for everybody says of itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public: Option<About>,
@@ -274,6 +292,9 @@ impl Offer {
         self.software = clean_name(&self.software, 60);
         self.name = clean_name(&self.name, 60);
         self.note = clean_name(&self.note, 280);
+        if self.web.len() > 80 || !self.web.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)) {
+            self.web = String::new();
+        }
         if self.access != "key" {
             self.access = "open".into();
         }

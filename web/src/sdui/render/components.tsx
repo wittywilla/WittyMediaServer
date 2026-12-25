@@ -7,6 +7,7 @@
 // to show.
 
 import { useNearCards } from './longGrid'
+import { eachArtistOnce, notAbove, pictureMark, stillOf, VIDEO_ROWS } from '../musicFront'
 import { fitted } from './pictureWidth'
 import { createPortal } from 'react-dom'
 import { createContext, Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -165,20 +166,32 @@ const MUSIC_HOME = ['quick', 'made-for-you', 'mixes', 'newest', 'rediscover', 'm
 const QUICK_TILES = 8
 const MusicHomeContext = createContext('')
 
-// The mixes of a row that are drawn as a color with their name, by card id, each with its place in the row: every mix of a
-// genre, and any other whose cover an earlier one in the row shows already (or that has none).
-const NO_TILES: ReadonlyMap<string, number> = new Map()
-const MixTilesContext = createContext(NO_TILES)
-function mixTiles(home: string, cards: CardDrawn[]): ReadonlyMap<string, number> {
-  if (home !== 'mixes' && home !== 'made-for-you') return NO_TILES
-  const seen = new Set<string>()
-  const tiles = new Map<string, number>()
-  cards.forEach((c, i) => {
+// The mixes of a row by card id: each one's color, its place in the row, and its cover. A cover that the card before shows
+// already is left out, so none stands twice side by side.
+type MixArtOf = { tint: number; src: string }
+const NO_MIXES: ReadonlyMap<string, MixArtOf> = new Map()
+const MixContext = createContext(NO_MIXES)
+function mixArt(home: string, cards: CardDrawn[]): ReadonlyMap<string, MixArtOf> {
+  if (home !== 'mixes' && home !== 'made-for-you') return NO_MIXES
+  let before = ''
+  return new Map(cards.map((c, i) => {
     const src = picture(c.node.props?.image)
-    if (home === 'mixes' || !src || seen.has(src)) tiles.set(c.id, i)
-    else seen.add(src)
-  })
-  return tiles
+    const mark = src && pictureMark(src)
+    const taken = mark !== '' && mark === before
+    before = taken ? '' : mark
+    return [c.id, { tint: i % 6, src: taken ? '' : src }]
+  }))
+}
+// A mix: a cover from its own albums under its name on the mix's color; with no cover, the color and the name.
+function MixArt({ art, name }: { art: MixArtOf; name: string }) {
+  const [failed, setFailed] = useState('')
+  const src = failed === art.src ? '' : art.src
+  return (
+    <span className="sdui-mh-mix" data-tint={art.tint} data-cover={src ? '' : undefined} aria-hidden="true">
+      {src && <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />}
+      <span><bdi>{name}</bdi></span>
+    </span>
+  )
 }
 /** A genre as its files write it ("jazz"), with a capital first letter. */
 const capital = (name: string) => name.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase())
@@ -221,7 +234,7 @@ function HomeCard({ view }: { view: CardDrawn }) {
   const p = view.node.props || {}
   const { text, lines } = view
   const mix = p.kind === 'mix'
-  const tile = useContext(MixTilesContext).get(view.id)
+  const art = useContext(MixContext).get(view.id)
   const genre = useContext(MusicHomeContext) === 'mixes'
   const name = genre ? capital(p.title || '') : p.title || ''
   // A mix has no address: what pressing it does may come only as its first action.
@@ -237,11 +250,11 @@ function HomeCard({ view }: { view: CardDrawn }) {
     <div className="sdui-mh-card">
       <Pressable view={pressed} className="card square" title={name || undefined} label={mix ? [name, line].filter(Boolean).join(', ') : undefined}>
         <div className="poster">
-          {tile === undefined ? <Picture image={p.image} kind={p.kind} icon={p.icon} title={p.title} />
-            : <span className="sdui-mh-mix" data-tint={tile % 6} aria-hidden="true"><bdi>{name}</bdi></span>}
+          {art ? <MixArt art={art} name={name} /> : <Picture image={p.image} kind={p.kind} icon={p.icon} title={p.title} />}
           {view.progress !== undefined && <div className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
         </div>
-        {text.title && <div className="title sdui-clamp" data-part="title" style={clamp(mix ? 1 : lines.title)}>{genre ? capital(text.title) : text.title}</div>}
+        {/* A mix says its name on its picture already: the line is only for a screen reader. */}
+        {text.title && <div className={'title sdui-clamp' + (art ? ' sr-only' : '')} data-part="title" style={clamp(mix ? 1 : lines.title)}>{genre ? capital(text.title) : text.title}</div>}
         {line && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(mix ? 2 : lines.subtitle)}>{line}</div>}
       </Pressable>
       <div className="sdui-mh-over"><CoverPlay view={opens ? view : pressed} plays={plays} /></div>
@@ -250,6 +263,26 @@ function HomeCard({ view }: { view: CardDrawn }) {
 }
 
 // ---------------------------------------------------------------- cards
+
+// A row of music videos on a music library's front page: the server sends their posters for wide cards.
+const VideoRowContext = createContext(false)
+// A video's wide still. Where there is none, or it is upright, the whole picture over a blurred copy of itself.
+function VideoArt({ image, kind, title }: { image: PictureRef; kind?: string; title?: string }) {
+  const poster = picture(image)
+  const still = stillOf(image.url)
+  const wide = still ? picture({ ...image, url: still }) : ''
+  const [failed, setFailed] = useState<readonly string[]>([])
+  const [upright, setUpright] = useState('')
+  const src = [wide, poster].find((u) => u && !failed.includes(u))
+  if (!src) return <Picture image={undefined} kind={kind} title={title} />
+  const whole = upright === src
+  return (
+    <>
+      {whole && <img className="sdui-mv-fill" src={src} alt="" decoding="async" />}
+      <img className={whole ? 'sdui-mv-whole' : undefined} src={src} alt="" loading="lazy" decoding="async" onLoad={(e) => setUpright(e.currentTarget.naturalWidth < e.currentTarget.naturalHeight * 1.5 ? src : '')} onError={() => setFailed((f) => [...f, src])} />
+    </>
+  )
+}
 
 const SHAPE_CLASS: Record<string, string> = { poster: '', landscape: ' wide', square: ' square', circle: ' square sdui-round', chip: '' }
 
@@ -264,6 +297,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const [titlePref] = useGameTitlePref()
   const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: p.titles }, titlePref) : null
   const home = useContext(MusicHomeContext)
+  const clip = useContext(VideoRowContext) && !!p.image
   // A poster with its title painted in by the server (`titled`) says it already: the line below keeps its place and its
   // words for a screen reader, unseen. A picture that fails to load gets the title as usual.
   const [failedPoster, setFailedPoster] = useState('')
@@ -310,7 +344,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     <Pressable view={view} label={spoken} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
-        {art ?? (p.form && FORMS[p.form]
+        {clip ? <VideoArt image={p.image!} kind={p.kind} title={p.title} /> : art ?? (p.form && FORMS[p.form]
           ? <GameForm name={p.form} colour={p.formColour}><Picture image={p.image} kind={p.kind} icon={p.icon} title={gameName?.main || p.title} /></GameForm>
           : faced
           // A channel with no picture of what is on says who it is in words: never an empty box. What is on is below.
@@ -326,7 +360,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
       {/* A long name gets a second line: names that begin alike are told apart by their ends. */}
       {(text.title || text.number) && (
         <div className={'title sdui-clamp' + (faced ? ' sr-only' : '')} style={clamp(lines.title && (text.title?.length ?? 0) > 22 ? Math.max(2, lines.title) : lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
-          {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title" style={(p as { titled?: boolean }).titled && picture(p.image) && failedPoster !== picture(p.image) && !art && !p.form && !faced ? { opacity: 0 } : undefined}>{gameName ? gameName.main : text.title}</span>}
+          {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title" style={(p as { titled?: boolean }).titled && !clip && picture(p.image) && failedPoster !== picture(p.image) && !art && !p.form && !faced ? { opacity: 0 } : undefined}>{gameName ? gameName.main : text.title}</span>}
         </div>
       )}
       {gameName?.sub && <div className="sub game-title-sub" lang={titleLang(gameName.sub)}>{gameName.sub}</div>}
@@ -431,7 +465,12 @@ function SeeAllCard({ to, label, title, wide }: { to: string; label: string; tit
 function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth: number }) {
   const page = usePage()
   const p: ComponentProps['Shelf'] = view.node.props || {}
-  const cards = cardsOf(view)
+  const sent = cardsOf(view)
+  const library = page.doc.page.id.startsWith('library-music')
+  const home = library && MUSIC_HOME.includes(view.node.id) ? view.node.id : ''
+  // The front page shows each artist once, and albums to come back to that the rows above don't show already.
+  const cards = home === 'your-artists' ? eachArtistOnce(sent) : home === 'rediscover' ? notAbove(sent, page.doc.root) : sent
+  const videos = library && VIDEO_ROWS.includes(view.node.id)
   const row = useRef<HTMLDivElement | null>(null)
   const prev = useRef<HTMLButtonElement | null>(null)
   const next = useRef<HTMLButtonElement | null>(null)
@@ -486,8 +525,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
     const to = cardToward(e.currentTarget, document.activeElement as HTMLElement | null, e.key === 'ArrowUp' ? -1 : 1)
     if (to) { e.preventDefault(); e.stopPropagation(); to.focus(); to.scrollIntoView?.({ block: 'nearest' }) }
   }
-  const home = page.doc.page.id.startsWith('library-music') && MUSIC_HOME.includes(view.node.id) ? view.node.id : ''
-  const tiles = useMemo(() => mixTiles(home, cards), [home, cards])
+  const mixes = useMemo(() => mixArt(home, cards), [home, cards])
   if (home === 'quick') {
     return (
       <section className="hub sdui-shelf sdui-mh sdui-mh-quick" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
@@ -506,7 +544,8 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   }
   return (
     <MusicHomeContext.Provider value={home}>
-    <MixTilesContext.Provider value={tiles}>
+    <MixContext.Provider value={mixes}>
+    <VideoRowContext.Provider value={videos}>
     <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (detail && !grow && shown.length === 1 && !view.hasMore ? ' one-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       {/* A genre's shelf that already shows every title of it has nothing more behind "See all". */}
       <Heading view={view} id={id} all={p.seeAllCard || (fits && !view.hasMore && !!p.total && p.total <= cards.length && all?.route.includes('genre=')) ? undefined : all} />
@@ -516,7 +555,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
         <div className="row-wrap">
           <button ref={prev} type="button" className="row-arrow prev" tabIndex={-1} aria-hidden="true" aria-label={t('Back in this row')} title={t('Back in this row')} onClick={() => by(-1)} hidden><IconLeft /></button>
           <div className={'row' + (chips ? ' sdui-chips' : '')} ref={row} data-nav-group role="list" onKeyDown={lines} aria-label={view.label || undefined}>
-            {waiting ? <Placeholders view={view} /> : shown.map((c, i) => <div role="listitem" key={c.id} {...placeIn(i, shown.length, onlyConsole ? 0 : p.total)} className={'sdui-item' + (grow && c.id === focused?.id ? ' grown' : '')} onFocus={grow || detail ? () => setFocusId(c.id) : undefined} {...(grow || detail ? chooser(c.id) : {})} aria-current={(grow || detail) && c.id === focused?.id ? 'true' : undefined}><CardView view={c} /></div>)}
+            {waiting ? <Placeholders view={view} /> : shown.map((c, i) => <div role="listitem" key={c.id} {...placeIn(i, shown.length, onlyConsole || cards.length < sent.length ? 0 : p.total)} className={'sdui-item' + (grow && c.id === focused?.id ? ' grown' : '')} onFocus={grow || detail ? () => setFocusId(c.id) : undefined} {...(grow || detail ? chooser(c.id) : {})} aria-current={(grow || detail) && c.id === focused?.id ? 'true' : undefined}><CardView view={c} /></div>)}
             {view.hasMore && !waiting && <Near more horizontal root={row} onNear={() => page.more(view.id)} />}
             {page.busy(view.id) && !waiting && <Placeholders view={view} count={2} />}
             {p.seeAllCard && all && cards.length > 0 && !waiting && !view.hasMore && <div role="listitem" className="sdui-item"><SeeAllCard to={all.route} label={all.label} title={view.text.title} wide={wideCards} /></div>}
@@ -526,7 +565,8 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
       )}
       {detail && focused && !waiting && !failed && <ShelfDetail view={focused} parent={view} />}
     </section>
-    </MixTilesContext.Provider>
+    </VideoRowContext.Provider>
+    </MixContext.Provider>
     </MusicHomeContext.Provider>
   )
 }

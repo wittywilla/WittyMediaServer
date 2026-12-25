@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
-   Copyright (C) 2026 WittyWilla and contributors */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 .bring-steps { margin: 0; padding-inline-start: 1.4em; display: grid; gap: .5rem; }
 .bring-steps code { overflow-wrap: anywhere; }
 .bring-places { margin: .4rem 0 0; padding-inline-start: 1.1em; }

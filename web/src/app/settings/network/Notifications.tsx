@@ -116,7 +116,7 @@ function Quiet({ saved, save }: { saved?: QuietHours; save: (q: QuietHours) => v
             })}
           </div>
         </Row>
-        <Row label={t('Let urgent ones through')} desc={t('Invitations and new sign-ins still make a sound.')}>
+        <Row label={t('Let urgent ones through')} desc={t('New sign-ins still make a sound.')}>
           <Switch label={t('Let urgent ones through')} checked={!!now.letUrgent} onChange={(letUrgent) => change({ letUrgent })} />
         </Row>
       </>}

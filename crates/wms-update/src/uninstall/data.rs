@@ -229,7 +229,7 @@ mod tests {
             text.split(start).skip(1).filter_map(|rest| rest.split('"').next()).map(str::to_owned).collect()
         };
         let mut found = named(modules, "folder.join(\"");
-        found.extend(named(main, "data_dir.join(\""));
+        found.extend(named(main, "config.data_dir.join(\""));
         for file in [
             include_str!("../../../wms-server/src/commands/drives.rs"),
             include_str!("../../../wms-server/src/commands/weekly.rs"),

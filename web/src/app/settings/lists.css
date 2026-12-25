@@ -34,3 +34,5 @@
   .formats-title { display: none; }
   .formats-row { grid-template-columns: 1fr; gap: 2px; }
 }
+/* Your year: the title is the way to it, so it takes a finger's height. */
+@media (pointer: coarse) { .app-paths .set-row-label a { display: inline-block; min-block-size: 44px; min-inline-size: 44px; align-content: center; } }

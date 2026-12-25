@@ -91,3 +91,5 @@ html.tv-mode .app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > :
 .app[data-experience="retro"] .empty-ic { border-radius: 0; background: var(--bg-2); color: var(--accent-text); }
 .app[data-experience="retro"] .empty .empty-title { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }
 html:not(.tv-mode) .app[data-experience="retro"] .empty .empty-title { font-size: var(--text-lg); }
+html.tv-mode .app[data-experience="retro"] .kind-home > [data-node="hero"] .sdui-list > li:nth-child(n + 7) { display: none; } /* three tall rows: Jump back in has a row in sight */
+.app[data-experience="retro"] .help-search { border-radius: 0; }

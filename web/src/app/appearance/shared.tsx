@@ -66,7 +66,7 @@ export function NameInTheme({ draft, colors, label }: { draft: NameDraft; colors
   const server = shownName(draft)
   return (
     <li className="ap-name-card">
-      <div className="ap-name-shot" style={themeStyle(colors)}><BrandMark server={server} /><Brand server={server} /></div>
+      <div className="ap-name-shot" style={themeStyle(colors)}><BrandMark server={server} /><Brand server={server} asChosen /></div>
       <b>{label}</b>
       {faint.length
         ? <span className="ap-faint">{faint.map((w) => t('“{text}” is {ratio} to 1 on {surface}.', { text: w.text, ratio: w.ratio, surface: w.surface })).join(' ')} {t('Too faint: words need 4.5 to 1.')}</span>

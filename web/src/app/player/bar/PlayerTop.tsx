@@ -27,7 +27,7 @@ export function PlayerTop({ title, sub, onBack, party, onPlayOn, onNextEpisode, 
       <div className="pb-head">
         <h1 className="pb-title"><bdi>{title}</bdi></h1>
         {sub.length > 0 && (onHow
-          ? <p className="pb-sub">{sub.slice(0, -1).map((s) => s + ' · ').join('')}<button type="button" className="pb-sub-how" data-menu="info" aria-haspopup="dialog" aria-expanded={!!howOpen} title={t('How this is playing')} onClick={onHow}>{sub[sub.length - 1]}</button></p>
+          ? <p className="pb-sub"><span className="pb-sub-rest">{sub.slice(0, -1).map((s) => s + ' · ').join('')}</span><button type="button" className="pb-sub-how" data-menu="info" aria-haspopup="dialog" aria-expanded={!!howOpen} title={t('How this is playing')} onClick={onHow}>{sub[sub.length - 1]}</button></p>
           : <p className="pb-sub">{sub.join(' · ')}</p>)}
       </div>
       {extra}

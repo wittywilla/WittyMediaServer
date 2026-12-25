@@ -168,6 +168,27 @@ export function nameWarnings(parts: StyledPart[], surfaces: { name: string; colo
   return out
 }
 
+// A fixed colour as it can be read on these surfaces: its own hue, only as much lighter or darker as 4.5 to 1 takes. The
+// owner's choice is kept as it is wherever it can already be read, and where no shade reads on every surface.
+export function legible(hex: string, surfaces: string[]): string {
+  const from = parseColour(hex), on = surfaces.flatMap((s) => { const c = parseColour(s); return c ? [c] : [] })
+  const reads = (c: RGB) => on.every((b) => contrast(c, b) >= 4.5)
+  if (!from || !on.length || reads(from)) return hex
+  const end = on.reduce((sum, b) => sum + luminance(b), 0) / on.length > 0.18 ? 0 : 1
+  // Its lightness (HSL) moves; hue and saturation stay.
+  const [hi, lo] = [Math.max(...from) / 255, Math.min(...from) / 255], was = (hi + lo) / 2
+  for (let i = 1; i <= 20; i++) {
+    const l = was + ((end - was) * i) / 20, k = (1 - Math.abs(2 * l - 1)) / (1 - Math.abs(2 * was - 1) || 1)
+    const c = from.map((v) => Math.round(255 * Math.max(0, Math.min(1, l + (v / 255 - was) * k)))) as RGB
+    if (reads(c)) return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
+  }
+  return hex
+}
+
+// The name's parts, with every fixed colour as it reads on these surfaces.
+export const legibleParts = (parts: StyledPart[], surfaces: string[]): StyledPart[] => parts.map((p) => (p.color?.hex || p.color?.stops
+  ? { ...p, color: { ...p.color, ...(p.color.hex && { hex: legible(p.color.hex, surfaces) }), ...(p.color.stops && { stops: p.color.stops.map((s) => legible(s, surfaces)) }) } } : p))
+
 // The CSS token behind a colour token's name (ok -> --ok, accentText -> --accent-text).
 export const cssVarOf = (t: string) => '--' + t.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
 

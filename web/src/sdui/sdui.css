@@ -740,7 +740,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 @media (max-width: 760px) {
   .sdui .track-list .tl-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; white-space: normal; overflow-wrap: anywhere; }
   .sdui .track-list li { flex-wrap: wrap; justify-content: flex-end; }
-  .sdui .track-list li > button:not(.btn), .sdui .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 14rem; min-inline-size: min(100%, 14rem); }
+  .sdui .track-list li > button:not(.btn), .sdui .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 12rem; min-inline-size: min(100%, 12rem); }
   .sdui .track-list li > button:not(.btn) > :is(.tl-n, .tl-d, .tl-note) { flex: none; white-space: nowrap; }
 }
 .tl-prog { position: absolute; inset-inline: 0; inset-block-end: -4px; block-size: 2px; background: var(--bg-4); border-radius: var(--r-full); overflow: hidden; }
@@ -804,6 +804,8 @@ html.tv-mode .sdui-action { min-inline-size: calc(var(--tvu) * 132); min-block-s
 html.tv-mode .sdui-action-icon { inline-size: calc(var(--tvu) * 56); block-size: calc(var(--tvu) * 44); }
 html.tv-mode .sdui-action-icon svg { inline-size: calc(var(--tvu) * 36); block-size: calc(var(--tvu) * 36); }
 html.tv-mode .sdui-action-label { font-size: var(--tvm-caption); }
+html.tv-mode .sdui-detail-beside { column-gap: calc(var(--tvu) * 24); } /* two names side by side stay two in a wide typeface */
+html.tv-mode .sdui-detail-left { font-size: var(--tvm-caption); }
 html.tv-mode .sdui-detail-more, html.tv-mode .sdui-detail .sdui-detail-bar { gap: calc(var(--tvu) * 16); }
 @media (pointer: coarse) { .sdui-credits-more { min-block-size: 44px; } }
 /* A television: list lines, songs and episodes in the TV's type (the name at body size, the second line at caption
@@ -834,7 +836,8 @@ html.tv-mode .sdui-season .t { font-size: var(--tvm-body); }
    page's title with a gap on both sides. */
 @media (min-width: 701px) { html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(22rem, 54vh); } }
 /* On a television the billboard leaves room for the row under it, music playing or not. */
-html.tv-mode .sdui.kind-home > .hero.sdui-hero { max-block-size: 36vh; }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero { max-block-size: 33vh; }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero > .info > [data-part="synopsis"] { -webkit-line-clamp: 2 !important; } /* over the page's inline three: the title stood on the bar */
 .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui-text-heading); font-weight: var(--weight-heading); letter-spacing: var(--tracking-heading); color: var(--fg-2); }
 .sdui.kind-home > .sdui-text.role-pageTitle + :not(.hero) { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }
 .sdui.kind-home > .hero + .sdui-text.role-pageTitle { margin-block-start: calc(var(--sp-6) - var(--sdui-sec)); }
@@ -885,14 +888,14 @@ html.tv-mode .app.app .sdui.kind-search.ff-tv .sdui-list-section .sdui-list { gr
 .sdui .sdui-widget.kind-clock .sdui-clock-time { font-size: min(calc(var(--role-display-size) * 1.15), 21cqi); white-space: nowrap; } /* design-ok: the clock fills its widget */
 /* A banner's words lie over its picture, so large text needs a taller one or their top is cut off. The padding is nothing
    at the usual 16px and makes the least height grow with the text, without undoing a look's own. */
-html:not(.tv-mode, [data-scheme="light"]) .app:not([data-experience="aero"], [data-experience="paper"]) .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 40)); }
+@media (min-width: 701px) { html:not(.tv-mode, [data-scheme="light"]) .app:not([data-experience="aero"], [data-experience="paper"]) .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 40)); } }
 /* A row's own button wraps its words before it widens the page. */
 .sdui .sdui-item-actions .btn { max-inline-size: 100%; white-space: normal; }
 /* Where large text leaves a row little room, its title takes more lines before it is cut. */
 .sdui .sdui-list > li { container-type: inline-size; }
 @container (max-width: 14rem) { .sdui .sdui-list .sdui-row-text > .sdui-clamp:first-child { -webkit-line-clamp: 3 !important; } }
 /* Stage lifts the words clear of the row that overlaps the banner, so its banner needs that much more. */
-html:not(.tv-mode, [data-scheme="light"]) .app.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 48)); }
+@media (min-width: 701px) { html:not(.tv-mode, [data-scheme="light"]) .app.app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare) { padding-block-start: max(0px, calc((1rem - 16px) * 48)); } }
 
 /* A row of tabs cuts off what stands outside it, so a TV's ring lies inside the tab. */
 html.tv-mode .app .sdui-tabs > [data-sdui-head] > .tabs > :is(button, a):focus { outline-offset: -4px; }
@@ -966,7 +969,7 @@ html.tv-mode .sdui-title-row { row-gap: calc(var(--tvu) * 20); }
   html:not(.tv-mode) .sdui.kind-home .sdui-chips .sdui-chip { min-inline-size: 0; max-inline-size: 100%; }
   html:not(.tv-mode) .sdui.kind-home .sdui-chips .sdui-chip > span { display: block; overflow: hidden; text-overflow: ellipsis; }
   html:not(.tv-mode, [data-scheme="light"]) .sdui .hero.sdui-hero:not(.bare, .peek) > .shade { background: linear-gradient(0deg, var(--bg), rgb(var(--bg-rgb) / 0) 30%); }
-  html:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-2) var(--gutter) 0; }
+  html:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-2) var(--gutter) var(--sp-1); }
   html:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info::before { content: none; }
   /* The greeting is a line, not a heading over the headings. */
   html:not(.tv-mode) .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--text-base); font-weight: 500; }
@@ -1040,6 +1043,13 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
 .sdui.sdui .sdui-item-actions.is-song .btn.heart:not(.on) svg { fill: none; stroke: currentColor; stroke-width: 2; }
 .sdui.sdui .sdui-list > li:has(> .sdui-item-actions.is-song) .sdui-row-go { display: none; }
 
+/* Home or a library as a list: a row's own action stands at the row's end, and Take out of this row is its sign alone. */
+.sdui.sdui.sdui:is(.kind-home, .kind-library) .sdui-list > li:has(> .sdui-item-actions) { display: flex; flex-direction: row; align-items: center; gap: var(--sp-1); }
+.sdui:is(.kind-home, .kind-library) .sdui-list > li > .sdui-row:has(+ .sdui-item-actions) { flex: 1; min-inline-size: 0; }
+.sdui.sdui:is(.kind-home, .kind-library) .sdui-list > li > .sdui-item-actions { flex: none; padding: 0; container-type: normal; }
+.sdui.sdui:is(.kind-home, .kind-library) .sdui-list .sdui-item-actions .btn[data-icon="close"] { min-inline-size: 44px; padding: 0; border-color: transparent; background: none; box-shadow: none; }
+.sdui:is(.kind-home, .kind-library) .sdui-list .sdui-item-actions .btn[data-icon="close"] > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
 /* A person with no photograph: their initials in a small round, not a poster-sized empty box. */
 html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) { justify-self: start; align-self: start; inline-size: min(100%, 9rem); aspect-ratio: 1; border-radius: 50%; overflow: hidden; }
 html:not(.tv-mode) .sdui.sdui .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) > .art-ph { justify-content: center; align-items: center; text-align: center; padding: var(--sp-2); font-size: var(--text-xl); }
@@ -1059,8 +1069,10 @@ html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-p
   html:not(.tv-mode) .sdui.sdui.sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > .sdui-detail > .detail { box-sizing: border-box; padding-inline-end: calc(22rem + var(--sp-8)); }
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table { grid-column: 2; grid-row: 1; align-self: start; margin-block-start: calc(max(300px, 38vh) - clamp(120px, 16vh, 190px) - var(--sp-2)); z-index: 1; }
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table table { inline-size: 100%; }
+  /* A light look writes on its page, not on the picture: Details begins under the picture, level with the title. */
+  html[data-scheme="light"]:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table, html:not(.tv-mode) .app:is([data-experience="aero"], [data-experience="paper"]) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table { margin-block-start: calc(max(300px, 38vh) - var(--sp-2)); }
   /* No artwork behind the header: the title is at the top, and Details begins level with it. */
-  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail > .detail-hero.bare) > .sdui-table { margin-block-start: var(--sp-2); }
+  html:not(.tv-mode) .sdui.sdui.sdui.kind-detail:has(> .sdui-detail > .detail-hero.bare) > .sdui-table { margin-block-start: var(--sp-2); }
   html:not(.tv-mode) .sdui.sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table tbody th { inline-size: 7rem; }
 }
 
@@ -1073,15 +1085,21 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
 .sdui-table .sdui-place { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; overflow-wrap: anywhere; min-block-size: 1.5rem; text-decoration: underline dotted; text-underline-offset: 0.2em; border-radius: var(--r-sm); }
 .sdui-table .sdui-place[aria-expanded="false"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .sdui-table .sdui-place:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
-@media (pointer: coarse) { .sdui-table .sdui-place { min-block-size: 44px; } }
+@media (pointer: coarse) { .sdui-table .sdui-place, .sdui-table.sdui-table th > button { min-block-size: 44px; } .screen-way a { min-inline-size: 44px; } }
 .sdui-ch-face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--sp-1); padding: var(--sp-3); text-align: center; container-type: size; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--bg-3)), var(--bg-2) 85%); }
 .sdui-ch-face small { font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-ch-face b { font-size: clamp(var(--text-md), 9cqi, var(--text-xl)); line-height: var(--leading-tight); text-wrap: balance; max-inline-size: 100%; }
-/* A phone's greeting: its buttons side by side under it, filling the line; a longer language puts one under the other. */
+/* Home as a list (Classic Cable, Compact, Retro): Featured is five rows (a television: four), so what was being watched is
+   in sight under it. */
+.sdui.kind-home:not(.ff-tv) > [data-node="hero"] .sdui-list > li:nth-child(n + 16), .sdui.ff-tv.kind-home > [data-node="hero"] .sdui-list > li:nth-child(n + 9) { display: none; }
+@media (max-width: 1240px) { .sdui.kind-home:not(.ff-tv) > [data-node="hero"] .sdui-list > li:nth-child(n + 11) { display: none; } }
+@media (max-width: 760px) { .sdui.kind-home:not(.ff-tv) > [data-node="hero"] .sdui-list > li:nth-child(n + 6) { display: none; } }
+/* A phone's greeting: a line in the middle, its buttons under it as wide as their words. */
 @media (max-width: 760px) {
-  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"].sdui-stack { gap: var(--sp-2); }
-  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > h1 { flex-basis: 100%; }
-  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > .btn { flex: 1 1 auto; justify-content: center; min-block-size: 44px; padding-inline: var(--sp-2); font-size: var(--text-sm); }
+  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"].sdui-stack { gap: var(--sp-3) !important; justify-content: center; } /* the page writes its gap inline */
+  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > h1 { flex-basis: 100%; font-size: var(--text-2xl); text-align: center; text-wrap: balance; }
+  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > .btn { min-block-size: 44px; padding-inline: var(--sp-4); font-size: var(--text-sm); }
+  html:not(.tv-mode, [data-scheme="light"]) .hero:not(.bare) .dots { padding-inline: var(--sp-2); border-radius: var(--r-full); background: rgb(var(--bg-rgb) / .8); } /* on the picture itself */
 }
 /* A page with one form reads as one column: the search as wide as the form, the parts evenly apart. */
 .sdui.sdui:has(> .sdui-form) { row-gap: var(--sp-6); }

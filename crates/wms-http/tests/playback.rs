@@ -96,7 +96,8 @@ async fn a_song_is_sent_whole_or_in_pieces() {
 
 #[tokio::test]
 async fn a_child_whose_time_is_up_cannot_start_a_song() {
-    let server = Server::start().await;
+    // A child isn't told where a song was recorded, and only FFmpeg can look whether the file says it.
+    let Some(server) = Server::start_media().await else { return };
     let owner = server.owner().await;
     let folder = tempfile::tempdir().unwrap();
     let (song, _) = seed(&server, folder.path(), 100).await;
@@ -2502,8 +2503,10 @@ async fn a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_
     let text = folder.path().join("notes.mp4");
     std::fs::write(&text, "not a video").unwrap();
     assert_eq!(send_file(&server, "PUT", &canvas, token, &text).await.0, 415);
-    let kept = std::fs::read_dir(server.data.join("canvases")).unwrap().count();
-    assert_eq!(kept, 0, "a refused upload leaves nothing");
+    // The ready copy of the clip beside the film may be there; what was sent may not.
+    let names = std::fs::read_dir(server.data.join("canvases")).unwrap().map(|f| f.unwrap().file_name());
+    let sent: Vec<_> = names.filter(|n| n.to_string_lossy().starts_with(&format!("{film}."))).collect();
+    assert!(sent.is_empty(), "a refused upload leaves nothing: {sent:?}");
     // A longer one isn't a canvas.
     let long = folder.path().join("long.mp4");
     make_clip(&ff, &long, "64x36", "61");

@@ -60,7 +60,7 @@
 [data-sdui-section=note]:has(~ .sdui-guide, ~ * .sdui-guide) :is(li, .sdui-row) { min-block-size: 0; padding-block: 0; background: none; border: 0; }
 
 /* Beside a clock the picture keeps the look's own share: grown into the spare height it left the words no room. */
-.sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact], [data-own]) .sdui-guide-box { width: clamp(180px, var(--g-wide), 40%); }
+.sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact], [data-own]) .sdui-guide-box { width: clamp(180px, max(var(--g-wide), min(46%, var(--guide-spare, 0px) * 16 / 9)), 46%); }
 
 /* Big picture's picture fills its column (the grid's usual widths are for a picture beside words), and what moves in
    it is drawn in the words' own colour, never the app's accent. */

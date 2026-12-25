@@ -40,6 +40,8 @@ export function ScreenRoute({ fallback }: { fallback: ReactNode }) {
   // Fixing matches is a settings page here; the server's own pages for it are for other apps.
   const to = loc.pathname + loc.search
   if (ownAddress(to) !== to) return <Navigate to={ownAddress(to)} replace />
+  // A TV module's own page for the look (its setup step leads there) is, here, the panel beside the live guide.
+  if (/^\/page\/[a-z0-9]+-look\/?$/.test(loc.pathname)) return <Navigate to="/tv?look=1" replace />
   const own = ownPage(loc.pathname)
   if (own) return later(own.page === 'review' ? <Review /> : own.page === 'video' ? <Watch id={own.id} /> : <CreatorPage key={own.id} id={own.id} />)
   // A library's kind decides who draws it, so it is waited for.

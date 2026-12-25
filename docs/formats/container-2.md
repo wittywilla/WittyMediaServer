@@ -318,7 +318,7 @@ Writers take EXIF, XMP and other added data out of pictures and clips. Orientati
 "translations": { "de": { "entries": { "s3": { "label": "Traum" } }, "details": { "title": "Laternenberg" } } }
 ```
 
-The nearest language wins: the same tag, then the same language, then the file's own. Tags are written in their usual form (`ger` is `de`, `pt_br` is `pt-BR`). Status: kept; no reader in Rust uses `translations` today.
+The nearest language wins: the same tag, then the same language, then the file's own. Tags are written in their usual form (`ger` is `de`, `pt_br` is `pt-BR`). The server uses a `.wittyinfo`'s translations of the title, tagline and overview (on the title's page) and of the entries' texts that playing shows; the rest is kept. Someone's languages are those their device asks for, or the server's when it is set to one.
 
 ## 8. The crate
 
@@ -341,4 +341,4 @@ The nearest language wins: the same tag, then the same language, then the file's
 
 ## 9. Not built yet
 
-`pieces`, `disc-structure-v1`, translations, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.
+`pieces`, `disc-structure-v1`, translations of songs, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.

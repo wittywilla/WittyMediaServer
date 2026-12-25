@@ -16,15 +16,16 @@ import { useMe, useSession } from '../session'
 import { manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import './screens.css'
 
-const label = (key: ManageKey): string => {
+const label = (key: ManageKey, kind: string): string => {
   switch (key) {
     case 'edit': return t('Edit details')
     case 'match': return t('Choose the match')
     case 'refresh': return t('Check for new details')
     case 'artwork': return t('Artwork')
     case 'canvas': return t('Canvas')
-    case 'markers': return t('Skip times')
+    case 'markers': return kind === 'show' ? t('Skip times') : t('Edit scenes and skips')
     case 'subtitles': return t('Subtitles')
+    case 'translations': return t('Translations')
     case 'intros': return t('Find intros and credits')
     case 'save': return t('Save to collection or playlist')
     case 'share': return t('Share')
@@ -70,8 +71,8 @@ export function Manage({ about, open, small }: { about: About; open: (what: Mana
   const items = groups.flatMap((keys, n): MenuEntry[] => [
     ...(n ? [{ kind: 'separator' as const, key: 'sep' + n }] : []),
     ...keys.map((key) => (key === 'matches'
-      ? { key, label: label(key), hint: waiting ? t('{count} waiting', { count: num(waiting) }) : undefined, to: '/settings/matches?library=' + encodeURIComponent(about.id) }
-      : { key, label: label(key), onSelect: () => open(key) })),
+      ? { key, label: label(key, about.kind), hint: waiting ? t('{count} waiting', { count: num(waiting) }) : undefined, to: '/settings/matches?library=' + encodeURIComponent(about.id) }
+      : { key, label: label(key, about.kind), onSelect: () => open(key) })),
   ])
   if (about.page === 'library' && ways.length) items.push({ kind: 'separator', key: 'sepWays' }, ...ways.map((w) => ({ key: w.id, label: w.label, onSelect: w.open })))
   if (small && more) items.push({ kind: 'separator', key: 'sepMore' }, { key: 'customise', label: more.label, onSelect: more.open })

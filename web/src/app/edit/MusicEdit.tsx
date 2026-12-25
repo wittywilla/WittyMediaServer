@@ -77,6 +77,7 @@ const label = (kind: MusicKind, name: string): string => {
 }
 
 const help = (kind: MusicKind, name: string): string | undefined => {
+  if (name === 'genres') return t('Type one and press Enter. With several, do the same for each.')
   if (name === 'albumArtist') return t('Who the album is by. Songs with the same album and album artist are one album.')
   if (name === 'sortTitle') return t('Where it goes in lists by name.')
   if (name === 'artist') return kind === 'album' ? t('Who performs the songs. With several, put ; between them.') : t('Who performs it. With several, put ; between them.')
@@ -190,6 +191,7 @@ function Pictures({ kind, many, d, draft, setDraft, titled }: Drafted & { kind: 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [broken, setBroken] = useState(false)
+  const [over, setOver] = useState(false)
   const name = kind === 'artist' ? t('Artist picture') : kind === 'album' ? t('Album cover') : t('Song picture')
   const isBack = draft.back.includes('picture')
   const src = draft.picture ? picture(draft.picture) : !isBack && d.picture ? asOfNow(BASE.replace(/\/api\/v2$/, '') + d.picture) : ''
@@ -214,8 +216,11 @@ function Pictures({ kind, many, d, draft, setDraft, titled }: Drafted & { kind: 
       {titled && <h3>{name}</h3>}
       {songs && <p className="muted">{songs}</p>}
       <div className="me-picture">
-        <div className={'me-art' + (kind === 'artist' ? ' round' : '')}>
-          {src && !broken ? <img src={src} alt={draft.picture ? t('The new picture') : t('The picture now')} onError={() => setBroken(true)} /> : <span className="muted">{isBack ? '' : t('No picture')}</span>}
+        <div className={'me-art' + (kind === 'artist' ? ' round' : '') + (over ? ' over' : '')}
+          onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f && !busy) void upload(f) }}>
+          {src && !broken ? <img src={src} alt={draft.picture ? t('The new picture') : t('The picture now')} onError={() => setBroken(true)} /> : <span className="muted">{isBack ? '' : t('No picture. Drop one here.')}</span>}
         </div>
         <div className="te-stack te-grow">
           {says && <p className="muted" role="status">{says}</p>}

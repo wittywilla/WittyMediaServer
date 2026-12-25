@@ -19,6 +19,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { LogoDrawn } from './LogoDrawn'
 import { AdminOnly } from './common'
 
 type Props = { kind: LogoKind; name: string; close: () => void; onChanged?: () => void }
@@ -74,7 +75,8 @@ function Chooser({ name, close, onChanged, logo: first, downloads }: Props & { l
   return (
     <Dialog title={t('Change the logo of {name}', { name })} size="wide" onClose={close} actions={<Button variant="primary" onClick={close}>{t('Done')}</Button>}>
       <div className="te-stack">
-        {logo.has ? <div className="te-row"><img style={{ maxBlockSize: '5rem', maxInlineSize: '100%' }} src={BASE + getLogoImagePath(logo.id, { variant: logo.opaque ? 'original' : 'white' }) + '&v=' + logo.version} alt={t('The logo now')} />{license(logo)}</div>
+        {logo.has && !logo.opaque ? <LogoDrawn key={logo.version} http={http} logo={logo} busy={busy} types={TYPES} run={run} took={took} refuse={setErr} />
+          : logo.has ? <div className="te-row"><img style={{ maxBlockSize: '5rem', maxInlineSize: '100%' }} src={BASE + getLogoImagePath(logo.id, { variant: 'original' }) + '&v=' + logo.version} alt={t('The logo now')} />{license(logo)}</div>
           : <p className="muted">{t('No picture: the name is shown.')}</p>}
         {!downloads && <p className="muted">{t('Downloading logos is off. Uploading your own works without it.')} <Link to="/settings" onClick={close}>{t('Open settings')}</Link></p>}
         <div className="te-row">

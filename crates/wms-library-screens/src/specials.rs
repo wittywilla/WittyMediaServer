@@ -3,8 +3,6 @@
 
 //! A title's special features on its page, one row for each group, and what a television says about adding them.
 
-use std::sync::Arc;
-
 use serde_json::json;
 use witty_screens::{self as ws, PropsExt};
 use wms_library::{ItemKind, SPECIAL_GROUPS, Special};
@@ -22,7 +20,7 @@ pub(crate) const TYPES: &[&str] = &["server.specials"];
 /// Said on a television, where nothing is typed or sent well.
 const ON_A_PHONE: &str = "Add special features from your phone or computer: open this title there.";
 
-pub(crate) struct SpecialPages(pub(crate) Arc<LibrarySources>);
+pub(crate) struct SpecialPages;
 
 impl Pages for SpecialPages {
     fn prefix(&self) -> &str {

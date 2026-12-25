@@ -225,7 +225,7 @@ impl LibrarySources {
             .declare(notes::declaration())
             .pages(Arc::new(disc_places::DiscPages(this.clone())))
             .declare(disc_places::declaration())
-            .pages(Arc::new(specials::SpecialPages(this.clone())))
+            .pages(Arc::new(specials::SpecialPages))
             .pages(Arc::new(morning::MorningPages(this.clone())))
             .declare(morning::declaration())
             .pages(Arc::new(timeline::TimelinePages(this.clone())))

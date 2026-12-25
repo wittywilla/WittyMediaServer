@@ -340,10 +340,9 @@ impl App {
             Some(Ok(info)) if info.video().is_some() => info,
             Some(_) => return Err(over("The media check couldn't read it as a video.")),
         };
-        if let (Some(said), Some(read)) = (details.runtime_ms, probe.duration_ms) {
-            if said.abs_diff(read) > (said.unsigned_abs() / 10).max(5000) {
-                return Err(over("It isn't as long as its source says, so it isn't kept."));
-            }
+        let wrong_length = |(said, read): (i64, i64)| said.abs_diff(read) > (said.unsigned_abs() / 10).max(5000);
+        if details.runtime_ms.zip(probe.duration_ms).is_some_and(wrong_length) {
+            return Err(over("It isn't as long as its source says, so it isn't kept."));
         }
         let ending = next.file.rsplit_once('.').map(|(_, e)| e.to_owned()).unwrap_or_default();
         let from = Provenance {

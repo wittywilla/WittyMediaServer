@@ -239,6 +239,7 @@ impl Library {
     /// Keeps a whole download that passed the media check, the way a file added by hand is kept: beside its title, or
     /// in the server's own folder where the library is read-only. `part` is in the server's own folder, and is gone
     /// afterwards. The server chooses the name; `ending` is the source file's.
+    #[allow(clippy::too_many_arguments)]
     pub async fn keep_download(
         &self,
         viewer: &Viewer,

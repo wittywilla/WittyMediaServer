@@ -194,6 +194,12 @@ pub struct News {
     pub account: i64,
     /// What the device calls itself.
     pub device: String,
+    /// What sort of device it says it is: `android`, `apple`, `desktop` and so on.
+    pub platform: String,
+    /// The address it came from, or empty.
+    pub from: String,
+    /// Whether it came through a relay, so that `from` isn't its own address.
+    pub relayed: bool,
     /// What happened.
     pub what: What,
 }
@@ -940,7 +946,16 @@ impl Service {
                 arrive(tx, &shown, at)
             })
             .await;
-        let news = |made_by, account, what| News { made_by, account, device: device_name.clone(), what };
+        let platform_name = store::clean_name(&e.platform, 24);
+        let news = |made_by, account, what| News {
+            made_by,
+            account,
+            device: device_name.clone(),
+            platform: platform_name.clone(),
+            from: e.from.clone(),
+            relayed: e.relayed,
+            what,
+        };
         match outcome {
             Ok(Outcome::In { device, again, by }) => {
                 let account = device.account_id;

@@ -93,6 +93,9 @@ fn about(k: notify::Kind) -> &'static str {
     }
 }
 
+/// The page where a device that waits to be let in is decided on. A note that leads there offers only to look.
+pub(super) const WAITING: &str = "/settings/p2p?waiting";
+
 /// What can be done from a notification, the main thing first.
 fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
     let action =
@@ -117,6 +120,7 @@ fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
         {
             all.push(play());
         }
+        notify::Kind::Signins if n.link == WAITING => all.push(go(NotificationActionKind::Open, "Look")),
         notify::Kind::Signins if has_link => {
             all.push(go(NotificationActionKind::Open, "Look at your sign-ins"));
             all.push(action(NotificationActionKind::Dismiss, "It was me"));

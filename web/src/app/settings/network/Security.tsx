@@ -29,7 +29,7 @@ export function SecuritySettings() {
   const admin = me.role === 'admin'
   return (
     <>
-      <PageHead title={t('Sign-in and security')} desc={t('Where you are signed in, and how accounts on this server are protected.')} />
+      <PageHead title={t('Sign-in and security')} desc={me.role === 'admin' || me.role === 'adult' ? t('Where you are signed in, and how accounts on this server are protected.') : t('Where you are signed in.')} />
       <Own />
       {admin && <><Findings /><SigningIn /><TwoStepRules /><OtherDevices /><TwoStepOthers /><Waiting /></>}
     </>
@@ -53,8 +53,8 @@ function Own() {
   return (
     <Section title={t('Your own sign-in')}>
       {mine.value?.twoFactorAsked && <p className="set-prose">{t('This server asks your account for two-step sign-in where you are now.')}</p>}
-      <Row label={adult ? t('Password, two-step sign-in and your devices') : t('Your devices')} desc={t('Sign out one device there, or change how you sign in.')}>
-        <Link className={btnClass(undefined, 'sm')} to="/settings/account">{t('Open Your account')}</Link>
+      <Row label={adult ? t('Password, two-step sign-in and your devices') : t('Your devices')} desc={adult ? t('Sign out one device there, or change how you sign in.') : t('Sign out one device there.')}>
+        <Link className={btnClass(undefined, 'sm')} to="/settings/account">{t('Open your account')}</Link>
       </Row>
       <Row label={t('Sign out everywhere else')} desc={t('Every device signed in to your account, except this one.')}>
         <Button size="sm" busy={busy} onClick={() => void others()}>{t('Sign out the others')}</Button>

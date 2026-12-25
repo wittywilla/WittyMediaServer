@@ -12,6 +12,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
+import './lists.css'
 
 const spent = (seconds: number) => {
   const minutes = Math.round(seconds / 60)

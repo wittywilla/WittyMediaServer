@@ -91,7 +91,7 @@ export function redirect(rest: string, hash: string, role: string, here: ModuleH
 }
 
 /** What this person may do, as far as the rows of the menu care. */
-export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean; remoteControl: boolean; activity: boolean; downloads?: boolean }
+export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean; remoteControl: boolean; activity: boolean; downloads?: boolean; away?: boolean }
 
 /**
  * The features whose rows are hidden. An administrator keeps the Share links row when links are off, since the page is
@@ -106,5 +106,10 @@ export function offFor(role: string, features: Allowed | undefined, shareLinks: 
   if (features && !features.watchParties) off.push('syncplay')
   if (features && !features.remoteControl) off.push('remoteControl')
   if (features?.downloads === false) off.push('downloads')
+  // A child or guest kept to home has nothing to set up for away.
+  if (role !== 'admin' && role !== 'adult' && features?.away === false) off.push('away')
   return off
 }
+
+/** Settings pages with nothing on them for this person, by slug: no row leads there, and search doesn't find them. */
+export const hiddenPages = (off: string[]): string[] => [...(off.includes('activity') ? ['activity', 'year'] : []), ...(off.includes('away') ? ['p2p'] : [])]

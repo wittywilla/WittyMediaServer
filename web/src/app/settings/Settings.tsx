@@ -19,6 +19,7 @@ import { useChanges } from '../events'
 import { canKeep } from '../kept/flag'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
+import { isGrownUp } from '../people/rules'
 import { useTitle } from '../ui/a11y'
 import { Brand, BrandMark, NotFound, Spinner } from '../ui/parts'
 import { ProfilePicture, shownName } from '../profiles'
@@ -26,7 +27,7 @@ import { roleName } from '../roles'
 import { menuWords, why } from '../words'
 import { leaveTvMode } from '../../tvmode/mode'
 import type { SearchEntry } from './form/search'
-import { extraModuleRows, MODULE_ROWS, moduleAddress, offFor, redirect, type ModuleHere } from './places'
+import { extraModuleRows, hiddenPages, MODULE_ROWS, moduleAddress, offFor, redirect, type ModuleHere } from './places'
 import { readModuleMenus, type ModuleMenu } from './moduleMenus'
 import { useModuleRun } from './moduleRun'
 import { isOpen, menuFor, ownSlug, type Facts } from './menu'
@@ -71,12 +72,16 @@ type MenuLine = { id: string; to: string; title: string; icon: ReactNode; tint: 
 type MenuPart = { id: string; title: string; rows: MenuLine[] }
 
 function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
-  const parts: MenuPart[] = menuFor(facts, (row) => where(row, me, here)).map(({ group, rows }) => ({
-    id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: menuWords(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
+  const hidden = hiddenPages(facts.off || [])
+  const shut = (to: string) => hidden.includes(/^\/settings\/([a-z0-9-]+)/.exec(to)?.[1] ?? '')
+  // A child's and a guest's names are given to them, so their row is the account page by its own name.
+  const given = (id: string) => id === 'names' && !isGrownUp(me.role)
+  const parts: MenuPart[] = menuFor(facts, (row) => { const to = where(row, me, here); return shut(to) ? '' : given(row.id) ? to.split('#')[0] : to }).map(({ group, rows }) => ({
+    id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: given(row.id) ? t('Your account') : menuWords(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
   }))
   // Pages the menu has no row for join the group they name, after its rows. One the server's menu has a row for is there.
   for (const p of PAGES) {
-    if (!p.group || !p.shown(me) || parts.some((g) => g.rows.some((r) => r.to.split('#')[0] === '/settings/' + p.slug))) continue
+    if (!p.group || !p.shown(me) || hidden.includes(p.slug) || parts.some((g) => g.rows.some((r) => r.to.split('#')[0] === '/settings/' + p.slug))) continue
     const line = { id: p.slug, to: '/settings/' + p.slug, title: p.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }
     const part = parts.find((g) => g.id === p.group)
     if (part) part.rows.push(line); else parts.push({ id: p.group, title: t('More'), rows: [line] })
@@ -189,6 +194,13 @@ function twoColumns(menu: MenuPart[]): [MenuPart[], MenuPart[]] {
   return sides
 }
 
+// The same list while it says the same, for what is worked out from it.
+function useStable(list: string[]) {
+  const key = list.join()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => list, [key])
+}
+
 // The menu as it is now: what the owner turned off or this profile may not do hides its rows, and a module's rows are
 // there while the module is. Until that is known nothing of the server's is hidden: the pages themselves say no.
 function useMenu() {
@@ -213,7 +225,7 @@ function useMenu() {
   const can = modules.value?.features ?? server.features ?? []
   const has = [...HAS, ...can.flatMap((f) => (Object.hasOwn(SERVER_HAS, f) ? [SERVER_HAS[f]] : []))]
   const off = offFor(me.role, limits.value?.features, choices.value?.shareLinks)
-  return { menu: menuOf(me, { role: me.role, has, off }, here), modules: modules.value?.here ?? (modules.failed ? [] : undefined) }
+  return { menu: menuOf(me, { role: me.role, has, off }, here), hidden: useStable(hiddenPages(off)), modules: modules.value?.here ?? (modules.failed ? [] : undefined) }
 }
 
 /** The same rows on a page of someone else's: TV mode's You. */
@@ -239,7 +251,7 @@ function useEntries(typed: boolean, admin: boolean): SearchEntry[] {
 }
 
 // The menu, with a search above it that finds a page by its name or by what is on it. Enter opens the first one found.
-function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: 'nav' | 'list' }) {
+function Menu({ menu, hidden, me, variant }: { menu: MenuPart[]; hidden: string[]; me: Account; variant: 'nav' | 'list' }) {
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
   const id = useId()
@@ -256,13 +268,13 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
       if (page) seen.add(page.slug)
     }
     // Pages that have no row of their own are found too.
-    for (const p of PAGES) if (p.slug !== 'open' && !seen.has(p.slug) && p.shown(me)) out.push({ line: { id: p.slug, to: '/settings/' + p.slug, title: p.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: '', words: p.words?.() ?? '' })
+    for (const p of PAGES) if (p.slug !== 'open' && !seen.has(p.slug) && !hidden.includes(p.slug) && p.shown(me)) out.push({ line: { id: p.slug, to: '/settings/' + p.slug, title: p.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: '', words: p.words?.() ?? '' })
     for (const e of entries) {
       const p = PAGES.find((x) => x.slug === e.page)
-      if (p?.shown(me)) out.push({ line: { id: 's-' + e.id, to: `/settings/${p.slug}#${e.id}`, title: e.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: p.title(), words: e.desc?.() ?? '' })
+      if (p?.shown(me) && !hidden.includes(p.slug)) out.push({ line: { id: 's-' + e.id, to: `/settings/${p.slug}#${e.id}`, title: e.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: p.title(), words: e.desc?.() ?? '' })
     }
     return out
-  }, [menu, me, entries])
+  }, [menu, me, entries, hidden])
   const found = query.trim() ? find(all, query) : null
   return (
     <>
@@ -376,7 +388,7 @@ export default function Settings() {
   // Across the room a page has the whole screen, and the menu is a page of its own.
   const narrow = small || tv
   const { pathname, hash } = useLocation()
-  const { menu, modules } = useMenu()
+  const { menu, hidden, modules } = useMenu()
   const [, slug, ...rest] = pathname.split('/').filter(Boolean)
   const open = PAGES.find((p) => p.slug === slug)
   useTitle(open ? open.title() : t('Settings'))
@@ -394,7 +406,7 @@ export default function Settings() {
   if (!slug) {
     // The menu as a page: who is signed in and every group, one column on a phone, two on a computer and a television.
     const wide = !small || tv
-    const list = <Menu menu={menu} me={me} variant="list" />
+    const list = <Menu menu={menu} hidden={hidden} me={me} variant="list" />
     return (
       <div className={'sm-home' + (wide ? ' wide' : '') + (tv ? ' tv' : '')}>
         <h1 className="sr-only">{t('Settings')}</h1>
@@ -416,7 +428,7 @@ export default function Settings() {
       {!narrow && (
         <nav className="set-nav" ref={side} aria-label={t('Settings')}>
           <p className="app-settings-title"><Link to="/settings">{t('Settings')}</Link></p>
-          <Menu menu={menu} me={me} variant="nav" />
+          <Menu menu={menu} hidden={hidden} me={me} variant="nav" />
         </nav>
       )}
       <div className="set-main">

@@ -170,7 +170,7 @@ components:
         id: { type: string, minLength: 1, maxLength: 64, description: 'The app''s own id for this stretch of watching, the same each time it is sent.' }
         startedAt: { type: string, format: date-time }
         endedAt: { type: string, format: date-time }
-        seconds: { type: integer, format: int32, minimum: 0, maximum: 86400, description: How long was watched between them, without pauses. }
+        seconds: { type: integer, format: int32, minimum: 0, maximum: 86400, description: 'How long was watched between them, without pauses.' }
     OfflineTime:
       type: object
       additionalProperties: false

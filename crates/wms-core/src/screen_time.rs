@@ -715,7 +715,7 @@ impl Core {
         let mut planned: Vec<Result<(String, Vec<(i32, u32)>), &'static str>> = Vec::with_capacity(stretches.len());
         for s in stretches {
             let span = s.ended.saturating_sub(s.started);
-            let day_of = |at: i64| Timestamp::from_second(at).ok().map(|t| t.to_zoned(zone.clone()).date());
+            let day_of = |at: i64| Timestamp::from_second(at).ok().map(|t| t.to_zoned_datetime(zone.clone()).date());
             planned.push(match day_of(s.started) {
                 _ if span < 0 || span > i64::from(MAX_DAY_MINUTES) * 60 => Err("Those times don't fit together."),
                 _ if s.ended > latest + CLOCK_SLACK_SECS => Err("That time is still to come."),
@@ -1259,7 +1259,7 @@ mod tests {
             seconds,
         };
         let day_of = |at: i64| {
-            day_number(Timestamp::from_second(at).expect("a time").to_zoned(wms_settings::clock::zone()).date())
+            day_number(Timestamp::from_second(at).expect("a time").to_zoned_datetime(wms_settings::clock::zone()).date())
         };
         let total = |rows: Vec<(i32, i64)>| rows.iter().map(|r| r.1).sum::<i64>();
         // No more than fits between the times given.

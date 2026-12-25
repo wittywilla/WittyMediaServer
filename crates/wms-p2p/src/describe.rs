@@ -7,7 +7,10 @@
 
 use std::net::IpAddr;
 
-use crate::{control::State, settings::Settings};
+use crate::{
+    control::{OwnRelayState, State},
+    settings::Settings,
+};
 
 /// How a line of the check came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,8 +213,12 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
         );
     }
 
-    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok").count();
-    let own_bad = state.own_relays.iter().find(|r| r.state != "ok" && !r.error.is_empty()).map(|r| r.error.as_str());
+    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok" && !only_introduces(r)).count();
+    let own_bad = state
+        .own_relays
+        .iter()
+        .find(|r| r.public.is_none() && r.state != "ok" && !r.error.is_empty())
+        .map(|r| r.error.as_str());
     let held = state.relays.len();
     if !layers.relay {
         add(
@@ -234,7 +241,7 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "relay",
             "Relay reservation",
             Say::Ok,
-            &format!("Your WittyRelay holds a place for this server ({} relays in all).", held.max(own_ok)),
+            &format!("A relay of yours holds a place for this server ({} relays in all).", held.max(own_ok)),
             "",
         );
     } else if held > 0 {
@@ -362,11 +369,20 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
     out
 }
 
+/// A relay for everybody whose month is used up: nothing can be watched through it.
+fn only_introduces(r: &OwnRelayState) -> bool {
+    r.public.as_ref().is_some_and(|p| p.introductions)
+}
+
 /// The verdict, from what the helper reported.
 pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
     let layers = settings.layers;
-    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok").count();
-    let own_bad = state.own_relays.iter().find(|r| r.state != "ok" && !r.error.is_empty()).map(|r| r.error.clone());
+    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok" && !only_introduces(r)).count();
+    let own_bad = state
+        .own_relays
+        .iter()
+        .find(|r| r.public.is_none() && r.state != "ok" && !r.error.is_empty())
+        .map(|r| r.error.clone());
     let whole = state.relays.iter().find(|r| r.whole);
     let have_relay = whole.is_some() || own_ok > 0;
     let direct =
@@ -393,7 +409,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
         say(
             "ok",
             "Works away from home",
-            "Your devices connect straight to this server. Where a network blocks that, they go through your relay.",
+            "Your devices connect straight to this server. Where a network blocks that, they go through a relay.",
             &[],
         )
     } else if direct || punch {
@@ -405,7 +421,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
         );
         if have_relay {
             v.detail = format!(
-                "Your devices connect straight to this server where they can, and through your relay where a network blocks that.{allows}"
+                "Your devices connect straight to this server where they can, and through a relay where a network blocks that.{allows}"
             );
         } else {
             v.todo.push("For hotels and offices, add a relay.".to_owned());
@@ -414,7 +430,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
     } else if have_relay && (strict || now - state.started > SETTLE) {
         say(
             "ok",
-            "Works away from home, through your relay",
+            "Works away from home, through a relay",
             &format!(
                 "Your internet provider or router blocks the direct way, so the relay passes everything on. It can't read any of it.{allows}"
             ),
@@ -424,7 +440,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
         say(
             "ok",
             "Works away from home",
-            "Your relay is connected. This server is still finding out whether the direct way works too.",
+            "A relay is connected. This server is still finding out whether the direct way works too.",
             &[],
         )
     } else if strict {
@@ -463,7 +479,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::control::{Mapping, OwnRelayState, RelayState};
+    use crate::control::{Mapping, RelayState};
 
     fn on() -> Settings {
         Settings { enabled: true, port: 24000, ..Settings::default() }
@@ -572,7 +588,12 @@ mod tests {
         assert_eq!(verdict(&on(), &State { started: 0, ..State::default() }, 10).state, "wait");
         assert_eq!(verdict(&on(), &State { started: 0, ..State::default() }, SETTLE + 1).state, "fail");
         let bad = State {
-            own_relays: vec![OwnRelayState { id: "a".into(), state: "fail".into(), error: "refused".into() }],
+            own_relays: vec![OwnRelayState {
+                id: "a".into(),
+                state: "fail".into(),
+                error: "refused".into(),
+                public: None,
+            }],
             ..State::default()
         };
         assert!(verdict(&on(), &bad, 10).todo.iter().any(|t| t.contains("refused")));

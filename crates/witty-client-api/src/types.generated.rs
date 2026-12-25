@@ -22573,6 +22573,9 @@ pub struct P2pOwnRelay {
     /// What the relay allows, in words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allows: Option<String>,
+    /// `public`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public: Option<P2pPublicUse>,
 }
 
 impl Validate for P2pOwnRelay {
@@ -22580,6 +22583,83 @@ impl Validate for P2pOwnRelay {
         let v = &self.state;
         v.validate(&format!("{at}/state"))?;
 
+        if let Some(v) = &self.public {
+            v.validate(&format!("{at}/public"))?;
+        }
+        Ok(())
+    }
+}
+
+/// How this server stands with a relay for everybody. Only with one of those.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pPublicUse {
+    /// It was picked from the list because it is near, not added by the owner.
+    pub chosen: bool,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Where it stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    /// Where to write to whoever runs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
+    /// The page with its rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
+    /// The page that says what it keeps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy: Option<String>,
+    /// What whoever runs it wants everybody to know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// What it passed on for this server this month, in megabytes.
+    #[serde(rename = "usedMb")]
+    pub used_mb: i64,
+    /// How much of that goes at full speed. 0 when it doesn't say.
+    #[serde(rename = "mostMb")]
+    pub most_mb: i64,
+    /// How fast it goes now that this is used up. 0 for full speed.
+    #[serde(rename = "slowKbps")]
+    pub slow_kbps: i64,
+    /// The relay's own month is used up: it introduces devices and passes no films.
+    pub introductions: bool,
+    /// When a new month begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+
+impl Validate for P2pPublicUse {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A relay for everybody that may be chosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pPublicRelay {
+    /// `id`
+    pub id: String,
+    /// What adding it takes. It holds no secret.
+    pub code: String,
+    /// `name`
+    pub name: String,
+    /// `region`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    /// `contact`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
+    /// `rules`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
+    /// `privacy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy: Option<String>,
+}
+
+impl Validate for P2pPublicRelay {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -22589,6 +22669,8 @@ impl Validate for P2pOwnRelay {
 pub struct P2pRelayList {
     /// `relays`
     pub relays: Vec<P2pOwnRelay>,
+    /// The relays for everybody there are to choose from. Empty when there is no list.
+    pub public: Vec<P2pPublicRelay>,
 }
 
 impl Validate for P2pRelayList {
@@ -22596,6 +22678,14 @@ impl Validate for P2pRelayList {
         let v = &self.relays;
         {
             let at = &format!("{at}/relays");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.public;
+        {
+            let at = &format!("{at}/public");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -22847,6 +22937,9 @@ pub struct P2pSettings {
     /// `staticRelays`
     #[serde(rename = "staticRelays")]
     pub static_relays: Vec<String>,
+    /// The nearest relays for everybody are used too. Off until it is turned on.
+    #[serde(rename = "publicRelay")]
+    pub public_relay: bool,
     /// The most that passes through this server as a relay, in kilobits a second. 0 for no limit.
     #[serde(rename = "shareKbps")]
     pub share_kbps: i32,
@@ -22901,6 +22994,10 @@ pub struct P2pSettingsChange {
     #[serde(rename = "staticRelays")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub static_relays: Option<Vec<String>>,
+    /// `publicRelay`
+    #[serde(rename = "publicRelay")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_relay: Option<bool>,
     /// 0, or 500 to 1000000.
     #[serde(rename = "shareKbps")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

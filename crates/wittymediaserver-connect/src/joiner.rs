@@ -39,6 +39,18 @@ pub enum JoinEvent {
         #[serde(rename = "expiresInSecs")]
         expires_in_secs: i64,
     },
+    /// For an app that asked with `systemNearby`: what to announce through the system's own service discovery while the
+    /// code is shown. Again when this device's addresses changed: it replaces what was announced.
+    Announce {
+        /// The service's type, `_p2p._udp`.
+        service: String,
+        /// Its instance name.
+        name: String,
+        /// Its port.
+        port: u16,
+        /// The strings of its TXT record.
+        txt: Vec<String>,
+    },
     /// A server took the code, and answered.
     Joined {
         /// Which server.
@@ -108,6 +120,9 @@ pub struct JoinRequest {
     pub relays: Vec<String>,
     /// Which routes may be used. The address book can't be left out: it is how the server is found.
     pub layers: Option<Layers>,
+    /// The app announces this device itself, through the system (Bonjour): on iPhone, iPad and Apple TV a program may not
+    /// speak mDNS on a socket of its own. It is told what to announce.
+    pub system_nearby: bool,
 }
 
 /// What the app may say while the code is shown.
@@ -289,7 +304,7 @@ where
     let asked = request.layers.unwrap_or_default();
     let layers = Layers { dht: true, port_map: false, ipv6: false, ..asked };
     let relays = if layers.relay { crate::client::parse_addrs(&request.relays) } else { Vec::new() };
-    let node = match make_node(&opts, &relays, keypair, layers, true) {
+    let node = match make_node(&opts, &relays, keypair, layers, !request.system_nearby) {
         Ok(node) => node,
         Err(e) => {
             say(&mut output, &error(&e)).await?;
@@ -310,9 +325,14 @@ where
         by_code: HashMap::new(),
     };
     let ttl = opts.ttl.unwrap_or(Duration::from_secs(codes::TTL.unsigned_abs()));
-    let link = tv::link(&handle.peer_id, &code, &own_addrs(&handle, opts.local).await);
+    let mut at = own_addrs(&handle, opts.local).await;
+    let link = tv::link(&handle.peer_id, &code, &at);
     let expires_in_secs = i64::try_from(ttl.as_secs()).unwrap_or(codes::TTL);
     say(&mut output, &JoinEvent::Code { code, link, expires_in_secs }).await?;
+    if request.system_nearby {
+        say(&mut output, &tv::announce(&handle.peer_id, &at)).await?;
+    }
+    let mut look_again = tokio::time::interval(Duration::from_secs(5));
     let mut end = Instant::now() + ttl;
     let (events, mut said) = mpsc::unbounded_channel();
     let (answer, mut answers) = mpsc::unbounded_channel();
@@ -353,6 +373,13 @@ where
                     let _ = answer.send(ok);
                 },
             },
+            _ = look_again.tick(), if request.system_nearby => {
+                let now = tv::at_home(handle.status.read(|s| s.listen.clone()), opts.local);
+                if now != at {
+                    at = now;
+                    say(&mut output, &tv::announce(&handle.peer_id, &at)).await?;
+                }
+            }
             () = sleep_until(end) => {
                 if !talking {
                     say(&mut output, &error("expired")).await?;

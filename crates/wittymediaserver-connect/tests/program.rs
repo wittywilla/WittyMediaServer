@@ -46,7 +46,7 @@ fn keygen_gives_a_key_and_its_id() {
 fn version_says_the_protocol() {
     let (code, out) = run(&["version"], "");
     assert_eq!(code, Some(0));
-    assert!(out.starts_with("wittymediaserver-connect 3 "), "{out}");
+    assert!(out.starts_with("wittymediaserver-connect 4 "), "{out}");
 }
 
 #[test]
@@ -87,6 +87,7 @@ fn the_server_starts_and_stops_it() {
         relay: None,
         static_relays: Vec::new(),
         own_relays: Vec::new(),
+        public_relays: Vec::new(),
         devices: Vec::new(),
         enrol_ids: Vec::new(),
         joins: Vec::new(),

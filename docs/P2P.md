@@ -153,7 +153,7 @@ What it gives whoever shows the code: a place on the list and a sign-in as the a
 
 The same code on the same screen also works without the server knowing it: a phone or computer on the TV's network hands the TV an invitation. The apps start the helper's `give` mode, and the TV's `join` answers it. Nothing passes through a relay or the address book, and it works without the internet.
 
-1. The TV shows its code, and a QR code that also holds its ID and its address on this network. While the code is shown, and only then, it can be found by mDNS and answers `/wittymedia/tv/1.0.0`.
+1. The TV shows its code, and a QR code that also holds its ID and its address on this network. While the code is shown, and only then, it can be found by mDNS and answers `/wittymedia/tv/1.0.0`. It announces itself as the service `_p2p._udp`, with each address as `dnsaddr=<address>/p2p/<ID>` in the TXT record. On Apple's systems the app does that through Bonjour, and the other end looks through it too (`systemNearby`).
 2. The phone tries the typed code on each TV it finds nearby, once each; with the QR code it goes straight to that TV. Only addresses of a home network are ever contacted.
 3. Both agree on a key from the code with SPAKE2 ([RustCrypto's crate](https://github.com/RustCrypto/PAKEs), which hasn't been audited), bound to both ends' IDs, which the encrypted connection has proved. A wrong code is one guess and teaches nothing. A code takes ten tries, counted before the TV answers; after that it works only when typed into a server.
 4. Both show one of 64 pictures and four digits. They come from a random number of each end, fixed by its hash before the other's was seen, so somebody in between who read the code off the screen can't make them match.
@@ -178,6 +178,16 @@ If the phone finds no TV with that code, the TV is on another network: the app g
 | Place | The server reserves its place on its own WittyRelays itself, renewed with each registration, and announces the circuit addresses, rather than waiting for AutoNAT to say it is private: with the address book off or few peers about, that may never happen |
 | Invites away from home | A device that has never met the server isn't on the list, and its key is made on the device, so the server can't list it before it shows an invite. Each invite therefore has a key of its own, the **enrol key**, made from its secret (SHA-256 of a label and the secret). The server lists it with its relays while the invite is open, and takes it off when the invite is used, spent by the code beside it, or runs out. The app connects with it only to show the invite, naming its own key and signing for it (`EnrolRequest.device`, `deviceSig` over `"wittymedia enrol for v1
 "`, the server's ID and the enrol key). The server lists that key, never the enrol key, and only if the invite came from the enrol key itself. The relay's rule doesn't change. The relay hears of these keys in a list of their own (`invites`) and gives each at most three connections of two minutes and 256 KB, and all of them together never more than half of the server's, so nobody who holds an invite can keep the server's devices out. The enrol key gets whoever holds the invite no more than the invite does: with **Only paired devices** on (`devicesOnly`, the default) the server answers an unlisted key nothing but enrolment; with it off, also the sign-in page, as for any key, which still needs a password. The helper tries the device's own key first and uses the enrol key only when that can't get through |
+
+## Relays for everybody
+
+A relay may take servers it has no code for ([how to run one](https://github.com/wittywilla/WittyRelay/blob/testing/docs/PUBLIC.md)). Its code is an ordinary relay code whose key is sixteen zero bytes.
+
+- **Nobody is contacted before the owner presses the switch** (`publicRelay`), except the page the list comes from.
+- **Registering** sends no key and no server name. The first answer is a puzzle (`reason: "puzzle"`, `puzzle{seed, bits}`), about a second of work; the solution goes in `proof` and is good for one to two months.
+- **`standing`** in each answer says how much of the month's amount is used, and whether the relay is slow or only introduces now. `GET /api/v2/p2p/relays` gives it as `public`.
+- **The nearest.** Up to twelve relays of the list are connected to, and the two that answer first are used. One that refuses this server, or is away for a while, makes room for another and is left alone for half an hour.
+- **The list** is a signed file (`wittyrelay list-sign`). The server checks the signature and the date, takes no older list after a newer one, and takes no relay with a key in its code. This program comes with no list and no key to check one with. Whoever keeps their own sets `WITTY_PUBLIC_RELAYS` (an address or a file, read once a day while private connections are on) and `WITTY_PUBLIC_RELAYS_KEY` (the public half).
 
 ## The relay in every server
 

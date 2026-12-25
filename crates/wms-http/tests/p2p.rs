@@ -35,6 +35,7 @@ fn none() -> P2pSettingsChange {
         invite_asks: None,
         relay_on: None,
         static_relays: None,
+        public_relay: None,
         share_kbps: None,
         share_max_height: None,
 
@@ -171,7 +172,7 @@ async fn a_relay_is_added_by_its_code_which_stays_in_the_server() {
         while server.helper.as_ref().unwrap().last_settings().is_none_or(|s| s.own_relays.is_empty()) {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
-        let own_relays = vec![OwnRelayState { id: relay.id(), state: "ok".into(), error: String::new() }];
+        let own_relays = vec![OwnRelayState { id: relay.id(), state: "ok".into(), error: String::new(), public: None }];
         server.p2p.as_ref().unwrap().event(Event::State(Box::new(State { own_relays, ..State::default() }))).await;
     };
     let ask = new(relay.text());

@@ -67,6 +67,7 @@ fn settings(s: p2p::Settings) -> P2pSettings {
         invite_asks: s.invite_asks,
         relay_on: s.relay_on,
         static_relays: s.static_relays,
+        public_relay: s.public_relay,
         share_kbps: number32(s.share_kbps),
         share_max_height: number32(s.share_max_height),
     }
@@ -85,6 +86,41 @@ fn own_relay(r: p2p::RelayView) -> P2pOwnRelay {
         },
         error: Some(r.error).filter(|e| !e.is_empty()),
         allows: Some(r.allows).filter(|a| !a.is_empty()),
+        public: r.relay.public.then(|| public_use(r.public.unwrap_or_default())),
+    }
+}
+
+fn some(text: String) -> Option<String> {
+    Some(text).filter(|t| !t.is_empty())
+}
+
+fn public_use(u: p2p::control::PublicUse) -> P2pPublicUse {
+    P2pPublicUse {
+        chosen: u.chosen,
+        name: some(u.name),
+        region: some(u.region),
+        contact: some(u.contact),
+        rules: some(u.rules),
+        privacy: some(u.privacy),
+        message: some(u.message),
+        used_mb: u.used_mb,
+        most_mb: u.most_mb,
+        slow_kbps: u.slow_kbps,
+        introductions: u.introductions,
+        until: (u.until > 0).then(|| when(u.until)),
+    }
+}
+
+fn public_relay(r: p2p::public::Listed) -> P2pPublicRelay {
+    let e = r.entry;
+    P2pPublicRelay {
+        id: r.id,
+        code: e.code,
+        name: e.name,
+        region: some(e.region),
+        contact: some(e.contact),
+        rules: some(e.rules),
+        privacy: some(e.privacy),
     }
 }
 
@@ -115,6 +151,13 @@ fn third_parties(s: &p2p::Settings) -> Vec<P2pThirdParty> {
             "relay",
             "The public relays this server holds a place on, and your own WittyRelays",
             "That this server is online, its IP address, and how much a connection carries. Never what it carries",
+        );
+    }
+    if s.layers.relay && s.public_relay {
+        add(
+            "publicRelay",
+            "The two nearest free relays, and at first a few more of them to find the nearest",
+            "This server's connection ID and IP address, those of your devices, and how much passes through. Never its name or what you watch",
         );
     }
     if s.layers.hole_punch {
@@ -597,6 +640,7 @@ impl P2pApi for App {
             invite_asks: body.invite_asks,
             relay_on: body.relay_on,
             static_relays: body.static_relays,
+            public_relay: body.public_relay,
             share_kbps: body.share_kbps.map(unsigned).transpose()?,
             share_max_height: body.share_max_height.map(unsigned).transpose()?,
             accept: body.accept.unwrap_or(false),
@@ -694,7 +738,15 @@ impl P2pApi for App {
     async fn list_p2p_relays(&self, _: Caller) -> Outcome<P2pRelayList> {
         let service = self.p2p_service()?;
         let relays = service.relays().await.map_err(failed)?.into_iter().map(own_relay).collect();
-        Ok(P2pRelayList { relays }.into())
+        let public = service.public_relays().await.map_err(failed)?.into_iter().map(public_relay).collect();
+        Ok(P2pRelayList { relays, public }.into())
+    }
+
+    async fn prefer_p2p_relay(&self, caller: Caller, relay_id: String) -> Outcome<()> {
+        let service = self.p2p_service()?;
+        service.prefer_relay(&relay_id, &self.server_name().await?).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, relay = %relay_id, "a relay was put first");
+        Ok(().into())
     }
 
     async fn add_p2p_relay(&self, caller: Caller, body: P2pRelayNew) -> Outcome<P2pOwnRelay> {

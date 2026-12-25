@@ -570,6 +570,7 @@ async fn devices_away_from_home_are_invited_listed_and_removed() {
         invite_asks: None,
         relay_on: None,
         static_relays: None,
+        public_relay: None,
         share_kbps: None,
         share_max_height: None,
     };

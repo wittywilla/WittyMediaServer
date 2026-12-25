@@ -317,4 +317,12 @@ An administrator adds them with **Add special features** on the title's page (on
 
 Check what each is and what it belongs to before adding. **Change** corrects it later. **Remove** undoes it: a title of the library is its own again, a file left in place stays, a moved one goes back, and a copy or upload made by the server is deleted.
 
+### Find special features
+
+On the same page an administrator can search the free sources. Turn on the ones you want (both start off), then choose **Find special features**. Nothing is searched until you do, and nothing is downloaded.
+
+- **Sources:** the Internet Archive and Wikimedia Commons, through their public APIs. Only the words of the title are sent (of a season or an episode, the series' title). The server asks one thing at a time of each, with a pause between, and names itself only as WittyMediaServer and its version.
+- **What you see:** picture, kind, length, size, license, source, a link to its own page, and **Sure match** (title and year both fit) or **Maybe**. Videos only, at most eight from each source.
+- **License:** only public domain and Creative Commons, as the source's license field states it, is **Free to download**. No license, or one not recognized, is **Link only**.
+
 Files in the server's data folder aren't part of a backup of its settings and records: keep your own copy of what you upload.

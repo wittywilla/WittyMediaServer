@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // /specials/:item, for administrators: a title's special features, and adding them by hand from the server's folders,
-// from this device or from the library. A television says to do it on a phone.
+// from this device or from the library; and finding them on free sources. A television finds, and says to add on a phone.
 
 import { useRef, useState, type DragEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -21,6 +21,7 @@ import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
+import { FindSpecials } from './FindSpecials'
 import './specials.css'
 
 const KINDS = ['trailer', 'featurette', 'behind-the-scenes', 'interview', 'deleted-scene', 'commentary', 'short', 'gallery', 'other'] as const
@@ -52,6 +53,7 @@ export function SpecialsPage() {
     return (
       <div className="sp-page">
         <PageHead title={t('Add special features')} desc={t('Do this on your phone or computer: open this title there.')} />
+        <FindSpecials key={item} itemId={item} kindName={kindName} />
       </div>
     )
   }
@@ -82,6 +84,7 @@ function Specials({ itemId }: { itemId: string }) {
     <div className="sp-page">
       <PageHead title={t('Special features')} desc={back?.title} actions={<Link className="btn" to={back?.kind === 'show' ? '/show/' + encodeURIComponent(itemId) : '/item/' + encodeURIComponent(itemId)}>{t('Back to the title')}</Link>} />
       <Add itemId={itemId} targets={targets} done={list.reload} />
+      <FindSpecials itemId={itemId} kindName={kindName} />
       <Section id="specials-here" title={t('On this title')}>
         {!list.value ? (list.failed ? <LoadFailed what={t('Special features')} why={why(list.failed)} retry={list.reload} /> : <Spinner />)
           : list.value.specials.length === 0 ? <p className="muted">{t('No special features yet.')}</p>

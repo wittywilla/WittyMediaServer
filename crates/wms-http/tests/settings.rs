@@ -101,6 +101,8 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("syncplay", json!(false), json!("x")),
         ("legalOwnerNotice", json!("Our house rules.\nBe kind."), json!("x".repeat(4001))),
         ("legalOwnerContact", json!("owner@example.test"), json!("two\nlines")),
+        ("specialsArchive", json!(true), json!("x")),
+        ("specialsCommons", json!(true), json!("x")),
         ("statsViewers", json!("everyone"), json!("nobody")),
         ("activityEnabled", json!(false), json!("x")),
         ("activityViewers", json!("adults"), json!("some")),

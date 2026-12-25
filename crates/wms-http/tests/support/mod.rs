@@ -382,6 +382,11 @@ impl Server {
         Server::start_built(|app| app.metadata(fetch, urls)).await
     }
 
+    /// A server whose search for special features is answered by `finding`.
+    pub async fn start_finding(finding: Arc<dyn wms_metadata::Fetch>) -> Server {
+        Server::start_opts(Opts { finding: Some(finding), ..Opts::default() }).await
+    }
+
     async fn start_opts(opts: Opts) -> Server {
         Server::start_with_app(opts, |app| app).await
     }
@@ -389,6 +394,7 @@ impl Server {
     async fn start_with_app(opts: Opts, build: impl FnOnce(App) -> App) -> Server {
         let Opts {
             setup_from_home,
+            finding,
             network_paths,
             fake,
             scanning,
@@ -491,7 +497,8 @@ impl Server {
                 .modules(modules.clone())
                 .shares(shares)
                 // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
-                .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default());
+                .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default())
+                .find_specials_with(finding.unwrap_or_else(|| Arc::new(wms_metadata::FixtureFetch::new())));
         // Online sources answer from fixtures, like everything else here.
         let lyrics_sources = std::sync::Arc::new(lyrics_sources.unwrap_or_default());
         let online = wms_lyrics::online::Online::new(lyrics_sources.clone(), lyrics_sources);
@@ -971,6 +978,8 @@ struct Opts {
     checkers: Option<std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>>,
     /// Data sources answering pages, in place of the library's.
     sources: Vec<Arc<dyn wms_screens::Source>>,
+    /// What the search for special features is answered with.
+    finding: Option<Arc<dyn wms_metadata::Fetch>>,
     /// What the pages are about, with `sources`.
     titles: Option<Arc<dyn wms_screens::Titles>>,
 }

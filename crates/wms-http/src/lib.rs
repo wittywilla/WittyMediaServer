@@ -168,6 +168,8 @@ pub struct App {
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
     allow_network_paths: bool,
+    /// Searches the free sources for special features. None when the computer's certificates can't be read.
+    finder: Option<Arc<wms_metadata::find_extras::Finder>>,
     /// Folders besides the libraries' that special features can be taken from (`import-folders`).
     import_folders: std::sync::Arc<[std::path::PathBuf]>,
     /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
@@ -451,6 +453,13 @@ impl App {
             signed: Arc::default(),
             place: None,
             allow_network_paths: false,
+            // Guarded: it reaches internet addresses only, and names nothing but the program and its version.
+            finder: wms_metadata::HttpFetch::new(concat!("WittyMediaServer/", env!("CARGO_PKG_VERSION")))
+                .ok()
+                .map(|fetch| {
+                    use wms_metadata::find_extras::{Finder, PAUSE};
+                    Arc::new(Finder::new(Arc::new(fetch), PAUSE))
+                }),
             import_folders: std::sync::Arc::default(),
             picker: None,
             web_folder: None,
@@ -587,6 +596,13 @@ impl App {
     /// Asks metadata providers through `fetch`, at these addresses.
     pub fn metadata(self, fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> App {
         App { metadata: Some(Providers { fetch, urls }), ..self }
+    }
+
+    /// Searches for special features through `fetch`, without pauses, so tests never use the network.
+    #[doc(hidden)]
+    pub fn find_specials_with(self, fetch: Arc<dyn wms_metadata::Fetch>) -> App {
+        let finder = wms_metadata::find_extras::Finder::new(fetch, std::time::Duration::ZERO);
+        App { finder: Some(Arc::new(finder)), ..self }
     }
 
     /// Serves notifications from this service.

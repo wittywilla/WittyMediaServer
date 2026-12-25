@@ -1034,18 +1034,27 @@ async fn library_pages_are_made_for_their_kind() {
         films.contains("Best quality") && films.contains("minRating"),
         "every order, and the filters with a choice: {films}"
     );
-    // LAY-107: music has what was played, then its albums and its artists, a tab each.
+    // LAY-107: music opens on a Home tab of what was played and what is new, with its albums, artists and songs a tab
+    // each.
     assert_eq!(
         page(3).await,
         [
             "views Tabs \"\"",
+            "home Tab \"\"",
+            "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
+            "newest Shelf \"New in your library\" album: Quiet Rooms",
+            "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",
-            "albums-filters FilterBar \"\"",
-            "albums-grid Grid \"\" album: Loud Rooms, Quiet Rooms",
             "artists Tab \"\"",
             "songs Tab \"\"",
+            "playlists Tab \"\"",
+            "covers Tab \"\"",
         ]
     );
+    let albums = outline(&page_on(&w, "web", "library", json!({"library": "3", "tab": "albums"})).await);
+    for line in ["albums-filters FilterBar \"\"", "albums-grid Grid \"\" album: Loud Rooms, Quiet Rooms"] {
+        assert!(albums.iter().any(|l| l == line), "{line}: {albums:#?}");
+    }
     let listening = "listening Shelf \"Continue listening\" progress: Chapter one";
     assert_eq!(page(audio).await, [listening, "all Grid \"\" square: Spoken River"]);
     assert_eq!(page(pod).await, [listening, "all Grid \"\" square: Lamp Talk"]);
@@ -1142,7 +1151,9 @@ async fn title_pages_are_made_for_their_kind() {
         page(json!({"artist": "Paper Birds", "library": "3"})).await,
         [
             "header DetailHeader \"Paper Birds\"",
-            "albums Shelf \"Albums\" album: Loud Rooms, Quiet Rooms",
+            "albums-orders FilterBar \"\"",
+            "albums Grid \"Albums\" album: Loud Rooms",
+            "singles Shelf \"Singles and EPs\" album: Quiet Rooms",
             "tracks TrackList \"\" : Slow Kites, Soft Lamps",
         ]
     );
@@ -2115,8 +2126,10 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
     assert!(now.contains(&(first.clone(), "1 folded into it".to_owned())), "{now:?}");
     let into = me.page("manage-category", json!({"item": "1", "name": first.to_lowercase()})).await;
     let folded = |r: &&Value| r["props"]["itemId"].as_str().is_some_and(|id| id.starts_with("part-"));
-    assert_eq!(list_rows(&into).into_iter().filter(folded).count(), 1, "{into}");
-    save(json!({"mergeInto": ""})).await;
+    let held: Vec<_> = list_rows(&into).into_iter().filter(folded).collect();
+    assert_eq!(held.len(), 1, "{into}");
+    // It is taken out from the page of the one that holds it.
+    me.does("manage-category", "category.save", json!("1"), held[0]["action"]["params"].clone()).await;
     assert_eq!(list().await.len(), before.len());
     // Into itself is said at the control.
     me.page("manage-category", at.clone()).await;

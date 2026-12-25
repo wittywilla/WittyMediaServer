@@ -274,6 +274,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // titles as well as at accounts, so it only means something with both.
     ("collections", HISTORY),
     ("collection_items", HISTORY),
+    ("collection_proposals", HISTORY),
     ("item_reactions", HISTORY),
     ("wishes", HISTORY),
     ("house_list", HISTORY),

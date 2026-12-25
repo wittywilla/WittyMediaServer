@@ -249,7 +249,10 @@ mod tests {
         assert!(offered.master(&named).contains("URI=\"s-fre.m3u8\""));
         let run = ["fra".to_owned(), "eng".to_owned()];
         assert_eq!((words_of(&run, "en"), words_of(&run, "fre"), words_of(&run, "de")), (Some(1), Some(0), None));
-        assert_eq!((words_of(&run, ANY), words_of(&[String::new()], "de"), words_of(&[], ANY)), (Some(0), Some(0), None));
+        assert_eq!(
+            (words_of(&run, ANY), words_of(&[String::new()], "de"), words_of(&[], ANY)),
+            (Some(0), Some(0), None)
+        );
     }
 
     #[test]

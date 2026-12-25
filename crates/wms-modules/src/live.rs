@@ -38,7 +38,8 @@ use witty_api::{
     module::RequestContextClock,
 };
 use wms_live::{
-    Beside, Bytestream, End, Fut, Limits, NotYet, Open, Origin, Over, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
+    Beside, Bytestream, End, Fut, Limits, NotYet, Open, Origin, Over, Piece, Pieces, RecordTo, Shape, Squeeze, Start,
+    What,
 };
 use wms_play::hls::Input;
 use wms_scan::subtitles::{self, RealFs, find_subtitles};
@@ -1099,9 +1100,8 @@ impl Playing {
                 let clock = inner.clock_of(&self.call);
                 let when = when(x, &clock);
                 let over = if text.is_empty() { when } else { format!("{text} · {when}") };
-                let then = after(&self.list, x).map_or_else(String::new, |(at, title)| {
-                    format!("Then {} · {title}", clock.time(at))
-                });
+                let then = after(&self.list, x)
+                    .map_or_else(String::new, |(at, title)| format!("Then {} · {title}", clock.time(at)));
                 wms_pictures::Slate { over, title: x.title.clone(), then }
             }
         };

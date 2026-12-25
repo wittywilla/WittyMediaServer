@@ -291,6 +291,32 @@ impl Caller {
     }
 }
 
+/// What a request for a share link's page says, taken from it before anything is waited for.
+struct LinkAsked {
+    secret: String,
+    from: Option<IpAddr>,
+    site: Option<String>,
+    languages: String,
+}
+
+impl LinkAsked {
+    /// None for any other address.
+    fn of(request: &Request) -> Option<LinkAsked> {
+        let secret = pages::share_secret(request.uri().path())?.to_owned();
+        if !matches!(*request.method(), Method::GET | Method::HEAD) {
+            return None;
+        }
+        let secure = request.extensions().get::<Secure>().is_some();
+        let asks = request.headers().get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+        Some(LinkAsked {
+            secret,
+            from: request.extensions().get::<gate::Sender>().map(|sender| sender.0.address),
+            site: api::site(request.headers(), secure),
+            languages: asks.unwrap_or_default().to_owned(),
+        })
+    }
+}
+
 /// Added to the requests that came over the encrypted port.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Secure;
@@ -787,19 +813,11 @@ impl App {
         }
     }
 
-    /// A share link's page, with what a messenger shows of the link. None for any other address, and on a server
-    /// without the web app.
-    async fn link_page(&self, request: &Request, folder: Option<&std::path::Path>) -> Option<Response> {
-        let secret = pages::share_secret(request.uri().path())?;
-        if !matches!(*request.method(), Method::GET | Method::HEAD) {
-            return None;
-        }
-        let page = pages::page_text(folder).await?;
-        let secure = request.extensions().get::<Secure>().is_some();
-        let site = api::site(request.headers(), secure);
-        let asks = request.headers().get(http::header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
-        let preview = match request.extensions().get::<gate::Sender>() {
-            Some(from) => self.share_preview(from.0.address, secret, site.as_deref(), asks.unwrap_or_default()).await,
+    /// A share link's page, with what a messenger shows of the link. None on a server without the web app.
+    async fn link_page(&self, asked: LinkAsked, folder: Option<std::sync::Arc<PathBuf>>) -> Option<Response> {
+        let page = pages::page_text(folder.as_deref().map(PathBuf::as_path)).await?;
+        let preview = match asked.from {
+            Some(from) => self.share_preview(from, &asked.secret, asked.site.as_deref(), &asked.languages).await,
             None => None,
         };
         Some(pages::share_page(&page, preview.as_ref()))
@@ -849,7 +867,9 @@ impl App {
                 let folder = web_folder.clone();
                 let previews = previews.clone();
                 async move {
-                    if let Some(page) = previews.link_page(&request, folder.as_deref().map(|f| f.as_path())).await {
+                    if let Some(asked) = LinkAsked::of(&request)
+                        && let Some(page) = previews.link_page(asked, folder.clone()).await
+                    {
                         return page;
                     }
                     match folder {

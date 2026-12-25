@@ -972,7 +972,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         ))}
       </video>
       {channel && !channel.past && live && !failed && !sound && <ChannelGraphics http={http} module={channel.module} channel={channel.channel}
-        behind={behindLive} captions={shownSub !== null || playback?.subtitleTrack !== undefined} hidden={view.docked || shown || !!sheet} />}
+        video={video} behind={behindLive} captions={shownSub !== null || playback?.subtitleTrack !== undefined} hidden={view.docked || shown || !!sheet} />}
       {stereo && <StereoLayer video={video} rect={stereo} mode={view_.stereo as 'sbs' | 'ou'} out={view_.stereoOut} />}
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}

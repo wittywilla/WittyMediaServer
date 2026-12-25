@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { t, tn } from '../../i18n'
 import { IconPlus } from '../../icons'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { Select, Switch } from '../../ui/Field'
 import { Menu } from '../../ui/Menu'
 import { Dialog, ask } from '../../ui/Overlay'
@@ -169,6 +169,7 @@ function One({ library: l, scan, changed, edit, forget }: { library: Library; sc
         {folders && (scan?.scanning
           ? <Button size="sm" busy={busy} onClick={() => void press()} aria-label={t('Stop scanning {name}', { name: l.name })}>{t('Stop')}</Button>
           : <Button size="sm" busy={busy} onClick={() => void press('changes')} aria-label={`${t('Scan for changes')}: ${l.name}`}>{t('Scan for changes')}</Button>)}
+        <LinkButton size="sm" to={'/library/' + encodeURIComponent(l.id)} aria-label={t('Open {name}', { name: l.name })}>{t('Open')}</LinkButton>
         <Button size="sm" onClick={edit} aria-label={t('Edit {name}', { name: l.name })}>{t('Edit')}</Button>
       </Row>
       <details className="sf-more">

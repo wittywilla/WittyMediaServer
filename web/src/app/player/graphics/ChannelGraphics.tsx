@@ -3,15 +3,43 @@
 // A live channel's graphics over its picture: lower thirds, corner panels, Up next. The module decides what and when
 // (GET /api/v2/modules/{module}/overlays?key=); this asks and draws. A module without the route has none.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Http } from '../../api/http'
 import { announce } from '../../../announce'
 import { drawGraphic, type Drawing } from './draw.js'
 import { nextChange, read, upAt, type Answer } from './schedule'
 import './graphics.css'
+import { pictureRect } from '../stereo'
 
-export default function ChannelGraphics({ http, module, channel, behind, captions, hidden }: {
+/** Subtitles go above whatever of a graphic lies where they are shown, for as long as it does. */
+function liftCues(video: HTMLVideoElement, stage: HTMLElement, moved: Set<VTTCue>) {
+  const picture = video.getBoundingClientRect()
+  const shown = pictureRect(video) ?? { top: 0, height: picture.height }
+  let top = 100
+  for (const layer of stage.querySelectorAll('.wg > *')) {
+    const r = layer.getBoundingClientRect()
+    const from = ((r.top - picture.top - shown.top) / shown.height) * 100
+    // One that reaches the lowest part of the picture without covering most of it.
+    if (r.height > 0 && from + (r.height / shown.height) * 100 > 74 && from > 25) top = Math.min(top, from)
+  }
+  if (top === 100) {
+    for (const c of moved) { c.snapToLines = true; c.line = 'auto'; c.lineAlign = 'start' }
+    moved.clear()
+    return
+  }
+  for (const track of video.textTracks) {
+    if (track.mode !== 'showing') continue
+    for (const cue of track.activeCues ?? []) {
+      const c = cue as VTTCue
+      if (!('line' in c)) continue
+      c.snapToLines = false; c.line = top - 3; c.lineAlign = 'end'; moved.add(c)
+    }
+  }
+}
+
+export default function ChannelGraphics({ http, module, channel, video, behind, captions, hidden }: {
   http: Http; module: string; channel: string
+  video: RefObject<HTMLVideoElement | null>
   /** Seconds the picture is behind the live point. */
   behind: () => number
   captions: boolean
@@ -70,6 +98,14 @@ export default function ChannelGraphics({ http, module, channel, behind, caption
     second = window.setInterval(() => drawn.current.forEach((d) => d.tick(Date.now() / 1000 + answer.off - behind())), 1000)
     return () => { window.clearTimeout(timer); window.clearInterval(second); clear() }
   }, [answer, captions, hidden, behind])
+
+  useEffect(() => {
+    const box = stage.current
+    if (!box || hidden) return
+    const moved = new Set<VTTCue>()
+    const id = window.setInterval(() => { if (video.current) liftCues(video.current, box, moved) }, 250)
+    return () => { window.clearInterval(id); for (const c of moved) { c.snapToLines = true; c.line = 'auto'; c.lineAlign = 'start' } }
+  }, [video, hidden])
 
   return <div className="ap-graphics"><div className="ap-graphics-stage" ref={stage} /></div>
 }

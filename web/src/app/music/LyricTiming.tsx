@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { num, t } from '../../i18n'
 import { Button } from '../../ui/Button'
+import { Segmented } from '../../ui/Choice'
 import { Field, Input, Textarea } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
 import { forgetLyrics, getLyrics, getWittyinfo, putWittyinfo, setLyricsOffset, startPlayback, stopPlayback, useWittyinfoAnyway as forceWittyinfo } from '../api/client.generated'
@@ -133,9 +134,8 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
 
   return (
     <Dialog title={t('Time the lyrics')} description={<bdi>{title}</bdi>} onClose={() => void tryClose()} size="wide" className="lt">
-      <div className="lt-steps" role="group" aria-label={t('Steps')}>
-        {steps.map(([id, label]) => <Button key={id} size="sm" aria-pressed={step === id} disabled={!lines || (id !== 'words' && !lines.length && !draft.trim())} onClick={() => go(id)}>{label}</Button>)}
-      </div>
+      <Segmented<Step> className="lt-steps" label={t('Steps')} value={step} onChange={go}
+        options={steps.map(([id, label]) => ({ value: id, label, disabled: !lines || (id !== 'words' && !lines.length && !draft.trim()) }))} />
       <audio ref={audio} className="lt-audio" controls preload="auto" hidden={step === 'words'} onPlay={hush} aria-label={t('The song')} />
       {!!unplayable && step !== 'words' && <p className="error" role="alert">{why(unplayable)}</p>}
       {!lines ? (failed ? <div><p className="error" role="alert">{why(failed)}</p><Button onClick={load}>{t('Try again')}</Button></div> : <Spinner />) : <>

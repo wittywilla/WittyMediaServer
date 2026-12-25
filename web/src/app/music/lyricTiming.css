@@ -2,7 +2,8 @@
    Copyright (C) 2026 WittyWilla and contributors */
 .modal.lt { display: flex; flex-direction: column; gap: var(--sp-3); }
 .modal.lt > * { flex: none; min-inline-size: 0; }
-.lt-steps, .lt-row-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); }
+.lt-steps { align-self: center; margin-inline: auto; }
+.lt-row-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); }
 .lt-audio { inline-size: 100%; }
 .lt-audio[hidden] { display: none; }
 .lt-note, .lt-saved { margin: 0; color: var(--fg-2); text-align: center; overflow-wrap: anywhere; }

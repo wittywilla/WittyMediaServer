@@ -2569,6 +2569,26 @@ impl<T: Transport> Client<T> {
         self.upload(Method::PUT, path(&["music", "details-picture"])?, content_type, body).await
     }
 
+    /// What could be tidied in a library of music.
+    pub async fn get_music_tidy(&self, library: &str) -> Result<MusicTidy, Error> {
+        self.send(Method::GET, path(&["music", "tidy", library])?, None::<&()>).await
+    }
+
+    /// Make the change a proposal is for.
+    pub async fn accept_music_tidy(&self, library: &str, body: &TidyAccept) -> Result<TidyDone, Error> {
+        self.send(Method::POST, path(&["music", "tidy", library, "accept"])?, Some(body)).await
+    }
+
+    /// Leave something as it is, and don't propose it again.
+    pub async fn leave_music_tidy(&self, library: &str, body: &TidyLeave) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["music", "tidy", library, "leave"])?, Some(body)).await
+    }
+
+    /// Let something that was left be proposed again.
+    pub async fn unleave_music_tidy(&self, library: &str, body: &TidyLeave) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["music", "tidy", library, "unleave"])?, Some(body)).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await

@@ -15,6 +15,7 @@ export const settingsHelp: Record<string, string> = {
   'remote-control': 'syncplay',
   autoskip: 'playing#skip-intro',
   'library-health': 'repair#library-health',
+  'tidy-music': 'fixing-metadata#tidy-music',
   tasks: 'tasks',
   updates: 'install#updating',
   year: 'settings#account',

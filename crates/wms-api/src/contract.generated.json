@@ -17629,6 +17629,168 @@
         }
       }
     },
+    "/music/tidy/{library}": {
+      "get": {
+        "operationId": "getMusicTidy",
+        "tags": [
+          "musicTidy"
+        ],
+        "summary": "What could be tidied in a library of music.",
+        "description": "Albums in several parts, songs that lost their album and artists written in several ways, each with why. Nothing changes until one is accepted. At most 100 of each kind at once.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A library of music."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposals, and what was left as it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicTidy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/tidy/{library}/accept": {
+      "post": {
+        "operationId": "acceptMusicTidy",
+        "tags": [
+          "musicTidy"
+        ],
+        "summary": "Make the change a proposal is for.",
+        "description": "Scans keep it, and the music files are never written to. Undo it with undoMetaBatch. 409 when the music has changed since.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A library of music."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TidyAccept"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TidyDone"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/tidy/{library}/leave": {
+      "post": {
+        "operationId": "leaveMusicTidy",
+        "tags": [
+          "musicTidy"
+        ],
+        "summary": "Leave something as it is, and don't propose it again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A library of music."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TidyLeave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/tidy/{library}/unleave": {
+      "post": {
+        "operationId": "unleaveMusicTidy",
+        "tags": [
+          "musicTidy"
+        ],
+        "summary": "Let something that was left be proposed again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A library of music."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TidyLeave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/notifications": {
       "get": {
         "operationId": "listNotifications",
@@ -45355,6 +45517,196 @@
           "album": {
             "type": "string",
             "description": "The album; empty for an artist."
+          }
+        }
+      },
+      "MusicTidy": {
+        "type": "object",
+        "required": [
+          "proposals",
+          "more",
+          "left"
+        ],
+        "properties": {
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TidyProposal"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There may be more once some of these are decided."
+          },
+          "left": {
+            "type": "array",
+            "description": "What was left as it is, the latest first.",
+            "items": {
+              "$ref": "#/components/schemas/TidyLeft"
+            }
+          }
+        }
+      },
+      "TidyProposal": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "names",
+          "artist",
+          "items",
+          "reasons"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Names the proposal, the same after a scan."
+          },
+          "kind": {
+            "type": "string",
+            "description": "songs (they join an album), album (parts become one), artist (ways to write one become one), guests (albums under an artist and their guests go to the artist) or oneArtist (an album under Various Artists goes to its one artist)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the album or artist everything goes under."
+          },
+          "names": {
+            "type": "array",
+            "description": "The names acceptMusicTidy takes, the suggested one first.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "artist": {
+            "type": "string",
+            "description": "The artist of the album. Empty for artist and guests."
+          },
+          "items": {
+            "type": "array",
+            "description": "What it is about, as it is now.",
+            "items": {
+              "$ref": "#/components/schemas/TidyItem"
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Why: the, and, accents, punctuation, spaces or capitals (how the names differ), sameFolder, folderName, numbersFit, sameArtist, discs, sharedAlbum, guests or oneArtist. More may be added.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "The folder the songs are in, for songs."
+          }
+        }
+      },
+      "TidyItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "artist",
+          "songs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "song, album or artist."
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many songs it has."
+          },
+          "track": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A song's track number."
+          }
+        }
+      },
+      "TidyLeft": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "artist"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "As in TidyProposal."
+          },
+          "name": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          }
+        }
+      },
+      "TidyAccept": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "One of its names. The suggested one when missing."
+          }
+        }
+      },
+      "TidyLeave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "TidyDone": {
+        "type": "object",
+        "required": [
+          "batch",
+          "songs"
+        ],
+        "properties": {
+          "batch": {
+            "type": "string",
+            "description": "The name of the change, for undoMetaBatch."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many songs it reached."
           }
         }
       },

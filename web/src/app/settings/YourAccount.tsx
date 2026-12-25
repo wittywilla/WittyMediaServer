@@ -291,7 +291,7 @@ export function Invite() {
     if (!made) return
     try { await cancelDeviceInvite(http, made.id) } catch (e) { if (!(e instanceof Failed && e.status === 404)) { toast(why(e), { tone: 'danger' }); return } }
     setMade(null)
-    setEnded(t('The code was cancelled.'))
+    setEnded(t('The code was canceled.'))
   }
   const make = async () => {
     if (busy) return
@@ -351,13 +351,13 @@ export function TwoStep() {
     try { setSetup(await startTwoFactor(http)) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
   const off = async () => {
-    const body = mine.value?.twoFactorAsked ? t('This server asks your account for two-factor sign-in, so you have to set it up again at once. Your recovery codes stop working.') : t('Your password alone signs in again, and your recovery codes stop working.')
-    if (!await ask({ title: t('Turn off two-factor sign-in?'), body, confirm: t('Turn it off'), danger: true })) return
-    try { await turnOffTwoFactor(http); state.reload(); await refresh(); toast(t('Two-factor sign-in is off')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    const body = mine.value?.twoFactorAsked ? t('This server asks your account for two-step sign-in, so you have to set it up again at once. Your recovery codes stop working.') : t('Your password alone signs in again, and your recovery codes stop working.')
+    if (!await ask({ title: t('Turn off two-step sign-in?'), body, confirm: t('Turn it off'), danger: true })) return
+    try { await turnOffTwoFactor(http); state.reload(); await refresh(); toast(t('Two-step sign-in is off')) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
-    <Section title={t('Two-factor sign-in')} desc={t('Signing in takes a code from an authenticator app on your phone as well as your password.')}>
-      {state.failed && !s ? <LoadFailed what={t('Two-factor sign-in')} why={why(state.failed)} retry={state.reload} />
+    <Section title={t('Two-step sign-in')} desc={t('Signing in takes a code from an authenticator app on your phone as well as your password.')}>
+      {state.failed && !s ? <LoadFailed what={t('Two-step sign-in')} why={why(state.failed)} retry={state.reload} />
         : !s ? <Spinner />
         : s.on ? (
           <Row label={t('On')} desc={t('{n} recovery codes left', { n: s.recoveryLeft })}>
@@ -397,7 +397,7 @@ export function SetUpDialog({ setup, close, done }: { setup: TwoFactorSetup; clo
   }
   const grouped = setup.secret.replace(/(.{4})/g, '$1 ').trim()
   return (
-    <Dialog title={t('Turn on two-factor sign-in')} size="sm" onClose={close}>
+    <Dialog title={t('Turn on two-step sign-in')} size="sm" onClose={close}>
       <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
         <p className="set-prose">{t('Scan this with an authenticator app on your phone, or type the key into it. Then type the code it shows.')}</p>
         <div className="app-qr"><QrCode text={setup.uri} label={t('QR code for your authenticator app')} /></div>

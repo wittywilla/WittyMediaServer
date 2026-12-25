@@ -567,7 +567,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               <Item label={t('Info')} onClick={openInfo} />
               <Item label={t('Go to channel')} onClick={() => setView('pad')} />
               <Item label={t('Recent channels')} onClick={() => open('recent')} />
-              <Item label={faves ? t('Remove from favourites') : t('Add to favourites')} onClick={setFavourite} />
+              <Item label={faves ? t('Remove from favorites') : t('Add to favorites')} onClick={setFavourite} />
               <Item label={t('Channel settings')} onClick={() => setView('settings')} />
               <Item label={t('Look')} value={LOOKS.find(([id]) => id === theme)?.[1]} onClick={() => { setTrying(null); setView('looks') }} />
               {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
@@ -579,12 +579,12 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'tracks' && <div className="cb-menu">
               {p.onAudio && <Item first label={t('Audio & language')} onClick={() => { shut(); p.onAudio!() }} />}
-              {p.noSubtitles && <p className="cb-note">{t('This programme has no subtitles')}</p>}
+              {p.noSubtitles && <p className="cb-note">{t('This program has no subtitles')}</p>}
               {p.onSubtitles && <Item first={!p.onAudio} label={t('Subtitles')} onClick={() => { shut(); p.onSubtitles!() }} />}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
             {view === 'sleep' && <div className="cb-menu" role="group" aria-label={t('Sleep timer')}>
-              {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })); setView('main') }} />)}
+              {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this program') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this program') : t('{n} minutes', { n })); setView('main') }} />)}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
             {view === 'looks' && <div className="cb-menu cb-looks" role="group" aria-label={t('Look')}>
@@ -599,7 +599,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'looks' && <div className="cb-menu cb-looks-back"><Item label={t('Back')} onClick={() => setView('main')} /></div>}
             {view === 'settings' && <div className="cb-menu">
-              <Item first label={t('Channel up and down')} value={favOnly ? t('Favourites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
+              <Item first label={t('Channel up and down')} value={favOnly ? t('Favorites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
               <Item label={t('Banner stays')} value={bannerS ? t('{n} seconds', { n: bannerS }) : t('Until dismissed')} onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }} />
               <Item label={t('Picture')} value={p.fill ? t('Fill the screen') : t('Fit')} onClick={() => p.setFill(!p.fill)} />
               <Item label={t('Back')} onClick={() => setView('main')} />

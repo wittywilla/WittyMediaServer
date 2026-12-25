@@ -51,7 +51,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
     const next = cells.slice()
     for (const i of sel) next[i] = c
     set({ cells: next })
-    announce(say || t('Colour changed'))
+    announce(say || t('Color changed'))
   }
 
   // The selection's colour, to show which swatch it has.
@@ -129,7 +129,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
         <Input id="ne-name" className="ne-name" value={draft.name} maxLength={maxName} placeholder={DEFAULT_NAME} onChange={(e) => onChange(renameDraft(draft, e.target.value))} />
         <span className="ne-hint">{t('Leave empty to use “{name}”.', { name: DEFAULT_NAME })}</span>
 
-        <div className="ne-lab" id="ne-letters">{t('Choose letters or words to colour')}</div>
+        <div className="ne-lab" id="ne-letters">{t('Choose letters or words to color')}</div>
         <div ref={chips} className="ne-chips" role="group" aria-labelledby="ne-letters" aria-describedby="ne-letters-help" onKeyDown={onKey}>
           {wordsOf(letters).map((g, gi) => (
             <span key={gi} className="ne-group">{g.map((i) => {
@@ -142,17 +142,17 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
         </div>
         <div className="ne-hint" id="ne-letters-help">{t('Arrows move, Shift and the arrows select a range, Space selects the letter.')} {words.length > 1 && <>{t('Words:')} {words.map(([a, b], k) => <span key={a}>{k > 0 && ' · '}<button type="button" className="ne-word" onClick={() => selectWord([a, b])}>{letters.slice(a, b).join('')}</button></span>)}.</>}</div>
 
-        <div className="ne-lab">{t('Colour for the selection')}</div>
-        <div className="ne-sub">{t('Theme colour (changes with the theme)')}</div>
+        <div className="ne-lab">{t('Color for the selection')}</div>
+        <div className="ne-sub">{t('Theme color (changes with the theme)')}</div>
         <div className="ne-row">{(() => { const on = !!current && sameColor(current, ACCENT); return (
-          <button type="button" className={'ne-theme' + (on ? ' on' : '')} aria-pressed={on} onClick={() => paint(ACCENT, t('Theme colour for {what}', { what: selWhat() }))}>
+          <button type="button" className={'ne-theme' + (on ? ' on' : '')} aria-pressed={on} onClick={() => paint(ACCENT, t('Theme color for {what}', { what: selWhat() }))}>
             <span className="ne-theme-dot" aria-hidden="true" />{t('Follow the theme')}</button>) })()}</div>
-        <div className="ne-sub">{t('Fixed colour (stays the same in every theme)')}</div>
-        <div className="ne-row" role="group" aria-label={t('Fixed colours')}>
+        <div className="ne-sub">{t('Fixed color (stays the same in every theme)')}</div>
+        <div className="ne-row" role="group" aria-label={t('Fixed colors')}>
           {FIXED_SWATCHES.map((h) => swatch(fixed(h), h.toUpperCase(), h))}
-          <Button size="sm" onClick={() => colourInput.current?.click()}>{t('Any colour…')}</Button>
-          <input ref={colourInput} type="color" className="ne-hidden" tabIndex={-1} aria-label={t('Pick any colour')} value={isHex(hexOf(current)) ? hexOf(current) : '#b4491f'} onChange={(e) => paint(fixed(e.target.value))} />
-          <Input className="ne-hex" inputSize="sm" aria-label={t('Colour as #rrggbb')} placeholder="#B4491F" maxLength={7} value={typed || hexOf(current).toUpperCase()}
+          <Button size="sm" onClick={() => colourInput.current?.click()}>{t('Any color…')}</Button>
+          <input ref={colourInput} type="color" className="ne-hidden" tabIndex={-1} aria-label={t('Pick any color')} value={isHex(hexOf(current)) ? hexOf(current) : '#b4491f'} onChange={(e) => paint(fixed(e.target.value))} />
+          <Input className="ne-hex" inputSize="sm" aria-label={t('Color as #rrggbb')} placeholder="#B4491F" maxLength={7} value={typed || hexOf(current).toUpperCase()}
             onChange={(e) => { const v = e.target.value.startsWith('#') ? e.target.value : '#' + e.target.value; setTyped(e.target.value); if (isHex(v)) { paint(fixed(v)); setTyped('') } }} onBlur={() => setTyped('')} />
         </div>
         <div className="ne-sub">{t('Gradient')}</div>
@@ -174,9 +174,9 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
           </div>
         )}
 
-        {tooMany && <div className="ne-note bad" role="alert"><b>{t('Too many colour changes.')}</b> {t('A name can have {max} runs of colour; this one has {count}. Use fewer colours, or a gradient.', { max: MAX_SPANS, count: spanCount(cells) })}</div>}
+        {tooMany && <div className="ne-note bad" role="alert"><b>{t('Too many color changes.')}</b> {t('A name can have {max} runs of color; this one has {count}. Use fewer colors, or a gradient.', { max: MAX_SPANS, count: spanCount(cells) })}</div>}
         {warnings.length > 0 && !tooMany && (
-          <div className="ne-note" role="status"><b>{t('Check:')}</b> {warnings.slice(0, 2).map((w, i) => <span key={i}>{i > 0 && ' '}{t('“{text}” is {ratio} to 1 on {surface}.', { text: w.text, ratio: w.ratio, surface: w.surface })}</span>)} {t('Words should be at least 4.5 to 1. Use a lighter colour or follow the theme.')}</div>
+          <div className="ne-note" role="status"><b>{t('Check:')}</b> {warnings.slice(0, 2).map((w, i) => <span key={i}>{i > 0 && ' '}{t('“{text}” is {ratio} to 1 on {surface}.', { text: w.text, ratio: w.ratio, surface: w.surface })}</span>)} {t('Words should be at least 4.5 to 1. Use a lighter color or follow the theme.')}</div>
         )}
 
         <div className="ne-lab">{t('Presets')}</div>
@@ -206,8 +206,8 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
           </>}
         </div>
         <p className="ne-hint">{canUpload
-          ? t('The mark is always centred in a square badge. Logo is the WittyMediaServer logo until you upload your own: a PNG or JPEG up to 2 MB, shown fitted inside the badge. It follows the name’s colours unless you choose fixed ones.')
-          : t('The mark is always centred in a square badge. Logo is the WittyMediaServer logo. Letters follow the name’s colours unless you choose fixed ones.')}</p>
+          ? t('The mark is always centered in a square badge. Logo is the WittyMediaServer logo until you upload your own: a PNG or JPEG up to 2 MB, shown fitted inside the badge. It follows the name’s colors unless you choose fixed ones.')
+          : t('The mark is always centered in a square badge. Logo is the WittyMediaServer logo. Letters follow the name’s colors unless you choose fixed ones.')}</p>
 
       </div>
 

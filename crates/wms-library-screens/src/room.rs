@@ -22,9 +22,9 @@ pub(crate) const TYPES: &[&str] = &["server.roomTitles", "server.roomHeld"];
 
 /// The views: their name for a request, their tab, and what they say when there is nothing.
 const VIEWS: [(&str, RoomView, &str, &str); 5] = [
-    ("biggest", RoomView::Biggest, "Most room", "No films, videos or shows here."),
+    ("biggest", RoomView::Biggest, "Most room", "No movies, videos or shows here."),
     ("unwatched", RoomView::Unwatched, "Not watched for a year", "Everything here is new, or was watched this year."),
-    ("twice", RoomView::Twice, "Here twice", "No film is here more than once."),
+    ("twice", RoomView::Twice, "Here twice", "No movie is here more than once."),
     ("finished", RoomView::Finished, "Finished", "Nothing has been finished by everyone who began it."),
     ("picked", RoomView::Picked, "Picked", "Nothing is picked. Choose a title in one of the lists to pick it."),
 ];

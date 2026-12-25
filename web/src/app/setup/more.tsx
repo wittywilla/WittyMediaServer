@@ -38,7 +38,7 @@ export function NameStep({ head, actions }: StepProps) {
       <p className="su-name-now"><Brand server={server} /></p>
       {looks.value ? (
         <details className="su-more">
-          <summary>{t('Change the name, colours and logo')}</summary>
+          <summary>{t('Change the name, colors and logo')}</summary>
           <NameSection themes={looks.value.themes} />
         </details>
       ) : looks.failed ? <LoadFailed what={t('The name')} why={why(looks.failed)} retry={looks.reload} /> : <Spinner />}

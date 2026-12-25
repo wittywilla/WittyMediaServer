@@ -170,7 +170,7 @@ pub(crate) async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens
     s.push(text(
         "legal-about",
         "body",
-        "Terms of use, who's responsible for what, what leaves this server, and the notices the law or a licence asks for.",
+        "Terms of use, who's responsible for what, what leaves this server, and the notices the law or a license asks for.",
     ));
     for section in &l.sections {
         s.push(heading(&format!("legal-{}-title", section.id), &section.title));

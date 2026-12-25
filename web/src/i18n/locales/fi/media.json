@@ -125,7 +125,7 @@
   "Code {code}": "Koodi {code}",
   "Collapse": "Pienennä",
   "Collapse the player": "Pienennä soitin",
-  "Colour": "Väri",
+  "Color": "Väri",
   "Connection lost. Trying again…": "Yhteys katkesi. Yritetään uudelleen…",
   "Controls": "Säätimet",
   "Copy the code": "Kopioi koodi",
@@ -906,7 +906,7 @@
     "other": "ja {count} kutsua lisää"
   },
   "Pause for scenes": "Tauko kohtauksille",
-  "Pause the film while the scenes are open": "Keskeytä elokuva, kun kohtaukset ovat auki",
+  "Pause the movie while the scenes are open": "Keskeytä elokuva, kun kohtaukset ovat auki",
   "Phones and TVs": "Puhelimet ja televisiot",
   "Every screen": "Kaikki näytöt"
 }

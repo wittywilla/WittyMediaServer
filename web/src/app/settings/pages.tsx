@@ -49,7 +49,7 @@ export const PAGES: Page[] = [
   { slug: 'security', title: () => t('Sign-in and security'), shown: all, page: named(() => import('./network/Security'), 'SecuritySettings'), group: 'account', icon: 'Lock', words: () => t('sign-in screen PIN devices sessions locked out') },
   { slug: 'activity', title: () => t('Activity'), shown: all, page: named(() => import('./network/Activity'), 'ActivitySettings'), words: () => t('history watched statistics') },
   { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings') },
-  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colours dark light layout look motion television player spacing server name logo') },
+  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colors dark light layout look motion television player spacing server name logo') },
   { slug: 'year', title: () => t('Your year'), shown: all, page: named(() => import('./YourYear'), 'YourYear'), words: () => t('watched review statistics') },
   { slug: 'coming', group: 'yours', icon: 'Calendar', title: () => t('Coming up'), shown: all, page: drawn('coming/up'), words: () => t('new episodes dates calendar') },
   { slug: 'wishes', group: 'yours', icon: 'Star', title: () => t('Wishes'), shown: (me) => me.role !== 'guest', page: drawn('wishes/mine'), words: () => t('ask for a title request') },

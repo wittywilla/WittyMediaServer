@@ -78,7 +78,7 @@ export function TryOneFile({ lib, rule }: { lib: ConversionLibrary; rule: Conver
       </div>
       {error && <p className="set-note bad" role="alert">{error}</p>}
       <div role="status">
-        {sample && <p className="set-note ok">{t('{seconds} seconds took {took}, or {speed} times real time. The whole film would take about {time} and come to about {size}.', { seconds: num(Math.round(sample.seconds)), took: t('{n} seconds', { n: num(Math.max(1, Math.round(sample.took))) }), speed: num(sample.speed, { maximumFractionDigits: 1 }), time: minutes(sample.estFileSeconds), size: gb(sample.estFileBytes) })}</p>}
+        {sample && <p className="set-note ok">{t('{seconds} seconds took {took}, or {speed} times real time. The whole movie would take about {time} and come to about {size}.', { seconds: num(Math.round(sample.seconds)), took: t('{n} seconds', { n: num(Math.max(1, Math.round(sample.took))) }), speed: num(sample.speed, { maximumFractionDigits: 1 }), time: minutes(sample.estFileSeconds), size: gb(sample.estFileBytes) })}</p>}
         {preview?.parts.map((p, i) => <div key={p.path}>{preview.parts.length > 1 && <h3>{t('Part {n}', { n: i + 1 })}</h3>}<Plan plan={p.plan} /></div>)}
       </div>
     </Section>

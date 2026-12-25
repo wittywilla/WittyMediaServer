@@ -109,8 +109,8 @@ pub(crate) fn attach(
     };
     if !ok_item {
         let words = match link {
-            Link::Version => "Only a film or a video can be another copy of a title.",
-            Link::Extra => "Only a film, a video or an episode can be an extra.",
+            Link::Version => "Only a movie or a video can be another copy of a title.",
+            Link::Extra => "Only a movie, a video or an episode can be an extra.",
         };
         return Err(Error::invalid("item", words));
     }
@@ -124,7 +124,7 @@ pub(crate) fn attach(
     };
     if !ok_main {
         let words = match link {
-            Link::Version => "Another copy belongs to a film or a video.",
+            Link::Version => "Another copy belongs to a movie or a video.",
             Link::Extra => "Attach it to the show, not to a season or an episode.",
         };
         return Err(Error::invalid("main", words));

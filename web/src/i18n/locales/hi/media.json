@@ -125,7 +125,7 @@
   "Code {code}": "कोड {code}",
   "Collapse": "छोटा करें",
   "Collapse the player": "प्लेयर छोटा करें",
-  "Colour": "रंग",
+  "Color": "रंग",
   "Connection lost. Trying again…": "कनेक्शन टूट गया। फिर से कोशिश कर रहे हैं…",
   "Controls": "नियंत्रण",
   "Copy the code": "कोड कॉपी करें",
@@ -906,7 +906,7 @@
     "other": "और {count} आमंत्रण"
   },
   "Pause for scenes": "दृश्यों के लिए रोकें",
-  "Pause the film while the scenes are open": "दृश्य खुले रहने तक फ़िल्म रोकें",
+  "Pause the movie while the scenes are open": "दृश्य खुले रहने तक फ़िल्म रोकें",
   "Phones and TVs": "फ़ोन और टीवी",
   "Every screen": "हर स्क्रीन"
 }

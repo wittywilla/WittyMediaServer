@@ -44,7 +44,7 @@ pub enum Error {
     #[error("{0}")]
     Failed(String),
     /// Stopped by a person.
-    #[error("The conversion was cancelled.")]
+    #[error("The conversion was canceled.")]
     Cancelled,
     /// Someone is playing the file.
     #[error("This file is being played. Try again when it's finished.")]

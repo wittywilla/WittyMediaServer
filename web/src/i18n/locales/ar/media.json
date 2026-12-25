@@ -125,7 +125,7 @@
   "Code {code}": "الرمز {code}",
   "Collapse": "طي",
   "Collapse the player": "طي المشغل",
-  "Colour": "اللون",
+  "Color": "اللون",
   "Connection lost. Trying again…": "انقطع الاتصال. جارٍ المحاولة مجددًا…",
   "Controls": "عناصر التحكم",
   "Copy the code": "نسخ الرمز",
@@ -966,7 +966,7 @@
     "other": "و{count} دعوة أخرى"
   },
   "Pause for scenes": "الإيقاف عند المشاهد",
-  "Pause the film while the scenes are open": "إيقاف الفيلم مؤقتًا أثناء فتح المشاهد",
+  "Pause the movie while the scenes are open": "إيقاف الفيلم مؤقتًا أثناء فتح المشاهد",
   "Phones and TVs": "الهواتف وأجهزة التلفاز",
   "Every screen": "كل الشاشات"
 }

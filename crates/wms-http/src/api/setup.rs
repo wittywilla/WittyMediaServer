@@ -51,7 +51,7 @@ fn kept_step(s: SetupStep) -> Result<core::SetupStep, Problem> {
 
 /// A word the contract doesn't have.
 fn unknown(field: &str) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").field(field)
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.").field(field)
 }
 
 fn first_run(state: core::FirstRun, caller: &Caller) -> FirstRun {

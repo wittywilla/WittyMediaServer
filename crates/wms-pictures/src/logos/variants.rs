@@ -73,7 +73,7 @@ impl Draw {
             "shape" => Ok(Draw::Shape),
             "invert" => Ok(Draw::Invert),
             "colour" => Ok(Draw::Colour),
-            _ => Err(LogoError::Invalid("draw must be \"\", shape, invert or colour".into())),
+            _ => Err(LogoError::Invalid("draw must be \"\", shape, invert or color".into())),
         }
     }
 }

@@ -165,7 +165,7 @@ impl Age {
         let date = last.date.filter(|d| last.number.is_none() && self.date.is_none_or(|is| is < *d));
         let than = number.map(|n| format!("number {n}")).or_else(|| date.map(|d| format!("the one of {d}")))?;
         Some(format!(
-            "The store answered with an older catalogue than {than}, which this server has already. That one is still \
+            "The store answered with an older catalog than {than}, which this server has already. That one is still \
              used."
         ))
     }
@@ -248,7 +248,7 @@ impl Modules {
     pub async fn preview_store(&self, url: &str, private: bool) -> Result<Preview, Error> {
         self.others_may()?;
         let (bytes, sig) = self.fetch_catalog(url, private).await?;
-        let key = key_of(&sig).ok_or_else(|| Error::Package("the store's catalogue isn't signed".into()))?;
+        let key = key_of(&sig).ok_or_else(|| Error::Package("the store's catalog isn't signed".into()))?;
         let catalog = read_catalog(&bytes, &sig, &[&key]).map_err(said)?;
         let modules = catalog.modules.into_iter().map(|m| m.name).collect();
         Ok(Preview { fingerprint: fingerprint(&key), key, modules })
@@ -427,7 +427,7 @@ impl Modules {
         let read = |s: Store| match self.catalog(&s) {
             Ok(c) => Some((s, c)),
             Err(error) => {
-                tracing::warn!(store = s.url, %error, "a module store's catalogue can't be read");
+                tracing::warn!(store = s.url, %error, "a module store's catalog can't be read");
                 None
             }
         };

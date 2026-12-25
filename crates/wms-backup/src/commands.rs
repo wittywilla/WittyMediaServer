@@ -200,7 +200,7 @@ impl Backup {
                             );
                         } else {
                             println!(
-                                "It has no password, so API keys, two-factor secrets and share links were left out. Passwords are in it as hashes: keep it private."
+                                "It has no password, so API keys, two-step sign-in secrets and share links were left out. Passwords are in it as hashes: keep it private."
                             );
                         }
                         0
@@ -278,7 +278,7 @@ impl Backup {
             }
             Backup::Cancel => match cancel(f) {
                 Ok(true) => {
-                    println!("The restore that was waiting is cancelled. Nothing changed.");
+                    println!("The restore that was waiting is canceled. Nothing changed.");
                     0
                 }
                 Ok(false) => {
@@ -310,7 +310,7 @@ fn describe(i: &crate::Inspection) {
         println!("  {:<32}{files}{rows}", p.label);
     }
     if !i.accounts.is_empty() {
-        println!("Accounts afterwards:");
+        println!("Accounts afterward:");
         for a in &i.accounts {
             println!("  {}{}", a.name, if a.admin { " (administrator)" } else { "" });
         }
@@ -410,7 +410,7 @@ impl Reset {
         if self.cancel {
             return match reset::cancel(&f.data) {
                 Ok(true) => {
-                    println!("The reset that was waiting is cancelled. Nothing changed.");
+                    println!("The reset that was waiting is canceled. Nothing changed.");
                     0
                 }
                 Ok(false) => {

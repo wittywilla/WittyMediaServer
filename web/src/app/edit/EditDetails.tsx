@@ -115,11 +115,11 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
     const file = setKind
     if (!file || kind === ed.kind) return
     const body = t('{title} is filed differently from now on, at a new address. Scans and modules leave your choice as it is.', { title: ed.name })
-    const question = kind === 'show' ? t('Make this a series?') : t('Make this a film?')
-    if (!await ask({ title: question, body, confirm: kind === 'show' ? t('Make it a series') : t('Make it a film'), cancel: t('Keep it as it is') })) return
+    const question = kind === 'show' ? t('Make this a series?') : t('Make this a movie?')
+    if (!await ask({ title: question, body, confirm: kind === 'show' ? t('Make it a series') : t('Make it a movie'), cancel: t('Keep it as it is') })) return
     await run(async () => {
       const now = await file(http, title.target, title.id, kind)
-      toast(now.kind === 'show' ? t('Now a series') : t('Now a film'))
+      toast(now.kind === 'show' ? t('Now a series') : t('Now a movie'))
       // The old target no longer names it: nothing behind is asked to read it again.
       close()
       void navigate(titleAddress(now.target, now.id ?? title.id), { replace: true })
@@ -206,19 +206,19 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
           </section>
         )}
         {mayChooseKind(me, ed.kind, !!setKind) && (
-          <section className="te-section" aria-label={t('Film or series')}>
-            <h3>{t('Film or series')}</h3>
+          <section className="te-section" aria-label={t('Movie or series')}>
+            <h3>{t('Movie or series')}</h3>
             <Field label={t('Filed as')} hint={dirty ? t('Save your changes first.') : undefined}>
               <Select value={ed.kind} disabled={busy || dirty} onChange={(e) => void chooseKind(e.target.value === 'show' ? 'show' : 'movie')}>
-                <option value="movie">{t('Film')}</option>
+                <option value="movie">{t('Movie')}</option>
                 <option value="show">{t('Series')}</option>
               </Select>
             </Field>
           </section>
         )}
         {(ed.moveInfo.can || ed.moveInfo.why) && (
-          <section className="te-section" aria-label={t('Organise')}>
-            <h3>{t('Organise')}</h3>
+          <section className="te-section" aria-label={t('Organize')}>
+            <h3>{t('Organize')}</h3>
             {ed.moveInfo.movedFromName && <p className="muted">{t('Moved here from {name}.', { name: ed.moveInfo.movedFromName })}</p>}
             {ed.moveInfo.can ? (
               <Field label={t('Move to another library')}>

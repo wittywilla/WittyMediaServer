@@ -125,7 +125,7 @@
   "Code {code}": "コード {code}",
   "Collapse": "折りたたむ",
   "Collapse the player": "プレーヤーを折りたたむ",
-  "Colour": "色",
+  "Color": "色",
   "Connection lost. Trying again…": "接続が切れました。再試行しています…",
   "Controls": "操作",
   "Copy the code": "コードをコピー",
@@ -891,7 +891,7 @@
     "other": "ほか {count} 件の招待"
   },
   "Pause for scenes": "シーン選択中は一時停止",
-  "Pause the film while the scenes are open": "シーン一覧を開いている間は映画を一時停止",
+  "Pause the movie while the scenes are open": "シーン一覧を開いている間は映画を一時停止",
   "Phones and TVs": "スマホとテレビ",
   "Every screen": "すべての画面"
 }

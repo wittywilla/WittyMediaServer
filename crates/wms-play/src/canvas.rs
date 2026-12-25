@@ -150,7 +150,7 @@ pub fn args(shape: Shape, cut: &Cut, encoder: &str, input: &Path, out: &Path) ->
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It was asked to stop.
-    #[error("it was cancelled")]
+    #[error("it was canceled")]
     Cancelled,
     /// FFmpeg couldn't.
     #[error("FFmpeg couldn't make it: {0}")]

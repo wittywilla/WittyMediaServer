@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Deze modules gaan terug naar de versies die ze hadden. Een oudere versie mist mogelijk beveiligingsupdates, dus hiervoor is je wachtwoord nodig.",
   "They all have suggestions already": "Ze hebben allemaal al suggesties",
   "Third-party": "Van derden",
-  "Third-party licences": "Licenties van derden",
   "Third-party: from {store} ({host})": "Van derden: uit {store} ({host})",
   "This can’t be used": "Dit kan niet worden gebruikt",
   "This changes which code runs on this server, so it asks for your password.": "Dit verandert welke code op deze server draait, dus hiervoor is je wachtwoord nodig.",

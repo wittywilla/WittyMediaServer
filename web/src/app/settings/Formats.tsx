@@ -43,7 +43,7 @@ export function Formats() {
         </p>
       )}
       <Input className="lists-find" type="search" aria-label={t('Find a format or extension')} placeholder={t('Find a format or extension')} value={find} onChange={(e) => setFind(e.target.value)} />
-      <p className="muted" role="status">{groups.length ? '' : t('Nothing here matches “{query}”. A file of a kind this server doesn’t list may still be recognised by its content.', { query: find })}</p>
+      <p className="muted" role="status">{groups.length ? '' : t('Nothing here matches “{query}”. A file of a kind this server doesn’t list may still be recognized by its content.', { query: find })}</p>
       {groups.map((g) => (
         <Section key={g.id} title={tx(g.title)}>
           <div className="formats-table" role="table" aria-label={tx(g.title)}>

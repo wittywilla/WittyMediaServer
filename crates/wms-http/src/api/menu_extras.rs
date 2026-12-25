@@ -32,7 +32,9 @@ pub(crate) struct MenuExtras {
 }
 
 fn wrong(field: &str, why: &str) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(why).field(field)
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+        .detail(why)
+        .field(field)
 }
 
 /// Takes the app's own fields out of an arrangement, checked; what is left is WittyScreens'.

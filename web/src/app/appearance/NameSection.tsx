@@ -38,7 +38,7 @@ export function NameSection({ themes }: { themes: ThemeSummary[] }) {
   const { value, failed, reload } = useReload(() => getSettings(http))
   useChanges(['server'], reload)
   return (
-    <Section id="name" title={t('Name and logo')} desc={t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The licence notice on the About page always stays.')}>
+    <Section id="name" title={t('Name and logo')} desc={t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The license notice on the About page always stays.')}>
       {failed && !value ? <LoadFailed what={t('The name')} why={why(failed)} retry={reload} /> : !value ? <Spinner />
         : <TvPart id="appearance.brand"><Editor key={JSON.stringify([value.serverName, value.nameColouring, value.nameSpans, value.nameMark])} saved={value} themes={themes} reload={reload} /></TvPart>}
     </Section>
@@ -58,7 +58,7 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
   const dirty = JSON.stringify(changeOf(draft, saved)) !== JSON.stringify(changeOf(draftOf(saved), saved))
 
   const save = async () => {
-    if (spanCount(draft.cells) > MAX_SPANS) { setProblem(t('The name has too many changes of colour.')); return }
+    if (spanCount(draft.cells) > MAX_SPANS) { setProblem(t('The name has too many changes of color.')); return }
     setBusy(true); setProblem('')
     try { await changeSettings(http, changeOf(draft, saved)); await refresh(); reload(); toast(t('Saved'), { tone: 'ok' }) } catch (e) { setProblem(why(e)) } finally { setBusy(false) }
   }
@@ -83,7 +83,7 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
         {picture && <Button variant="ghost" disabled={busy} onClick={() => void takeAway()}>{t('Remove the logo')}</Button>}
       </Row>
       <h3 id="ap-name-themes">{t('In every theme')}</h3>
-      {faintIn.length > 0 && <Notice tone="warn">{tn('The name is hard to read in {count} theme. Follow the theme, or pick a colour that reads in both light and dark.', 'The name is hard to read in {count} themes. Follow the theme, or pick a colour that reads in both light and dark.', faintIn.length)}</Notice>}
+      {faintIn.length > 0 && <Notice tone="warn">{tn('The name is hard to read in {count} theme. Follow the theme, or pick a color that reads in both light and dark.', 'The name is hard to read in {count} themes. Follow the theme, or pick a color that reads in both light and dark.', faintIn.length)}</Notice>}
       <ul className="ap-name-grid" aria-labelledby="ap-name-themes">
         {themes.map((th) => <NameInTheme key={th.id} draft={shown} colors={colorsOf(th)} label={th.name} />)}
       </ul>

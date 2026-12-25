@@ -391,7 +391,7 @@ pub fn dropped_picture(dir: &Path, doc_base: &str, field: &str) -> String {
 pub const README: &str = "WittyMediaServer metadata folder
 ================================
 
-This folder holds one plain text file for each film, show and episode, so you can
+This folder holds one plain text file for each movie, show and episode, so you can
 fix what the server knows about them with any text editor. Nothing here changes
 anything until you apply it.
 
@@ -409,8 +409,8 @@ change can be undone under Fix matches > History.
 
 WHAT'S WHERE
 
-  Movies/My Film (2001) [item-123].json        one film
-  Movies/My Film (2001) [item-123]-poster.jpg  a picture for it, if you put one here
+  Movies/My Movie (2001) [item-123].json        one movie
+  Movies/My Movie (2001) [item-123]-poster.jpg  a picture for it, if you put one here
   Shows/A Show [show-22]/show.json             one show
   Shows/A Show [show-22]/poster.jpg            a picture for the show
   Shows/A Show [show-22]/S01E01 Pilot [item-311].json  one episode
@@ -434,7 +434,7 @@ WHEN IT SAYS SOMETHING IS WRONG
 
 Messages name the file and the line, such as
 
-  Movies/My Film (2001) [item-123].json:7: A comma is missing at the end of the line
+  Movies/My Movie (2001) [item-123].json:7: A comma is missing at the end of the line
   before this one
 
 Look at that line, and the one before it. A file that's wrong is left out, and the others

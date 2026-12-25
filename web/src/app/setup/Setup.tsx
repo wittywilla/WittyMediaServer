@@ -79,7 +79,7 @@ function Welcome({ start }: { start: (advanced: boolean) => void }) {
       <StepHead title={t('Let’s set up your server')} lead={t('It takes a few minutes, and you can change everything later.')} />
       <div className="app-start-lang"><LanguageSelect /></div>
       <ul className="su-does">
-        <li><IconDevices />{t('Plays your films, shows, music and photos on your phone, computer and TV.')}</li>
+        <li><IconDevices />{t('Plays your movies, shows, music and photos on your phone, computer and TV.')}</li>
         <li><IconUsers />{t('Keeps what each person watches and may see to themselves.')}</li>
         <li><IconPlug />{t('Adds more, such as live TV, games and discs, as modules.')}</li>
       </ul>

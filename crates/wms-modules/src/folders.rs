@@ -528,7 +528,7 @@ impl Inner {
         })?);
         apart(move || space(&folder)).await?.ok_or_else(|| {
             let why = format!("the volume of {setting} can't be read");
-            Problem::new(500, "WM3004", "Something went wrong inside", why)
+            Problem::new(500, "WM3004", "The server couldn't do that. Try again, or check Settings, Logs.", why)
         })
     }
 

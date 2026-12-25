@@ -91,8 +91,8 @@ pub fn explain(path: &Path, failure: &str, info: Option<&MediaInfo>) -> Unreadab
     let codec = info.and_then(codec_of);
     let what = match &codec {
         None if known.is_none() => match &ending {
-            Some(e) => format!("What is in this .{e} file couldn't be recognised"),
-            None => "What is in this file couldn't be recognised".to_owned(),
+            Some(e) => format!("What is in this .{e} file couldn't be recognized"),
+            None => "What is in this file couldn't be recognized".to_owned(),
         },
         Some(c) => format!("{what} with the {c} codec"),
         None => format!("{what}, with a codec that can't be told"),

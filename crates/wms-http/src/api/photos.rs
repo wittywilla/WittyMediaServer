@@ -15,7 +15,7 @@ const ALLOW_DELETING: &str = "allowDeletingFiles";
 /// Where to look, from the `in` of an address.
 fn place(text: Option<&str>) -> Result<lib::NeighbourPlace, Problem> {
     let bad = || {
-        Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
             .detail("in is library, or album: or collection: and a number.")
             .field("/in")
     };

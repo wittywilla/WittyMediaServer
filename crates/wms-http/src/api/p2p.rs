@@ -19,7 +19,9 @@ fn failed(error: p2p::Error) -> Problem {
     match error {
         p2p::Error::NotFound => Problem::not_found(),
         p2p::Error::Invalid { field, .. } => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
+                .field(field)
         }
         p2p::Error::NeedsAccept(_) => {
             Problem::new(StatusCode::BAD_REQUEST, "accept_needed", "That needs to be accepted first")
@@ -130,7 +132,9 @@ fn number32(v: u32) -> i32 {
 }
 
 fn unsigned<T: TryFrom<i32>>(v: i32) -> Result<T, Problem> {
-    T::try_from(v).map_err(|_| Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right"))
+    T::try_from(v).map_err(|_| {
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+    })
 }
 
 /// Who is contacted when each switch is on, in plain words. Shown beside the switches.
@@ -848,7 +852,7 @@ impl P2pApi for App {
 
     async fn open_p2p_relay_file(&self, _: Caller, body: P2pRelayFileOpen) -> Outcome<P2pRelayFileContents> {
         let not_one = || {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                 .detail("That isn't a .wittyrelay file.")
                 .field("/file")
         };

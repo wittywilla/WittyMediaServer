@@ -16,7 +16,7 @@ import { why } from '../../words'
 import './server.css'
 
 const KINDS = (): { id: MetadataAgentKind; label: string }[] => [
-  { id: 'movies', label: t('Films') }, { id: 'discs', label: t('DVDs and Blu-rays') }, { id: 'videos', label: t('Home videos') }, { id: 'books', label: t('Books') },
+  { id: 'movies', label: t('Movies') }, { id: 'discs', label: t('DVDs and Blu-rays') }, { id: 'videos', label: t('Home videos') }, { id: 'books', label: t('Books') },
 ]
 const hostOf = (u: string) => { try { return new URL(u.replace(/\{[a-z]+\}/g, 'x')).host } catch { return u } }
 // Left without a header, the server keeps the saved one.
@@ -43,7 +43,7 @@ export function MetadataAgents() {
     if (await ask({ title: t('Remove the agent “{name}”?', { name: a.name }), confirm: t('Remove'), danger: true })) void store(agents!.filter((x) => x.id !== a.id).map(input))
   }
   return (
-    <Section id="metadata-agents" title={t('Custom agents')} desc={t('Your own web services, for catalogues the built-in sources don’t cover. They are asked in this order and only fill in what is still empty. Changes here are saved at once.')}
+    <Section id="metadata-agents" title={t('Custom agents')} desc={t('Your own web services, for catalogs the built-in sources don’t cover. They are asked in this order and only fill in what is still empty. Changes here are saved at once.')}
       actions={<Button size="sm" variant="primary" disabled={!agents || agents.length >= LIMITS.MetadataAgentsInput.agents.maxItems} onClick={() => setEditing('new')}>{t('Add agent')}</Button>}>
       {!agents ? (failed ? <LoadFailed what={t('Custom agents')} why={why(failed)} retry={reload} /> : <Spinner />) : agents.length === 0 ? (
         <p className="srv-muted">{t('No custom agents yet. An agent is an address that answers with JSON, such as https://my-catalogue.local/lookup?title={title}&year={year}', { title: '{title}', year: '{year}' })}</p>

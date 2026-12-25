@@ -351,7 +351,7 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
 
 // slotLabel: what a TimeGrid's slot is read as: its title, what follows, its times, its marks, and that it is on now.
 export function slotLabel(p: TimeSlotProps, on: boolean): string {
-  const marks: Record<string, string> = { new: t('New'), live: t('Live'), recording: t('Recording'), reminder: t('Reminder set'), encrypted: t('Encrypted'), favourite: t('Favourite') }
+  const marks: Record<string, string> = { new: t('New'), live: t('Live'), recording: t('Recording'), reminder: t('Reminder set'), encrypted: t('Encrypted'), favourite: t('Favorite') }
   return join(p.title, p.subtitle, p.time, ...(p.flags || []).map((f) => marks[f]), on ? t('On now') : '')
 }
 

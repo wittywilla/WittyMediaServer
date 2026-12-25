@@ -125,7 +125,7 @@
   "Code {code}": "Mã {code}",
   "Collapse": "Thu gọn",
   "Collapse the player": "Thu gọn trình phát",
-  "Colour": "Màu",
+  "Color": "Màu",
   "Connection lost. Trying again…": "Mất kết nối. Đang thử lại…",
   "Controls": "Điều khiển",
   "Copy the code": "Sao chép mã",
@@ -891,7 +891,7 @@
     "other": "và {count} lời mời nữa"
   },
   "Pause for scenes": "Tạm dừng khi chọn cảnh",
-  "Pause the film while the scenes are open": "Tạm dừng phim khi danh sách cảnh đang mở",
+  "Pause the movie while the scenes are open": "Tạm dừng phim khi danh sách cảnh đang mở",
   "Phones and TVs": "Điện thoại và TV",
   "Every screen": "Mọi màn hình"
 }

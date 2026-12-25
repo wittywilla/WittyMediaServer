@@ -128,8 +128,8 @@ impl App {
             job: job_out(&job),
             layout: [
                 "README.txt",
-                "Movies/My Film (2001) [item-123].json",
-                "Movies/My Film (2001) [item-123]-poster.jpg",
+                "Movies/My Movie (2001) [item-123].json",
+                "Movies/My Movie (2001) [item-123]-poster.jpg",
                 "Shows/A Show [show-22]/show.json",
                 "Shows/A Show [show-22]/S01E01 Pilot [item-311].json",
             ]

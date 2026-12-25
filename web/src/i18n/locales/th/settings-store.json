@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "โมดูลเหล่านี้จะกลับไปใช้เวอร์ชันเดิม เวอร์ชันเก่าอาจไม่มีการแก้ไขด้านความปลอดภัย จึงต้องใช้รหัสผ่านของคุณ",
   "They all have suggestions already": "ทุกรายการมีคำแนะนำแล้ว",
   "Third-party": "บุคคลที่สาม",
-  "Third-party licences": "สัญญาอนุญาตของบุคคลที่สาม",
   "Third-party: from {store} ({host})": "บุคคลที่สาม: จาก {store} ({host})",
   "This can’t be used": "ใช้สิ่งนี้ไม่ได้",
   "This changes which code runs on this server, so it asks for your password.": "การนี้เปลี่ยนโค้ดที่ทำงานบนเซิร์ฟเวอร์นี้ จึงต้องใช้รหัสผ่านของคุณ",

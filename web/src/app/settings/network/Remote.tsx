@@ -64,7 +64,7 @@ export function RemoteSettingsPage() {
         <Row label={t('Away from home')} desc={t('Away from home with nothing to set up on your router: connection ID, invites and paired devices.')}>
           <Link className={btnClass(undefined, 'sm')} to="/settings/p2p">{t('Open')}</Link>
         </Row>
-        <Row label={t('Sign-in protection')} desc={t('Signed-in devices, two-factor sign-in and waiting after wrong passwords.')}>
+        <Row label={t('Sign-in protection')} desc={t('Signed-in devices, two-step sign-in and waiting after wrong passwords.')}>
           <Link className={btnClass(undefined, 'sm')} to="/settings/security">{t('Open')}</Link>
         </Row>
       </Section>
@@ -118,7 +118,7 @@ function Standing({ view }: { view: RemoteView }) {
 const QUESTIONS: Record<Ask, () => Parameters<typeof ask>[0]> = {
   cutsYou: () => ({ title: t('Choose home network only while you’re away from home?'), body: t('You’re connected from outside your home, so this cuts your connection too. You can only choose something else again from home.'), confirm: t('Home network only'), danger: true }),
   closesHttps: () => ({ title: t('Close the HTTPS port as well?'), body: t('A private network doesn’t need it. This turns off HTTPS and automatic port mapping. Also delete any port forward you made on your router.'), confirm: t('Close it and use a private network') }),
-  opensInternet: () => ({ title: t('Let devices away from home in, through the internet?'), body: t('As soon as a way in is set up, anyone with the address can reach the sign-in page. First give every adult account a long, unique password, and turn on two-factor sign-in.'), confirm: t('Choose it'), danger: true }),
+  opensInternet: () => ({ title: t('Let devices away from home in, through the internet?'), body: t('As soon as a way in is set up, anyone with the address can reach the sign-in page. First give every adult account a long, unique password, and turn on two-step sign-in.'), confirm: t('Choose it'), danger: true }),
 }
 
 // Chosen by pressing, never by passing over with the arrows: moving through the page must not let the internet in.
@@ -176,7 +176,7 @@ function InternetSteps({ view, save, busy, reload, set }: Props & { reload: () =
     <>
       <Section title={t('Way in from the internet')}>
         <div className="app-pad">
-          <p><b>{t('With this choice your sign-in page is on the internet.')}</b> {t('Use long, unique passwords and two-factor sign-in, and keep this server updated. Never forward port {port}: it’s the unencrypted door, for home only.', { port: view.homePort })}</p>
+          <p><b>{t('With this choice your sign-in page is on the internet.')}</b> {t('Use long, unique passwords and two-step sign-in, and keep this server updated. Never forward port {port}: it’s the unencrypted door, for home only.', { port: view.homePort })}</p>
           <Segmented label={t('Way in from the internet')} value={method} onChange={(v) => { if (!busy) void save({ method: v }) }}
             options={[{ value: 'router', label: t('A port on your router') }, { value: 'proxy', label: t('A reverse proxy you already run') }, { value: 'vps', label: t('A rented server (VPS)') }]} />
           <p className="muted">{method === 'router' ? t('Works from any device, with no app to install. It needs HTTPS and strong passwords.')
@@ -360,7 +360,7 @@ function PlainAway({ view, save, busy, set }: Props & { set: (v: RemoteView) => 
     } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
-    <Section title={t('Unencrypted connections away from home')} desc={t('This server refuses unencrypted connections from the internet, so passwords can’t be read on the way. Leave this off unless you reach it through a tunnel of your own that it can’t recognise.')}>
+    <Section title={t('Unencrypted connections away from home')} desc={t('This server refuses unencrypted connections from the internet, so passwords can’t be read on the way. Leave this off unless you reach it through a tunnel of your own that it can’t recognize.')}>
       <Row label={t('Allow unencrypted connections away from home')} desc={on ? t('On. Sign-ins made this way last a day at most.') : t('Off. Connections from the internet must use HTTPS.')}>
         <Switch label={t('Allow unencrypted connections away from home')} checked={on} disabled={busy} onChange={(v) => void turn(v)} />
       </Row>

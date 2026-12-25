@@ -50,7 +50,7 @@ function ForEveryone() {
   const all = [...new Set([...zones(), ...(zone ? [zone] : [])])].sort()
   return (
     <Section title={t('For everyone on this server')}>
-      <Row label={t('Sound language')} desc={t('The sound track a film or show starts with, for whoever hasn’t chosen one, when it has one in this language.')}>
+      <Row label={t('Sound language')} desc={t('The sound track a movie or show starts with, for whoever hasn’t chosen one, when it has one in this language.')}>
         <Select aria-label={t('Sound language')} value={value.playback.audioLanguage} disabled={busy} onChange={(e) => void save({ playback: { audioLanguage: e.target.value } })}
           options={[{ value: '', label: t('The original language') }, ...LANGUAGES.map(([code]) => ({ value: code, label: languageNameHere(code) }))]} />
       </Row>
@@ -68,7 +68,7 @@ export function Language() {
     <>
       <PageHead title={t('Language')} />
       <Section>
-        <Row label={t('Language of these pages')} desc={t('The words of the app, on this device. Films, shows and their details keep their own languages.')}>
+        <Row label={t('Language of these pages')} desc={t('The words of the app, on this device. Movies, shows and their details keep their own languages.')}>
           <LanguageSelect />
         </Row>
       </Section>

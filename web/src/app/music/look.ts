@@ -88,7 +88,7 @@ export const BACKDROPS: [Backdrop, string][] = [['glow', tk('Glow')], ['blur', t
 export const CANVAS_PLACES: [CanvasPlace, string][] = [['behind', tk('Behind everything')], ['art', tk('In the cover’s place')], ['both', tk('Both')]]
 export const VIZ_ART: [VizArt, string][] = [['off', tk('Hidden')], ['centre', tk('In the middle')], ['left', tk('On the left')], ['right', tk('On the right')], ['corner', tk('Small, in the corner')], ['canvas', tk('Canvas video, in the middle')]]
 export const VIZ_TEXT: [VizText, string][] = [['top', tk('Top')], ['middle', tk('Middle')], ['bottom', tk('Bottom')]]
-export const BEHIND: [Behind, string][] = [['blur', tk('Blurred cover')], ['plain', tk('Plain')], ['colour', tk('Cover colour')], ['canvas', tk('Canvas video')]]
+export const BEHIND: [Behind, string][] = [['blur', tk('Blurred cover')], ['plain', tk('Plain')], ['colour', tk('Cover color')], ['canvas', tk('Canvas video')]]
 export const MAX_SONG_LOOKS = 400
 
 const pick = <T extends string>(v: unknown, ok: [T, string][], or: T): T => (ok.some(([id]) => id === v) ? (v as T) : or)

@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Αυτές οι μονάδες επιστρέφουν στις εκδόσεις που είχαν. Μια παλαιότερη έκδοση μπορεί να μην έχει διορθώσεις ασφαλείας, γι’ αυτό ζητείται ο κωδικός πρόσβασής σας.",
   "They all have suggestions already": "Όλα έχουν ήδη προτάσεις",
   "Third-party": "Τρίτων",
-  "Third-party licences": "Άδειες τρίτων",
   "Third-party: from {store} ({host})": "Τρίτων: από {store} ({host})",
   "This can’t be used": "Αυτό δεν μπορεί να χρησιμοποιηθεί",
   "This changes which code runs on this server, so it asks for your password.": "Αυτό αλλάζει τον κώδικα που εκτελείται σε αυτόν τον διακομιστή, γι’ αυτό ζητείται ο κωδικός πρόσβασής σας.",

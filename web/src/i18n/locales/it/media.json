@@ -125,7 +125,7 @@
   "Code {code}": "Codice {code}",
   "Collapse": "Comprimi",
   "Collapse the player": "Comprimi il player",
-  "Colour": "Colore",
+  "Color": "Colore",
   "Connection lost. Trying again…": "Connessione persa. Nuovo tentativo…",
   "Controls": "Comandi",
   "Copy the code": "Copia il codice",
@@ -921,7 +921,7 @@
     "other": "e altri {count} inviti"
   },
   "Pause for scenes": "Pausa per le scene",
-  "Pause the film while the scenes are open": "Metti in pausa il film mentre le scene sono aperte",
+  "Pause the movie while the scenes are open": "Metti in pausa il film mentre le scene sono aperte",
   "Phones and TVs": "Telefoni e TV",
   "Every screen": "Tutti gli schermi"
 }

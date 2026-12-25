@@ -125,7 +125,7 @@
   "Code {code}": "Код {code}",
   "Collapse": "Свернуть",
   "Collapse the player": "Свернуть плеер",
-  "Colour": "Цвет",
+  "Color": "Цвет",
   "Connection lost. Trying again…": "Соединение потеряно. Повторная попытка…",
   "Controls": "Управление",
   "Copy the code": "Скопировать код",
@@ -936,7 +936,7 @@
     "other": "и ещё {count} приглашения"
   },
   "Pause for scenes": "Пауза при выборе сцен",
-  "Pause the film while the scenes are open": "Ставить фильм на паузу, пока открыт список сцен",
+  "Pause the movie while the scenes are open": "Ставить фильм на паузу, пока открыт список сцен",
   "Phones and TVs": "Телефоны и телевизоры",
   "Every screen": "Все экраны"
 }

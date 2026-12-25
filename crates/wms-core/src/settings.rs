@@ -636,7 +636,7 @@ impl Core {
                     let by_hand = !was.name_spans.is_empty() || was.name_colouring.starts_with("pick:");
                     let recoloured = change.name_spans.is_some() || change.name_colouring.is_some();
                     if name != was.server_name && by_hand && !recoloured {
-                        return Err(Error::invalid("/nameSpans", "A new name needs its colours chosen again."));
+                        return Err(Error::invalid("/nameSpans", "A new name needs its colors chosen again."));
                     }
                     set(tx, SERVER_NAME, &name)?;
                     name
@@ -647,7 +647,7 @@ impl Core {
                 if !name::valid_colouring(&colouring) {
                     return Err(Error::invalid(
                         "/nameColouring",
-                        "The colouring is auto, one, or pick: and ranges such as pick:5-10.",
+                        "The coloring is auto, one, or pick: and ranges such as pick:5-10.",
                     ));
                 }
                 set(tx, NAME_COLOURING, &colouring)?;

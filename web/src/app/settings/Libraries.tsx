@@ -242,7 +242,7 @@ function Forget({ library, libraries, close, done }: { library?: Library; librar
       actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant="danger" busy={busy} disabled={!what.files && !what.details} onClick={() => void go()}>{t('Remove')}</Button></>}>
       <Tick checked={what.details} onChange={(details) => set({ details })} title={t('Put the details back to what the file names say')} />
       <Tick checked={what.files} onChange={(files) => set({ files })} title={t('Delete what the server saved beside the media')} />
-      <Tick checked={what.rescan} onChange={(rescan) => set({ rescan })} title={t('Scan again afterwards')} />
+      <Tick checked={what.rescan} onChange={(rescan) => set({ rescan })} title={t('Scan again afterward')} />
       {failure && <div className="error" role="alert">{failure}</div>}
     </Dialog>
   )

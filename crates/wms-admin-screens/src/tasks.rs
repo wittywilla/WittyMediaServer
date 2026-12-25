@@ -168,7 +168,7 @@ fn ended(task: &Task, forget: bool) -> Item {
     it.trailing = match task.state {
         TaskState::Done => "Done",
         TaskState::Failed => "Failed",
-        TaskState::Cancelled => "Cancelled",
+        TaskState::Cancelled => "Canceled",
         TaskState::Interrupted => "Interrupted",
         _ => "",
     }

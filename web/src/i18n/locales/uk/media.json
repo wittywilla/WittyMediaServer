@@ -125,7 +125,7 @@
   "Code {code}": "Код {code}",
   "Collapse": "Згорнути",
   "Collapse the player": "Згорнути плеєр",
-  "Colour": "Колір",
+  "Color": "Колір",
   "Connection lost. Trying again…": "З’єднання втрачено. Повторна спроба…",
   "Controls": "Елементи керування",
   "Copy the code": "Скопіювати код",
@@ -936,7 +936,7 @@
     "other": "і ще {count} запрошення"
   },
   "Pause for scenes": "Пауза під час вибору сцен",
-  "Pause the film while the scenes are open": "Ставити фільм на паузу, поки відкрито список сцен",
+  "Pause the movie while the scenes are open": "Ставити фільм на паузу, поки відкрито список сцен",
   "Phones and TVs": "Телефони й телевізори",
   "Every screen": "Усі екрани"
 }

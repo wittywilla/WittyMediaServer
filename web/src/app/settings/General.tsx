@@ -82,7 +82,7 @@ export function General() {
       <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
         <PageHead title={t('General')} desc={t('What this server is called, who looks after the kids’ accounts, and its port.')} />
         <Section>
-          <Row label={t('Server name')} desc={t('What everyone sees at the top of every page, in its colours, with its badge.')}>
+          <Row label={t('Server name')} desc={t('What everyone sees at the top of every page, in its colors, with its badge.')}>
             <span className="app-name-shown"><BrandMark server={server} /><Brand server={server} /></span>
             <Button size="sm" onClick={() => setNaming(true)}>{t('Change')}</Button>
             {naming && (nameInstead ? nameInstead(() => setNaming(false)) : <NameDialog saved={saved} close={() => setNaming(false)} />)}

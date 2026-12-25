@@ -427,7 +427,14 @@ impl Shelves {
         let on_disk: Vec<_> = all.iter().map(|t| t.files.clone()).collect();
         let on_disk = tokio::task::spawn_blocking(move || on_disk.into_iter().map(files).collect::<Vec<_>>())
             .await
-            .map_err(|e| ModuleProblem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?;
+            .map_err(|e| {
+                ModuleProblem::new(
+                    500,
+                    "WM3004",
+                    "The server couldn't do that. Try again, or check Settings, Logs.",
+                    e.to_string(),
+                )
+            })?;
         let mut folders: HashMap<i64, Vec<PathBuf>> = HashMap::new();
         for library in all.iter().map(|t| t.library) {
             if let std::collections::hash_map::Entry::Vacant(unknown) = folders.entry(library) {
@@ -670,7 +677,12 @@ impl Catalogue for Shelves {
                     };
                     write.await.map_err(|error| {
                         tracing::error!(path = %path.display(), %error, "a module's picture couldn't be kept");
-                        ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the picture couldn't be kept")
+                        ModuleProblem::new(
+                            500,
+                            "WM3004",
+                            "The server couldn't do that. Try again, or check Settings, Logs.",
+                            "the picture couldn't be kept",
+                        )
                     })?;
                     Some(path.to_string_lossy().into_owned())
                 }

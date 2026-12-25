@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Bu modüller önceki sürümlerine döner. Eski bir sürümde güvenlik düzeltmeleri eksik olabilir, bu yüzden parolanız istenir.",
   "They all have suggestions already": "Hepsinin zaten önerisi var",
   "Third-party": "Üçüncü taraf",
-  "Third-party licences": "Üçüncü taraf lisansları",
   "Third-party: from {store} ({host})": "Üçüncü taraf: {store} ({host}) mağazasından",
   "This can’t be used": "Bu kullanılamaz",
   "This changes which code runs on this server, so it asks for your password.": "Bu, bu sunucuda hangi kodun çalıştığını değiştirir, bu yüzden parolanız istenir.",

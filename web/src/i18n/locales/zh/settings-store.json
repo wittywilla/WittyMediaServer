@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "这些模块将回到之前的版本。旧版本可能缺少安全修复，因此需要输入密码。",
   "They all have suggestions already": "它们都已有建议",
   "Third-party": "第三方",
-  "Third-party licences": "第三方许可证",
   "Third-party: from {store} ({host})": "第三方：来自 {store}（{host}）",
   "This can’t be used": "此项无法使用",
   "This changes which code runs on this server, so it asks for your password.": "这会改变本服务器上运行的代码，因此需要输入密码。",

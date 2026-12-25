@@ -125,7 +125,7 @@
   "Code {code}": "Kod {code}",
   "Collapse": "Zwiń",
   "Collapse the player": "Zwiń odtwarzacz",
-  "Colour": "Kolor",
+  "Color": "Kolor",
   "Connection lost. Trying again…": "Utracono połączenie. Ponawianie…",
   "Controls": "Sterowanie",
   "Copy the code": "Kopiuj kod",
@@ -936,7 +936,7 @@
     "other": "i jeszcze {count} zaproszenia"
   },
   "Pause for scenes": "Pauza przy scenach",
-  "Pause the film while the scenes are open": "Wstrzymaj film, gdy sceny są otwarte",
+  "Pause the movie while the scenes are open": "Wstrzymaj film, gdy sceny są otwarte",
   "Phones and TVs": "Telefony i telewizory",
   "Every screen": "Wszystkie ekrany"
 }

@@ -8,7 +8,7 @@ use witty_screens as ws;
 
 /// The libraries of the preview.
 pub(crate) const LIBRARIES: [(i64, &str, &str); 3] =
-    [(1, "Films", "movies"), (2, "Shows", "shows"), (3, "Music", "music")];
+    [(1, "Movies", "movies"), (2, "Shows", "shows"), (3, "Music", "music")];
 
 /// Answers every source with a few numbered sample titles of the kind it gives.
 pub(crate) struct Sample;

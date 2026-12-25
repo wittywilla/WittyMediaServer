@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Nämä moduulit palaavat aiempiin versioihinsa. Vanhemmasta versiosta voi puuttua tietoturvakorjauksia, joten tämä vaatii salasanasi.",
   "They all have suggestions already": "Kaikilla on jo ehdotuksia",
   "Third-party": "Kolmannen osapuolen",
-  "Third-party licences": "Kolmansien osapuolten lisenssit",
   "Third-party: from {store} ({host})": "Kolmannen osapuolen: kaupasta {store} ({host})",
   "This can’t be used": "Tätä ei voi käyttää",
   "This changes which code runs on this server, so it asks for your password.": "Tämä muuttaa sitä, mitä koodia tällä palvelimella ajetaan, joten se vaatii salasanasi.",

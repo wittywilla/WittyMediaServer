@@ -59,8 +59,8 @@ function PeopleList() {
   }
   const resetCode = async (a: Account) => {
     const name = a.displayName || a.name
-    if (!await ask({ title: t('Turn off {name}’s two-factor sign-in?', { name }), body: t('For a lost phone and lost recovery codes. They’re signed out everywhere, and sign in with their password alone until they turn it on again.'), confirm: t('Turn it off'), danger: true })) return
-    try { await resetTwoFactor(http, a.id); reload(); toast(t('Two-factor sign-in is off for {name}', { name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    if (!await ask({ title: t('Turn off {name}’s two-step sign-in?', { name }), body: t('For a lost phone and lost recovery codes. They’re signed out everywhere, and sign in with their password alone until they turn it on again.'), confirm: t('Turn it off'), danger: true })) return
+    try { await resetTwoFactor(http, a.id); reload(); toast(t('Two-step sign-in is off for {name}', { name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   const tapOnly = async (a: Account) => {
     const name = a.displayName || a.name
@@ -87,7 +87,7 @@ function PeopleList() {
                   {(manage || mine) && <Button size="sm" onClick={() => setDoing({ is: 'edit', account: a })} aria-label={t('Edit {name}', { name })}>{t('Edit')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => setDoing({ is: 'password', account: a })} aria-label={t('New password for {name}', { name })}>{t('New password')}</Button>}
                   {manage && !mine && young(a.role) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
-                  {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-factor sign-in', { name })}>{t('Reset two-factor')}</Button>}
+                  {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-step sign-in', { name })}>{t('Reset two-factor')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
                   {manage && !mine && young(a.role) && <Button size="sm" onClick={() => setDoing({ is: 'filters', account: a })} aria-label={t('Content filters for {name}', { name })}>{t('Content filters')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
@@ -373,8 +373,8 @@ const FEATURES: { feature: LimitFeature; title: () => string; text: () => string
 
 // The kinds of title that can have an age limit of their own, as different boards rate them.
 const KINDS = [
-  { kind: 'film', title: tk('A separate limit for films'), text: tk('Home videos too.') },
-  { kind: 'tv', title: tk('A separate limit for TV shows'), text: tk('Where TV is rated apart from films.') },
+  { kind: 'film', title: tk('A separate limit for movies'), text: tk('Home videos too.') },
+  { kind: 'tv', title: tk('A separate limit for TV shows'), text: tk('Where TV is rated apart from movies.') },
   { kind: 'game', title: tk('A separate limit for games'), text: tk('Game ratings follow their own ages.') },
   { kind: 'music', title: tk('A separate limit for music'), text: tk('Most songs have no rating, so music can have a limit of its own.') },
   { kind: 'book', title: tk('A separate limit for books'), text: tk('Few books have a rating.') },

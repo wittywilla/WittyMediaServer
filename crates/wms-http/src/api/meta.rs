@@ -22,7 +22,9 @@ const MAX_PREVIEW: u64 = 64 << 20;
 const ARTS: [&str; 4] = ["poster", "backdrop", "banner", "logo"];
 
 fn invalid(field: &str, words: &str) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+        .detail(words)
+        .field(field)
 }
 
 fn candidate(c: wms_metadata::Candidate) -> MatchCandidate {
@@ -507,7 +509,7 @@ impl MetaApi for App {
         let (item, info) = self.title_ref(&target, &id).await?;
         let frame = body.frame.unwrap_or(false);
         if frame && info.kind == "show" {
-            return Err(invalid("/frame", "A show has no video of its own: choose its colour instead."));
+            return Err(invalid("/frame", "A show has no video of its own: choose its color instead."));
         }
         let hue = body.hue.and_then(|h| u16::try_from(h).ok());
         let poster = TitlePoster { title: body.title, line: body.line.unwrap_or_default(), hue, frame };

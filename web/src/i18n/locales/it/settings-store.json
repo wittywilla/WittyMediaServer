@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Questi moduli tornano alle versioni che avevano. A una versione precedente possono mancare correzioni di sicurezza, quindi ti viene chiesta la password.",
   "They all have suggestions already": "Hanno già tutti dei suggerimenti",
   "Third-party": "Di terze parti",
-  "Third-party licences": "Licenze di terze parti",
   "Third-party: from {store} ({host})": "Di terze parti: da {store} ({host})",
   "This can’t be used": "Questo non è utilizzabile",
   "This changes which code runs on this server, so it asks for your password.": "Questo cambia il codice eseguito su questo server, quindi ti viene chiesta la password.",

@@ -87,7 +87,7 @@ export function Watch({ id }: { id: string }) {
           <span className="br-by"><Link className="br-by" to={creatorPath(video.creatorId)}><Avatar id={video.creatorId} has={video.hasAvatar} name={video.creator} /> <b><bdi>{video.creator}</bdi></b></Link><Subscribed key={video.creatorId} id={video.creatorId} /></span>
           <Reactions video={video} />
           {mayCreate(me) && <Button size="sm" onClick={() => setDialog('share')}>{t('Share')}</Button>}
-          {!tv && <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>}
+          {!tv && <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theater mode')}</Button>}
           {me?.role === 'admin' && <>
             <Button size="sm" onClick={() => setDialog('edit')}>{t('Edit details')}</Button>
             <Button size="sm" onClick={() => setDialog('subtitles')}>{t('Subtitles')}</Button>

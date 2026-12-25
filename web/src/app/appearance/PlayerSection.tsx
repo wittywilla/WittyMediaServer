@@ -117,7 +117,7 @@ function PlayerChoices() {
       {pick(t('Remote style'), p.remoteStyle ?? 'floating', [['floating', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]], (remoteStyle) => void change({ remoteStyle }))}
       {flag(t('Forced captions'), p.forcedSubs ?? true, (forcedSubs) => void change({ forcedSubs }), t('Signs and foreign-language lines a disc shows even with subtitles off.'))}
       {flag(t('Disc restrictions'), p.discLocks ?? true, (discLocks) => void change({ discLocks }), t('Obey a disc’s bans on seeking and skipping, as a disc player does.'))}
-      {pick(t('Pause the film while the scenes are open'), p.scenesPause ?? 'touch', [['touch', t('Phones and TVs')], ['always', t('Every screen')]], (scenesPause) => void change({ scenesPause }))}
+      {pick(t('Pause the movie while the scenes are open'), p.scenesPause ?? 'touch', [['touch', t('Phones and TVs')], ['always', t('Every screen')]], (scenesPause) => void change({ scenesPause }))}
     </>
   )
 }

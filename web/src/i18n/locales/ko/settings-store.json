@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "이 모듈들은 이전 버전으로 돌아갑니다. 이전 버전에는 보안 수정이 빠져 있을 수 있으므로 비밀번호가 필요합니다.",
   "They all have suggestions already": "모두 이미 제안이 있습니다",
   "Third-party": "서드파티",
-  "Third-party licences": "서드파티 라이선스",
   "Third-party: from {store} ({host})": "서드파티: {store}({host})에서",
   "This can’t be used": "사용할 수 없습니다",
   "This changes which code runs on this server, so it asks for your password.": "이 서버에서 실행되는 코드가 바뀌므로 비밀번호가 필요합니다.",

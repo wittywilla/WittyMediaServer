@@ -125,7 +125,7 @@
   "Code {code}": "Kod {code}",
   "Collapse": "Fäll ihop",
   "Collapse the player": "Fäll ihop spelaren",
-  "Colour": "Färg",
+  "Color": "Färg",
   "Connection lost. Trying again…": "Anslutningen bröts. Försöker igen…",
   "Controls": "Kontroller",
   "Copy the code": "Kopiera koden",
@@ -906,7 +906,7 @@
     "other": "och {count} inbjudningar till"
   },
   "Pause for scenes": "Pausa vid scener",
-  "Pause the film while the scenes are open": "Pausa filmen medan scenerna är öppna",
+  "Pause the movie while the scenes are open": "Pausa filmen medan scenerna är öppna",
   "Phones and TVs": "Telefoner och tv-apparater",
   "Every screen": "Alla skärmar"
 }

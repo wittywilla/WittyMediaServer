@@ -118,7 +118,7 @@ pub enum Error {
     #[error("That code isn't right, or it has been used already.")]
     CodeWrong,
     /// The server asks this account for two-factor sign-in, and it isn't set up: until it is, nothing else can be done.
-    #[error("This server asks you to use two-factor sign-in. Set it up to go on.")]
+    #[error("This server asks you to use two-step sign-in. Set it up to go on.")]
     TwoFactorSetup,
     /// The server asks everyone away from home for two-factor sign-in, and this account can't have it.
     #[error("This account can only be used at home.")]

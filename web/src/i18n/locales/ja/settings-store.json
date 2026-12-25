@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "これらのモジュールは前のバージョンに戻ります。古いバージョンにはセキュリティ修正が含まれていない場合があるため、パスワードが必要です。",
   "They all have suggestions already": "すべてにすでに候補があります",
   "Third-party": "サードパーティ",
-  "Third-party licences": "サードパーティのライセンス",
   "Third-party: from {store} ({host})": "サードパーティ: {store}（{host}）から",
   "This can’t be used": "これは使用できません",
   "This changes which code runs on this server, so it asks for your password.": "このサーバーで動くコードが変わるため、パスワードが必要です。",

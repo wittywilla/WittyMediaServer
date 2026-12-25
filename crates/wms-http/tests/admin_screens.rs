@@ -700,7 +700,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    assert!(body.contains("Cancelled") && body.contains("Nothing is running."), "{body}");
+    assert!(body.contains("Canceled") && body.contains("Nothing is running."), "{body}");
     // The button went with the work.
     let (status, _) = command(&server, &token, "admin.tasks.cancel", "admin/tasks", None, id).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -751,7 +751,7 @@ async fn work_is_held_done_again_and_forgotten_from_the_pages_of_tasks() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     let body = act(history, "admin.tasks.forget", id).await;
-    assert!(!body.contains("Cancelled") && body.contains("Done"), "{body}");
+    assert!(!body.contains("Canceled") && body.contains("Done"), "{body}");
     let body = act(history, "admin.tasks.clear", json!({})).await;
     assert!(body.contains("Nothing has run yet."), "{body}");
 

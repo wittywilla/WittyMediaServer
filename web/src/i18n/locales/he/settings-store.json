@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "המודולים האלה חוזרים לגרסאות שבהן היו. בגרסה ישנה יותר עלולים לחסור תיקוני אבטחה, ולכן נדרשת הסיסמה שלך.",
   "They all have suggestions already": "לכולם כבר יש הצעות",
   "Third-party": "צד שלישי",
-  "Third-party licences": "רישיונות של צד שלישי",
   "Third-party: from {store} ({host})": "צד שלישי: מ-{store} ({host})",
   "This can’t be used": "אי אפשר להשתמש בזה",
   "This changes which code runs on this server, so it asks for your password.": "זה משנה איזה קוד רץ על השרת הזה, ולכן נדרשת הסיסמה שלך.",

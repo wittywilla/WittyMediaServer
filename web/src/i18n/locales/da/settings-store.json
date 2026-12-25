@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Disse moduler går tilbage til de versioner, de havde. En ældre version kan mangle sikkerhedsrettelser, så det kræver din adgangskode.",
   "They all have suggestions already": "De har alle allerede forslag",
   "Third-party": "Tredjepart",
-  "Third-party licences": "Tredjepartslicenser",
   "Third-party: from {store} ({host})": "Tredjepart: fra {store} ({host})",
   "This can’t be used": "Dette kan ikke bruges",
   "This changes which code runs on this server, so it asks for your password.": "Dette ændrer, hvilken kode der kører på serveren, så det kræver din adgangskode.",

@@ -37,7 +37,7 @@ fn describe(role: Role, two_factor: bool) -> String {
         Role::Kids => "Kids",
         Role::Guest => "Guest",
     };
-    if two_factor { format!("{what}, two-factor on") } else { what.to_owned() }
+    if two_factor { format!("{what}, two-step sign-in on") } else { what.to_owned() }
 }
 
 /// Asks for the new password twice at the terminal without showing it, so that a slip of the finger can't lock
@@ -114,7 +114,7 @@ pub async fn reset_password(
     if account.two_factor {
         writeln!(
             out,
-            "Two-factor sign-in is still on. If the phone and recovery codes are gone too: wittymediaserver reset-2fa {:?}",
+            "Two-step sign-in is still on. If the phone and recovery codes are gone too: wittymediaserver reset-2fa {:?}",
             account.name
         )?;
     }
@@ -190,16 +190,16 @@ pub async fn reset_two_factor(db: Db, name: String) -> Result<(), Error> {
         Err(wms_core::Error::NotFound) => return Err(Error::NoAccount(shown)),
         other => other?,
     }
-    tracing::warn!(account = %shown, "two-factor sign-in was reset on the server's computer");
-    println!("Two-factor sign-in is off for {shown}, and it's signed out everywhere.");
+    tracing::warn!(account = %shown, "two-step sign-in was reset on the server's computer");
+    println!("Two-step sign-in is off for {shown}, and it's signed out everywhere.");
     Ok(())
 }
 
 /// `reset-2fa-rule`: nobody is asked for two-factor sign-in any more. A running server goes by it at once.
 pub async fn reset_two_factor_rule(db: Db) -> Result<(), Error> {
     db.write(|tx| wms_core::lift_two_factor_rules(tx)).await?;
-    tracing::warn!("the rules that ask for two-factor sign-in were lifted on the server's computer");
-    println!("Nobody has to use two-factor sign-in any more. Accounts that have it on keep it.");
+    tracing::warn!("the rules that ask for two-step sign-in were lifted on the server's computer");
+    println!("Nobody has to use two-step sign-in any more. Accounts that have it on keep it.");
     Ok(())
 }
 

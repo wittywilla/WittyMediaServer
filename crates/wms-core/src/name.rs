@@ -104,20 +104,20 @@ impl Colour {
                 let ok = (1..=25).contains(&token.len())
                     && token.starts_with(|c: char| c.is_ascii_alphabetic())
                     && token.bytes().all(|b| b.is_ascii_alphanumeric());
-                if ok { Ok(()) } else { Err("A theme colour is named by its token, such as accentText.") }
+                if ok { Ok(()) } else { Err("A theme color is named by its token, such as accentText.") }
             }
             Colour::Static { hex: h } => {
                 if hex(h) {
                     Ok(())
                 } else {
-                    Err("A fixed colour is #rrggbb.")
+                    Err("A fixed color is #rrggbb.")
                 }
             }
             Colour::Gradient { stops, angle } => {
                 if !(2..=4).contains(&stops.len()) {
-                    Err("A gradient has two to four colours.")
+                    Err("A gradient has two to four colors.")
                 } else if !stops.iter().all(|s| hex(s)) {
-                    Err("A gradient's colours are #rrggbb.")
+                    Err("A gradient's colors are #rrggbb.")
                 } else if *angle > 360 {
                     Err("A gradient's direction is 0 to 360 degrees.")
                 } else {
@@ -131,7 +131,7 @@ impl Colour {
 /// Checks a name's spans: in order, not overlapping, inside the name, with colours that are allowed.
 pub fn check_spans(spans: &[Span], name: &str, field: &str) -> Result<(), Error> {
     if spans.len() > MAX_SPANS {
-        return Err(Error::invalid(field, format!("A name has at most {MAX_SPANS} coloured parts.")));
+        return Err(Error::invalid(field, format!("A name has at most {MAX_SPANS} colored parts.")));
     }
     let length = name.chars().count();
     let mut end = 0;
@@ -139,7 +139,7 @@ pub fn check_spans(spans: &[Span], name: &str, field: &str) -> Result<(), Error>
         if s.from < end || s.to <= s.from || s.to > length {
             return Err(Error::invalid(
                 field,
-                "The coloured parts are in order, don't overlap, and stay inside the name.",
+                "The colored parts are in order, don't overlap, and stay inside the name.",
             ));
         }
         s.color.check().map_err(|m| Error::invalid(field, m))?;

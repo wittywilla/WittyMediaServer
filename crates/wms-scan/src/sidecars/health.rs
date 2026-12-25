@@ -221,14 +221,14 @@ pub fn rating_row(id: i64, kind: &str, library: i64, title: &str, year: Option<i
 }
 
 /// What an administrator is told while films can't get posters for want of a key, and what to do about it.
-pub const FILM_KEY_WAY: &str = "Most films only get their poster with your own free key for The Movie Database. \
+pub const FILM_KEY_WAY: &str = "Most movies only get their poster with your own free key for The Movie Database. \
 Add it in Settings under Titles and artwork.";
 
 /// The row of a film library that goes without posters for want of a key: `films` of them have none but what the
 /// server made.
 pub fn key_row(library: i64, name: &str, films: i64) -> Row {
     let mut row = Row::new(format!("artwork:library:{library}"), "library", library, library, name, None, "");
-    let who = if films == 1 { "1 film here has".to_owned() } else { format!("{films} films here have") };
+    let who = if films == 1 { "1 movie here has".to_owned() } else { format!("{films} movies here have") };
     row.detail = format!("{who} no real poster. {way}", way = FILM_KEY_WAY);
     row.fixes = vec![Fix::SetAside];
     row

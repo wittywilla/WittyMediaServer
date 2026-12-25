@@ -167,7 +167,7 @@ function Connect({ root }: { root: Root }) {
         )}
 
         <p className="cn-state" role="status">{busy || said}</p>
-        <p className="cn-small muted">{t('Only open your file on this address or on your own server. Some films and strict networks work better in the app. Module pages and downloads aren’t offered here.')}</p>
+        <p className="cn-small muted">{t('Only open your file on this address or on your own server. Some movies and strict networks work better in the app. Module pages and downloads aren’t offered here.')}</p>
         {kept.length > 0 && <button type="button" className="btn" onClick={() => void forgetEverything().then(() => window.location.reload())}>{t('Forget everything on this device')}</button>}
       </div>
     </main>

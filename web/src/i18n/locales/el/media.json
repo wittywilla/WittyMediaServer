@@ -125,7 +125,7 @@
   "Code {code}": "Κωδικός {code}",
   "Collapse": "Σύμπτυξη",
   "Collapse the player": "Σύμπτυξη του προγράμματος αναπαραγωγής",
-  "Colour": "Χρώμα",
+  "Color": "Χρώμα",
   "Connection lost. Trying again…": "Η σύνδεση χάθηκε. Νέα προσπάθεια…",
   "Controls": "Χειριστήρια",
   "Copy the code": "Αντιγραφή του κωδικού",
@@ -906,7 +906,7 @@
     "other": "και {count} ακόμη προσκλήσεις"
   },
   "Pause for scenes": "Παύση για σκηνές",
-  "Pause the film while the scenes are open": "Παύση της ταινίας όσο είναι ανοιχτές οι σκηνές",
+  "Pause the movie while the scenes are open": "Παύση της ταινίας όσο είναι ανοιχτές οι σκηνές",
   "Phones and TVs": "Κινητά και τηλεοράσεις",
   "Every screen": "Όλες οι οθόνες"
 }

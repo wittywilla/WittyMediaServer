@@ -137,7 +137,7 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
           {managed.previous && <Row label={t('Go back to version {version}', { version: managed.previous })} desc={t('The version before is still on this server.')}><Button size="sm" disabled={off} busy={doing === 'back'} onClick={() => void back()}>{t('Go back')}</Button></Row>}
           {elsewhere && <Row label={t('Go back to the official version')} desc={t('This one was made by someone else than the module in the official store.')}><Button size="sm" disabled={off || !pick(elsewhere)} onClick={() => void install(elsewhere)}>{t('Use the official version')}</Button></Row>}
           <Kinds module={item.id} />
-          <Row label={t('Third-party licences')} desc={t('What the module is made of, and under which terms.')}><Button size="sm" onClick={() => setOpen('licences')}>{t('Read licences')}</Button></Row>
+          <Row label={t('Third-party licenses')} desc={t('What the module is made of, and under which terms.')}><Button size="sm" onClick={() => setOpen('licences')}>{t('Read licenses')}</Button></Row>
           <Row label={t('What happened')} desc={t('Every change to this module, and who made it.')}><Link to={'/settings/modules/history?module=' + encodeURIComponent(item.id)}>{t('Open')}</Link></Row>
           <Row label={t('Remove')} desc={t('You can keep its data for later.')}><Button size="sm" variant="danger" disabled={off} onClick={() => setOpen('remove')}>{t('Remove {name}', { name: item.name })}</Button></Row>
         </Section>
@@ -199,10 +199,10 @@ function Licences({ id, name, close }: { id: string; name: string; close: () => 
   const { http } = useSession()
   const text = useReload(() => getModuleNotices(http, id))
   return (
-    <Dialog title={t('{name}: licences', { name })} size="wide" onClose={close}>
-      {text.failed && !text.value ? <LoadFailed what={t('The licences')} why={why(text.failed)} retry={text.reload} /> : !text.value ? <Spinner />
-        : text.value.text ? <pre className="lic-text" tabIndex={0} lang="en" dir="ltr" aria-label={t('Third-party licences')}>{text.value.text}</pre>
-        : <p>{t('This version lists no licences.')}</p>}
+    <Dialog title={t('{name}: licenses', { name })} size="wide" onClose={close}>
+      {text.failed && !text.value ? <LoadFailed what={t('The licenses')} why={why(text.failed)} retry={text.reload} /> : !text.value ? <Spinner />
+        : text.value.text ? <pre className="lic-text" tabIndex={0} lang="en" dir="ltr" aria-label={t('Third-party licenses')}>{text.value.text}</pre>
+        : <p>{t('This version lists no licenses.')}</p>}
     </Dialog>
   )
 }

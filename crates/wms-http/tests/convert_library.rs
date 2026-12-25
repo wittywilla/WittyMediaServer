@@ -649,7 +649,7 @@ async fn the_parts_of_a_split_film_are_converted_to_one_picture_and_put_back_tog
 
     let look = owner.preview_conversion("1", &ConversionTry { item: id.clone(), policy: None }).await.unwrap();
     assert_eq!(look.parts.len(), 2);
-    assert!(look.parts.iter().all(|p| p.plan.notes.iter().any(|n| n.contains("split film"))), "{look:?}");
+    assert!(look.parts.iter().all(|p| p.plan.notes.iter().any(|n| n.contains("split movie"))), "{look:?}");
     let run = ran(&owner, &start(false, &[&id])).await;
     assert_eq!((run.state, run.summary.done), (ConversionRunState::Done, 2), "{run:?}");
     assert!(alike(&tools, &new).await);

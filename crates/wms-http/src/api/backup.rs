@@ -32,7 +32,10 @@ fn backup_problem(error: backup::Error) -> Problem {
     use backup::Error as E;
     let words = error.to_string();
     match error {
-        E::Failed(_) => Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words),
+        E::Failed(_) => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
+        }
         E::Refused { .. } => {
             Problem::new(StatusCode::BAD_REQUEST, "backup_refused", "This backup can't be used").detail(words)
         }

@@ -20,7 +20,7 @@ fn mode(word: Option<api::ScanMode>) -> Result<lib::ScanMode, Problem> {
         None | Some(api::ScanMode::Changes) => Ok(lib::ScanMode::Changes),
         Some(api::ScanMode::Full) => Ok(lib::ScanMode::Full),
         Some(api::ScanMode::Unknown) => {
-            Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                 .detail("A scan reads what changed, or everything.")
                 .field("/mode"))
         }
@@ -386,9 +386,13 @@ impl App {
         let id = library.map(number).transpose()?;
         let what = lib::ForgetWhat { files: body.files.unwrap_or(true), details: body.details.unwrap_or(true) };
         if !what.files && !what.details {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                .detail("Choose what to forget: the files, the details, or both.")
-                .field("/details"));
+            return Err(Problem::new(
+                StatusCode::BAD_REQUEST,
+                "invalid",
+                "That didn't work. Reload the page and try again.",
+            )
+            .detail("Choose what to forget: the files, the details, or both.")
+            .field("/details"));
         }
         let busy = match id {
             Some(id) => scan.scanner.running(id),
@@ -461,8 +465,12 @@ fn checked_extras(rules: &[api::MatchRule]) -> Result<(), Problem> {
         if let Some(e) = r.extra.as_deref().filter(|e| !e.is_empty())
             && wms_scan::names::ExtraType::parse(e).is_none()
         {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                .detail(format!("unknown kind of bonus feature: {e}")));
+            return Err(Problem::new(
+                StatusCode::BAD_REQUEST,
+                "invalid",
+                "That didn't work. Reload the page and try again.",
+            )
+            .detail(format!("unknown kind of bonus feature: {e}")));
         }
     }
     Ok(())

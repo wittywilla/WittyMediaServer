@@ -141,8 +141,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                 with_control(
                     item(
                         "nameColouring",
-                        "Name colours",
-                        "auto, one, or pick: followed by the colours. The name keeps the colours it has in the menu.",
+                        "Name colors",
+                        "auto, one, or pick: followed by the colors. The name keeps the colors it has in the menu.",
                     ),
                     field("nameColouring", &s.name_colouring, "text", "auto"),
                 ),

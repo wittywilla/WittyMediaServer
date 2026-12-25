@@ -184,7 +184,7 @@ pub enum Priority {
 
 /// The work was cancelled while it waited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the work was cancelled while it waited its turn")]
+#[error("the work was canceled while it waited its turn")]
 pub struct Cancelled;
 
 /// Keeps the machine marked busy while it lives: hold one while a stream is being converted.

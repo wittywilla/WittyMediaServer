@@ -625,7 +625,7 @@ impl Screens {
             return Err(Error::Invalid(wrong));
         }
         if whose == wms_core::ArrangedFor::Me && !self.0.core.settings().await?.page_personalisation {
-            return Err(Error::Core(wms_core::Error::Conflict("Personalising pages is switched off on this server.")));
+            return Err(Error::Core(wms_core::Error::Conflict("Personalizing pages is switched off on this server.")));
         }
         let allow = self.personal_kinds(page, form_factor).await?;
         let wrong: Vec<(String, String)> = chosen(&personal)

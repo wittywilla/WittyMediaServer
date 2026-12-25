@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Ezek a modulok visszaállnak a korábbi verzióikra. Egy régebbi verzióból hiányozhatnak biztonsági javítások, ezért ehhez meg kell adnod a jelszavad.",
   "They all have suggestions already": "Már mindegyiknek van javaslata",
   "Third-party": "Külső",
-  "Third-party licences": "Külső licencek",
   "Third-party: from {store} ({host})": "Külső, forrás: {store} ({host})",
   "This can’t be used": "Ez nem használható",
   "This changes which code runs on this server, so it asks for your password.": "Ez megváltoztatja, milyen kód fut ezen a szerveren, ezért meg kell adnod a jelszavad.",

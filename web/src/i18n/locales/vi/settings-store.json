@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Các mô-đun này quay lại phiên bản trước đó. Phiên bản cũ hơn có thể thiếu các bản sửa lỗi bảo mật, nên thao tác này cần mật khẩu của bạn.",
   "They all have suggestions already": "Tất cả đều đã có gợi ý",
   "Third-party": "Bên thứ ba",
-  "Third-party licences": "Giấy phép bên thứ ba",
   "Third-party: from {store} ({host})": "Bên thứ ba: từ {store} ({host})",
   "This can’t be used": "Không thể dùng mục này",
   "This changes which code runs on this server, so it asks for your password.": "Thao tác này thay đổi mã chạy trên máy chủ này, nên cần mật khẩu của bạn.",

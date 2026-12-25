@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Tyto moduly se vrátí k verzím, které měly předtím. Starší verze nemusí mít bezpečnostní opravy, proto je potřeba vaše heslo.",
   "They all have suggestions already": "Všechny už návrhy mají",
   "Third-party": "Třetí strana",
-  "Third-party licences": "Licence třetích stran",
   "Third-party: from {store} ({host})": "Třetí strana: z obchodu {store} ({host})",
   "This can’t be used": "Toto nelze použít",
   "This changes which code runs on this server, so it asks for your password.": "Tím se mění, jaký kód na tomto serveru běží, proto je potřeba vaše heslo.",

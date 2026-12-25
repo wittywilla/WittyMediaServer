@@ -263,14 +263,14 @@ impl Core {
     /// code made from it. Takes a confirmed session.
     pub async fn start_two_factor(&self, viewer: &Viewer) -> Result<TwoFactorSetup, Error> {
         if !viewer.account.role.is_adult() {
-            return Err(Error::NotAllowed("Two-factor sign-in is for adults' accounts."));
+            return Err(Error::NotAllowed("Two-step sign-in is for adults' accounts."));
         }
         viewer.confirmed()?;
         let secret = BASE32_NOPAD.encode(&random(20)?);
         let (account, name, kept) = (viewer.account.id, viewer.account.name.clone(), secret.clone());
         let write = self.inner.db.write(move |tx| {
             if is_on(tx, account)? {
-                return Err(Error::Conflict("Two-factor sign-in is already on. Turn it off first."));
+                return Err(Error::Conflict("Two-step sign-in is already on. Turn it off first."));
             }
             let sql = "UPDATE accounts SET totp_secret = ?1, totp_on = 0, totp_last = 0, recovery_codes = NULL
                        WHERE id = ?2";
@@ -298,10 +298,10 @@ impl Core {
             let sql = "SELECT totp_secret, totp_on <> 0 FROM accounts WHERE id = ?1";
             let (secret, on): (Option<String>, bool) = tx.query_row(sql, [account], |r| Ok((r.get(0)?, r.get(1)?)))?;
             if on {
-                return Err(Error::Conflict("Two-factor sign-in is already on."));
+                return Err(Error::Conflict("Two-step sign-in is already on."));
             }
             let secret = secret.and_then(|s| BASE32_NOPAD.decode(s.as_bytes()).ok());
-            let secret = secret.ok_or(Error::Conflict("Start setting up two-factor sign-in again."))?;
+            let secret = secret.ok_or(Error::Conflict("Start setting up two-step sign-in again."))?;
             let step = step_of(&secret, &code, now()).ok_or(Error::CodeWrong)?;
             let sql = "UPDATE accounts SET totp_on = 1, totp_last = ?1, recovery_codes = ?2 WHERE id = ?3";
             tx.execute(sql, params![step, hashes, account])?;
@@ -309,7 +309,7 @@ impl Core {
         });
         self.sessions_ended(&write.await?);
         self.inner.guessing.right(address, Some(&key));
-        tracing::info!(account = viewer.account.id, "two-factor sign-in was turned on");
+        tracing::info!(account = viewer.account.id, "two-step sign-in was turned on");
         self.account_changed(viewer.account.id);
         self.tell(crate::Change::Accounts);
         Ok(codes)
@@ -325,7 +325,7 @@ impl Core {
         code: String,
         address: IpAddr,
     ) -> Result<Vec<String>, Error> {
-        const OFF: Error = Error::Conflict("Two-factor sign-in is off, so it has no recovery codes.");
+        const OFF: Error = Error::Conflict("Two-step sign-in is off, so it has no recovery codes.");
         let account = viewer.account.id;
         let read = self.inner.db.read(move |c| {
             let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
@@ -370,7 +370,7 @@ impl Core {
         viewer.confirmed()?;
         let account = viewer.account.id;
         self.inner.db.write(move |tx| clear(tx, account)).await?;
-        tracing::info!(account, "two-factor sign-in was turned off");
+        tracing::info!(account, "two-step sign-in was turned off");
         self.account_changed(account);
         self.tell(crate::Change::Accounts);
         Ok(())
@@ -380,7 +380,7 @@ impl Core {
     /// everywhere. Not one's own, and not another administrator's: that's done on the server's own computer.
     pub async fn reset_two_factor(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         if id == viewer.account.id {
-            return Err(Error::Conflict("Turn your own two-factor sign-in off from your account."));
+            return Err(Error::Conflict("Turn your own two-step sign-in off from your account."));
         }
         let asking = viewer.clone();
         let write = self.inner.db.write(move |tx| {
@@ -394,7 +394,7 @@ impl Core {
             end_sessions(tx, "account_id = ?1", [id])
         });
         self.sessions_ended(&write.await?);
-        tracing::warn!(account = id, by = viewer.account.id, "two-factor sign-in was reset");
+        tracing::warn!(account = id, by = viewer.account.id, "two-step sign-in was reset");
         self.account_changed(id);
         self.tell(crate::Change::Accounts);
         Ok(())

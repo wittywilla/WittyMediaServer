@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "ये मॉड्यूल उन्हीं संस्करणों पर लौट जाते हैं जिन पर वे थे। पुराने संस्करण में सुरक्षा सुधार नहीं हो सकते, इसलिए इसके लिए आपका पासवर्ड चाहिए।",
   "They all have suggestions already": "सभी के पास पहले से सुझाव हैं",
   "Third-party": "तृतीय-पक्ष",
-  "Third-party licences": "तृतीय-पक्ष लाइसेंस",
   "Third-party: from {store} ({host})": "तृतीय-पक्ष: {store} ({host}) से",
   "This can’t be used": "इसका इस्तेमाल नहीं हो सकता",
   "This changes which code runs on this server, so it asks for your password.": "इससे बदलता है कि इस सर्वर पर कौन-सा कोड चलता है, इसलिए इसके लिए आपका पासवर्ड चाहिए।",

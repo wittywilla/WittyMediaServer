@@ -125,7 +125,7 @@
   "Code {code}": "קוד {code}",
   "Collapse": "כיווץ",
   "Collapse the player": "כיווץ הנגן",
-  "Colour": "צבע",
+  "Color": "צבע",
   "Connection lost. Trying again…": "החיבור אבד. מנסה שוב…",
   "Controls": "פקדים",
   "Copy the code": "העתקת הקוד",
@@ -921,7 +921,7 @@
     "other": "ועוד {count} הזמנות"
   },
   "Pause for scenes": "השהיה בסצנות",
-  "Pause the film while the scenes are open": "השהיית הסרט כשהסצנות פתוחות",
+  "Pause the movie while the scenes are open": "השהיית הסרט כשהסצנות פתוחות",
   "Phones and TVs": "טלפונים וטלוויזיות",
   "Every screen": "כל המסכים"
 }

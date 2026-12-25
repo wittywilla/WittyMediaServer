@@ -73,7 +73,7 @@ const ALL: [Part; 10] = [
     Part {
         id: HISTORY,
         label: "Watch history and personal data",
-        desc: "Progress, what's been watched, favourites, ratings, playlists, collections, notes and share links.",
+        desc: "Progress, what's been watched, favorites, ratings, playlists, collections, notes and share links.",
         default: true,
         needs: &[LIBRARY, USERS],
         has_tables: true,

@@ -125,7 +125,7 @@
   "Code {code}": "Kod {code}",
   "Collapse": "Daralt",
   "Collapse the player": "Oynatıcıyı daralt",
-  "Colour": "Renk",
+  "Color": "Renk",
   "Connection lost. Trying again…": "Bağlantı kesildi. Yeniden deneniyor…",
   "Controls": "Denetimler",
   "Copy the code": "Kodu kopyala",
@@ -906,7 +906,7 @@
     "other": "ve {count} davet daha"
   },
   "Pause for scenes": "Sahnelerde duraklat",
-  "Pause the film while the scenes are open": "Sahneler açıkken filmi duraklat",
+  "Pause the movie while the scenes are open": "Sahneler açıkken filmi duraklat",
   "Phones and TVs": "Telefonlar ve televizyonlar",
   "Every screen": "Tüm ekranlar"
 }

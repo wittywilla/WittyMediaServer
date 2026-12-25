@@ -88,7 +88,7 @@ pub fn make_clips(ffmpeg: &Path, dir: &Path) -> Result<(PathBuf, PathBuf), Strin
         "128k",
     ]));
     a.push(film.to_string_lossy().into_owned());
-    ffmpeg_run(ffmpeg, &a, limit).map_err(|e| format!("the film: {e}"))?;
+    ffmpeg_run(ffmpeg, &a, limit).map_err(|e| format!("the movie: {e}"))?;
     // A broadcast's: interlaced (fields from 50 a second), a keyframe every 4 s, MPEG audio.
     let mut b = strings(&[
         "-hide_banner",
@@ -322,7 +322,7 @@ fn run_check_in(
     let (vaapi, qsv) = render_nodes(gpus);
     writeln!(
         out,
-        "\nA film (H.264 1080p, 20 s) brought to 720 lines, and a channel (H.264 1080i in MPEG-TS, keyframes 4 s apart)"
+        "\nA movie (H.264 1080p, 20 s) brought to 720 lines, and a channel (H.264 1080i in MPEG-TS, keyframes 4 s apart)"
     )?;
     writeln!(out, "  joined at a keyframe and 1.5 s after one, as a tuner joins a broadcast.")?;
     writeln!(
@@ -341,7 +341,7 @@ fn run_check_in(
         let t = |clip: &Path, il: bool, seek: f64, tag: &str| {
             timed(ffmpeg, ffprobe.as_deref(), dir, clip, enc, &vaapi, &qsv, il, seek, &format!("{label}-{tag}"))
         };
-        writeln!(out, "  {label:<10} film:                          {}", t(&film, false, 0.0, "film"))?;
+        writeln!(out, "  {label:<10} movie:                          {}", t(&film, false, 0.0, "film"))?;
         writeln!(out, "  {label:<10} channel, joined at a keyframe: {}", t(&live, true, 0.0, "key"))?;
         writeln!(out, "  {label:<10} channel, joined mid-GOP:       {}", t(&live, true, 1.5, "mid"))?;
         out.flush()?;

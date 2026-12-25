@@ -114,7 +114,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     let mut places = vec![
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
-        go("looks", "Looks and themes", "Colours, themes and how pages are laid out", crate::looks::MINE, "settings"),
+        go("looks", "Looks and themes", "Colors, themes and how pages are laid out", crate::looks::MINE, "settings"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
         go("coming", "Coming up", "New episodes of the shows you watch, and when they come", "coming/up", "calendar"),
         go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
@@ -281,7 +281,7 @@ async fn two_step(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
 async fn devices(backend: &dyn Backend, ask: &Ask) -> Page {
     let adult = ask.viewer.account.role.is_adult();
     let signed_in = vec![
-        text("signed-in-about", "body", "Anything you don't recognise? Sign it out, then change your password."),
+        text("signed-in-about", "body", "Anything you don't recognize? Sign it out, then change your password."),
         list("sessions", "", "server.youDevices", json!({}), "You aren't signed in anywhere else."),
         row(
             "sessions-tools",

@@ -84,7 +84,7 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
   const keepsId = (use: boolean) => editing && !!from && (from.own ? use || who === 'me' : !use && who === 'everyone')
 
   const save = async (use = false) => {
-    if (problem) { setFailure(problem === 'name' ? t('Give the theme a name of up to 40 characters.') : t('Every colour is written like #336699.')); return }
+    if (problem) { setFailure(problem === 'name' ? t('Give the theme a name of up to 40 characters.') : t('Every color is written like #336699.')); return }
     // The server puts a theme in place of one with the same name, so that is asked first.
     const taken = themes.find((x) => x.id !== (editing ? from?.id : undefined) && !x.builtin && x.name.toLowerCase() === d.name.trim().toLowerCase())
     if (taken && !await ask({ title: t('Replace the theme “{name}”?', { name: taken.name }), body: t('There is already a theme with this name.'), confirm: t('Replace'), danger: true })) return
@@ -117,9 +117,9 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
 
   return (
     <>
-      <PageHead title={!from ? t('New theme') : editing ? t('Edit theme') : t('Copy a theme')} desc={t('A name, light or dark, a few colours and the corners. The server works out the rest.')}
+      <PageHead title={!from ? t('New theme') : editing ? t('Edit theme') : t('Copy a theme')} desc={t('A name, light or dark, a few colors and the corners. The server works out the rest.')}
         actions={<LinkButton variant="ghost" to="/settings/appearance#theme">{t('Back')}</LinkButton>} />
-      {editing && !!from && from.size > 0 && !keepsId(false) && <Notice>{t('Saving keeps the colours and corners. Typefaces or pictures that came in an imported theme file are not carried over.')}</Notice>}
+      {editing && !!from && from.size > 0 && !keepsId(false) && <Notice>{t('Saving keeps the colors and corners. Typefaces or pictures that came in an imported theme file are not carried over.')}</Notice>}
       <div className="ap-maker">
         <div>
           <Section title={t('Theme')}>
@@ -140,10 +140,10 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
             </Row>
             {me.role === 'admin' && <Row label={t('Keep it for')}><Segmented label={t('Keep it for')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} /></Row>}
           </Section>
-          <Section title={t('Colours')}>
+          <Section title={t('Colors')}>
             {SEEDS.map((k) => <Row key={k} label={colourName(k)}>{colour(colourName(k), d.seeds[k], (v) => setD((x) => ({ ...x, seeds: { ...x.seeds, [k]: v } })))}</Row>)}
           </Section>
-          <Section title={t('Finer colours')} desc={t('Worked out from the others unless you set them.')}>
+          <Section title={t('Finer colors')} desc={t('Worked out from the others unless you set them.')}>
             {WORKED.map((k) => {
               const own = d.overrides[k]
               return (
@@ -162,14 +162,14 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
             <p>{t('Main text')}</p>
             <p className="ap-fg2">{t('Secondary text')}</p>
             <p className="ap-fg3">{t('A hint')}</p>
-            <p className="ap-link">{t('A link in the accent colour')}</p>
+            <p className="ap-link">{t('A link in the accent color')}</p>
             <div className="panel-actions" inert><span className="btn primary">{t('Play')}</span><span className="btn">{t('Cancel')}</span><span className="btn danger">{t('Delete')}</span></div>
             <p className="ap-ok">{t('Saved')}</p><p className="ap-warn">{t('Check this')}</p><p className="ap-danger">{t('Something went wrong')}</p>
           </div>
-          <p className="muted">{t('The colours the server works out may differ a little from this preview.')}</p>
+          <p className="muted">{t('The colors the server works out may differ a little from this preview.')}</p>
           <div role="status">
             {faintParts.length > 0 && (
-              <Notice tone="warn" title={t('The server’s name is hard to read in these colours')}>
+              <Notice tone="warn" title={t('The server’s name is hard to read in these colors')}>
                 <ul>{faintParts.map((w, i) => <li key={i}>{t('“{text}” is {ratio} to 1 on {surface}.', { text: w.text, ratio: w.ratio, surface: w.surface })} {t('Too faint: words need 4.5 to 1.')}</li>)}</ul>
               </Notice>
             )}

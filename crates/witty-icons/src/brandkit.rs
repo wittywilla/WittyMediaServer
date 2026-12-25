@@ -82,14 +82,14 @@ fn variants() -> Vec<Variant> {
         },
         Variant {
             name: "mark-colour",
-            what: "The mark alone in its colours, on transparency. Reads on dark and light backgrounds.",
+            what: "The mark alone in its colors, on transparency. Reads on dark and light backgrounds.",
             square: true,
             art: Box::new(|k, p, px| k.glyph(p, px, MARK_SCALE)),
             jpeg_on: on_both,
         },
         Variant {
             name: "mark-black",
-            what: "The mark in black on transparency (cuts are holes): for light backgrounds, print, engraving, one-colour use.",
+            what: "The mark in black on transparency (cuts are holes): for light backgrounds, print, engraving, one-color use.",
             square: true,
             art: Box::new(move |k, p, px| k.mono(p, px, black, MARK_SCALE)),
             jpeg_on: on_light,
@@ -196,7 +196,7 @@ impl Kit {
             }
         }
         if !modules.is_empty() {
-            readme.push_str("## Modules\n\nEach module's icon (the catalogue shows them at 128). PNG only: the marks are drawn as distance fields.\n\n| Module | 128 | 512 |\n|---|---|---|\n");
+            readme.push_str("## Modules\n\nEach module's icon (the catalog shows them at 128). PNG only: the marks are drawn as distance fields.\n\n| Module | 128 | 512 |\n|---|---|---|\n");
             for (id, cat) in modules {
                 for s in [128, 512] {
                     if let Some(img) = self.module_icon(id, cat, s) {

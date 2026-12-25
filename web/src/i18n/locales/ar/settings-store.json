@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "تعود هذه الوحدات إلى الإصدارات التي كانت عليها. قد يفتقر إصدار أقدم إلى إصلاحات أمنية، لذا يُطلب منك كلمة المرور.",
   "They all have suggestions already": "لكلها اقتراحات بالفعل",
   "Third-party": "طرف ثالث",
-  "Third-party licences": "تراخيص الأطراف الثالثة",
   "Third-party: from {store} ({host})": "طرف ثالث: من {store} ({host})",
   "This can’t be used": "لا يمكن استخدام هذا",
   "This changes which code runs on this server, so it asks for your password.": "هذا يغيّر الشيفرة التي تعمل على هذا الخادم، لذا يُطلب منك كلمة المرور.",

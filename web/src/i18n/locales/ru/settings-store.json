@@ -323,7 +323,6 @@
   "These modules go back to the versions they were on. An older version may lack security fixes, so this asks for your password.": "Эти модули вернутся к прежним версиям. В старой версии могут отсутствовать исправления безопасности, поэтому нужен ваш пароль.",
   "They all have suggestions already": "Для всех уже есть предложения",
   "Third-party": "Сторонний",
-  "Third-party licences": "Сторонние лицензии",
   "Third-party: from {store} ({host})": "Сторонний: из {store} ({host})",
   "This can’t be used": "Это нельзя использовать",
   "This changes which code runs on this server, so it asks for your password.": "Это меняет код, работающий на этом сервере, поэтому нужен ваш пароль.",

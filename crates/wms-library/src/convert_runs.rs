@@ -1129,7 +1129,7 @@ impl Library {
                     // A scan may have seen the new file already.
                     self.convert_follow(&record.made, &record.was).await?;
                 }
-                tracing::info!(run = run.id, parts = records.len(), "a split film that was half swapped is as it was");
+                tracing::info!(run = run.id, parts = records.len(), "a split movie that was half swapped is as it was");
             }
         }
         Ok(())

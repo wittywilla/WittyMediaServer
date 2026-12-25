@@ -40,7 +40,9 @@ fn failed(error: diag::Error) -> Problem {
     let words = error.to_string();
     match error {
         diag::Error::Invalid { field, .. } => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
+                .field(field)
         }
         diag::Error::NotFound => Problem::not_found(),
         diag::Error::Busy => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Another search is running")

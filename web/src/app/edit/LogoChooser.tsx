@@ -67,7 +67,7 @@ function Chooser({ name, close, onChanged, logo: first, downloads }: Props & { l
   }
   const license = (l: { license?: string; licenseUrl?: string; credit?: string }) => (
     <span className="muted">
-      {l.licenseUrl ? <a href={l.licenseUrl} target="_blank" rel="noreferrer noopener">{l.license}</a> : l.license || t('Licence not recorded')}
+      {l.licenseUrl ? <a href={l.licenseUrl} target="_blank" rel="noreferrer noopener">{l.license}</a> : l.license || t('License not recorded')}
       {l.credit ? ' · ' + l.credit : ''}
     </span>
   )

@@ -125,7 +125,7 @@
   "Code {code}": "Code {code}",
   "Collapse": "Einklappen",
   "Collapse the player": "Player einklappen",
-  "Colour": "Farbe",
+  "Color": "Farbe",
   "Connection lost. Trying again…": "Verbindung verloren. Neuer Versuch…",
   "Controls": "Steuerung",
   "Copy the code": "Code kopieren",
@@ -906,7 +906,7 @@
     "other": "und {count} weitere Einladungen"
   },
   "Pause for scenes": "Pause bei Szenen",
-  "Pause the film while the scenes are open": "Film anhalten, während die Szenen offen sind",
+  "Pause the movie while the scenes are open": "Film anhalten, während die Szenen offen sind",
   "Phones and TVs": "Handys und Fernseher",
   "Every screen": "Alle Bildschirme"
 }

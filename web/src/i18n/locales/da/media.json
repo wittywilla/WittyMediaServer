@@ -125,7 +125,7 @@
   "Code {code}": "Kode {code}",
   "Collapse": "Fold sammen",
   "Collapse the player": "Fold afspilleren sammen",
-  "Colour": "Farve",
+  "Color": "Farve",
   "Connection lost. Trying again…": "Forbindelsen blev afbrudt. Prøver igen…",
   "Controls": "Knapper",
   "Copy the code": "Kopier koden",
@@ -906,7 +906,7 @@
     "other": "og {count} invitationer mere"
   },
   "Pause for scenes": "Pause ved scener",
-  "Pause the film while the scenes are open": "Sæt filmen på pause, mens scenerne er åbne",
+  "Pause the movie while the scenes are open": "Sæt filmen på pause, mens scenerne er åbne",
   "Phones and TVs": "Telefoner og tv",
   "Every screen": "Alle skærme"
 }

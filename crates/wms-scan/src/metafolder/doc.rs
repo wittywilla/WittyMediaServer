@@ -675,7 +675,7 @@ fn finish_doc(d: &mut Doc, name: &str, has_id: bool, s: &mut Sink<'_>) {
         None => d.target = Some(target),
         Some(t) if t != target => {
             let line = d.lines.get("id").copied().unwrap_or(0);
-            s.fail(line, "target", "This file's name and \"target\" don't agree on whether it's a film or a show");
+            s.fail(line, "target", "This file's name and \"target\" don't agree on whether it's a movie or a show");
         }
         _ => {}
     }

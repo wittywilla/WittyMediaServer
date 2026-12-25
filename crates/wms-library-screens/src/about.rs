@@ -113,7 +113,7 @@ impl LibrarySources {
             ("next", "Next episode", next, None),
             ("studio", "Studio", item.studios.join(", "), item.studios.first().and_then(|s| by("studio", s))),
             ("network", "Network", network.clone(), by("network", &network)),
-            ("licence", "Licence", licence, None),
+            ("licence", "License", licence, None),
             ("picture", "Picture", picture, None),
             ("sound", "Sound", more.sound, None),
             ("size", "Size", size_words(more.size).unwrap_or_default(), None),

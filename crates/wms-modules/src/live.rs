@@ -922,7 +922,16 @@ impl Inner {
         let came = c.came();
         let zone = crate::time_zone(self, c.person.as_ref(), came.zone.as_deref());
         let zone = zone.and_then(|z| TimeZone::get(&z).ok()).unwrap_or_else(wms_settings::clock::zone);
-        Clock { zone, h12: came.clock == Some(RequestContextClock::H12) }
+        // A request without the header (a player renewing its list) keeps the form the person last asked in.
+        static SAID: Mutex<std::collections::BTreeMap<String, bool>> = Mutex::new(std::collections::BTreeMap::new());
+        let h12 = c.person.as_ref().is_some_and(|p| {
+            let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(form) = came.clock {
+                said.insert(p.id.clone(), form == RequestContextClock::H12);
+            }
+            said.get(&p.id).copied().unwrap_or(false)
+        });
+        Clock { zone, h12 }
     }
 }
 
@@ -1048,11 +1057,15 @@ impl Playing {
         }
         let text = s.text.clone().unwrap_or_default();
         let words = match next {
-            None => wms_pictures::Slate { over: String::new(), title: text },
+            None => wms_pictures::Slate { over: String::new(), title: text, then: String::new() },
             Some(x) => {
-                let when = when(x, &inner.clock_of(&self.call));
+                let clock = inner.clock_of(&self.call);
+                let when = when(x, &clock);
                 let over = if text.is_empty() { when } else { format!("{text} · {when}") };
-                wms_pictures::Slate { over, title: x.title.clone() }
+                let then = after(&self.list, x).map_or_else(String::new, |(at, title)| {
+                    format!("Then {} · {title}", clock.time(at))
+                });
+                wms_pictures::Slate { over, title: x.title.clone(), then }
             }
         };
         let (dir, file) = (self.dir.clone(), self.dir.join(format!("slate-{n}.jpg")));
@@ -1074,6 +1087,15 @@ impl Playing {
 /// When something comes: "Next · 20:30", or "Next" when nobody said.
 fn when(next: &SlateNext, clock: &Clock) -> String {
     next.at.map_or_else(|| "Next".into(), |t| format!("Next · {}", clock.time(t)))
+}
+
+/// What the list names after `next`: the programme that starts soonest once it has started.
+fn after<'a>(list: &'a [PlayoutEntry], next: &SlateNext) -> Option<(Timestamp, &'a str)> {
+    let from = next.at?;
+    list.iter()
+        .filter_map(|e| e.slate.as_ref().and_then(|s| s.next.as_ref()).or_else(|| e.squeeze.as_ref().map(|q| &q.next)))
+        .filter_map(|n| n.at.filter(|at| *at > from).map(|at| (at, n.title.as_str())))
+        .min_by_key(|(at, _)| *at)
 }
 
 /// Breaks a title into at most `lines` lines of about `long` letters. A longer word stays whole.
@@ -1098,7 +1120,7 @@ const ROWS: (u32, u32) = (315, 405);
 
 /// A slate that says `words`.
 fn slate(words: &str) -> Result<image::DynamicImage, String> {
-    let s = wms_pictures::Slate { over: String::new(), title: words.to_owned() };
+    let s = wms_pictures::Slate { over: String::new(), title: words.to_owned(), then: String::new() };
     let jpeg = wms_pictures::render_slate(&s, None).map_err(|e| e.to_string())?;
     wms_pictures::decode(std::io::Cursor::new(jpeg), MOST_PIXELS).map_err(|e| e.to_string())
 }

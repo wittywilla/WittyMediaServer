@@ -170,8 +170,10 @@ html:has(.set-shell) { scrollbar-gutter: stable; }
 
 /* The ways karaoke removes the voice (settings/Lyrics, VoiceWays); one that can't be used is greyed. */
 .voice-ways { display: grid; gap: var(--sp-2); margin: 0; padding: var(--sp-3) 0; list-style: none; }
-.voice-ways li { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); }
-.voice-ways .voice-way-off { color: var(--fg-2); border-style: dashed; }
+/* A list to read, not choices to press: lines between, no boxes. */
+.voice-ways li { padding-block: var(--sp-1); }
+.voice-ways li + li { border-block-start: 1px solid var(--border); padding-block-start: var(--sp-2); }
+.voice-ways .voice-way-off { color: var(--fg-2); }
 .voice-ways small { display: block; }
 
 /* A key's field and its buttons (components/SavedKey, in setup and Settings, #534). */

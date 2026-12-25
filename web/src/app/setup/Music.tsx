@@ -32,6 +32,7 @@ function KaraokeVoices() {
   return (
     <>
       <h2 className="su-gap">{t('Karaoke voices')}</h2>
+      <p className="muted">{t('What this server can use to take the singer out of a song.')}</p>
       {ways.length ? <div className="set-card su-ways"><VoiceWays ways={ways} /></div> : <p className="muted">{why(failed)}</p>}
     </>
   )

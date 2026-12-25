@@ -2,13 +2,13 @@
 # Copyright (C) 2026 WittyWilla and contributors
 paths:
   /libraries/{libraryId}/podcasts:
-    parameters:
-      - { name: libraryId, in: path, required: true, schema: { type: string } }
     get:
       operationId: listPodcasts
       tags: [podcasts]
       summary: The podcasts a library follows, by name.
       x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
           description: The podcasts.
@@ -24,6 +24,8 @@ paths:
         New episodes are looked for every two hours. An episode plays from where its maker keeps it, through this
         server, until it is kept on the server's disk. 400 with the field url says what is wrong with the address.
       x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
         content:
@@ -37,13 +39,13 @@ paths:
               schema: { $ref: '#/components/schemas/Podcast' }
         default: { $ref: '#/components/responses/Problem' }
   /podcasts/{podcastId}:
-    parameters:
-      - { name: podcastId, in: path, required: true, schema: { type: string } }
     put:
       operationId: changePodcast
       tags: [podcasts]
       summary: Set how many of its newest episodes are kept on the server's disk.
       x-witty-auth: admin
+      parameters:
+        - { name: podcastId, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
         content:
@@ -61,17 +63,19 @@ paths:
       tags: [podcasts]
       summary: Stop following a podcast. Its episodes on the server's disk stay in the library, the others go.
       x-witty-auth: admin
+      parameters:
+        - { name: podcastId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: It isn't followed any more. }
         default: { $ref: '#/components/responses/Problem' }
   /podcasts/{podcastId}/refresh:
-    parameters:
-      - { name: podcastId, in: path, required: true, schema: { type: string } }
     post:
       operationId: refreshPodcast
       tags: [podcasts]
       summary: Look for new episodes now.
       x-witty-auth: admin
+      parameters:
+        - { name: podcastId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
           description: The podcast as it is now.
@@ -80,13 +84,13 @@ paths:
               schema: { $ref: '#/components/schemas/Podcast' }
         default: { $ref: '#/components/responses/Problem' }
   /podcast-episodes/{itemId}/file:
-    parameters:
-      - { name: itemId, in: path, required: true, schema: { type: string } }
     put:
       operationId: keepEpisode
       tags: [podcasts]
       summary: Keep an episode on the server's disk, until it is taken off again. It is fetched in the background.
       x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: It is there, or on its way. }
         default: { $ref: '#/components/responses/Problem' }
@@ -95,6 +99,8 @@ paths:
       tags: [podcasts]
       summary: Take an episode off the server's disk. It goes on playing from where its maker keeps it.
       x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: It isn't on the disk any more. }
         default: { $ref: '#/components/responses/Problem' }

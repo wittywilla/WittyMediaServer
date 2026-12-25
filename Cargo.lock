@@ -8269,6 +8269,7 @@ dependencies = [
  "crc32fast",
  "csv",
  "getrandom 0.4.4",
+ "http",
  "image",
  "jiff",
  "kamadak-exif",

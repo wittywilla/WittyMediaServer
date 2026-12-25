@@ -142,7 +142,16 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core, watch: None, scanning: None, art: None, lookup: None, podcasts: None, players: None }
+        LibrarySources {
+            library,
+            core,
+            watch: None,
+            scanning: None,
+            art: None,
+            lookup: None,
+            podcasts: None,
+            players: None,
+        }
     }
 
     /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.

@@ -253,7 +253,8 @@ impl App {
                 self.coming_command(me, op, &said).await
             }
             "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
-            "podcast.follow" | "podcast.refresh" | "podcast.keep" | "podcast.unfollow" | "episode.keep" | "episode.drop" => {
+            "podcast.follow" | "podcast.refresh" | "podcast.keep" | "podcast.unfollow" | "episode.keep"
+            | "episode.drop" => {
                 let done = self.podcast_command(&me, op, said.item, |key| said.text(key)).await;
                 at_control(done, &[("url", "url"), ("keep", "keep")], |answer| answer)
             }
@@ -856,7 +857,9 @@ mod tests {
             assert!(operation_of(command).is_some(), "{command}: the API has no {id}");
         }
         assert_eq!(operation_of("comment.add").unwrap().auth, wms_api::Auth::Adult);
-        for command in ["podcast.follow", "episode.drop", "library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE] {
+        for command in
+            ["podcast.follow", "episode.drop", "library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE]
+        {
             assert_eq!(operation_of(command).unwrap().auth, wms_api::Auth::Admin, "{command}");
         }
     }

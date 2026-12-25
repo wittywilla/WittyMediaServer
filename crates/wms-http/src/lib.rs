@@ -366,7 +366,13 @@ fn library_screens(
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan, &self.podcasts, self.together.as_ref()))
+        self.page_sources.add_to(library_screens(
+            &self.core,
+            &self.library,
+            &self.scan,
+            &self.podcasts,
+            self.together.as_ref(),
+        ))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.

@@ -40,7 +40,12 @@ pub(crate) fn album_key(owner: &str, album: &str) -> String {
 }
 
 /// The artist and album a track goes under.
-pub(crate) fn containers(kind: LibraryKind, t: &TrackTags, pic: Option<Pic>, dir_cover: Option<PathBuf>) -> (Draft, Draft) {
+pub(crate) fn containers(
+    kind: LibraryKind,
+    t: &TrackTags,
+    pic: Option<Pic>,
+    dir_cover: Option<PathBuf>,
+) -> (Draft, Draft) {
     let owner = if !t.album_artist.is_empty() {
         t.album_artist.clone()
     } else if !t.artist.is_empty() {

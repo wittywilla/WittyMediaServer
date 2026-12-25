@@ -120,7 +120,11 @@ fn one(c: &Connection, id: i64) -> Result<Podcast, Error> {
 }
 
 fn admin(viewer: &Viewer) -> Result<(), Error> {
-    if viewer.is_admin() { Ok(()) } else { Err(Error::Core(wms_core::Error::NotAllowed("Only an administrator can do that."))) }
+    if viewer.is_admin() {
+        Ok(())
+    } else {
+        Err(Error::Core(wms_core::Error::NotAllowed("Only an administrator can do that.")))
+    }
 }
 
 fn source(r: &Row<'_>) -> Result<EpisodeSource, wms_db::rusqlite::Error> {
@@ -144,12 +148,8 @@ fn put(tx: &Connection, p: &Podcast, feed: &Feed, picture: Option<&str>, now: i6
     }
     let run = Run { token: 0, mode: ScanMode::Changes, since: now, resumed: false, queued: false };
     let by = if p.author.is_empty() { &p.title } else { &p.author };
-    let tags = TrackTags {
-        album: p.title.clone(),
-        artist: by.clone(),
-        album_artist: by.clone(),
-        ..TrackTags::default()
-    };
+    let tags =
+        TrackTags { album: p.title.clone(), artist: by.clone(), album_artist: by.clone(), ..TrackTags::default() };
     let (artist, mut album) = containers(wms_scan::names::LibraryKind::Podcasts, &tags, None, None);
     album.pictures = None;
     let artist = store::save(tx, p.library, &artist, &run, now)?;
@@ -484,10 +484,10 @@ impl Library {
                 "UPDATE items SET runtime_ms = coalesce(?2, runtime_ms), missing = 0, updated_at = ?3 WHERE id = ?1",
                 params![item, runtime, now],
             )?;
-            tx.execute("UPDATE podcast_episodes SET by_hand = max(by_hand, ?2) WHERE item_id = ?1", [
-                item,
-                i64::from(by_hand),
-            ])?;
+            tx.execute(
+                "UPDATE podcast_episodes SET by_hand = max(by_hand, ?2) WHERE item_id = ?1",
+                [item, i64::from(by_hand)],
+            )?;
             Ok(library)
         };
         let library = self.db.write(move |tx| write(tx)).await?;

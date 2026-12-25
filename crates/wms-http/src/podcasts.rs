@@ -208,9 +208,8 @@ impl Podcasts {
             if response.status() != StatusCode::OK {
                 return Err(refused(response.status()));
             }
-            let said = |name: &str| {
-                response.header(name).filter(|v| v.len() <= 500).map(str::to_owned).unwrap_or_default()
-            };
+            let said =
+                |name: &str| response.header(name).filter(|v| v.len() <= 500).map(str::to_owned).unwrap_or_default();
             let mark = (said("etag"), said("last-modified"));
             let bytes = response.read_all(MAX_FEED).await.map_err(|e| why(&e))?;
             Ok(Some((bytes, mark)))
@@ -364,7 +363,11 @@ impl App {
         let known = self.library.podcasts(viewer, library).await.map_err(library_problem)?;
         let invalid = || Problem::from(Invalid::new("/url", "isn't a web address"));
         let url = feed_address(url).ok_or_else(|| {
-            if url.trim().is_empty() { invalid() } else { wrong_url("That isn't a web address. It starts with https://.") }
+            if url.trim().is_empty() {
+                invalid()
+            } else {
+                wrong_url("That isn't a web address. It starts with https://.")
+            }
         })?;
         if known.iter().any(|p| p.url == url) {
             return Err(wrong_url("You already follow this podcast."));
@@ -467,7 +470,11 @@ impl App {
     }
 
     /// Whether a title has no file here and plays from a podcast's site. The caller made sure the person may see it.
-    pub(crate) async fn far_episode(&self, item: i64, files: &[wms_library::MediaFile]) -> Result<Option<EpisodeSource>, Problem> {
+    pub(crate) async fn far_episode(
+        &self,
+        item: i64,
+        files: &[wms_library::MediaFile],
+    ) -> Result<Option<EpisodeSource>, Problem> {
         if let Some(file) = files.first() {
             // A file that was fetched and went since, as after a restore, is fetched again when it is wanted.
             if file.path.parent() != Some(self.podcasts.dir.as_path()) || file.path.is_file() {

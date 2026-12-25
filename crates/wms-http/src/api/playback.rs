@@ -1440,8 +1440,13 @@ impl App {
         let (id, mime) = (new_id()?, sound.mime);
         let audio: Vec<Track> = info.audio().enumerate().map(|(n, s)| track(n, s, None)).take(1).collect();
         // Shown to administrators by its name alone: where it comes from can be a password.
-        let entry =
-            Entry::new(viewer.account.id, viewer.session, How::Far(sound), std::path::PathBuf::from(&item.title), playing);
+        let entry = Entry::new(
+            viewer.account.id,
+            viewer.session,
+            How::Far(sound),
+            std::path::PathBuf::from(&item.title),
+            playing,
+        );
         self.playbacks.insert(id.clone(), entry.item(item.id));
         Ok(Playback {
             id: id.clone(),

@@ -111,7 +111,8 @@ impl PodcastPages {
             s.push(words("by", "caption", &isolate(&p.author)));
         }
         if !p.failed.is_empty() {
-            let notice = json!({"tone": "warning", "title": "The last look for new episodes didn't work", "text": p.failed});
+            let notice =
+                json!({"tone": "warning", "title": "The last look for new episodes didn't work", "text": p.failed});
             s.push(section("failed", "Notice", notice));
         }
         if !p.description.is_empty() {
@@ -192,8 +193,11 @@ fn episode(e: &PodcastEpisode) -> ws::Item {
     let minutes = e.runtime_ms.map(|ms| (ms / 60_000).max(1)).map(|m| format!("{m} min"));
     let kept = e.kept.then(|| "On the server's disk".to_owned());
     let facts: Vec<String> = [e.released.clone(), minutes, kept].into_iter().flatten().collect();
-    let (op, label) =
-        if e.kept { ("episode.drop", "Take off the server's disk") } else { ("episode.keep", "Keep on the server's disk") };
+    let (op, label) = if e.kept {
+        ("episode.drop", "Take off the server's disk")
+    } else {
+        ("episode.keep", "Keep on the server's disk")
+    };
     ws::Item {
         id: format!("episode-{id}"),
         kind: "view".into(),
@@ -257,7 +261,8 @@ impl LibrarySources {
                         max_length: 4000,
                         ..ws::Control::default()
                     };
-                    let help = "The address of its feed (RSS), for a podcast the search doesn't know or one of your own.";
+                    let help =
+                        "The address of its feed (RSS), for a podcast the search doesn't know or one of your own.";
                     vec![row("url", "Or paste its address", help, url)]
                 }
             };

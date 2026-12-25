@@ -223,7 +223,9 @@ pub(crate) async fn serve_far(
     playing: Playing,
     hold: Hold,
 ) -> Result<Response, Problem> {
-    let no = |words: &str| Problem::new(StatusCode::BAD_GATEWAY, "podcast_site", "The episode can't be played now").detail(words);
+    let no = |words: &str| {
+        Problem::new(StatusCode::BAD_GATEWAY, "podcast_site", "The episode can't be played now").detail(words)
+    };
     // One plain piece is asked for, or everything.
     let range = range.map(str::trim).filter(|r| {
         r.strip_prefix("bytes=").is_some_and(|r| r.contains('-') && r.bytes().all(|b| b.is_ascii_digit() || b == b'-'))

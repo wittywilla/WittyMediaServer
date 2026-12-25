@@ -40,7 +40,7 @@ export function NameStep({ head, actions }: StepProps) {
   )
 }
 
-/** The people who will use the server, adding more, and in advanced setup what look each kind of profile gets. */
+/** The people who will use the server, adding more, and what look each kind of them gets; in advanced setup, what may be chosen. */
 export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: boolean }) {
   const { http } = useSession()
   const me = useMe()
@@ -59,7 +59,8 @@ export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: 
           <Button onClick={() => setAdding(true)}>{t('Add a person')}</Button>
         </>
       )}
-      {advanced && looks.value && <><RequiredCard looks={looks.value.looks.looks} themes={looks.value.themes} /><PolicyCard looks={looks.value.looks.looks} /></>}
+      {looks.value && <RequiredCard setup looks={looks.value.looks.looks} themes={looks.value.themes} />}
+      {advanced && looks.value && <PolicyCard looks={looks.value.looks.looks} />}
       {adding && <AddDialog close={() => setAdding(false)} done={people.reload} />}
       {actions}
     </section>
@@ -144,9 +145,9 @@ export function ReadyStep({ head, actions }: StepProps) {
       {head}
       {libraries && people && modules && (
         <ul className="app-setup-libs" aria-label={t('What you’ve set up')}>
-          <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b>{libraries.map((l) => <div key={l.id} className="muted"><bdi>{l.name}</bdi></div>)}</div></li>
-          <li><div><b>{tn('{count} person', '{count} people', people.length)}</b>{people.map((p) => <div key={p.id} className="muted"><bdi>{p.displayName || p.name}</bdi></div>)}</div></li>
-          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b>{modules.map((m) => <div key={m.id} className="muted"><bdi>{m.name}</bdi></div>)}</div></li>}
+          <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b><div className="muted su-names">{libraries.map((l) => <bdi key={l.id}>{l.name}</bdi>)}</div></div></li>
+          <li><div><b>{tn('{count} person', '{count} people', people.length)}</b><div className="muted su-names">{people.map((p) => <bdi key={p.id}>{p.displayName || p.name}</bdi>)}</div></div></li>
+          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b><div className="muted su-names">{modules.map((m) => <bdi key={m.id}>{m.name}</bdi>)}</div></div></li>}
         </ul>
       )}
       <Addresses />

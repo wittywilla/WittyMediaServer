@@ -24,7 +24,7 @@ use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, snif
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered, ServerCan, words::answer_texts};
 use wms_words::counted;
 
-use crate::api::{library_problem, number, problem, signed::Holder};
+use crate::api::{library_problem, not_a_letter, number, problem, signed::Holder};
 use crate::{App, Caller};
 
 /// The biggest picture file sent whole.

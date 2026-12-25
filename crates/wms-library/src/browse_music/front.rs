@@ -14,6 +14,7 @@ use super::{
     AlbumQuery, AlbumSort, Mix, Plan, QUICK, ROW_ARTISTS, Sql, album_plan, album_seen, artist_pictures, artist_seen,
     down, libraries, list_of, mixes, quick, song_seen, songs, up, your_artists,
 };
+use crate::categories::capitals;
 use crate::{Error, Library};
 
 /// The most albums offered to come back to.
@@ -34,6 +35,8 @@ const GENRE_MIXES: usize = 6;
 const DECADE_MIXES: usize = 4;
 /// The artists a mix names.
 const NAMED: usize = 3;
+/// With this many genres of more than one album, a genre of one album makes no mix.
+const FEWEST_GENRES: usize = 3;
 
 /// A mix as the front page shows it: pressing it plays the station of its seed (see [`Library::radio`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +58,7 @@ struct Sampled {
     artist: String,
     genres: Vec<String>,
     year: Option<i64>,
+    album: Option<i64>,
 }
 
 /// Songs from all over the library that the viewer may hear and hasn't turned down.
@@ -75,7 +79,7 @@ fn sample(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<S
     let stretches = if last - first < STRETCHES * STRETCH { 1 } else { STRETCHES };
     let width = (last - first) / stretches + 1;
     let sql = format!(
-        "SELECT i.id, g.id, coalesce(nullif(i.album_artist, ''), i.artist), i.genres, coalesce(i.year, p.year)
+        "SELECT i.id, g.id, coalesce(nullif(i.album_artist, ''), i.artist), i.genres, coalesce(i.year, p.year), p.id
          FROM items i NOT INDEXED LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
          WHERE i.id >= ? AND i.id < ? AND {} AND {scope}
            AND NOT EXISTS (SELECT 1 FROM item_reactions r WHERE r.account_id = ? AND r.item_id = i.id AND r.value < 0)
@@ -91,12 +95,19 @@ fn sample(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<S
         args.push(Value::Integer(viewer.account.id));
         args.push(Value::Integer(if stretches == 1 { STRETCHES * STRETCH } else { STRETCH }));
         let rows = q.query_map(params_from_iter(&args), |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?, r.get(3)?, r.get(4)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<i64>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
         })?;
         for row in rows {
-            let (id, artist_id, artist, genres, year) = row?;
+            let (id, artist_id, artist, genres, year, album) = row?;
             let (Some(artist_id), Some(artist)) = (artist_id, artist) else { continue };
-            all.push(Sampled { id, artist_id, artist, genres: list_of(genres), year });
+            all.push(Sampled { id, artist_id, artist, genres: list_of(genres), year, album });
         }
     }
     Ok(all)
@@ -146,8 +157,8 @@ fn names_of(songs: &[Sampled]) -> HashSet<String> {
 /// The most songs of a mix looked at for a picture of its own.
 const FACES: usize = 8;
 
-/// Gives each mix its picture: the artist's of its songs, given as song and artist with the seed's first, or else their
-/// album's cover. One no other mix of the row has goes first.
+/// Gives each mix its picture, of its songs given as song and artist with the seed's first: an artist's, or else an
+/// album's cover. One no other card of the row has goes first; two cards side by side never share one.
 fn with_pictures(
     c: &Connection,
     viewer: &Viewer,
@@ -155,18 +166,31 @@ fn with_pictures(
 ) -> Result<Vec<FrontMix>, Error> {
     let artists: Vec<i64> = all.iter().flat_map(|(_, from)| from.iter().map(|(_, artist)| *artist)).collect();
     let faces = artist_pictures(c, viewer, &artists)?;
-    let from = all.iter().flat_map(|(_, from)| from);
-    let without: Vec<i64> = from.filter(|(_, a)| !faces.contains_key(a)).map(|(song, _)| *song).collect();
+    let from: Vec<i64> = all.iter().flat_map(|(_, from)| from).map(|(song, _)| *song).collect();
     let covers: HashMap<i64, i64> =
-        songs(c, viewer, &without)?.into_iter().filter_map(|s| Some((s.id, s.picture_of?))).collect();
+        songs(c, viewer, &from)?.into_iter().filter_map(|s| Some((s.id, s.picture_of?))).collect();
     let mut used = HashSet::new();
+    let mut before = None;
     for (mix, from) in &mut all {
-        let theirs =
-            || from.iter().filter_map(|(song, artist)| faces.get(artist).or_else(|| covers.get(song))).copied();
-        mix.picture = theirs().find(|p| !used.contains(p)).or_else(|| theirs().next());
+        let theirs = || {
+            let face = from.iter().filter_map(|(_, artist)| faces.get(artist));
+            face.chain(from.iter().filter_map(|(song, _)| covers.get(song))).copied()
+        };
+        mix.picture = theirs().find(|p| !used.contains(p)).or_else(|| theirs().find(|p| Some(*p) != before));
         used.extend(mix.picture);
+        before = mix.picture;
     }
     Ok(all.into_iter().map(|(mix, _)| mix).collect())
+}
+
+/// What a genre is called: the spelling with capitals that most songs use, and one written all small (or all large,
+/// past an abbreviation's length) gets its capitals.
+fn genre_name(spellings: &BTreeMap<&str, usize>) -> Option<String> {
+    let shouted = |n: &str| n.chars().count() > 4 && !n.chars().any(char::is_lowercase);
+    let small = |n: &str| !n.chars().any(char::is_uppercase);
+    let (name, _) = spellings.iter().max_by_key(|(name, n)| (!small(name) && !shouted(name), **n))?;
+    let name = name.trim();
+    Some(if small(name) || shouted(name) { capitals(&name.to_lowercase()) } else { name.to_owned() })
 }
 
 /// Mixes by genre, then by decade, from the songs looked at.
@@ -194,12 +218,13 @@ fn library_mixes(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Resul
     let mut genres: Vec<(String, Vec<&Sampled>)> = genres
         .into_values()
         .filter(|(_, list)| list.len() >= MIX_SONGS)
-        .filter_map(|(names, list)| {
-            let (name, _) = names.into_iter().max_by_key(|(_, n)| *n)?;
-            Some((name.to_owned(), list))
-        })
+        .filter_map(|(names, list)| Some((genre_name(&names)?, list)))
         .collect();
-    genres.sort_by_key(|(_, list)| std::cmp::Reverse(list.len()));
+    let one_album = |list: &[&Sampled]| list.iter().all(|s| s.album == list[0].album);
+    genres.sort_by_key(|(_, list)| (one_album(list), std::cmp::Reverse(list.len())));
+    if genres.iter().filter(|(_, list)| !one_album(list)).count() >= FEWEST_GENRES {
+        genres.retain(|(_, list)| !one_album(list));
+    }
     genres.truncate(GENRE_MIXES);
     let mut decades: Vec<(String, Vec<&Sampled>)> = decades
         .into_iter()

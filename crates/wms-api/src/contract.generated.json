@@ -39587,14 +39587,14 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "quick, quick-strong, own or ai today."
+            "description": "quick, quick-strong or own today. Only ways that can be used are listed."
           },
           "name": {
             "type": "string"
           },
           "available": {
             "type": "boolean",
-            "description": "False is shown greyed out and can't be chosen."
+            "description": "Always true for the ways listed."
           },
           "reason": {
             "type": "string",
@@ -52794,6 +52794,10 @@
           },
           "itemId": {
             "type": "string"
+          },
+          "albumId": {
+            "type": "string",
+            "description": "The album a song is on, or the book a chapter is of. Absent when there is none."
           },
           "title": {
             "type": "string"

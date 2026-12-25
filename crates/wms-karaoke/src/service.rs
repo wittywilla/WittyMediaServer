@@ -299,16 +299,19 @@ fn parts_of(dir: &Path, media: &Path, pick: Option<Pick>) -> Vec<Stem> {
     list
 }
 
-/// Every way, the default first. Apps draw what is here, in this order. `own` says whether the song
-/// asked about has parts of its own: ones beside it, or made by the program whoever runs the server named.
+/// The ways there are, the default first. Apps draw what is here, in this order, so one that can't be used isn't listed.
+/// `own` says whether the song asked about has parts of its own: ones beside it, or made by the program whoever
+/// runs the server named.
 fn ways(ffmpeg: bool, own: bool) -> Vec<Way> {
-    let quick = if ffmpeg { "" } else { "This server has no FFmpeg." };
-    let parts = if own { "" } else { "This song has no parts of its own." };
-    vec![
-        Way { id: "quick", name: "Quick", available: ffmpeg, reason: quick },
-        Way { id: "quick-strong", name: "Quick, stronger", available: ffmpeg, reason: quick },
-        Way { id: "own", name: "Your own parts", available: own, reason: parts },
-    ]
+    let way = |id, name| Way { id, name, available: true, reason: "" };
+    let mut all = Vec::new();
+    if ffmpeg {
+        all.extend([way("quick", "Quick"), way("quick-strong", "Quick, stronger")]);
+    }
+    if own {
+        all.push(way("own", "Your own parts"));
+    }
+    all
 }
 
 /// What became of a song that was to be ready ahead of time.

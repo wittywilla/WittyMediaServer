@@ -11843,11 +11843,11 @@ impl Validate for StemList {
 /// One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KaraokeWay {
-    /// quick, quick-strong, own or ai today.
+    /// quick, quick-strong or own today. Only ways that can be used are listed.
     pub id: String,
     /// `name`
     pub name: String,
-    /// False is shown greyed out and can't be chosen.
+    /// Always true for the ways listed.
     pub available: bool,
     /// Why it can't; empty when it can.
     pub reason: String,
@@ -28234,6 +28234,10 @@ pub struct QueueEntry {
     /// `itemId`
     #[serde(rename = "itemId")]
     pub item_id: String,
+    /// The album a song is on, or the book a chapter is of. Absent when there is none.
+    #[serde(rename = "albumId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
     /// `title`
     pub title: String,
     /// The artist of a song, or the show and number of an episode.

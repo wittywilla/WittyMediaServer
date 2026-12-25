@@ -33,6 +33,7 @@ fn entry(e: lib::QueueEntry, told: Option<&[String]>) -> QueueEntry {
     QueueEntry {
         entry_id: e.entry_id.to_string(),
         item_id: e.item_id.to_string(),
+        album_id: e.album_id.map(|id| id.to_string()),
         title: e.title,
         subtitle: e.subtitle,
         picture: e.picture,

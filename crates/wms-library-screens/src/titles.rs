@@ -211,8 +211,8 @@ impl LibrarySources {
     }
 
     /// An album for its page: as long as its songs together, and played from the first.
-    async fn album(&self, ask: &Ask, found: wms_library::Item) -> Result<Item, SourceError> {
-        let (viewer, id) = (&ask.viewer, found.id);
+    pub(crate) async fn album(&self, ask: &Ask, found: wms_library::Item) -> Result<Item, SourceError> {
+        let (viewer, id, found_library) = (&ask.viewer, found.id, found.library_id);
         let songs = wms_library::Browse {
             parent: Some(id),
             kinds: vec![ItemKind::Track],
@@ -224,6 +224,20 @@ impl LibrarySources {
         let mut item = self.shown(ask).item(found).await.map_err(failed)?;
         if let Some(ms) = self.library.album_runtime(viewer, id).await.map_err(failed)? {
             item.runtime_sec = ms as f64 / 1000.0;
+        }
+        // A book part way through is resumed at its chapter, and says how far it is.
+        let kinds = self.shown(ask).library_kinds().await;
+        if kinds.get(&found_library) == Some(&wms_core::LibraryKind::Audiobooks)
+            && let Some(place) = self.library.book_place(viewer, id).await.map_err(failed)?
+            && !self.shown(ask).no_play().await
+        {
+            item.play_id = place.track.to_string();
+            item.can = vec!["play".into()];
+            if viewer.limits.can(wms_core::Feature::RemoteControl) {
+                item.can.push("playOn".into());
+            }
+            item.progress = place.percent;
+            item.resume_sec = place.position_ms.max(1000) as f64 / 1000.0;
         }
         // Play starts at the first song; the album page plays on from there.
         if let Some(first) = first.items.first().filter(|_| item.play_id.is_empty()) {
@@ -647,6 +661,13 @@ impl LibrarySources {
         })
     }
 
+    /// Whether a music library has a song this person may play now.
+    async fn has_songs(&self, ask: &Ask, library: i64) -> bool {
+        let one = wms_library::SongQuery { library: Some(library), limit: Some(1), ..Default::default() };
+        !self.shown(ask).no_play().await
+            && self.library.songs(&ask.viewer, one).await.is_ok_and(|found| !found.rows.is_empty())
+    }
+
     /// Whether there is a music video this person can open for a music library.
     async fn has_music_videos(&self, ask: &Ask, library: i64) -> bool {
         let mut props = ws::Props::new();
@@ -815,6 +836,9 @@ impl Titles for LibrarySources {
                         _ => {}
                     },
                     Some("music") => {
+                        if self.has_songs(ask, library).await {
+                            flags.push(wms_screens::HAS_SONGS);
+                        }
                         if self.has_music_videos(ask, library).await {
                             flags.push("hasMusicVideos");
                         }

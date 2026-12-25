@@ -30,9 +30,19 @@ use crate::Error;
 pub(crate) const UNKNOWN_ARTIST: &str = "Unknown Artist";
 pub(crate) const UNKNOWN_ALBUM: &str = "Unknown Album";
 
-/// The key an artist is kept under: names that differ only in capitals are one artist (LIB-079).
+/// The key an artist is kept under: names that differ only in capitals, spacing or the shape of an apostrophe or dash
+/// are one artist (LIB-079).
 pub(crate) fn artist_key(name: &str) -> String {
-    name.to_lowercase()
+    let plain: String = name
+        .chars()
+        .filter(|c| !matches!(c, '\u{200b}'..='\u{200f}' | '\u{feff}' | '\0'))
+        .map(|c| match c {
+            '\u{2018}' | '\u{2019}' | '\u{02bc}' => '\'',
+            '\u{2010}'..='\u{2015}' | '\u{2212}' => '-',
+            c => c,
+        })
+        .collect();
+    plain.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
 pub(crate) fn album_key(owner: &str, album: &str) -> String {
@@ -70,7 +80,8 @@ pub(crate) fn containers(
     }
     let cover =
         dir_cover.map(|p| Pic { role: "cover", source: "beside", location: p.to_string_lossy().into_owned() }).or(pic);
-    album.pictures = Some(cover.into_iter().collect());
+    // A song with no picture says nothing of the album's: it doesn't take away the one another song gave it.
+    album.pictures = cover.map(|c| vec![c]);
     (artist, album)
 }
 

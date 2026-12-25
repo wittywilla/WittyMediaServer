@@ -1066,8 +1066,12 @@ async fn library_pages_are_made_for_their_kind() {
         [
             "views Tabs \"\"",
             "home Tab \"\"",
+            "play-everything Stack \"\"",
+            "home-shuffle Button \"\"",
+            "home-newest Button \"\"",
             "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
             "continue Shelf \"Continue listening\" square: Chapter one",
+            "spotlight Hero \"Newest album\" : Quiet Rooms",
             "newest Shelf \"New in your library\" album: Quiet Rooms",
             "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",
@@ -3140,7 +3144,7 @@ async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
         .iter()
         .map(|c| c["id"].as_str().unwrap())
         .collect();
-    assert_eq!(rows[..2], ["rediscover", "quick"], "{rows:?}");
+    assert_eq!(rows[..3], ["play-everything", "rediscover", "quick"], "{rows:?}");
     // The list of what can be customised has every row, the hidden one said to be so.
     let listed = home.pointer("/document/personal/sections").or_else(|| home.pointer("/personal/sections"));
     let listed = listed.and_then(Value::as_array).expect("a list");
@@ -3360,4 +3364,60 @@ async fn a_timeline_is_each_persons_own_and_keeps_to_what_they_may_see() {
     let month = child.page("timeline%2F2024-03", json!({})).await;
     let said = everything(&month);
     assert!(said.contains("Kite Flyers") && !said.contains("Night Heron"), "{said}");
+}
+
+#[tokio::test]
+async fn what_was_begun_and_the_rows_keep_out_what_limits_hide() {
+    let w = world().await;
+    let songs = more_artists(&w).await;
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: true }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = viewer_of(&w.server, "Little").await.account.id;
+    // Two songs heard from the start of an album that is for everyone and of one that isn't (heard before the limits),
+    // and each album's first song liked.
+    let (fine, adult) = (songs[5..7].to_vec(), songs[10..12].to_vec());
+    w.server
+        .db
+        .write(move |tx| {
+            for (n, song) in fine.iter().chain(&adult).enumerate() {
+                tx.execute(
+                    "INSERT INTO progress (account_id, item_id, position_ms, watched, play_count, updated_at)
+                     VALUES (?1, ?2, 0, 1, 1, unixepoch() - ?3)",
+                    wms_db::rusqlite::params![kid, song, n as i64],
+                )?;
+            }
+            for song in [fine[0], adult[0]] {
+                tx.execute(
+                    "INSERT INTO item_reactions (account_id, item_id, value, created_at) VALUES (?1, ?2, 1, 0)",
+                    [kid, song],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let home = music_page(&w, "Little", json!({"library": "3"})).await;
+    assert_eq!(cards(&home, "continue"), ["Gear Songs"], "{home}");
+    let little = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    let liked = ask_source(&w, &little, json!({"type": "server.musicSongs", "library": "3", "view": "liked"})).await;
+    assert_eq!(names(&liked), ["Gear Songs 1"]);
+    for row in ["continue", "most-played", "played-lately", "newest", "spotlight"] {
+        assert!(!node(&home, row).map(Value::to_string).unwrap_or_default().contains("Grown Ups"), "{row}: {home}");
+    }
+    // A pressed song queues the row, and nothing hidden is in the queue.
+    let played = node(&home, "played-lately").expect("played lately");
+    let queue = &played["children"][0]["action"]["params"]["queue"];
+    assert_eq!(queue.as_array().map(Vec::len), Some(2), "{played}");
+    // What plays the whole library is offered where there is something to play.
+    assert!(node(&home, "play-everything").is_some(), "{home}");
 }

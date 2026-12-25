@@ -10,6 +10,7 @@ mod album_extras;
 mod album_lookups;
 mod among;
 mod artist_facts;
+mod begun;
 mod beside;
 mod bookmarks;
 mod bring;
@@ -92,6 +93,7 @@ use std::time::SystemTime;
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
 pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
+pub use begun::Begun;
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use bookmarks::{Bookmark, Place as BookmarkPlace};
 pub use bring::{

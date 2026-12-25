@@ -75,7 +75,7 @@ async fn the_stronger_way_is_made_and_served_apart() {
     rig.settle().await;
     let ready = rig.karaoke.state_of(&song, ANYONE, None, strong).await.unwrap();
     assert_eq!((ready.state, ready.quality, ready.way), ("ready", "approximate", "quick-strong"), "{ready:?}");
-    assert!(ready.ways.iter().any(|w| w.id == "own" && !w.available && !w.reason.is_empty()));
+    assert!(ready.ways.iter().all(|w| w.id != "own" && w.available), "{ready:?}");
     // The normal way wasn't made by asking for the stronger one.
     assert_eq!(rig.karaoke.state(&song, ANYONE, None).await.unwrap().reason, "not-made");
     let music = rig.karaoke.stem_file_of(&song, "instrumental", strong).await.unwrap().unwrap();

@@ -1237,14 +1237,16 @@ export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (strin
 
 export type BrowseDisc = 'movie' | 'tv' | 'music' | (string & {})
 
-/** title is by name. added, newest, rating and quality (the size of the picture) put the most first. */
-export type BrowseOrder = 'title' | 'added' | 'newest' | 'oldest' | 'rating' | 'quality' | 'shuffle' | (string & {})
+/** title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest. */
+export type BrowseOrder = 'title' | 'added' | 'newest' | 'oldest' | 'rating' | 'quality' | 'shuffle' | 'relevance' | (string & {})
 
 export type BrandKind = 'studio' | 'network' | (string & {})
 
 export interface BrowsePage {
   items: Item[]
   total: number
+  /** Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset. */
+  offset?: number
 }
 
 export interface BrowseValue {
@@ -2936,6 +2938,8 @@ export interface Item {
   addedAt: string
   progress?: Progress
   pictures?: Pictures
+  /** true when the server painted the title into the poster, so that the name is not written again below it. Left out otherwise. */
+  posterTitled?: boolean
   /** The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some. */
   attached?: Attached[]
   attachedTo?: AttachedTo
@@ -10749,6 +10753,8 @@ export interface BrowseTitlesQuery {
   /** 120 when left out. */
   limit?: number
   offset?: number
+  /** One letter, a to z, or # for what doesn't start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer's offset says where it began. */
+  startsAt?: string
 }
 
 /** What `getBrowseFilters` can be asked. */
@@ -11686,6 +11692,8 @@ export interface ResetMenuPersonalQuery {
 /** What `getSectionItems` can be asked. */
 export interface GetSectionItemsQuery {
   cursor?: number
+  /** One letter, a to z, or # for what doesn't start with a letter. Used instead of cursor, in a grid that is in order of name (400 otherwise): the items from the first title of that letter, else of the next one after it, or from the end. The answer then says replace, its cursor is where these items begin (ask with a smaller cursor for those before), and its next is where those after them are. */
+  startsAt?: string
   season?: string
   item?: string
   show?: string

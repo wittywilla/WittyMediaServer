@@ -87,12 +87,10 @@ pub(crate) fn respelled(c: &Connection, typed: &str) -> Result<Option<Respelled>
 /// The words of the index closest to this one, those of the most titles first. Empty when none is close enough.
 fn alike(c: &Connection, word: &str) -> Result<Vec<String>, rusqlite::Error> {
     // A view of the index's own words, made where only this connection sees it.
-    c.execute_batch(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_words USING fts5vocab(main, items_search, row)",
-    )?;
+    c.execute_batch("CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_words USING fts5vocab(main, items_search, row)")?;
     let (letters, slack) = (word.chars().count(), slack(word));
     let mut read = c.prepare_cached("SELECT term, doc FROM temp.search_words WHERE length(term) BETWEEN ?1 AND ?2")?;
-    let mut rows = read.query([letters - slack, letters + slack])?;
+    let mut rows = read.query([letters - slack, letters + slack].map(|n| i64::try_from(n).unwrap_or(i64::MAX)))?;
     let mut found: Vec<(usize, i64, String)> = Vec::new();
     let mut closest = slack;
     while let Some(row) = rows.next()? {

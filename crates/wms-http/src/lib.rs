@@ -799,9 +799,7 @@ impl App {
         let site = api::site(request.headers(), secure);
         let asks = request.headers().get(http::header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
         let preview = match request.extensions().get::<gate::Sender>() {
-            Some(from) => {
-                self.share_preview(from.0.address, secret, site.as_deref(), asks.unwrap_or_default()).await
-            }
+            Some(from) => self.share_preview(from.0.address, secret, site.as_deref(), asks.unwrap_or_default()).await,
             None => None,
         };
         Some(pages::share_page(&page, preview.as_ref()))

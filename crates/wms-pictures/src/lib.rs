@@ -51,6 +51,7 @@ pub use stale::{ARTWORK_EXTS, FileState, StaleArt, decide_stale_art, find_art, i
 pub use svg::{SVG_CSP, SvgError, sanitize_svg, svg_size};
 pub use thumbs::{SmallCopy, Thumbnailer, fit_width, small_copy, small_copy_name, thumb_key};
 pub use titleposter::{
-    NoPoster, PosterFallback, TitlePoster, has_painted_title, hue_of, is_made_poster, made_poster_name, render_title_poster,
+    NoPoster, PosterFallback, TitlePoster, has_painted_title, hue_of, is_made_poster, made_poster_name,
+    render_title_poster,
 };
 pub use widths::{MAX_WIDTH, Rounding, THUMB_WIDTHS, snap_width};

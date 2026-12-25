@@ -73,7 +73,12 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
       if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }) }
       return
     }
-    if (!moreOf(grid) || want.pages >= MAX_PAGES) { setWant(null); return }
+    if (!moreOf(grid) || want.pages >= MAX_PAGES) {
+      // Say so rather than stopping in silence: nothing under the letter, or too far down to fetch.
+      toast(moreOf(grid) ? t('{letter} is too far down to jump to. Search finds it.', { letter: want.letter }) : t('No titles under {letter}', { letter: want.letter }))
+      setWant(null)
+      return
+    }
     moved.current = true
     setWant({ ...want, pages: want.pages + 1 })
     page.more(want.grid)

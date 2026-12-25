@@ -19,7 +19,7 @@ import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePl
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { MoreFilters, SHELVED } from './MoreFilters'
+import { MoreFilters, SHELVED, type BarFilter } from './MoreFilters'
 import { PageSkeleton } from './PageSkeleton'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -28,7 +28,7 @@ import { act as actOn } from '../../sdui/frame/act'
 import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
-import { firstOf } from '../../sdui/model'
+import { firstOf, ROW_FILTERS } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
@@ -569,7 +569,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
-      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
+      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} bar={((firstOf(doc.root, 'FilterBar')?.props as { fields?: BarFilter[] } | undefined)?.fields ?? []).filter((f) => !ROW_FILTERS.includes(f.id))} />}
       {inRow && customise}
       {manage}
     </div>

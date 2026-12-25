@@ -10,31 +10,13 @@
 
 /* The foot of a step. */
 .su-actions-go { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-left: auto; }
-.su-later { margin: var(--sp-5) 0 0; color: var(--fg-3); font-size: var(--text-sm); text-align: center; }
 /* A step's narrow form sits in the middle of the card, under its centred title; its labels and fields still read from
    the start (docs/DESIGN.md, Centring, #609). */
 .oobe-card :is(.su-form, .oobe-form, .su-net, .su-start-note) { margin-inline: auto; }
 .su-gap { margin-top: var(--sp-4); }
-.su-gap-under { margin-bottom: var(--sp-4); }
-.su-plain { list-style: none; margin: 0; padding: 0; }
 
 /* The first page: starting new, or bringing a backup back. */
-.su-starts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.su-start-note { max-width: 62ch; margin: 0 0 var(--sp-5); font-size: var(--text-sm); }
 .su-restore { width: 100%; display: grid; gap: var(--sp-3); margin-bottom: var(--sp-5); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); text-align: left; }
-
-/* One of a few, as cards. */
-.su-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--sp-3); }
-.su-cards.small { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-.su-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); justify-items: start; align-content: start; min-height: 3rem; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-2), background var(--dur-2); }
-.su-card:hover { border-color: var(--border-strong); }
-.su-card.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.su-card b { padding-right: var(--sp-6); font-size: var(--text-base); }
-.su-card-text { color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-snug); }
-.su-card-mark { position: absolute; top: var(--sp-3); right: var(--sp-3); z-index: 1; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 2px solid var(--control-line); border-radius: 50%; background: var(--bg-2); color: var(--accent-text); }
-.su-card.on .su-card-mark { border-color: var(--accent); }
-.su-card .oobe-theme-pic, .su-card .oobe-choice-pic, .su-card .layout-pic, .su-card .layout-thumb { width: 100%; margin: 0; }
-.oobe .su-card .layout-thumb { min-inline-size: 0; }
 
 /* A yes or no as a whole row. */
 .su-tick { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; min-height: 3rem; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); font: inherit; text-align: start; cursor: pointer; transition: border-color var(--dur-2), background var(--dur-2); }
@@ -44,27 +26,16 @@
 .su-tick.off:hover { border-color: var(--border); }
 .su-tick-box { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 2px solid var(--control-line); border-radius: var(--r-xs); background: var(--bg-2); color: var(--accent-text); }
 .su-tick.on .su-tick-box { border-color: var(--accent); }
-.su-tick-switch { pointer-events: none; display: block; margin-top: 2px; }
-.su-tick-ic { flex: none; }
-.su-tick-ic svg { display: block; width: 1.5rem; height: 1.5rem; color: var(--fg-3); }
-.su-module-icon { display: block; width: 2.5rem; height: 2.5rem; border-radius: 22%; }
-.su-tick.on .su-tick-ic svg { color: var(--accent-text); }
 .su-tick-words { flex: 1; min-width: 0; display: grid; gap: var(--sp-1); }
 .su-tick-words b { font-size: var(--text-md); font-weight: 600; line-height: var(--leading-snug); }
 .su-tick-text { color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-snug); }
 .su-tick-words small { color: var(--fg-3); font-size: var(--text-xs); line-height: var(--leading-snug); }
 .su-tick.on .su-tick-words small { color: var(--fg-2); }
-
-.su-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--sp-3); }
 .su-ticks { display: grid; gap: var(--sp-2); }
 .su-ticks .su-tick-words b { font-weight: 400; }
 
 /* The account page. */
 .su-form { max-width: 34rem; gap: var(--sp-4); }
-.su-ack { display: grid; gap: var(--sp-2); }
-.su-ack .su-tick-words b { font-weight: 400; font-size: var(--text-sm); }
-.su-ack.wrong .su-tick { border-color: var(--danger); }
-.su-ack a { justify-self: start; display: inline-flex; align-items: center; min-height: 1.5rem; color: var(--accent-text); font-size: var(--text-sm); text-decoration: underline; }
 
 /* Where the setup code is. */
 .su-where { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-body); }
@@ -72,50 +43,18 @@
 .su-where p:last-child { margin: var(--sp-2) 0 0; }
 .su-where ul { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
 .su-where b { color: var(--fg); }
-.su-where code, .su-ways code, .oobe-next-card code { overflow-wrap: anywhere; }
-
-/* Consents. */
-.su-consent { padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
-.su-consent .set-consent { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-2); color: var(--fg-2); font-size: var(--text-md); line-height: var(--leading-body); }
-.su-consent .set-consent a { color: var(--accent-text); }
-.su-consent .su-tick { background: var(--bg-2); }
-.su-consent .su-tick.on { background: var(--accent-soft); }
-.su-consent-go { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-4); }
-.su-keybox { display: grid; gap: var(--sp-2); justify-items: start; margin-bottom: var(--sp-4); }
-.su-keybox .ui-field { width: 100%; }
-
-/* Modules being installed. */
-.su-going { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.su-going li { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); }
-.su-going li.done { border-color: var(--ok); }
-.su-going li.failed { border-color: var(--danger); }
-.su-going-mark { flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-top: 1px; }
-.su-going li.done .su-going-mark { color: var(--ok); }
-.su-going li.failed .su-going-mark { color: var(--danger); }
-.su-spin { width: 1.125rem; height: 1.125rem; border-width: 2px; }
-.su-going-words { flex: 1; min-width: 0; display: grid; gap: var(--sp-1); font-size: var(--text-sm); }
-.su-going-words > b { font-size: var(--text-md); }
-.su-going-why { color: var(--fg-2); line-height: var(--leading-snug); }
+.su-where code, .su-ways code { overflow-wrap: anywhere; }
 
 /* The ways forward from a share on another machine. */
 .su-ways { margin: var(--sp-2) 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-2); }
-.su-para { margin: var(--sp-2) 0 0; }
-
-/* What setup left behind. */
-.su-summary { list-style: none; width: fit-content; max-width: 100%; margin: 0 auto var(--sp-5); padding: 0; display: grid; gap: var(--sp-2); text-align: left; color: var(--fg-2); font-size: var(--text-md); }
-.su-summary li { display: flex; align-items: flex-start; gap: var(--sp-2); }
-.su-summary svg { flex: none; margin-top: 2px; color: var(--fg-3); }
-.su-summary li.on svg { color: var(--ok); }
-.su-summary span { display: grid; min-width: 0; }
-.su-summary small { color: var(--fg-3); font-size: var(--text-xs); }
 
 /* A phone: the buttons at the foot stack, the main one first, each the width of the page. */
 @media (max-width: 600px) {
   .su-actions { flex-direction: column-reverse; align-items: stretch; }
   .su-actions-go { flex-direction: column-reverse; align-items: stretch; margin-left: 0; }
-  .su-actions .btn, .su-starts .btn, .oobe-finish .btn { width: 100%; }
+  .su-actions .btn { width: 100%; }
   .su-actions > span:empty { display: none; }
-  .su-going li, .su-tick { padding: var(--sp-3); }
+  .su-tick { padding: var(--sp-3); }
 }
 
 /* Across the room: wider, as the words are bigger, and nothing a remote lands on is small. */
@@ -123,46 +62,21 @@ html.ten-foot .oobe-shell, html.using-controller .oobe-shell { width: min(76rem,
 html.ten-foot .su-card-main button.btn, html.using-controller .su-card-main button.btn { min-height: 3rem; }
 html.ten-foot .su-card-main .input, html.ten-foot .su-card-main .select, html.using-controller .su-card-main .input, html.using-controller .su-card-main .select { min-height: 3rem; }
 html.ten-foot .su-card-main .seg button, html.using-controller .su-card-main .seg button { min-height: 3rem; }
-html.ten-foot .su-ack a, html.using-controller .su-ack a, html.ten-foot .op-head, html.using-controller .op-head { min-height: 3rem; display: inline-flex; align-items: center; }
-
-/* The games folder panel says what it promises, first. */
-.su-games-line { margin: 0 0 var(--sp-4); font-size: var(--text-base); font-weight: 600; color: var(--fg); }
 
 /* Something most people can skip, closed until it's wanted. */
 .su-more { margin-top: var(--sp-5); }
 .su-more summary { min-height: 2.75rem; display: flex; align-items: center; gap: var(--sp-2); font-weight: 600; font-size: var(--text-md); cursor: pointer; }
 .su-more[open] summary { margin-bottom: var(--sp-3); }
 
-/* A step's Customize dialog: its parts folded, one under another, each opened when it's wanted. */
-.su-customize .su-customize-body { display: grid; gap: var(--sp-2); max-height: min(70vh, 46rem); overflow-y: auto; padding-right: var(--sp-1); }
-.su-option { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); }
-.su-option > summary { list-style: none; min-height: 3rem; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); cursor: pointer; border-radius: inherit; }
-.su-option > summary::-webkit-details-marker { display: none; }
-.su-option-words { display: grid; gap: 2px; }
-.su-option-words small { color: var(--fg-2); font-size: var(--text-sm); }
-.su-option > summary svg { flex: none; transition: transform var(--dur-2); }
-.su-option[open] > summary svg { transform: rotate(180deg); }
-.su-option-body { padding: 0 var(--sp-4) var(--sp-4); }
-.su-option-body > :first-child { margin-top: 0; }
-html.ten-foot .su-option > summary, html.using-controller .su-option > summary { min-height: 3.5rem; }
-
 /* A plain button on a raised panel would melt into it. */
 :is(.oobe-lib, .oobe-name, .su-consent, .su-restore, .oobe-provider, .oobe-next-card, .oobe-locked-item) .btn:not(.primary, .ghost, .danger) { background: var(--bg-4); border-color: var(--border-strong); }
-.oobe-lib .game-bios-hint { margin: 0 0 var(--sp-4); }
-.oobe-lib .field-row + .oobe-hint { margin-top: var(--sp-2); }
 
 @media (max-width: 600px), (pointer: coarse) { .su-card-main .seg button { min-height: 2.75rem; } }
 .su-more summary svg { transition: transform var(--dur-2); }
 .su-more[open] summary svg { transform: rotate(180deg); }
 
 /* On a phone, what's pressed is big enough for a thumb. */
-@media (max-width: 600px), (pointer: coarse) {
-  .su-ack a, .oobe .op-head { min-height: 2.75rem; }
-  .oobe-next-card .btn.sm, .oobe-hint .btn.sm { min-height: 2.75rem; }
-}
 .su-progress-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); font-size: var(--text-sm); }
-.su-port { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--fg-2); }
-.oobe-next-card .port-setting { justify-self: stretch; }
 
 /* ---- the fourteen steps (docs/design-2, OF_*): a list of steps beside the page, which wears the look and theme being tried ---- */
 .oobe .oobe-shell { width: min(78rem, 100%); }
@@ -171,7 +85,7 @@ html.ten-foot .su-option > summary, html.using-controller .su-option > summary {
 .oobe .oobe-head .brand .brand-badge, .oobe-head .brand img.brand-mark { inline-size: 40px; block-size: 40px; }
 .oobe .oobe-head .su-progress { flex: 1 1 20rem; max-width: 32rem; }
 .su-progress-words { text-transform: uppercase; letter-spacing: .08em; font-size: var(--text-xs); color: var(--accent-text); }
-.su-where-name, .su-where-page { color: var(--fg-2); }
+.su-where-name { color: var(--fg-2); }
 .oobe-body { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
 .oobe-steps { position: sticky; top: var(--sp-4); }
 .oobe-steps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -188,114 +102,11 @@ html.ten-foot .su-option > summary, html.using-controller .su-option > summary {
 .oobe-col { min-width: 0; display: grid; gap: var(--sp-3); }
 /* While modules are installing or installed, the step has its own Continue: no second way out under it. */
 @media (max-width: 900px) { .oobe-body { grid-template-columns: 1fr; } .oobe-steps { display: none; } }
-.su-req { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr); gap: var(--sp-3); align-items: center; margin-top: var(--sp-3); }
-@media (max-width: 700px) { .su-req { grid-template-columns: 1fr; } }
 
 /* The look being tried, drawn for each kind of device (Look.tsx). */
-.su-look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-5); align-items: start; }
-@media (max-width: 1100px) { .su-look { grid-template-columns: 1fr; } }
 /* On a narrow screen the preview comes first, so the page isn't a column of cards before anything is shown. */
-@media (max-width: 1100px) { .su-look-first-view .su-look-view { order: -1; position: static; } }
-.su-look-view { display: grid; gap: var(--sp-3); position: sticky; top: var(--sp-4); }
 .lp { display: grid; border-radius: var(--r-lg); overflow: hidden; background: var(--lp-bg); box-shadow: 0 0 0 1px var(--border-strong); aspect-ratio: 16 / 10; }
-.lp-phone { aspect-ratio: 9 / 16; max-block-size: 26rem; inline-size: 14rem; justify-self: center; }
-.lp-tv, .lp-headset { aspect-ratio: 16 / 9; }
-.lp-headset { border-radius: var(--r-xl); }
-.lp.nav-side { grid-template-columns: 22% 1fr; }
-.lp.nav-top { grid-template-rows: auto minmax(0, 1fr); }
-.lp.nav-bottom { grid-template-rows: minmax(0, 1fr) auto; }
-.lp.nav-bottom .lp-nav { order: 2; }
-.lp-nav { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--lp-surface); font-size: var(--text-xs); }
-.lp.nav-side .lp-nav { flex-direction: column; align-items: flex-start; padding: var(--sp-3); }
-.lp-nav .brand { margin: 0; padding: 0; min-height: 0; font-size: var(--text-xs); }
-.lp-nav .brand-name { color: var(--lp-fg, var(--fg)); } /* the look's own colours (Look.tsx previewInk) */
-.lp-nav .brand-name b { color: var(--lp-brand, var(--brand-accent)); }
-.lp-nav i { inline-size: 24px; block-size: 6px; border-radius: var(--r-full); background: var(--fg-3); }
-.lp.nav-side .lp-nav i { inline-size: 70%; }
-.lp-nav i.on { background: var(--lp-accent); }
-.lp-page { padding: var(--sp-3); display: grid; align-content: start; gap: var(--sp-3); min-width: 0; min-height: 0; overflow: hidden; }
-/* VR: a wide, short window, so Home is drawn smaller to fit above its menu. */
-.lp-headset .lp-page { padding: var(--sp-2); gap: var(--sp-2); }
-.lp-headset .lp-hero { padding: var(--sp-2) var(--sp-3); }
-.lp-headset .lp-hero span { display: none; }
-.lp-headset .lp-row i { max-block-size: 3.2rem; }
-.lp-headset .lp-tiles i { min-block-size: 4.5rem; }
-.lp-headset .lp-nav { justify-content: center; border-radius: var(--r-full); margin: 0 auto var(--sp-2); }
-.lp-hero { display: grid; gap: 4px; padding: var(--sp-3); border-radius: var(--r-md); background: linear-gradient(120deg, var(--lp-accent), var(--lp-surface)); font-size: var(--text-2xs); color: var(--on-image); }
-.lp-hero b { font-size: var(--text-md); }
-.lp-hero em { justify-self: start; font-style: normal; font-weight: 700; padding: 2px 10px; border-radius: var(--r-full); background: var(--lp-accent); color: var(--accent-fg); }
-.lp-row { display: flex; gap: var(--sp-2); }
-.lp-row i { flex: 1; aspect-ratio: 2 / 3; max-block-size: 5rem; border-radius: var(--r-sm); background: linear-gradient(160deg, var(--lp-accent), var(--lp-surface)); }
-.lp.nav-none { grid-template-rows: 1fr; }
-.lp-hero.small { padding: var(--sp-2) var(--sp-3); grid-auto-flow: column; justify-content: space-between; align-items: center; }
-.lp-row.c-landscape i, .lp-row.c-plate i { aspect-ratio: 16 / 9; }
-.lp-row.c-block i, .lp-row.c-logo i { aspect-ratio: 1; }
-/* Marquee: one poster large in the middle, its neighbours smaller, the title under it. */
-.lp.home-carousel .lp-page { align-content: center; }
-.lp-carousel { display: grid; grid-template-columns: 1fr 1.2fr 2fr 1.2fr 1fr; align-items: center; gap: var(--sp-2); }
-.lp-carousel i { aspect-ratio: 2 / 3; border-radius: var(--r-sm); background: linear-gradient(160deg, var(--lp-accent), var(--lp-surface)); opacity: .55; }
-.lp-carousel i.on { opacity: 1; box-shadow: 0 0 0 2px var(--lp-accent), var(--shadow); }
-.lp-carousel b { grid-column: 1 / -1; justify-self: center; font-size: var(--text-sm); color: var(--fg); }
-/* Big picture: three large tiles with their names, easy to see from across a room. */
-.lp.home-tiles .lp-page { align-content: stretch; }
-.lp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); }
-.lp-tiles i { display: grid; align-items: end; min-block-size: 7rem; padding: var(--sp-2); border-radius: var(--r-md); background: linear-gradient(160deg, var(--lp-accent), var(--lp-surface)); font-style: normal; }
-.lp-tiles i.on { box-shadow: 0 0 0 3px var(--fg); }
-.lp-tiles span { font-size: var(--text-md); font-weight: 700; color: var(--on-image); }
-/* Compact and the cross menu: dense rows. */
-.lp-list { display: grid; gap: 4px; }
-.lp-list p { display: grid; grid-template-columns: 1.6rem 1fr auto; align-items: center; gap: var(--sp-2); margin: 0; padding: 4px var(--sp-2); border-radius: var(--r-sm); background: var(--lp-surface); }
-.lp-list p.on { box-shadow: inset 3px 0 0 var(--lp-accent); }
-.lp-list p i { block-size: 1rem; border-radius: var(--r-xs); background: linear-gradient(160deg, var(--lp-accent), var(--lp-surface)); }
-.lp-list p b { block-size: 6px; inline-size: 70%; border-radius: var(--r-full); background: var(--fg-2); }
-.lp-list p em { block-size: 6px; inline-size: 2rem; border-radius: var(--r-full); background: var(--fg-3); }
-.lp-cross { display: grid; gap: var(--sp-3); }
-.lp-cross-bar { display: flex; justify-content: center; gap: var(--sp-4); }
-.lp-cross-bar i { inline-size: 1.4rem; block-size: 1.4rem; border-radius: 50%; background: var(--fg-3); }
-.lp-cross-bar i.on { background: var(--lp-accent); transform: scale(1.25); }
-/* Dashboard: widgets in a grid. */
-.lp-widgets { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
-.lp-widgets i { min-block-size: 3.2rem; border-radius: var(--r-md); background: linear-gradient(160deg, var(--lp-accent), var(--lp-surface)); }
-.lp-widgets i.wide { grid-column: span 2; }
-/* A step that isn't there yet is quieter, in --fg-3, which every theme keeps readable (not faded, which wasn't). */
-.su-twostep { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
-.su-twostep .ui-field { grid-column: 1 / -1; max-inline-size: 16rem; }
-.su-twostep ol { margin: 0; padding-inline-start: var(--sp-5); display: grid; gap: var(--sp-2); font-size: var(--text-md); }
-.su-twostep code, .rem-recovery code { font-family: var(--font-mono, monospace); }
-.rem-recovery ul { columns: 2; list-style: none; padding: 0; margin: var(--sp-3) 0; }
-@media (max-width: 700px) { .su-twostep { grid-template-columns: 1fr; } }
-.su-net { display: grid; gap: var(--sp-3); max-inline-size: 38rem; }
-.su-https { margin: 0; font-size: var(--text-md); color: var(--fg-2); }
-.su-https b { color: var(--fg); }
-
-/* The looks to choose from: each at least 160 px wide, two across on a phone, the chosen one ringed. */
-.su-look .su-cards.small { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-@media (max-width: 600px) { .su-look .su-cards.small { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.su-look .su-card.on { box-shadow: 0 0 0 3px var(--accent); }
-.su-look .su-card .lt { inline-size: 100%; block-size: auto; border-radius: var(--r-md); }
-
-/* WittyTV's look on the Look step: its own cards and a large picture of the guide. */
-.su-tv-lead { margin: 0 0 var(--sp-3); color: var(--fg-2); max-inline-size: 60ch; }
-.su-tv .su-card .ctv-pic { width: 100%; }
-.su-tv-big .ctv-pic { width: 100%; border-radius: var(--r-lg); box-shadow: 0 0 0 1px var(--border-strong); }
-.su-tv-note { margin: 0; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); font-size: var(--text-sm); color: var(--fg-2); }
-.su-tv-note b { color: var(--fg); }
-/* A phone is narrow: Big picture's tiles stack, and the carousel shows three. */
-.lp-phone .lp-tiles { grid-template-columns: 1fr; gap: var(--sp-2); }
-.lp-phone .lp-tiles i { min-block-size: 3.5rem; }
-.lp-phone .lp-carousel { grid-template-columns: 1fr 2.4fr 1fr; }
-.lp-phone .lp-carousel i:first-child, .lp-phone .lp-carousel i:nth-child(5) { display: none; }
-.lp-phone .lp-widgets { grid-template-columns: repeat(2, 1fr); }
-/* A TV is short for its width, and a banner Home has two rows: their posters are shorter so all of Home fits. */
-.lp-tv .lp-row i, .lp.home-banner .lp-row i { max-block-size: 3.2rem; }
-.lp-tv .lp-hero span { display: none; }
-/* VR and TV are short for their width: Marquee's posters are sized by height so the whole carousel shows. */
-.lp-headset .lp-carousel, .lp-tv .lp-carousel { grid-template-columns: repeat(5, auto); justify-content: center; }
-.lp-headset .lp-carousel i, .lp-tv .lp-carousel i { block-size: 3.4rem; inline-size: auto; }
-.lp-headset .lp-carousel i.on, .lp-tv .lp-carousel i.on { block-size: 5.2rem; }
 /* Choose colours: the chosen layout large, in the theme being tried, above the themes drawn in it. */
-/* Welcome's foot: Back to the language and time zone screen, and what it chose. */
-.su-chosen-locale { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-5); font-size: var(--text-sm); }
 
 /* The voice removal ways on the Karaoke voices page, padded like the other rounded setup panels. Two classes, because
    settings.css loads after this file and its .set-card has no padding (#513). */
@@ -303,30 +114,8 @@ html.ten-foot .su-option > summary, html.using-controller .su-option > summary {
 .set-card.su-logos { padding: var(--sp-3) var(--sp-4); }
 /* A link in a sentence is told from the words around it by more than its place. */
 .oobe :is(p, li) > a:not(.btn) { color: var(--accent-text, var(--accent)); text-decoration: underline; }
-
-/* Welcome: the language with its Customize button beside it, the same width as the buttons below. */
-.su-welcome-locale { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; margin: var(--sp-4) auto 0; max-inline-size: 30rem; text-align: start; }
-.su-welcome-locale > .ui-field { flex: 1 1 16rem; margin: 0; }
 /* Buttons side by side that wrap on a phone. */
 .su-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
-/* Connect a device, in a dialog of its own: the dialog has the title, so the card's own heading and frame go. */
-.su-connect .cd { border: 0; background: none; box-shadow: none; padding: 0; }
-.su-connect .cd > h2:first-child { display: none; }
-/* A key saved already (#534): the provider says so, with Change, instead of asking again. */
-.oobe-provider .op-head-static { cursor: default; }
-.oobe-provider .op-saved { margin-top: var(--sp-2); }
-
-/* The server's address on the last page (#536): always there, with Copy, and a QR code when other devices can open it. */
-.su-address { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); justify-self: stretch; }
-.su-address-text { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); flex: 1 1 14rem; min-width: 0; }
-.su-address-text small { flex-basis: 100%; overflow-wrap: anywhere; }
-.su-address-url { font-size: var(--text-md); font-weight: 600; padding: 4px 8px; border-radius: var(--r-sm); background: var(--bg-2); border: 1px solid var(--border); overflow-wrap: anywhere; }
-.su-address .qr { inline-size: 8.5rem; block-size: 8.5rem; flex: none; border-radius: var(--r-sm); }
-.su-address .qr-paper { fill: #ffffff; } /* design-ok: a QR code is dark on light whatever the theme, as cameras read nothing else */
-.su-address .qr-ink { fill: #000000; } /* design-ok: as above */
-html.tv-mode .su-address .qr { inline-size: 11rem; block-size: 11rem; }
-/* Short names in a sentence (listen, -listen, WMS_LISTEN) break between words, not inside them. */
-.oobe-next-card span code { overflow-wrap: normal; white-space: nowrap; }
 /* #550: the step's words wrap within their own space, so Help with setup stays at the end of the line on every page;
    and the fields of a form have room between them, a tick box included. */
 .su-progress-line .su-progress-words { flex: 1 1 18rem; min-width: 0; }
@@ -343,52 +132,8 @@ html.tv-mode .su-address .qr { inline-size: 11rem; block-size: 11rem; }
 .oobe-card .su-tick.plain { border-color: transparent; background: none; padding-inline: 0; min-height: 2.75rem; align-items: center; }
 .oobe-card .su-tick.plain:hover { border-color: transparent; }
 .oobe-card .su-tick.plain.on { background: none; }
-.oobe-card .su-customize-btn { gap: var(--sp-2); color: var(--fg-2); }
-.oobe-card .su-customize-btn svg { color: var(--accent-text); }
-
-/* Welcome: language, the two ways in and a backup share one column. */
-.oobe-card .su-welcome-locale { max-inline-size: 25rem; width: 100%; margin-top: var(--sp-5); }
-.oobe-card .su-welcome-locale > .ui-field { flex: 1 1 10rem; }
-.oobe-card .su-starts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); max-inline-size: 25rem; width: 100%; margin: var(--sp-4) auto var(--sp-3); }
-.oobe-card .su-starts .btn { width: 100%; justify-content: center; }
-.oobe-card .oobe-welcome .su-start-note { margin: 0 0 var(--sp-2); text-align: center; }
-.oobe-card .oobe-perks { margin-top: var(--sp-6); }
 /* On a phone the language takes the line and Customize the next, as wide as the buttons under it, not hanging at the
    start of a centred column. */
-@media (max-width: 600px) { .oobe-card .su-starts { grid-template-columns: 1fr; } .oobe-card .su-welcome-locale > :not(.ui-field) { flex: 1 1 100%; justify-content: center; } }
-
-/* Modules: the shelves flow in two columns, each shelf kept whole. */
-.oobe-card .oobe-mod-groups { display: block; columns: 2 19rem; column-gap: var(--sp-6); }
-.oobe-card .oobe-mod-groups > section { break-inside: avoid; margin-bottom: var(--sp-5); }
-.oobe-card .oobe-mod-groups .su-mods { grid-template-columns: minmax(0, 1fr); }
-
-/* Your media: compact kind cards, the picture beside the name. */
-.oobe-card .oobe-types { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--sp-2); }
-.oobe-card .oobe-type { grid-template-columns: auto 1fr; column-gap: var(--sp-3); row-gap: var(--sp-1); align-items: center; padding: var(--sp-3) var(--sp-4); }
-.oobe-card .oobe-type .muted { grid-column: 1 / -1; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.oobe-card .oobe-type-groups { gap: var(--sp-4); }
 
 /* Look: the looks three across (two on a phone), the preview stays in view beside them. */
-.oobe-card .su-look { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.oobe-card .su-look .su-cards.small { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
-.oobe-card .su-look .su-card { padding: var(--sp-2); }
-.oobe-card .su-look .su-card b { padding-right: var(--sp-5); font-size: var(--text-sm); }
-.oobe-card .su-look .su-card .su-card-text { font-size: var(--text-xs); }
-@media (max-width: 1100px) { .oobe-card .su-look { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .oobe-card .su-look .su-cards.small { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-/* Finish: a small badge, a tidy summary, three cards of one height with their buttons level. */
-.oobe-card .oobe-check { width: 56px; height: 56px; margin: 0 auto var(--sp-3); }
-.oobe-card .oobe-done .su-summary { margin-bottom: var(--sp-6); }
-.oobe-card .oobe-next { margin-top: 0; }
-.oobe-card .oobe-next-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
-.oobe-card .oobe-next-card > :last-child { margin-top: auto; }
-.oobe-card .oobe-next-card > .su-tick { margin-top: 0; }
-.oobe-card .oobe-next-card .su-tick { border: 0; background: none; padding: 0; }
-.oobe-card .oobe-next-card .su-tick:hover { border: 0; }
-.oobe-card .oobe-actions.oobe-finish { gap: var(--sp-3); }
-
-.oobe-card .su-address-text { flex-wrap: wrap; gap: var(--sp-2); }
-.oobe-card .su-address-url { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
-.oobe-card .su-address-text small { flex-basis: 100%; }
 @media (max-width: 600px) { .oobe-card .su-actions .btn { width: 100%; justify-content: center; } .oobe-card .su-actions-go { width: 100%; } }

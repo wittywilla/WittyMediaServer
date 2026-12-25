@@ -5,7 +5,7 @@
 
 const MB: u64 = 1 << 20;
 
-/// The whole file.
+/// The whole file, `saves/` not counted.
 pub const MAX_FILE: u64 = 64 * MB;
 /// All members together, unpacked.
 pub const MAX_UNPACKED: u64 = 128 * MB;
@@ -30,9 +30,9 @@ pub const MAX_FINGERPRINT: u64 = MB;
 /// `signature.json`.
 pub const MAX_SIGNATURE: u64 = 64 << 10;
 /// One member in `saves/`.
-pub const MAX_SAVE: u64 = 8 * MB;
+pub const MAX_SAVE: u64 = 96 * MB;
 /// All of `saves/`.
-pub const MAX_SAVES: u64 = 32 * MB;
+pub const MAX_SAVES: u64 = 96 * MB;
 /// Any other member.
 pub const MAX_OTHER: u64 = 4 * MB;
 /// All other members together.

@@ -338,5 +338,5 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
   .dp[data-remote-up] .dp-stage, .dp[data-remote-up] :is(.dp-top, .dp-bottom) { bottom: 0; inset-inline: 0 min(46%, 21rem); }
   .dp[data-remote-up] .dp-bottom { top: auto; }
   .dp[data-remote-up] .dp-top { bottom: auto; }
-  .ap.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls) { inset-block-end: 0; inset-inline-end: auto; inline-size: calc(100% - min(46%, 21rem)); block-size: 100%; }
+  .ap.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls, .ap-wait, .ap-failed) { inset-block-end: 0; inset-inline-end: auto; inline-size: calc(100% - min(46%, 21rem)); block-size: 100%; }
 }

@@ -131,7 +131,7 @@
 
 /* WittyRemote as a sheet along the bottom (player/disc/Remote.tsx puts data-remote-up and --remote-space, the sheet's
    height, on the player, for the sheet only): the picture and the bar end where the sheet begins, so neither is under it. */
-.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls) { inset-block-end: var(--remote-space, 0); block-size: auto; }
+.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls, .ap-wait, .ap-failed) { inset-block-end: var(--remote-space, 0); block-size: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .ap-full :is(.ap-video, .ap-controls) { transition: inset-block-end var(--dur-2); }
   .ap-full .pb { transition: opacity var(--dur-2), inset-block-end var(--dur-2); } /* with the bar's own fade (bar/bar.css) */
@@ -156,3 +156,5 @@
   .ap-said > svg { display: block; inline-size: 1.25rem; block-size: 1.25rem; fill: currentColor; }
   .ap-said > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* While the picture is being got ready there is nothing to skip through: the spinner has the middle. */
+.ap:has(.ap-wait) .pbs-mid { visibility: hidden; }

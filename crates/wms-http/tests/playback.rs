@@ -441,14 +441,15 @@ async fn a_flash_movie_plays_as_itself_and_is_kept_like_any_film() {
     let ask = json!({ "device": device });
     let play = format!("/api/v2/items/{film}/playback");
 
-    // A library the child isn't given: there is no such title.
-    owner.set_limits(&kid.id, &Limits { library_ids: Some(Vec::new()), ..limits.clone() }).await.unwrap();
+    // A film with no rating isn't for a child's age rules: there is no such title.
+    owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let (status, refused) = post(&server, &play, token.expose(), &ask).await;
     assert_eq!(status.as_u16(), 404, "{refused}");
 
     let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
-    owner.set_limits(&kid.id, &Limits { time: Some(time), ..limits }).await.unwrap();
+    let limits = Limits { ages: None, kinds: None, time: Some(time), ..limits };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let (status, played) = post(&server, &play, token.expose(), &ask).await;
     assert_eq!(status.as_u16(), 200, "{played}");

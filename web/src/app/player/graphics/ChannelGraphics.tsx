@@ -87,7 +87,8 @@ export default function ChannelGraphics({ http, module, channel, video, behind, 
       for (const s of up) {
         if (drawn.current.has(s.id)) continue
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced'
-        const d = drawGraphic(box, s.graphic, { sec: s.sec, reduced, captions })
+        // A full card takes the whole player, whatever its shape; the rest sit on the picture.
+        const d = drawGraphic(s.graphic.kind === 'full' ? box.parentElement ?? box : box, s.graphic, { sec: s.sec, reduced, captions })
         // Joined part way through, its movement is part way too.
         if (!reduced) d.play(t - s.at)
         drawn.current.set(s.id, d)

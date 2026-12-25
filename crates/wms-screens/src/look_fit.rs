@@ -235,7 +235,10 @@ mod tests {
 
     #[test]
     fn big_pictures_tiles_are_one_to_a_row_on_a_phone() {
-        let one = vec![ws::Item { id: "1".into(), kind: "movie".into(), title: "A".into(), ..ws::Item::default() }];
+        // Only titles with a wide picture are drawn wide.
+        let images = [("backdrop".to_owned(), "/wide".to_owned())].into_iter().collect();
+        let film = ws::Item { id: "1".into(), kind: "movie".into(), title: "A".into(), images, ..ws::Item::default() };
+        let one = vec![film];
         let doc = rendered("bigpicture", "library-movies", one, true);
         let grid = found(&doc.root, &|n| n.component == "Grid").expect("a grid");
         assert_eq!(grid.props["columns"], 1);

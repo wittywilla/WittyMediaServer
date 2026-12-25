@@ -1677,12 +1677,15 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
     let me = person(&w, "owner").await;
     // The rows of the page, on either of its tabs.
     let rows = async |tab: &str| {
-        let page = me.page("activity", json!({"query": {"tab": tab}})).await;
+        let mut page = me.page("activity", json!({"query": {"tab": tab}})).await;
         let mut found = Vec::new();
-        let tabs = page["root"]["children"][0]["children"].as_array().unwrap();
-        let shown = tabs.iter().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}: {page}"));
+        let tabs = page["root"]["children"][0]["children"].as_array_mut().unwrap();
+        let shown = tabs.iter_mut().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}"));
+        // What ended last stands under what is running, and is told apart from it here.
+        let lists = shown["children"].as_array_mut().unwrap();
+        let lately = lists.iter().position(|l| l["id"] == "lately").map(|at| lists.remove(at));
         collect(shown, "Counting kites", &mut found);
-        (found, live(shown))
+        (found, live(shown), lately.map(|l| l.to_string()).unwrap_or_default())
     };
     let gate = std::sync::Arc::new(tokio::sync::Notify::new());
     let wait = std::sync::Arc::clone(&gate);
@@ -1722,6 +1725,7 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
         now = rows("now").await;
     }
     assert!(now.0.is_empty(), "it is over: {:?}", now.0);
+    assert!(now.2.contains("12 kites"), "a quiet server says what it did last: {}", now.2);
     let done = rows("history").await;
     assert_eq!(done.0[0]["subtitle"], "12 kites \u{b7} Just now");
     let canvas = me.page("canvas", json!({"item": w.ids.kite.to_string()})).await.to_string();

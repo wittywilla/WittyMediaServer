@@ -102,7 +102,7 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
     let all: serde_json::Value = serde_json::from_str(&all).unwrap();
     let named = |title: &str| {
         let items = all["items"].as_array().unwrap();
-        items.iter().find(|i| i["title"] == title).unwrap()["id"].as_str().unwrap().to_owned()
+        items.iter().find(|i| i["title"] == title).unwrap_or_else(|| panic!("no {title}: {all}"))["id"].as_str().unwrap().to_owned()
     };
     let (one, two) = (named("For all"), named("For grown-ups"));
 

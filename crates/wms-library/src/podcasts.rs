@@ -59,6 +59,8 @@ pub struct Podcast {
     pub episodes: i64,
     /// Those on the disk.
     pub kept: i64,
+    /// Its album in the library, which has its picture. None: it has no episode yet.
+    pub album: Option<i64>,
 }
 
 /// Where an episode comes from.
@@ -93,7 +95,8 @@ pub struct PodcastEpisode {
 
 const COLUMNS: &str = "p.id, p.library_id, p.url, p.title, p.author, p.description, p.keep, p.etag, p.modified,
     p.checked_at, p.failed, (SELECT count(*) FROM podcast_episodes e WHERE e.podcast_id = p.id),
-    (SELECT count(*) FROM podcast_episodes e JOIN media_files m ON m.item_id = e.item_id WHERE e.podcast_id = p.id)";
+    (SELECT count(*) FROM podcast_episodes e JOIN media_files m ON m.item_id = e.item_id WHERE e.podcast_id = p.id),
+    (SELECT i.parent_id FROM podcast_episodes e JOIN items i ON i.id = e.item_id WHERE e.podcast_id = p.id LIMIT 1)";
 
 fn podcast(r: &Row<'_>) -> Result<Podcast, wms_db::rusqlite::Error> {
     Ok(Podcast {
@@ -110,6 +113,7 @@ fn podcast(r: &Row<'_>) -> Result<Podcast, wms_db::rusqlite::Error> {
         failed: r.get(10)?,
         episodes: r.get(11)?,
         kept: r.get(12)?,
+        album: r.get(13)?,
     })
 }
 

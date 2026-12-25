@@ -258,7 +258,10 @@ impl LibrarySources {
                         ),
                     ]
                 }
-                "server.wishSuggest" => self.suggestions(ask, req.source.text("search")).await,
+                "server.wishSuggest" => {
+                    let all = crate::sources::merged(&req.source, &req.filter);
+                    self.suggestions(ask, all.text("search")).await
+                }
                 "server.wishesMine" => {
                     let mine = self.library.my_wishes(&ask.viewer).await.map_err(failed)?;
                     mine.iter().map(own).collect()

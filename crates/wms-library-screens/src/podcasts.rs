@@ -107,26 +107,40 @@ impl PodcastPages {
         let p = self.0.library.podcast(&ask.viewer, podcast).await.ok()?;
         let number = p.id.to_string();
         let mut s = Vec::new();
+        if let Some(cover) = cover(&p) {
+            // Beside its picture stands what it is; on a narrow screen, under it.
+            let picture = json!({"src": cover, "aspect": "1/1", "alt": isolate(&p.title)});
+            let about = section("what", "Stack", json!({"direction": "column", "gap": "m"}));
+            let mut head = section("head", "Split", json!({"ratio": "1:3", "gap": "l", "stackBelow": "medium"}));
+            head.children = vec![section("cover", "Image", picture), about];
+            s.push(head);
+        }
+        let mut what = Vec::new();
         if !p.author.is_empty() {
-            s.push(words("by", "caption", &isolate(&p.author)));
+            what.push(words("by", "caption", &isolate(&p.author)));
         }
         if !p.failed.is_empty() {
             let notice =
                 json!({"tone": "warning", "title": "The last look for new episodes didn't work", "text": p.failed});
-            s.push(section("failed", "Notice", notice));
+            what.push(section("failed", "Notice", notice));
         }
         if !p.description.is_empty() {
             let short: String = p.description.chars().take(600).collect();
             let more = if short.len() < p.description.len() { "\u{2026}" } else { "" };
-            s.push(words("about", "body", &isolate(&format!("{}{more}", short.trim_end()))));
+            what.push(words("about", "body", &isolate(&format!("{}{more}", short.trim_end()))));
         }
         let refresh = json!({"label": "Look for new episodes", "icon": "refresh", "variant": "secondary",
             "op": "podcast.refresh", "item": number});
         let stop = json!({"label": "Stop following", "variant": "danger", "op": "podcast.unfollow", "item": number,
             "confirm": "Episodes on the server's disk stay in the library. The others go. Stop following it?"});
         let buttons = vec![section("refresh", "Button", refresh), section("stop", "Button", stop)];
-        s.push(side_by_side("change", buttons));
-        s.push(form("keep", "podcast.keep", p.id, "Save", "keep"));
+        what.push(side_by_side("change", buttons));
+        match s.first_mut().and_then(|head| head.children.last_mut()) {
+            Some(about) => about.children = what,
+            None => s = what,
+        }
+        let keep = section("keep", "List", json!({"headingStyle": "plain"}));
+        s.push(asks(keep, "server.podcastForm", json!({"item": number, "part": "keep"})));
         s.push(list(
             "episodes",
             "Newest episodes",
@@ -136,6 +150,11 @@ impl PodcastPages {
         ));
         Some(page(id, &isolate(&p.title), "podcast", s))
     }
+}
+
+/// Where a podcast's picture is: its album's in the library.
+fn cover(p: &Podcast) -> Option<String> {
+    p.album.map(|album| format!("/api/v2/pictures/{album}-cover"))
 }
 
 fn followed(p: &Podcast) -> ws::Item {
@@ -151,12 +170,16 @@ fn followed(p: &Podcast) -> ws::Item {
         title: isolate(&p.title),
         subtitle: format!("{count}{kept}{failed}"),
         route: format!("/page/podcasts%2Fone%2F{}", p.id),
+        images: cover(p).map(|c| ("poster".to_owned(), c)).into_iter().collect(),
+        icon: "podcast".into(),
         ..ws::Item::default()
     }
 }
 
 fn found(n: usize, library: &str, known: &[Podcast], f: FoundPodcast) -> ws::Item {
-    let there = known.iter().find(|p| p.url == f.url);
+    // The directory may know its feed under another address.
+    let same = |p: &&Podcast| p.url == f.url || (p.title == f.title && p.author == f.author);
+    let there = known.iter().find(same);
     let mut row = ws::Item {
         id: format!("found-{n}"),
         kind: "view".into(),
@@ -174,41 +197,34 @@ fn found(n: usize, library: &str, known: &[Podcast], f: FoundPodcast) -> ws::Ite
         Some(p) => row.route = format!("/page/podcasts%2Fone%2F{}", p.id),
         None => {
             let follow = ws::Action::command("podcast.follow", library).with("library", library).with("url", f.url);
-            row.actions = vec![ws::ItemAction {
-                id: "follow".into(),
-                label: "Follow".into(),
-                icon: "plus".into(),
-                action: Some(follow),
-                ..ws::ItemAction::default()
-            }];
+            row.trailing = "Follow".into();
+            row.action = Some(follow);
         }
     }
     row
 }
 
+/// A day as it is read: 18 Dec 2026.
+fn day(written: &str) -> String {
+    let day = written.get(..10).and_then(|d| d.parse::<jiff::civil::Date>().ok());
+    day.map_or_else(|| written.to_owned(), |d| d.strftime("%-d %b %Y").to_string())
+}
+
+/// An episode, with a switch that has it on the server's disk or not.
 fn episode(e: &PodcastEpisode) -> ws::Item {
     let id = e.item.to_string();
     let minutes = e.runtime_ms.map(|ms| (ms / 60_000).max(1)).map(|m| format!("{m} min"));
     let kept = e.kept.then(|| "On the server's disk".to_owned());
-    let facts: Vec<String> = [e.released.clone(), minutes, kept].into_iter().flatten().collect();
-    let (op, label) = if e.kept {
-        ("episode.drop", "Take off the server's disk")
-    } else {
-        ("episode.keep", "Keep on the server's disk")
+    let facts: Vec<String> = [e.released.as_deref().map(day), minutes, kept].into_iter().flatten().collect();
+    let control = ws::Control {
+        kind: "switch".into(),
+        // Its own name: switches of one name on a page go together.
+        name: format!("kept-{id}"),
+        value: Some(e.kept.into()),
+        save: Some(ws::Action::command("episode.keep", id.clone())),
+        ..ws::Control::default()
     };
-    ws::Item {
-        id: format!("episode-{id}"),
-        kind: "view".into(),
-        title: isolate(&e.title),
-        subtitle: facts.join(" \u{b7} "),
-        actions: vec![ws::ItemAction {
-            id: "disk".into(),
-            label: label.into(),
-            action: Some(ws::Action::command(op, id)),
-            ..ws::ItemAction::default()
-        }],
-        ..ws::Item::default()
-    }
+    row(&format!("episode-{id}"), &isolate(&e.title), &facts.join(" \u{b7} "), control)
 }
 
 impl LibrarySources {
@@ -223,11 +239,13 @@ impl LibrarySources {
                     self.library.podcasts(&ask.viewer, item).await.map_err(failed)?.iter().map(followed).collect()
                 }
                 "server.podcastFind" => {
-                    let typed: String = req.source.text("search").trim().chars().take(100).collect();
+                    let all = crate::sources::merged(&req.source, &req.filter);
+                    let typed: String = all.text("search").trim().chars().take(100).collect();
                     match &self.podcasts {
                         Some(finder) if typed.chars().count() >= 2 => {
                             let known = self.library.podcasts(&ask.viewer, item).await.map_err(failed)?;
-                            let all = finder.find(ask.viewer.account.id, typed).await.into_iter().enumerate();
+                            let all = finder.find(ask.viewer.account.id, typed).await.map_err(SourceError::Said)?;
+                            let all = all.into_iter().enumerate();
                             all.map(|(n, f)| found(n, &item.to_string(), &known, f)).collect()
                         }
                         _ => Vec::new(),
@@ -245,9 +263,10 @@ impl LibrarySources {
                     if !choices.iter().any(|(n, _)| *n == own.0) {
                         choices.push((&own.0, &own.1));
                     }
-                    let help = "These play without the internet, and the older ones are cleared again. Any other \
-                                episode plays from the podcast's own site.";
-                    vec![row("keep", "Keep on the server's disk", help, select("keep", &own.0, &choices))]
+                    let mut control = select("keep", &own.0, &choices);
+                    control.save = Some(ws::Action::command("podcast.keep", item.to_string()));
+                    let help = "They play without the internet. Older ones are cleared again. Switch on any other below to keep it too.";
+                    vec![row("keep", "Keep on the server's disk", help, control)]
                 }
                 _ => {
                     let url = ws::Control {
@@ -306,7 +325,11 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             command("podcast.refresh", "Look for new episodes", "Looks at a podcast's feed now (item)."),
             command("podcast.keep", "Save", "Says how many of its newest episodes are kept on the disk (item, keep)."),
             command("podcast.unfollow", "Stop following", "Stops following a podcast (item)."),
-            command("episode.keep", "Keep on the server's disk", "Fetches an episode to the server's disk (item)."),
+            command(
+                "episode.keep",
+                "Keep on the server's disk",
+                "Fetches an episode to the server's disk (item), or takes it off (item, kept-<item>: false).",
+            ),
             command("episode.drop", "Take off the server's disk", "Removes an episode's file from the disk (item)."),
         ],
         ..ws::ModuleUi::default()

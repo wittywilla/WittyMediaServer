@@ -110,7 +110,7 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
     let (one, two) = (named("For all"), named("For grown-ups"));
 
     // It plays through the server, whole or a piece at a time.
-    let device = serde_json::json!({"containers": ["mp3"], "video": [], "audio": [{"codec": "mp3"}], "subtitles": [], "hls": true});
+    let device = serde_json::json!({"containers": [{"name": "mp3"}], "video": [], "audio": [{"codec": "mp3"}], "subtitles": [], "hls": true});
     let ask: PlaybackRequest = serde_json::from_value(serde_json::json!({ "device": device })).unwrap();
     let play = sam.start_playback(&one, &ask).await.unwrap();
     assert_eq!((play.mime_type.as_str(), play.runtime_ms), ("audio/mpeg", Some(600_000)));

@@ -22,7 +22,7 @@ purge_data() {
   # The names the server makes (crates/wms-update/src/uninstall/data.rs), and nothing else.
   for name in server.db server.db-wal server.db-shm server.lock instance.lock \
               instance.pid run statistics.json data-location.toml config.toml config.toml.part cache transcode logs \
-              crash diagnostics certs branding channel-logos clone-guides bumpers separator lyrics-corrections \
+              crash diagnostics certs branding channel-logos clone-guides bumpers read-aloud separator lyrics-corrections \
               modules module-data themes metadata setup-code.txt update-withdrawn.json restore-staged \
               restore-request.json restore-result.json repair-request.json repair-result.json \
               reset-request.json reset-result.json instance.json README.txt move-request.json move-result.json \

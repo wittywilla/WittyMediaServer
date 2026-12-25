@@ -3126,6 +3126,50 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, with_query(path(&["queue", "advance"])?, query)?, Some(body)).await
     }
 
+    /// What this profile can hear of a book or comic, its own first.
+    pub async fn list_read_alouds(&self, item_id: &str) -> Result<ReadAloudList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "read-aloud"])?, None::<&()>).await
+    }
+
+    /// Begin a book read aloud. Its sound is sent next, with sendReadAloudSound.
+    pub async fn begin_read_aloud(&self, item_id: &str, body: &ReadAloudEdit) -> Result<ReadAloud, Error> {
+        self.send(Method::POST, path(&["items", item_id, "read-aloud"])?, Some(body)).await
+    }
+
+    /// Change one of this profile's own. What isn't given stays.
+    pub async fn change_read_aloud(
+        &self,
+        item_id: &str,
+        read_aloud_id: &str,
+        body: &ReadAloudEdit,
+    ) -> Result<ReadAloud, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "read-aloud", read_aloud_id])?, Some(body)).await
+    }
+
+    /// Delete one with its sound.
+    pub async fn delete_read_aloud(&self, item_id: &str, read_aloud_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "read-aloud", read_aloud_id])?, None::<&()>).await
+    }
+
+    /// The sound, in pieces when a Range header asks for them.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_read_aloud_sound_path(&self, item_id: &str, read_aloud_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "read-aloud", read_aloud_id, "sound"])
+    }
+
+    /// Send the sound of one of this profile's own, once.
+    pub async fn send_read_aloud_sound(
+        &self,
+        item_id: &str,
+        read_aloud_id: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<ReadAloud, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "read-aloud", read_aloud_id, "sound"])?, content_type, body)
+            .await
+    }
+
     /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
     pub async fn get_remote_control(&self) -> Result<RemoteControlInfo, Error> {
         self.send(Method::GET, path(&["remote-control"])?, None::<&()>).await

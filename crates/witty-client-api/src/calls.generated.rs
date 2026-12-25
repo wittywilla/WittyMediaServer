@@ -2654,6 +2654,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["p2p", "relays", relay_id])?, None::<&()>).await
     }
 
+    /// Put one of the owner's WittyRelays before the others. Devices away are sent to it first.
+    pub async fn prefer_p2p_relay(&self, relay_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "relays", relay_id, "first"])?, None::<&()>).await
+    }
+
     /// The relay this server is for whoever has one of its codes, and how it is used now.
     pub async fn get_p2p_relay(&self) -> Result<P2pRelay, Error> {
         self.send(Method::GET, path(&["p2p", "relay"])?, None::<&()>).await

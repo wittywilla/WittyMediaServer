@@ -103,7 +103,9 @@ pub fn invite_addrs(addrs: &[String], own_relays: &[String]) -> Vec<String> {
     }
     // A device that has only one family finds its own, and QUIC is what a straight connection is made from most often.
     let best = |a: &String| (a.contains("/tcp/"), a.starts_with("/ip6/"));
-    mine.sort_by_key(best);
+    // In the owner's order: the one they put first is named first.
+    let place = |a: &String| own_relays.iter().position(|o| a.contains(o.as_str())).unwrap_or(usize::MAX);
+    mine.sort_by_key(|a| (best(a), place(a)));
     others.sort_by_key(best);
     mine.extend(others);
     let keep = MAX_LINK_ADDRS - mine.len().min(3);

@@ -8,6 +8,7 @@ use std::{net::SocketAddr, process::ExitCode};
 mod commands;
 mod library_host;
 mod module_host;
+mod public_relays;
 #[cfg(windows)]
 mod service;
 
@@ -364,6 +365,7 @@ async fn start(
     });
     p2p.set_http_port(address.port());
     p2p.set_port_override(config.p2p_port);
+    tokio::spawn(public_relays::keep(p2p.clone()));
     match core.settings().await {
         Ok(settings) => p2p.resume(&settings.server_name).await,
         Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),

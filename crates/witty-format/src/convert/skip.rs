@@ -32,6 +32,10 @@ fn range(v: &Value, open_end: bool) -> Option<(f64, Option<f64>, String)> {
 
 /// Reads a skip file into the segments.
 pub fn import(p: &mut Package, data: &[u8]) -> Result<Lost, Error> {
+    p.batch(|p| read_into(p, data))
+}
+
+fn read_into(p: &mut Package, data: &[u8]) -> Result<Lost, Error> {
     let mut lost = Lost::new();
     let text = decode(data, &mut lost)?;
     let value = json::parse(text.as_bytes()).map_err(|e| Error::one("skip.json", e))?;

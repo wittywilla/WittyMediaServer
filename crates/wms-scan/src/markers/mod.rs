@@ -20,7 +20,8 @@ use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 use wms_media::{Chapter, MediaInfo};
 
-use crate::sidecars::wittyinfo::{self, parse_clock};
+use witty_format::info::{self, Action as InfoAction};
+use witty_format::time::parse_clock;
 
 /// A kind of range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -510,24 +511,33 @@ pub fn parse_skip_json(data: &[u8], duration_ms: i64) -> Result<Vec<Marker>, Ski
 
 // ------------------------------------------------------------------ wittyinfo
 
-/// The markers a `.wittyinfo` holds, and the kinds it says the video has none of.
-pub fn from_wittyinfo(info: &wittyinfo::Info, source: Source) -> (Vec<Marker>, Vec<Kind>) {
+/// The markers a `.wittyinfo` holds, and the kinds it says the video has none of. `rate` is how many seconds of the
+/// video each second of the file is: 1, but for a file used after a change of frame rate.
+pub fn from_wittyinfo(doc: &witty_format::Document, source: Source, rate: f64) -> (Vec<Marker>, Vec<Kind>) {
     let mut out = Vec::new();
-    for s in &info.segments {
+    for s in info::segments(doc) {
         let Some(kind) = Kind::parse(&s.kind) else { continue };
-        let start_ms = secs_to_ms(s.start.0);
-        let end_ms = s.end.map_or(Some(0), |e| secs_to_ms(e.0));
+        let start_ms = secs_to_ms(s.start * rate);
+        let end_ms = s.end.map_or(Some(0), |e| secs_to_ms(e * rate));
         let (Some(start_ms), Some(end_ms)) = (start_ms, end_ms) else { continue };
         if end_ms != 0 && end_ms <= start_ms {
             continue;
         }
         let mut m = Marker::new(kind, start_ms, end_ms, source);
-        m.label = clean_label(&s.label);
-        m.action = Action::parse(&s.action);
+        m.label = clean_label(s.label.as_deref().unwrap_or(""));
+        let action = Action::parse(match s.action {
+            InfoAction::Button => "button",
+            InfoAction::Auto => "auto",
+            InfoAction::Mark => "mark",
+        });
+        // Only what differs from the kind's own way is kept.
+        if action != Some(m.effective_action()) {
+            m.action = action;
+        }
         out.push(m);
     }
     out.sort_by_key(|m| m.start_ms);
-    let absent = info.absent.iter().filter_map(|k| Kind::parse(k)).collect();
+    let absent = info::absent(doc).iter().filter_map(|k| Kind::parse(k)).collect();
     (out, absent)
 }
 
@@ -828,37 +838,17 @@ mod tests {
 
     #[test]
     fn wittyinfo_segments_become_markers() {
-        let info = wittyinfo::parse(br#"{"format": "wittyinfo", "version": 1, "scope": "item", "segments": [{"type": "intro", "start": "0:10", "end": 40}, {"type": "postcredits", "start": 3000}, {"type": "credits", "start": 2900, "end": 2990, "action": "auto"}], "absent": ["recap"]}"#).unwrap();
-        let (m, absent) = from_wittyinfo(&info, Source::Wittyinfo);
+        let doc = crate::sidecars::wittyinfo::parse(br#"{"format": "wittyinfo", "version": 2, "segments": [{"type": "intro", "start": "0:10", "end": 40}, {"type": "postcredits", "start": 3000}, {"type": "credits", "start": 2900, "end": 2990, "action": "auto"}, {"type": "x-mystery", "start": 1, "end": 2}, {"type": "recap", "start": 9, "end": 3}], "absent": ["recap"]}"#).unwrap();
+        let (m, absent) = from_wittyinfo(&doc, Source::Wittyinfo, 1.0);
+        // A kind this doesn't know, and a range backwards, are left out rather than believed.
         assert_eq!(m.len(), 3, "{m:?}");
         assert_eq!(m[0], Marker::new(Kind::Intro, 10_000, 40_000, Source::Wittyinfo));
-        // A kind this doesn't know, and a range backwards, are left out rather than believed.
-        let odd = wittyinfo::Info {
-            segments: vec![
-                wittyinfo::Segment {
-                    kind: "mystery".into(),
-                    start: wittyinfo::Seconds(1.0),
-                    end: Some(wittyinfo::Seconds(2.0)),
-                    label: String::new(),
-                    action: String::new(),
-                },
-                wittyinfo::Segment {
-                    kind: "recap".into(),
-                    start: wittyinfo::Seconds(9.0),
-                    end: Some(wittyinfo::Seconds(3.0)),
-                    label: String::new(),
-                    action: String::new(),
-                },
-            ],
-            absent: vec!["weird".into()],
-            ..info.clone()
-        };
-        assert_eq!(from_wittyinfo(&odd, Source::Wittyinfo), (Vec::new(), Vec::new()));
         let post = m.iter().find(|x| x.kind == Kind::PostCredits).unwrap();
         assert_eq!((post.end_ms, post.effective_action()), (0, Action::Mark));
         assert_eq!(m.iter().find(|x| x.kind == Kind::Credits).unwrap().effective_action(), Action::Auto);
         assert_eq!(m[0].effective_action(), Action::Button);
         assert_eq!(absent, vec![Kind::Recap]);
+        assert_eq!(from_wittyinfo(&doc, Source::Wittyinfo, 2.0).0[0].start_ms, 20_000);
     }
 
     fn mk(kind: Kind, a: i64, b: i64) -> Marker {

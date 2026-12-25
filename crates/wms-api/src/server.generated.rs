@@ -2093,7 +2093,7 @@ pub static OPERATIONS: &[Operation] = &[
         path: "/wittyinfo/{target}/{id}",
         auth: Auth::Admin,
         planned: false,
-        max_body: Some(1114112),
+        max_body: Some(2162688),
     },
     Operation {
         id: "deleteWittyinfo",
@@ -2157,7 +2157,7 @@ pub static OPERATIONS: &[Operation] = &[
         path: "/wittyinfo/{target}/{id}/subtitles/{name}",
         auth: Auth::Admin,
         planned: false,
-        max_body: Some(2097152),
+        max_body: Some(4194304),
     },
     Operation {
         id: "deleteWittyinfoSubtitle",
@@ -6316,7 +6316,7 @@ pub trait LibrariesApi: Host {
         id: String,
         query: ExportWittyinfoQuery,
     ) -> impl Future<Output = Outcome<Response>> + Send;
-    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).
     fn import_wittyinfo(
         &self,
         ctx: Self::Ctx,

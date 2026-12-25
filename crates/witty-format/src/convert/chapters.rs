@@ -24,6 +24,10 @@ pub struct Chapter {
 
 /// Puts chapters into the file, if it has none.
 pub fn import(p: &mut Package, chapters: &[Chapter]) -> Result<Lost, Error> {
+    p.batch(|p| read_into(p, chapters))
+}
+
+fn read_into(p: &mut Package, chapters: &[Chapter]) -> Result<Lost, Error> {
     let mut lost = Lost::new();
     if raw(p, "chapters").next().is_some() {
         lose(&mut lost, "every chapter, for the file has its own");

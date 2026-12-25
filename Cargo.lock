@@ -7387,12 +7387,9 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "clap",
- "flate2",
  "getrandom 0.4.4",
  "image",
- "jiff",
  "serde_json",
- "sha2",
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
@@ -7400,6 +7397,7 @@ dependencies = [
  "tower",
  "tower-http",
  "url",
+ "witty-format",
  "zip",
 ]
 
@@ -7777,6 +7775,7 @@ dependencies = [
  "witty-client-api",
  "witty-doc",
  "witty-engine",
+ "witty-format",
  "witty-hostkit",
  "witty-manifest",
  "witty-screens",
@@ -7877,6 +7876,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "witty-format",
  "wms-core",
  "wms-db",
  "wms-diag",
@@ -8215,7 +8215,6 @@ name = "wms-scan"
 version = "0.10.0-alpha"
 dependencies = [
  "encoding_rs",
- "flate2",
  "image",
  "quick-xml",
  "regex-lite",
@@ -8227,6 +8226,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "unicode-normalization",
+ "witty-format",
  "wms-media",
 ]
 

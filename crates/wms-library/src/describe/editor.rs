@@ -1081,7 +1081,8 @@ fn info_pictures(paths: &[PathBuf], role: &str, cache: &wms_pictures::ImageCache
         let size = file.metadata().map(|m| m.len()).unwrap_or(0);
         let Ok(data) = wittyinfo::read_limited(file, size, wittyinfo::MAX_FILE) else { return Vec::new() };
         let Ok(info) = wittyinfo::parse(&data) else { return Vec::new() };
-        let names = info.artwork.get(role).cloned().unwrap_or_default();
+        let names: Vec<String> =
+            witty_format::info::pictures(&info).into_iter().filter(|p| p.role == role).map(|p| p.file).collect();
         return wittyinfo::members(&data, &names)
             .into_iter()
             .filter_map(|(_, bytes)| cache.put(&bytes).ok().map(|s| s.reference()))

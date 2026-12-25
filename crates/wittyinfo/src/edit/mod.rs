@@ -22,11 +22,12 @@ use serde_json::{Map, Value, json};
 use subtle::ConstantTimeEq;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
+use witty_format::limits::{MAX_FILE, MAX_IMAGE, MAX_MANIFEST};
+use witty_format::{Package, VERSION, WITTYAUDIO, WITTYINFO};
 
 use crate::files::{self, FileError};
 use crate::identity::{Video, match_video};
 use crate::probe::{Probe, probe};
-use crate::{EXT, EXT_AUDIO, ImageChange, Info, MAX_FILE, MAX_IMAGE, MAX_MANIFEST, MAX_SUBTITLE, VERSION};
 
 const PAGE: &str = include_str!("page.html");
 const STYLE: &str = include_str!("page.css");
@@ -89,14 +90,14 @@ fn media_beside(file: &Path) -> Option<PathBuf> {
 /// The scope a file that isn't there yet gets, from its name.
 fn scope_for(file: &Path) -> (&'static str, Option<u64>) {
     let name = file.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    if let Some(stem) = name.strip_suffix(EXT_AUDIO) {
+    if let Some(stem) = name.strip_suffix(WITTYAUDIO.extension) {
         return match stem {
             "album" => ("album", None),
             "artist" => ("artist", None),
             _ => ("song", None),
         };
     }
-    let stem = name.strip_suffix(EXT).unwrap_or(&name);
+    let stem = name.strip_suffix(WITTYINFO.extension).unwrap_or(&name);
     if stem == "show" {
         return ("show", None);
     }
@@ -125,10 +126,13 @@ fn refuse(code: StatusCode, what: impl std::fmt::Display) -> Refusal {
     Refusal(code, json!({ "error": what.to_string() }))
 }
 
-impl From<crate::Error> for Refusal {
-    fn from(e: crate::Error) -> Self {
-        let problems: Vec<Value> = e.problems.iter().map(|p| json!({ "where": p.place, "what": p.what })).collect();
-        Refusal(StatusCode::BAD_REQUEST, json!({ "error": e.to_string(), "problems": problems }))
+fn problem_list(problems: &[witty_format::Problem]) -> Value {
+    problems.iter().map(|p| json!({ "where": p.place, "what": p.what })).collect()
+}
+
+impl From<witty_format::Error> for Refusal {
+    fn from(e: witty_format::Error) -> Self {
+        Refusal(StatusCode::BAD_REQUEST, json!({ "error": e.to_string(), "problems": problem_list(&e.0) }))
     }
 }
 
@@ -166,7 +170,7 @@ impl Editor {
     }
 
     /// The file as it is on disk now: what it reads as, and whether it is there.
-    fn load(&self) -> (Option<Result<Info, FileError>>, bool) {
+    fn load(&self) -> (Option<Result<Package, FileError>>, bool) {
         if self.file.symlink_metadata().is_err() {
             return (None, false);
         }
@@ -174,25 +178,28 @@ impl Editor {
     }
 
     /// The file to change: the one on disk, or a new one.
-    fn current(&self) -> Info {
+    fn current(&self) -> Result<Package, Refusal> {
         if let (Some(Ok(x)), _) = self.load() {
-            return x;
+            return Ok(x);
         }
         let (scope, season) = scope_for(&self.file);
-        let mut x = Info::new(scope);
-        if let Some(n) = season {
-            x.manifest.insert("season".into(), n.into());
-        }
-        if x.single()
-            && let Some(id) = self.media.as_ref().and_then(|m| m.video.identity())
-        {
-            x.manifest.insert("identity".into(), id.into());
-        }
-        x
+        let audio = self.file.to_string_lossy().to_ascii_lowercase().ends_with(WITTYAUDIO.extension);
+        let mut x = Package::new(if audio { &WITTYAUDIO } else { &WITTYINFO });
+        let cut = matches!(scope, "item" | "song").then(|| self.media.as_ref()?.video.cut()).flatten();
+        x.change(|m| {
+            m.insert("scope".into(), scope.into());
+            if let Some(n) = season {
+                m.insert("season".into(), n.into());
+            }
+            if let Some(cut) = cut {
+                m.insert("cuts".into(), vec![cut].into());
+            }
+        })?;
+        Ok(x)
     }
 
     /// Writes the file; one there that can't be read is kept with .bak on the end first.
-    fn save(&self, x: &mut Info) -> Result<(), Refusal> {
+    fn save(&self, x: &mut Package) -> Result<(), Refusal> {
         if let (Some(Err(_)), _) = self.load() {
             self.backup()?;
         }
@@ -209,36 +216,36 @@ impl Editor {
         Ok(())
     }
 
-    fn state(&self) -> Value {
+    fn state(&self) -> Result<Value, Refusal> {
         let (loaded, found) = self.load();
-        let current = self.current();
+        let current = self.current()?;
         let mut out = Map::new();
         let mut put = |k: &str, v: Value| {
             out.insert(k.into(), v);
         };
         put("path", self.file.display().to_string().into());
         put("fileFound", found.into());
-        put("format", current.text("format").into());
-        put("scope", current.scope().into());
+        put("format", current.doc.format.name.into());
+        put("scope", current.doc.scope().into());
         put("version", VERSION.into());
         put("probeSaid", self.probe_said.clone().into());
         match loaded {
             Some(Ok(x)) => {
-                put("newer", (x.version() > VERSION).into());
+                put("newer", x.doc.newer().into());
                 let files: Vec<Value> = x.files.iter().map(|(n, d)| json!({ "name": n, "size": d.len() })).collect();
                 put("files", files.into());
-                if let Some(m) = &self.media
-                    && x.single()
-                {
-                    let m = match_video(&x, &m.video);
+                if let Some(m) = &self.media {
+                    let m = match_video(&x.doc, &m.video);
                     put("match", json!({ "result": m.result, "usable": m.usable, "message": m.message }));
                 }
-                put("info", Value::Object(x.manifest));
+                // What is wrong in it is kept in the file and not used.
+                put("problems", problem_list(&x.doc.report.problems));
+                put("info", Value::Object(x.doc.manifest));
             }
             Some(Err(e)) => {
                 put("fileError", e.to_string().into());
                 if let FileError::Info(e) = e {
-                    put("problems", e.problems.iter().map(|p| json!({ "where": p.place, "what": p.what })).collect());
+                    put("problems", problem_list(&e.0));
                 }
             }
             None => {}
@@ -249,7 +256,7 @@ impl Editor {
             put("durationSec", m.video.duration.into());
             put("chapters", m.probe.chapters.iter().map(|c| json!({ "start": c.start, "title": c.title })).collect());
         }
-        out.into()
+        Ok(out.into())
     }
 
     /// One change or question under /api/. Runs on a blocking thread.
@@ -257,7 +264,7 @@ impl Editor {
         let _one = self.lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let query: std::collections::HashMap<String, String> =
             url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
-        let state = || Ok(json_response(StatusCode::OK, &self.state()));
+        let state = || Ok(json_response(StatusCode::OK, &self.state()?));
         match (method.as_str(), path) {
             ("GET", "info") => state(),
             ("PUT", "info") => {
@@ -265,15 +272,16 @@ impl Editor {
                 let Some(sent) = sent.get("info").and_then(Value::as_object) else {
                     return Err(refuse(StatusCode::BAD_REQUEST, "expected {\"info\": the manifest}"));
                 };
-                let current = self.current();
-                let mut next = Info { manifest: sent.clone(), files: current.files.clone() };
+                let mut next = self.current()?;
+                let mut sent = sent.clone();
                 // What the file is for isn't the page's to change.
-                for key in ["format", "scope", "season", "identity"] {
-                    match current.manifest.get(key) {
-                        Some(v) => next.manifest.insert(key.into(), v.clone()),
-                        None => next.manifest.shift_remove(key),
+                for key in ["format", "version", "scope", "season", "cuts"] {
+                    match next.doc.manifest.get(key) {
+                        Some(v) => sent.insert(key.into(), v.clone()),
+                        None => sent.shift_remove(key),
                     };
                 }
+                next.change(|m| *m = sent)?;
                 self.save(&mut next)?;
                 state()
             }
@@ -285,7 +293,8 @@ impl Editor {
                 state()
             }
             ("GET", "export") => {
-                let data = self.current().encode()?;
+                let current = self.current()?;
+                let data = current.to_bytes()?;
                 let name: String = self
                     .file
                     .file_name()
@@ -294,15 +303,19 @@ impl Editor {
                     .chars()
                     .map(|c| if c.is_ascii_graphic() && c != '"' && c != '\\' || c == ' ' { c } else { '_' })
                     .collect();
-                let mut r = bytes_response("application/zip", data);
+                let mut r = bytes_response(current.doc.format.media_type, data);
                 if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
                     r.headers_mut().insert(header::CONTENT_DISPOSITION, v);
                 }
                 Ok(r)
             }
             ("POST", "import") => {
-                let mut x = Info::parse(body)?;
-                if x.is_audio() != self.current().is_audio() {
+                let mut x = Package::load(body)?;
+                // What would be kept and never used is said instead.
+                if !x.doc.report.problems.is_empty() {
+                    return Err(witty_format::Error(x.doc.report.problems.clone()).into());
+                }
+                if x.doc.format != self.current()?.doc.format {
                     return Err(refuse(
                         StatusCode::BAD_REQUEST,
                         "A .wittyinfo is for video and a .wittyaudio for music.",
@@ -313,27 +326,13 @@ impl Editor {
             }
             _ => {
                 if let Some(role) = path.strip_prefix("images/") {
-                    let mut x = self.current();
-                    let change = match method.as_str() {
-                        "PUT" if !body.is_empty() => {
-                            ImageChange::Put { data: body.to_vec(), add: query.get("add").is_some_and(|v| v == "1") }
-                        }
-                        "PUT" => ImageChange::First(query.get("first").cloned().unwrap_or_default()),
-                        "DELETE" => ImageChange::Remove(query.get("name").cloned()),
-                        _ => return Err(refuse(StatusCode::METHOD_NOT_ALLOWED, "not that way")),
-                    };
-                    x.change_images(role, change)?;
-                    self.save(&mut x)?;
-                    state()
-                } else if let Some(name) = path.strip_prefix("subtitles/") {
-                    let mut x = self.current();
+                    let mut x = self.current()?;
                     match method.as_str() {
-                        "PUT" => {
-                            let on = |k: &str| query.get(k).is_some_and(|v| v == "1");
-                            let language = query.get("language").map_or("", String::as_str);
-                            x.put_subtitle(name, body.to_vec(), language, on("forced"), on("sdh"))?;
+                        "PUT" if !body.is_empty() => {
+                            x.put_picture(role, body.to_vec(), query.get("add").is_some_and(|v| v == "1"))?;
                         }
-                        "DELETE" => x.remove_subtitle(name),
+                        "PUT" => x.first_picture(role, query.get("first").map_or("", String::as_str))?,
+                        "DELETE" => x.remove_pictures(role, query.get("name").map(String::as_str))?,
                         _ => return Err(refuse(StatusCode::METHOD_NOT_ALLOWED, "not that way")),
                     }
                     self.save(&mut x)?;
@@ -350,7 +349,7 @@ impl Editor {
                         _ => return Err(not_here()),
                     };
                     let name = percent_decode(name);
-                    let data = self.current().files.remove(&name).filter(|_| name.starts_with("images/"));
+                    let data = self.current()?.files.remove(&name).filter(|_| name.starts_with("images/"));
                     Ok(bytes_response(kind, data.ok_or_else(not_here)?))
                 } else {
                     Err(refuse(StatusCode::NOT_FOUND, "not found"))
@@ -434,7 +433,6 @@ async fn answer(editor: Arc<Editor>, request: Request) -> Response {
             let limit = match (api.as_str(), api.split('/').next()) {
                 ("import", _) => MAX_FILE,
                 (_, Some("images")) => MAX_IMAGE,
-                (_, Some("subtitles")) => MAX_SUBTITLE,
                 _ => MAX_MANIFEST + 1024,
             };
             let Ok(body) = to_bytes(request.into_body(), usize::try_from(limit).unwrap_or(usize::MAX)).await else {

@@ -115,7 +115,7 @@ Save or undo your other changes first, because picking a time leaves the dialog.
 
 ### Scenes and skips
 
-**⋯ → Edit scenes and skips** on a film's or an episode's page (or the player's ⋯ menu while it plays) edits the title's `.wittyinfo` ([the format](formats/wittyinfo.md)), which can say much more than the section above and wins over it:
+**⋯ → Edit scenes and skips** on a film's or an episode's page (or the player's ⋯ menu while it plays) edits the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)), which can say much more than the section above and wins over it:
 
 ![The Scenes and skips editor over a film's page: a timeline of the film, tabs for skips, scenes, content, details, pictures, subtitles, languages and the file, and an intro being added](images/wittyinfo-editor.webp)
 *Editing a film's `.wittyinfo`. [Sintel](https://durian.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
@@ -138,7 +138,7 @@ Editing is for a desktop: the web app in a browser on a computer, or the desktop
 
 ### Songs and albums
 
-A song's **⋯ → Lyrics and details** and an album's **⋯ → Album details and cover** edit its `.wittyaudio` ([the format](formats/wittyaudio.md)), for administrators:
+A song's **⋯ → Lyrics and details** and an album's **⋯ → Album details and cover** edit its `.wittyaudio` ([the format](formats/wittyaudio-2.md)), for administrators:
 
 - **Lyrics**: the words line by line. Play the song at the top and press **Line starts now** as each line begins, or type the times; **Paste words to time them** fills the lines from plain text.
 - **Music**: artists, album, track and disc, composers, label, ISRC, tempo and key, moods, and loudness: a gain, where to start and stop playing, and a fade at the end.

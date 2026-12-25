@@ -6,7 +6,7 @@ The companion of a song, an album, an artist, an audiobook, a podcast or a radio
 
 **used** means the server or a player acts on it today; **kept** means it is only stored.
 
-**What is used today, honestly.** Little: how loud a song or album is, where a song starts, its volume, and the check of length and fingerprint. The version 1 text says that lyrics, tags and covers are read from the file too. The Rust code does not do that yet: lyrics come from an `.lrc`, the tags or online. The converter only writes them in. So they are "kept" here, and lyrics are the first thing to change.
+**What is used today, honestly.** Little: how loud a song or album is, where a song starts, its volume, and the check of length and fingerprint. Lyrics, tags and covers are not read from the file yet: lyrics come from an `.lrc`, the tags or online. The converter only writes them in. So they are "kept" here, and lyrics are the first thing to change.
 
 ## Where it lies
 

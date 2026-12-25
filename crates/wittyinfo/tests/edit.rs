@@ -15,7 +15,7 @@ use std::process::{Child, Stdio};
 
 use common::{png, wittyinfo};
 use serde_json::{Value, json};
-use wittyinfo::Info;
+use witty_format::Package;
 
 struct Editor {
     child: Child,
@@ -100,6 +100,10 @@ impl Editor {
     }
 }
 
+fn load(data: &[u8]) -> Package {
+    Package::load(data).unwrap()
+}
+
 fn setup() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let video = dir.path().join("Harbour Lights.mkv");
@@ -143,7 +147,7 @@ fn only_this_computers_own_page_gets_in() {
     ] {
         assert_eq!(e.send("GET", path, &[], b"").status, 403, "{path}");
     }
-    let change = json!({"info": {"format": "wittyinfo", "version": 1}}).to_string();
+    let change = json!({"info": {"format": "wittyinfo", "version": 2}}).to_string();
     assert_eq!(e.send("PUT", "/api/info", &[], change.as_bytes()).status, 403);
 
     // Another name for this computer (a page that points its own at 127.0.0.1) is refused, key and all.
@@ -175,34 +179,37 @@ fn it_edits_the_file() {
     assert!(state["probeSaid"].as_str().unwrap().contains("--ffprobe"), "{state}");
 
     let info = json!({
-        "format": "wittyinfo", "version": 1, "scope": "show", "language": "en",
+        "format": "wittyinfo", "version": 2, "scope": "show", "language": "en",
         "segments": [{"type": "intro", "start": 5, "end": 9, "label": "Theme"}],
         "absent": ["recap"],
-        "scenes": [{"title": "Arrival", "start": 0}],
+        "chapters": [{"title": "Arrival", "start": 0}],
         "filters": [{"category": "language", "start": 1, "end": 2, "action": "mute"}],
-        "metadata": {"title": "Harbour Lights"}, "playback": {"subtitleMode": "off"}, "notes": "n"
+        "details": {"title": "Harbour Lights"}, "playback": {"subtitleMode": "off"}, "notes": "n"
     });
     let saved = e.put(&info);
     assert_eq!(saved.status, 200, "{}", String::from_utf8_lossy(&saved.body));
-    let x = Info::parse(&fs::read(&file).unwrap()).unwrap();
+    let x = load(&fs::read(&file).unwrap());
     // What the file is for isn't the page's to change.
-    assert_eq!((x.scope(), x.text("notes")), ("item", "n"));
-    assert_eq!(x.object("authorship").unwrap()["tool"]["name"], "wittyinfo");
+    assert_eq!((x.doc.scope(), x.doc.manifest["notes"].as_str()), ("item", Some("n")));
+    assert_eq!(x.doc.manifest["record"]["makers"][0]["name"], "wittyinfo");
 
     // A mistake is refused with where it is, and the file stays as it was.
     let before = fs::read(&file).unwrap();
     let bad = e.put(&json!({"segments": [{"type": "intro", "start": 9, "end": 1}]}));
     assert_eq!(bad.status, 400);
-    assert_eq!(bad.json()["problems"][0]["where"], "segments[0].end");
+    assert_eq!(bad.json()["problems"][0]["where"], "/segments/0");
     assert_eq!(e.api("PUT", "info", b"not json").status, 400);
     assert_eq!(fs::read(&file).unwrap(), before);
 
     // Pictures.
     assert_eq!(e.api("PUT", "images/poster", &png()).status, 200);
     let two = e.api("PUT", "images/poster?add=1", &png()).json();
-    assert_eq!(two["info"]["artwork"]["poster"], json!(["images/poster.png", "images/poster-2.png"]));
+    let files = |v: &Value| -> Vec<String> {
+        v["info"]["pictures"].as_array().unwrap().iter().map(|p| p["file"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(files(&two), ["images/poster.png", "images/poster-2.png"]);
     let first = e.api("PUT", "images/poster?first=images%2Fposter-2.png", b"").json();
-    assert_eq!(first["info"]["artwork"]["poster"][0], "images/poster-2.png");
+    assert_eq!(files(&first)[0], "images/poster-2.png");
     let shown = e.api("GET", "files/images/poster.png", b"");
     assert!(shown.head.contains("content-type: image/png"));
     assert_eq!(shown.body, png());
@@ -211,16 +218,6 @@ fn it_edits_the_file() {
     assert_eq!(e.api("DELETE", "images/poster?name=images%2Fposter.png", b"").status, 200);
     assert_eq!(e.api("PUT", "images/poster", b"not a picture").status, 400);
     assert_eq!(e.api("PUT", "images/statue", &png()).status, 400);
-
-    // Subtitles.
-    let subs =
-        e.api("PUT", "subtitles/en.forced.1.srt?language=en&forced=1", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n");
-    assert_eq!(
-        subs.json()["info"]["subtitles"][0],
-        json!({"file": "subtitles/en.forced.1.srt", "language": "en", "forced": true})
-    );
-    assert_eq!(e.api("PUT", "subtitles/x.exe", b"x").status, 400);
-    assert_eq!(e.api("DELETE", "subtitles/en.forced.1.srt", b"").json()["info"]["subtitles"], Value::Null);
 
     // The video, in parts.
     let part = e.send("GET", &format!("/{}/api/media", e.key), &[("Range", "bytes=2-5")], b"");
@@ -236,11 +233,11 @@ fn it_edits_the_file() {
         "{}",
         export.head
     );
-    Info::parse(&export.body).unwrap();
-    let import = e.api("POST", "import", br#"{"format":"wittyinfo","version":1,"notes":"brought in"}"#);
+    load(&export.body);
+    let import = e.api("POST", "import", br#"{"format":"wittyinfo","version":2,"notes":"brought in"}"#);
     assert_eq!(import.json()["info"]["notes"], "brought in");
     assert_eq!(e.api("POST", "import", b"junk").status, 400);
-    assert_eq!(e.api("POST", "import", br#"{"format":"wittyaudio","version":1}"#).status, 400);
+    assert_eq!(e.api("POST", "import", br#"{"format":"wittyaudio","version":2}"#).status, 400);
     let gone = e.api("DELETE", "info", b"");
     assert_eq!(gone.json()["fileFound"], json!(false));
     assert!(!file.exists() && dir.path().join("Harbour Lights.wittyinfo.bak").exists());
@@ -254,7 +251,7 @@ fn a_file_that_cant_be_read_is_kept_before_it_is_replaced() {
     let e = Editor::start(&file);
     let state = e.api("GET", "info", b"").json();
     assert_eq!(state["mediaName"], "Harbour Lights.mkv");
-    assert!(state["fileError"].as_str().unwrap().contains("not a usable"));
+    assert!(state["fileError"].is_string(), "{state}");
     assert_eq!(e.put(&json!({"notes": "new"})).status, 200);
     assert_eq!(fs::read(dir.path().join("Harbour Lights.wittyinfo.bak")).unwrap(), b"someone's own notes");
 }
@@ -263,8 +260,8 @@ fn a_file_that_cant_be_read_is_kept_before_it_is_replaced() {
 fn a_request_too_large_is_refused() {
     let (_dir, video, file) = setup();
     let e = Editor::start(&video);
-    assert_eq!(e.api("PUT", "info", &vec![b' '; (1 << 20) + 2000]).status, 413);
-    assert_eq!(e.api("PUT", "subtitles/a.srt", &vec![b'a'; (2 << 20) + 1]).status, 413);
+    assert_eq!(e.api("PUT", "info", &vec![b' '; (2 << 20) + 2000]).status, 413);
+    assert_eq!(e.api("PUT", "images/poster", &vec![b'a'; (16 << 20) + 1]).status, 413);
     assert!(!file.exists());
 }
 
@@ -274,21 +271,21 @@ fn a_season_an_album_and_a_song() {
     let season = dir.path().join("season02.wittyinfo");
     let e = Editor::start(&season);
     assert_eq!(e.put(&json!({"segments": [{"type": "intro", "start": 45, "end": 90}]})).status, 200);
-    let x = Info::parse(&fs::read(&season).unwrap()).unwrap();
-    assert_eq!((x.scope(), &x.manifest["season"]), ("season", &json!(2)));
+    let x = load(&fs::read(&season).unwrap());
+    assert_eq!((x.doc.scope(), &x.doc.manifest["season"]), ("season", &json!(2)));
 
     let album = dir.path().join("album.wittyaudio");
     let e = Editor::start(&album);
-    assert_eq!(e.put(&json!({"audio": {"artists": ["The Tin Orchard"]}})).status, 200);
-    assert_eq!(Info::parse(&fs::read(&album).unwrap()).unwrap().scope(), "album");
+    assert_eq!(e.put(&json!({"details": {"artists": ["The Tin Orchard"]}})).status, 200);
+    assert_eq!(load(&fs::read(&album).unwrap()).doc.scope(), "album");
 
     let song = dir.path().join("Slow Tide.flac");
     fs::write(&song, b"x").unwrap();
     let e = Editor::start(&song);
-    let lyrics = json!({"audio": {"lyrics": {"lines": [{"start": 1.5, "text": "First line"}]}}});
+    let lyrics = json!({"lyrics": [{"id": "l1", "kind": "words", "lines": [{"start": 1.5, "text": "First line"}]}]});
     assert_eq!(e.put(&lyrics).status, 200);
-    let x = Info::parse(&fs::read(dir.path().join("Slow Tide.wittyaudio")).unwrap()).unwrap();
-    assert_eq!((x.scope(), x.is_audio()), ("song", true));
+    let x = load(&fs::read(dir.path().join("Slow Tide.wittyaudio")).unwrap());
+    assert_eq!((x.doc.scope(), x.doc.is_audio()), ("song", true));
 }
 
 #[test]

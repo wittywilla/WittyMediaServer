@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# Fuzz targets for the readers of strangers' files. `cargo +nightly fuzz run <target>` in crates/witty-format.
+
+[package]
+name = "witty-format-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Its own workspace: the server's build does not see it.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+witty-format = { path = ".." }
+
+[[bin]]
+name = "open"
+path = "fuzz_targets/open.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "manifest"
+path = "fuzz_targets/manifest.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "nfo"
+path = "fuzz_targets/nfo.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "edl"
+path = "fuzz_targets/edl.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "skip"
+path = "fuzz_targets/skip.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "lrc"
+path = "fuzz_targets/lrc.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "chapters"
+path = "fuzz_targets/chapters.rs"
+test = false
+doc = false

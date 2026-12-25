@@ -1066,8 +1066,12 @@ async fn library_pages_are_made_for_their_kind() {
         [
             "views Tabs \"\"",
             "home Tab \"\"",
+            "play-everything Stack \"\"",
+            "home-shuffle Button \"\"",
+            "home-newest Button \"\"",
             "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
             "continue Shelf \"Continue listening\" square: Chapter one",
+            "spotlight Hero \"Newest album\" : Quiet Rooms",
             "newest Shelf \"New in your library\" album: Quiet Rooms",
             "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",
@@ -3140,7 +3144,7 @@ async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
         .iter()
         .map(|c| c["id"].as_str().unwrap())
         .collect();
-    assert_eq!(rows[..2], ["rediscover", "quick"], "{rows:?}");
+    assert_eq!(rows[..3], ["play-everything", "rediscover", "quick"], "{rows:?}");
     // The list of what can be customised has every row, the hidden one said to be so.
     let listed = home.pointer("/document/personal/sections").or_else(|| home.pointer("/personal/sections"));
     let listed = listed.and_then(Value::as_array).expect("a list");

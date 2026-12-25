@@ -3368,10 +3368,10 @@ export interface StemList {
 
 /** One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set. */
 export interface KaraokeWay {
-  /** quick, quick-strong, own or ai today. */
+  /** quick, quick-strong or own today. Only ways that can be used are listed. */
   id: string
   name: string
-  /** False is shown greyed out and can't be chosen. */
+  /** Always true for the ways listed. */
   available: boolean
   /** Why it can't; empty when it can. */
   reason: string
@@ -7562,6 +7562,8 @@ export interface QueueEntry {
   /** This place in the queue. The same title can be in it twice. */
   entryId: string
   itemId: string
+  /** The album a song is on, or the book a chapter is of. Absent when there is none. */
+  albumId?: string
   title: string
   /** The artist of a song, or the show and number of an episode. */
   subtitle?: string

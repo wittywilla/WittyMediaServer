@@ -152,10 +152,11 @@ fn begun(c: &Connection, viewer: &Viewer, libraries: &[i64], limit: usize, now: 
             break;
         }
         let album = parent.filter(|_| parent_kind == "album");
-        let long = !book && !watched && runtime_ms >= LONG_MS && position_ms > PAST_MS;
-        if long && done.insert(id) {
+        // A chapter that is in no book is carried on with by itself.
+        let by_itself = if book { album.is_none() } else { runtime_ms >= LONG_MS };
+        if by_itself && !watched && position_ms > PAST_MS && done.insert(id) {
             done.extend(album);
-            let percent = (position_ms as f64 / runtime_ms as f64).clamp(0.0, 0.99);
+            let percent = (position_ms as f64 / runtime_ms.max(position_ms) as f64).clamp(0.0, 0.99);
             out.push(Begun { item: id, track: id, position_ms, percent });
             continue;
         }

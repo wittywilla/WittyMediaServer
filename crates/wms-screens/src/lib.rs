@@ -1087,8 +1087,8 @@ impl Screens {
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
                 let who = (ask.viewer.is_admin(), modules::is_child(&ask.viewer));
-                // The page of every music video is the web app's own, so only it is sent there.
-                if kind == "music" && ask.platform == "web" && self.has_music_videos(ask).await {
+                // The page that ties videos to songs is the web app's own, and for whoever looks after the server.
+                if kind == "music" && who.0 && ask.platform == "web" && self.has_music_videos(ask).await {
                     builtin::to_music_videos(&mut page);
                 }
                 if flags.contains(&KEPT_OFF_MENUS) {

@@ -52,6 +52,7 @@ pub(crate) const SHELVES: &str = "shelves";
 /// The words of the music library's own tabs.
 const PLAYLISTS: &str = "Playlists";
 const MUSIC_VIDEOS: &str = "Music videos";
+const VIDEOS_AND_SONGS: &str = "Tie videos to their songs";
 const FIND_ALBUM: &str = "Find an album";
 const FIND_ARTIST: &str = "Find an artist";
 const FIND_PLAYLIST: &str = "Find a playlist";
@@ -142,6 +143,7 @@ pub(crate) const WORDS: &[&str] = &[
     RULE_GENRES,
     PLAYLISTS,
     MUSIC_VIDEOS,
+    VIDEOS_AND_SONGS,
     FIND_ALBUM,
     FIND_ARTIST,
     FIND_PLAYLIST,
@@ -728,10 +730,13 @@ fn more_music(page: &mut ws::Page) {
     views.children.push(tab);
 }
 
-/// Puts a way to the page of every music video above what is on a music library's page.
+/// Puts, on the tab of a music library's videos, a way to the page that ties each video to its song.
 pub(crate) fn to_music_videos(page: &mut ws::Page) {
-    let props = json!({"label": MUSIC_VIDEOS, "to": "/music/videos"});
-    page.sections.insert(0, section("music-videos-link", "Button", props, Value::Null));
+    let props = json!({"label": VIDEOS_AND_SONGS, "icon": "music", "variant": "secondary", "to": "/music/videos"});
+    let views = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs");
+    if let Some(tab) = views.and_then(|v| v.children.iter_mut().find(|t| t.id == "music-videos")) {
+        tab.children.insert(0, section("music-videos-link", "Button", props, Value::Null));
+    }
 }
 
 /// The buttons of a title that plays. Each is drawn only when the title and the profile may use it.

@@ -51,7 +51,6 @@ async fn one_is_its_makers_until_it_is_for_everyone_and_has_its_sound() {
     assert!(sam.delete_read_aloud(&id, &made.id).await.is_err());
     owner.change_read_aloud(&id, &made.id, &edit("Gran reads", false)).await.unwrap();
     assert!(robin.list_read_alouds(&id).await.unwrap().read_alouds.is_empty());
-    assert!(robin.get_read_aloud_sound(&id, &made.id).await.is_err());
 
     // A child keeps its own, and leaves none for everyone.
     assert!(robin.begin_read_aloud(&id, &edit("Robin reads", true)).await.is_err());

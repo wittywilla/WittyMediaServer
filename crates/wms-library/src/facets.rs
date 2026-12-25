@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use wms_core::Viewer;
-use wms_db::rusqlite::{Connection, OptionalExtension as _, params_from_iter, types::Value};
+use wms_db::rusqlite::{Connection, params_from_iter, types::Value};
 use wms_pictures::logos::brand_key;
 
 use crate::browse::{size_of, title_disc};
@@ -60,15 +60,6 @@ pub struct Facets {
     pub kinds: Vec<Facet>,
     /// Streaming services that list a title, when listings are on.
     pub services: Vec<Facet>,
-}
-
-/// What a library's page is made of.
-#[derive(Debug, Clone)]
-pub struct Browsed {
-    /// Every value of every filter. `None` where saying them takes reading every episode and nobody asked.
-    pub facets: Option<Facets>,
-    /// Its shelves, without the hidden categories.
-    pub shelves: Shelves,
 }
 
 /// A list of titles a shelf shows as one card.
@@ -351,14 +342,15 @@ fn services(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec
     Ok(rows)
 }
 
-fn facets(c: &Connection, viewer: &Viewer, library: Option<i64>, facts: &[Fact]) -> Result<Facets, Error> {
+fn facets(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Facets, Error> {
+    let facts = facts(c, viewer, library, true)?;
     let arranged = Arranged::read(c, library)?;
     let (mut genres, mut tags, mut editions, mut formats) =
         (Tally::default(), Tally::default(), Tally::default(), Tally::default());
     let (mut contents, mut audio, mut subtitles) = (Tally::default(), Tally::default(), Tally::default());
     let (mut years, mut decades) = (BTreeMap::new(), BTreeMap::new());
     let (mut sizes, mut kinds): (HashMap<String, i64>, HashMap<String, i64>) = Default::default();
-    for f in facts {
+    for f in &facts {
         for (key, name) in arranged.categories(&f.genres) {
             genres.add(key, &name);
         }
@@ -391,8 +383,8 @@ fn facets(c: &Connection, viewer: &Viewer, library: Option<i64>, facts: &[Fact])
     };
     Ok(Facets {
         genres: genres.popular(),
-        studios: studios_of(facts),
-        networks: networks_of(facts),
+        studios: studios_of(&facts),
+        networks: networks_of(&facts),
         decades: numbers(decades, |d| format!("{d}s")),
         years: numbers(years, |y| y.to_string()),
         contents: contents.by_name(),
@@ -402,7 +394,7 @@ fn facets(c: &Connection, viewer: &Viewer, library: Option<i64>, facts: &[Fact])
         audio_formats: formats.popular(),
         tags: tags.popular(),
         editions: editions.popular(),
-        series: series_of(facts),
+        series: series_of(&facts),
         kinds: fixed(
             &kinds,
             &[("video", "Video files"), ("dvd", "DVDs"), ("bluray", "Blu-rays"), ("show", "TV shows")],
@@ -442,14 +434,9 @@ fn collections(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<
         .collect())
 }
 
-fn shelves(
-    c: &Connection,
-    viewer: &Viewer,
-    library: Option<i64>,
-    hidden: bool,
-    facts: &[Fact],
-) -> Result<Shelves, Error> {
-    let mut cards: Vec<ShelfCard> = series_of(facts)
+fn shelves(c: &Connection, viewer: &Viewer, library: Option<i64>, hidden: bool) -> Result<Shelves, Error> {
+    let facts = facts(c, viewer, library, false)?;
+    let mut cards: Vec<ShelfCard> = series_of(&facts)
         .into_iter()
         .map(|s| {
             // The best film of a series stands for it.
@@ -462,9 +449,9 @@ fn shelves(
         .collect();
     cards.extend(collections(c, viewer, library)?);
     Ok(Shelves {
-        categories: arrange(&Arranged::read(c, library)?, facts, hidden),
-        studios: studios_of(facts),
-        networks: networks_of(facts),
+        categories: arrange(&Arranged::read(c, library)?, &facts, hidden),
+        studios: studios_of(&facts),
+        networks: networks_of(&facts),
         collections: cards,
         services: services(c, viewer, library)?,
     })
@@ -475,31 +462,13 @@ impl Library {
     /// of the films, shows and videos of all of them.
     pub async fn facets(&self, viewer: &Viewer, library: Option<i64>) -> Result<Facets, Error> {
         let viewer = viewer.clone();
-        self.db.read(move |c| facets(c, &viewer, library, &facts(c, &viewer, library, true)?)).await
+        self.db.read(move |c| facets(c, &viewer, library)).await
     }
 
     /// What a library's page is made of. Hidden categories are for someone arranging them.
     pub async fn shelves(&self, viewer: &Viewer, library: Option<i64>, hidden: bool) -> Result<Shelves, Error> {
         let viewer = viewer.clone();
-        self.db.read(move |c| shelves(c, &viewer, library, hidden, &facts(c, &viewer, library, false)?)).await
-    }
-
-    /// A library's shelves and, where they cost nothing more or `filters` asks for them, the values of its filters:
-    /// both from one look at its titles.
-    pub async fn browsed(&self, viewer: &Viewer, library: i64, filters: bool) -> Result<Browsed, Error> {
-        let viewer = viewer.clone();
-        self.db
-            .read(move |c| {
-                let kind: Option<String> =
-                    c.query_row("SELECT kind FROM libraries WHERE id = ?1", [library], |r| r.get(0)).optional()?;
-                let (library, all) = (Some(library), filters || kind.as_deref() != Some("shows"));
-                let facts = facts(c, &viewer, library, all)?;
-                Ok(Browsed {
-                    facets: if all { Some(facets(c, &viewer, library, &facts)?) } else { None },
-                    shelves: shelves(c, &viewer, library, false, &facts)?,
-                })
-            })
-            .await
+        self.db.read(move |c| shelves(c, &viewer, library, hidden)).await
     }
 
     /// The studios (or the networks) of what the viewer may see, most titles first.

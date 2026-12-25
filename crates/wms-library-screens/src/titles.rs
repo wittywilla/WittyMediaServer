@@ -478,12 +478,8 @@ impl LibrarySources {
         let Some(kind) = kinds.get(&id) else {
             return Ok(Vec::new());
         };
-        let mut page = self.page_of(ask, id).await.map_err(failed)?;
-        if page.facets.is_none() {
-            let work = self.library.browsed(&ask.viewer, id, true);
-            page = ask.kept.once(format!("filters {id}"), work).await.map_err(failed)?;
-        }
-        let Some(found) = &page.facets else { return Ok(Vec::new()) };
+        let work = self.library.facets(&ask.viewer, Some(id));
+        let found = ask.kept.once(format!("filters {id}"), work).await.map_err(failed)?;
         let list = |values: &[wms_library::Facet], most: usize| -> Vec<ws::EnumOption> {
             values.iter().take(most).map(|v| option(&v.value, &v.label)).collect()
         };
@@ -551,7 +547,7 @@ impl LibrarySources {
                     return Ok(Vec::new());
                 };
                 let found = match self.page_of(ask, library).await {
-                    Ok(page) => page.shelves.categories.clone(),
+                    Ok(shelves) => shelves.categories.clone(),
                     Err(wms_library::Error::NotFound) => Vec::new(),
                     Err(e) => return Err(failed(e)),
                 };
@@ -607,19 +603,18 @@ impl LibrarySources {
         Ok(out)
     }
 
-    /// A library's shelves, and its filters where they come with them, looked up once for the whole page.
+    /// A library's shelves, looked up once for the whole page.
     pub(crate) async fn page_of(
         &self,
         ask: &Ask,
         library: i64,
-    ) -> Result<std::sync::Arc<wms_library::Browsed>, wms_library::Error> {
-        ask.kept.once(format!("library {library}"), self.library.browsed(&ask.viewer, library, false)).await
+    ) -> Result<std::sync::Arc<wms_library::Shelves>, wms_library::Error> {
+        ask.kept.once(format!("library {library}"), self.library.shelves(&ask.viewer, Some(library), false)).await
     }
 
     /// Whether a library has categories, studios, networks or services this person can open something of.
     async fn has_shelves(&self, ask: &Ask, library: i64) -> bool {
-        self.page_of(ask, library).await.is_ok_and(|page| {
-            let s = &page.shelves;
+        self.page_of(ask, library).await.is_ok_and(|s| {
             s.categories.iter().any(|c| c.count > 0)
                 || !s.studios.is_empty()
                 || !s.networks.is_empty()

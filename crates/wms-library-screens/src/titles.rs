@@ -297,6 +297,9 @@ impl LibrarySources {
         if matches!(item.kind.as_str(), "artist" | "album" | "track")
             && let Some(song) = self.leading_song(ask, id, item).await?
         {
+            if item.kind != "artist" {
+                out.push(button("next", "list", "Play next", ws::Action::command("queue.next", id.to_string())));
+            }
             out.push(button("station", "radio", "Start a station", ws::Action::play(song).with("radio", true)));
         }
         if library > 0 {

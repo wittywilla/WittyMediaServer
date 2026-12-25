@@ -2325,6 +2325,10 @@ async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
     let page = page_on(&w, "web", "library", json!({"library": "3", "tab": "music-videos"})).await.to_string();
     assert!(page.contains("Paper Waltz") && page.contains("Night Dance"), "{page}");
     assert!(page.contains("/music/videos"), "{page}");
+    let home = page_on(&w, "web", "library", json!({"library": "3"})).await.to_string();
+    assert!(home.contains("Music videos") && !home.contains("/music/videos"), "only on its tab: {home}");
+    let album = page_on(&w, "web", "detail", json!({"item": w.ids.album.to_string()})).await.to_string();
+    assert!(album.contains("Play next") && album.contains("queue.next"), "{album}");
 
     let owner = w.server.sign_in("owner").await;
     let made = owner

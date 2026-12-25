@@ -145,10 +145,10 @@ export type Policy = {
 
 const KINDS = ['everyone', 'adults', 'kids', 'guests']
 
-/** The kinds of person to ask about: everyone and kids, and every other kind the server names under `required`. */
+/** The kinds of person to ask about: the server's four, and any other it names under `required`. */
 export function kindsOf(p: Policy): string[] {
   const at = (k: string) => (KINDS.includes(k) ? KINDS.indexOf(k) : KINDS.length)
-  return [...new Set(['everyone', 'kids', ...Object.keys(p.required ?? {})])].filter((k) => k !== 'profiles').sort((a, b) => at(a) - at(b))
+  return [...new Set([...KINDS, ...Object.keys(p.required ?? {})])].filter((k) => k !== 'profiles').sort((a, b) => at(a) - at(b))
 }
 
 export const kindRule = (p: Policy, kind: string): Requirement | undefined => (kind === 'profiles' ? undefined : p.required?.[kind] as Requirement | undefined)

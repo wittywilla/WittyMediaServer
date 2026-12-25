@@ -50,7 +50,9 @@ import type { View } from '../../sdui/model'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
-import { openBook, playFor } from '../views/catalog'
+import { openBook, playFor, playSoon } from '../views/catalog'
+import { playerSoon, playerWhenIdle } from '../player/ready'
+import { playsOf } from './title'
 import { refusalOf, type Refusal } from '../read/refusal'
 import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
@@ -459,11 +461,20 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
 
   const play = useCallback((item: string, resume: boolean, kind?: string) => {
     setRefused(null)
+    playerSoon(http, kind)
     void playFor(http, item, resume, kind, libraries).then(
       (to) => { if (to) nav(to); else toast(t('No installed module can open this book.'), { tone: 'warn' }) },
       notOpened,
     )
   }, [http, libraries, nav, notOpened])
+
+  // On a title's page Play is the likely next thing: what it needs is fetched while they look.
+  const likely = place ? '' : playsOf((header as { actions?: Parameters<typeof playsOf>[0] } | undefined)?.actions)
+  const likelyKind = header?.kind
+  useEffect(() => {
+    if (!likely) return
+    return playerWhenIdle(() => { playerSoon(http, likelyKind); playSoon(http, likely) })
+  }, [http, likely, likelyKind])
 
   const actRef = useRef<Handlers['act']>(() => {})
   const moreRef = useRef(more)

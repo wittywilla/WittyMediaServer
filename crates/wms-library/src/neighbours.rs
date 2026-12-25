@@ -68,7 +68,12 @@ fn beside(
         return Ok((previous, next));
     }
     let (limits_sql, mut args) = items::limits(viewer);
-    let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into(), format!("({limits_sql})")];
+    // Beside a commercial kept off the menus are the others that are, for whoever is shown them.
+    let off_the_menus = "SELECT EXISTS (SELECT 1 FROM items i JOIN libraries l ON l.id = i.library_id
+                                        WHERE i.id = ?1 AND i.hidden = 1 AND l.kind = 'commercials')";
+    let hidden = viewer.is_admin() && c.query_row(off_the_menus, [id], |r| r.get(0))?;
+    let shown = if hidden { "i.hidden = 1" } else { "i.hidden = 0" };
+    let mut filters: Vec<String> = vec!["i.missing = 0".into(), shown.into(), format!("({limits_sql})")];
     filters.push("i.id NOT IN (SELECT item_id FROM item_links)".into());
     let holder = match place {
         NeighbourPlace::Album(album) => Some(items::get(c, viewer, album)?.id),

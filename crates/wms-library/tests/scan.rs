@@ -490,6 +490,52 @@ async fn commercials_keep_small_files_and_stay_hidden() {
 }
 
 #[tokio::test]
+async fn a_commercial_named_a_trailer_is_a_clip_like_the_others() {
+    let w = world().await;
+    let root = w.folder("ads");
+    for name in ["Paper Lantern trailer.mp4", "Paper Lantern.mp4", "Quiet Pier-teaser.mp4"] {
+        big(&root.join(name), 2000);
+    }
+    let id = w.add(LibraryKind::Commercials, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let kinds = "SELECT count(*) FROM items WHERE kind = 'movie' AND parent_id IS NULL AND missing = 0";
+    assert_eq!(w.rows(kinds).await, vec![vec!["3"]]);
+    let clips = async || {
+        let all = wms_library::Browse { libraries: vec![id], off_the_menus: true, limit: 10, ..Default::default() };
+        let found = w.library.browse(&w.admin, all).await.unwrap();
+        (found.total, found.items.iter().map(|i| i.id).collect::<BTreeSet<_>>())
+    };
+    let before = clips().await;
+    assert_eq!((before.0, before.1.len()), (3, 3));
+
+    // Those an older scan filed as extras are put right by the next one, and stay the items they were.
+    w.db.write(|tx| {
+        tx.execute(
+            "UPDATE items SET kind = 'extra', extra = json_set(extra, '$.extraType', 'trailer'),
+               parent_id = (SELECT id FROM items WHERE title = 'Paper Lantern')
+             WHERE title != 'Paper Lantern'",
+            [],
+        )?;
+        Ok::<_, wms_db::Error>(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(clips().await.0, 1);
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(clips().await, before);
+    assert_eq!(w.library.title_counts(&w.admin).await.unwrap()[&id], 3);
+    let film = w.rows("SELECT id FROM items WHERE title = 'Paper Lantern'").await[0][0].parse().unwrap();
+    let place = wms_library::NeighbourPlace::Library;
+    let (_, next) = w.library.neighbours(&w.admin, film, place, None, false).await.unwrap();
+    assert_eq!(next.unwrap().title, "Paper Lantern trailer");
+    assert_eq!(
+        w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.extraType') IS NOT NULL").await,
+        [["0"]]
+    );
+}
+
+#[tokio::test]
 async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
     let w = world().await;
     let root = w.folder("discs");

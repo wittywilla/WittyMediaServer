@@ -17,6 +17,8 @@ import { channelKey, numbered, onAt, stepTo, through, watched, type Channel, typ
 import * as tv from './data'
 import { IconBack, IconDown, IconFull, IconHistory, IconInfo, IconLock, IconMore, IconMute, IconPause, IconPlay, IconTv, IconUp, IconVolume } from '../../../icons'
 import './cable.css'
+import './cable-looks.css'
+import { saveModuleSettings } from '../../api/client.generated'
 
 export type CableProps = {
   http: Http
@@ -76,6 +78,9 @@ function Key({ icon, word, label, onClick, main, wide, info }: { icon: ReactNode
 }
 
 /** A row of the options. */
+/** The TV themes, each with its name; the drawn picture of each is its own colours. */
+const LOOKS = [['modern', 'Modern'], ['classic', 'Classic'], ['satellite', 'Satellite'], ['teletext', 'Teletext'], ['newspaper', 'Newspaper']] as const
+
 function Item({ label, value, onClick, first }: { label: string; value?: string; onClick: () => void; first?: boolean }) {
   return <button type="button" className="cb-item" data-first={first || undefined} onClick={onClick}><span>{label}</span>{value && <small>{value}</small>}</button>
 }
@@ -91,7 +96,10 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const [info, setInfo] = useState<tv.Info | null>(null)
   const [recording, setRecording] = useState(false)
   const [picked, setPicked] = useState<Channel | null>(null)
-  const [view, setView] = useState<'main' | 'sleep' | 'settings' | 'pad' | 'tracks'>('main')
+  const [view, setView] = useState<'main' | 'sleep' | 'settings' | 'pad' | 'tracks' | 'looks'>('main')
+  // The TV theme: the one kept, and the one being looked at in the Look list, which Back puts away.
+  const [theme, setTheme] = useState('')
+  const [trying, setTrying] = useState<string | null>(null)
   const [recentRows, setRecentRows] = useState<Record<string, Row>>({})
   // A phone held upright: the picture at the top, and everything else under it.
   const [under, setUnder] = useState<number | null>(null)
@@ -132,7 +140,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const over = on.now ? on.now.end <= now : false
   useEffect(() => {
     let live = true
-    tv.rows(http, link.module, { key }).then((g) => { if (live) { setSkew(g.now - Math.floor(Date.now() / 1000)); setRow(g.channels[0]); setTheirS(g.bannerSeconds ?? 3) } }, () => {})
+    tv.rows(http, link.module, { key }).then((g) => { if (live) { setSkew(g.now - Math.floor(Date.now() / 1000)); setRow(g.channels[0]); setTheirS(g.bannerSeconds ?? 3); setTheme(g.look ?? '') } }, () => {})
     return () => { live = false }
   }, [http, link.module, key, over, Math.floor(tick / 4)]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -431,7 +439,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const hits = typed ? numbered(list, typed) : []
 
   return (
-    <div ref={stage} className={'cb' + (p.tvMode ? ' cb-tv' : '')} style={style}>
+    <div ref={stage} className={'cb' + (p.tvMode ? ' cb-tv' : '')} style={style} data-look={(view === 'looks' && panel === 'options' && trying !== null ? trying : theme) || undefined}>
       {typed && <div className="cb-dial" role="status"><strong>{typed}</strong>{hits.length ? <ul>{hits.map((c) => <li key={c.key}><b>{c.number}</b> <bdi>{c.name}</bdi></li>)}</ul> : <p>{t('No channel {number}', { number: typed })}</p>}</div>}
       {note && !typed && <div className="cb-dial" role="status"><p>{note}</p></div>}
       {sleepAt && panel === 'banner' && <div className="cb-sleep" role="status">{t('Sleep timer: {time}', { time: sleepAt.label })}</div>}
@@ -559,6 +567,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               <Item label={t('Recent channels')} onClick={() => open('recent')} />
               <Item label={faves ? t('Remove from favourites') : t('Add to favourites')} onClick={setFavourite} />
               <Item label={t('Channel settings')} onClick={() => setView('settings')} />
+              <Item label={t('Look')} value={LOOKS.find(([id]) => id === theme)?.[1]} onClick={() => { setTrying(null); setView('looks') }} />
               {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
               {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
               {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
@@ -574,6 +583,17 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'sleep' && <div className="cb-menu" role="group" aria-label={t('Sleep timer')}>
               {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })); setView('main') }} />)}
+              <Item label={t('Back')} onClick={() => setView('main')} />
+            </div>}
+            {view === 'looks' && <div className="cb-menu cb-looks" role="group" aria-label={t('Look')}>
+              {LOOKS.map(([id, name]) => <button key={id} type="button" className="cb-item cb-look" data-first={id === (theme || 'modern') || undefined} aria-pressed={id === (theme || 'modern')}
+                onFocus={() => setTrying(id)} onPointerEnter={() => setTrying(id)}
+                onClick={() => {
+                  setTheme(id); setView('main')
+                  saveModuleSettings(http, link.module, { values: { guideTheme: id } }, { scope: 'person' }).catch((e) => toast(why(e), { tone: 'danger' }))
+                }}>
+                <span className="cb-swatch" data-look={id} aria-hidden="true"><i /><i /><i /></span><span>{name}</span>
+              </button>)}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
             {view === 'settings' && <div className="cb-menu">

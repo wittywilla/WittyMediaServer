@@ -1,7 +1,7 @@
 {
   "repository": "wittywilla/WittyMediaSDK",
   "branch": "testing",
-  "commit": "cbdc437f3ee907e58416a2d7b861a1f91f88302f",
+  "commit": "4bab8b7509d8862690fb73f7d157e2b52333a0e2",
   "types": "bindings/typescript/screens.ts",
   "cardStyles": "schemas/sdui/9/catalogue/cardStyles.json",
   "cases": "schemas/sdui/9/cases",

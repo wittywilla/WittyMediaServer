@@ -88,6 +88,12 @@ fn data_entry(name: &str) -> Option<&'static str> {
     None
 }
 
+/// The single files at the top of a data folder that the server made.
+fn ours_among(dir: &Path) -> Vec<PathBuf> {
+    let files = DATA_ENTRIES.iter().map(|(name, _)| dir.join(name));
+    files.filter(|f| std::fs::symlink_metadata(f).is_ok_and(|m| m.is_file())).collect()
+}
+
 /// Adds what's ours in a data folder. `named` says the folder is called what the server calls it: any other folder
 /// must hold a database to be taken for one.
 pub(crate) fn plan_data_folder(e: &Env, pl: &mut Plan, dir: &Path, named: bool, admin: bool) {
@@ -151,16 +157,14 @@ pub(crate) fn plan_data_folder(e: &Env, pl: &mut Plan, dir: &Path, named: bool, 
     }
     // The server writes a few files as it stops, which is after this list was made. They go just before the folder.
     let mut folder = empty_folder_item(dir, Group::Data, admin);
-    let (late, empty) = (dir.to_path_buf(), folder.remove);
+    let (late, look, empty, gone) = (dir.to_path_buf(), dir.to_path_buf(), folder.remove, folder.gone);
     folder.remove = Box::new(move || {
-        for (name, _) in DATA_ENTRIES {
-            let file = late.join(name);
-            if std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
-                std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            }
+        for file in ours_among(&late) {
+            std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         }
         empty()
     });
+    folder.gone = Some(Box::new(move || ours_among(&look).is_empty() && gone.as_ref().is_some_and(|g| g())));
     pl.add(folder);
 }
 

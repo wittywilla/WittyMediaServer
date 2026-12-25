@@ -177,7 +177,9 @@ fn followed(p: &Podcast) -> ws::Item {
 }
 
 fn found(n: usize, library: &str, known: &[Podcast], f: FoundPodcast) -> ws::Item {
-    let there = known.iter().find(|p| p.url == f.url);
+    // The directory may know its feed under another address.
+    let same = |p: &&Podcast| p.url == f.url || (p.title == f.title && p.author == f.author);
+    let there = known.iter().find(same);
     let mut row = ws::Item {
         id: format!("found-{n}"),
         kind: "view".into(),
@@ -195,13 +197,8 @@ fn found(n: usize, library: &str, known: &[Podcast], f: FoundPodcast) -> ws::Ite
         Some(p) => row.route = format!("/page/podcasts%2Fone%2F{}", p.id),
         None => {
             let follow = ws::Action::command("podcast.follow", library).with("library", library).with("url", f.url);
-            row.actions = vec![ws::ItemAction {
-                id: "follow".into(),
-                label: "Follow".into(),
-                icon: "plus".into(),
-                action: Some(follow),
-                ..ws::ItemAction::default()
-            }];
+            row.trailing = "Follow".into();
+            row.action = Some(follow);
         }
     }
     row

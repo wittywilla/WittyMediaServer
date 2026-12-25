@@ -214,3 +214,20 @@ async fn a_deleted_account_takes_its_votes_and_its_name_along() {
     assert_eq!((list[0].added_by.as_deref(), list[0].votes, list[0].may_remove), (None, 1, true));
     assert!(!w.library.house_state(&w.kid, film).await.unwrap().may_remove);
 }
+
+#[tokio::test]
+async fn what_shall_we_watch_draws_from_the_list_within_everyones_limits() {
+    let w = world().await;
+    let plain = w.film("Plain", 0).await;
+    let wanted = w.film("Wanted", 0).await;
+    let grown = w.film("Grown", 18).await;
+    w.library.house_add(&w.owner, grown).await.unwrap();
+    w.library.house_add(&w.owner, wanted).await.unwrap();
+    let wish = wms_library::SofaWish { films: true, shows: true, minutes: None, seed: 0, count: 3 };
+    let alone = w.library.sofa_picks(vec![w.owner.clone()], wish.clone()).await.unwrap();
+    assert_eq!(&alone[..2], [grown, wanted]);
+    assert!(alone.contains(&plain));
+    let together = w.library.sofa_picks(vec![w.owner.clone(), w.kid.clone()], wish).await.unwrap();
+    assert_eq!(together.first(), Some(&wanted));
+    assert!(!together.contains(&grown));
+}

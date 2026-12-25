@@ -78,6 +78,20 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
         filters.push(format!("({LENGTH}) BETWEEN 1 AND ?"));
         args.push(Value::Integer(minutes.saturating_mul(60_000)));
     }
+    // What the house has voted for comes first, most votes first, two of the three; "three others" goes on down the
+    // list, and when it ends the draw is as without it. "One by chance" takes from it every other time.
+    let draw = usize::try_from(wish.seed.max(1) - 1).unwrap_or(0);
+    let from_list = if wish.count > 1 { wish.count - 1 } else { draw % 2 };
+    let sql = format!(
+        "SELECT i.id FROM {FROM} JOIN house_list h ON h.item_id = i.id WHERE {}
+         ORDER BY (SELECT count(*) FROM house_votes v WHERE v.item_id = i.id) DESC, h.added_at, i.id LIMIT ? OFFSET ?",
+        filters.join(" AND ")
+    );
+    let mut listed_args = args.clone();
+    listed_args.push(Value::Integer(from_list as i64));
+    listed_args.push(Value::Integer(if wish.count > 1 { draw.saturating_mul(from_list) } else { draw / 2 } as i64));
+    let listed: Vec<i64> =
+        c.prepare(&sql)?.query_map(params_from_iter(&listed_args), |r| r.get(0))?.collect::<Result<_, _>>()?;
     args.push(Value::Integer(wish.seed.rem_euclid(1_000_003)));
     args.push(Value::Integer(WEIGHED));
     let sql = format!(
@@ -114,7 +128,8 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
     let mut seen = HashSet::new();
     let (first, again): (Vec<_>, Vec<_>) =
         weighed.into_iter().partition(|(_, _, genres)| genres.first().is_none_or(|g| seen.insert(g.clone())));
-    Ok(first.into_iter().chain(again).take(wish.count).map(|(_, id, _)| id).collect())
+    let others = first.into_iter().chain(again).map(|(_, id, _)| id).filter(|id| !listed.contains(id));
+    Ok(listed.iter().copied().chain(others).take(wish.count).collect())
 }
 
 impl Library {

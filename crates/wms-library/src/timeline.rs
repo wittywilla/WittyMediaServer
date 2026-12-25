@@ -22,6 +22,8 @@ pub enum TimelinePart {
     Listened,
     /// Movies, videos and shows that were added.
     Titles,
+    /// Games that were added.
+    Games,
     /// Music and audio that was added, by album.
     Music,
     /// Books and comics that were added.
@@ -32,8 +34,8 @@ pub enum TimelinePart {
 
 impl TimelinePart {
     /// Every part, in the order a month shows them.
-    pub const ALL: [TimelinePart; 6] =
-        [Self::Watched, Self::Listened, Self::Titles, Self::Music, Self::Books, Self::Photos];
+    pub const ALL: [TimelinePart; 7] =
+        [Self::Watched, Self::Listened, Self::Titles, Self::Games, Self::Music, Self::Books, Self::Photos];
 
     /// Its word in a page's request.
     pub fn word(self) -> &'static str {
@@ -41,6 +43,7 @@ impl TimelinePart {
             Self::Watched => "watched",
             Self::Listened => "listened",
             Self::Titles => "titles",
+            Self::Games => "games",
             Self::Music => "music",
             Self::Books => "books",
             Self::Photos => "photos",
@@ -58,17 +61,26 @@ impl TimelinePart {
     }
 
     /// Which titles of the log or of the library are in it.
-    fn kinds(self) -> &'static str {
-        match self {
+    fn kinds(self) -> String {
+        let one = match self {
             Self::Watched => "i.kind <> 'track'",
             Self::Listened => "i.kind = 'track'",
-            Self::Titles => "i.kind IN ('movie', 'video', 'episode')",
+            Self::Titles | Self::Games => "i.kind IN ('movie', 'video', 'episode')",
             Self::Music => "i.kind = 'track'",
             Self::Books => "i.kind IN ('book', 'comic')",
             Self::Photos => "i.kind = 'photo'",
+        };
+        match self {
+            Self::Titles => format!("{one} AND NOT {GAME}"),
+            Self::Games => format!("{one} AND {GAME}"),
+            _ => one.to_owned(),
         }
     }
 }
+
+/// A title that is a game: what a module calls one, or whatever is in a games library.
+const GAME: &str = "(coalesce(json_extract(i.extra, '$.moduleKind'), '') = 'game'
+    OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'games'))";
 
 /// One title of a month, a show standing for its episodes and an album for its songs.
 #[derive(Debug, Clone)]
@@ -176,7 +188,8 @@ fn months(c: &Connection, viewer: &Viewer, year: i64) -> Result<Vec<(u32, Vec<Ti
     }
     let (filter, args) = added(viewer, starts(year, 1), starts(year + 1, 1));
     let sql = format!(
-        "SELECT DISTINCT CAST(strftime('%m', i.added_at, 'unixepoch', 'localtime') AS INTEGER), i.kind
+        "SELECT DISTINCT CAST(strftime('%m', i.added_at, 'unixepoch', 'localtime') AS INTEGER), i.kind,
+                {GAME}
          FROM {FROM} WHERE {filter}"
     );
     let mut stmt = c.prepare(&sql)?;
@@ -184,6 +197,7 @@ fn months(c: &Connection, viewer: &Viewer, year: i64) -> Result<Vec<(u32, Vec<Ti
     while let Some(r) = rows.next()? {
         let kind: String = r.get(1)?;
         let part = match kind.as_str() {
+            "movie" | "video" | "episode" if r.get(2)? => TimelinePart::Games,
             "movie" | "video" | "episode" => TimelinePart::Titles,
             "track" => TimelinePart::Music,
             "book" | "comic" => TimelinePart::Books,

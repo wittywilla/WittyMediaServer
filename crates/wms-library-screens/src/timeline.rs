@@ -87,6 +87,7 @@ fn look(part: TimelinePart) -> (&'static str, &'static str) {
         TimelinePart::Watched => ("Watched", "poster"),
         TimelinePart::Listened => ("Listened to", "square"),
         TimelinePart::Titles => ("New movies and shows", "poster"),
+        TimelinePart::Games => ("New games", "poster"),
         TimelinePart::Music => ("New music and audio", "square"),
         TimelinePart::Books => ("New books", "poster"),
         TimelinePart::Photos => ("New photos", "photo"),

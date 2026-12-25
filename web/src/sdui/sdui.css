@@ -1073,3 +1073,9 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
 .sdui-ch-face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--sp-1); padding: var(--sp-3); text-align: center; container-type: size; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--bg-3)), var(--bg-2) 85%); }
 .sdui-ch-face small { font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-ch-face b { font-size: clamp(var(--text-md), 9cqi, var(--text-xl)); line-height: var(--leading-tight); text-wrap: balance; max-inline-size: 100%; }
+/* A phone's greeting: its buttons side by side under it, filling the line; a longer language puts one under the other. */
+@media (max-width: 760px) {
+  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"].sdui-stack { gap: var(--sp-2); }
+  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > h1 { flex-basis: 100%; }
+  html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > .btn { flex: 1 1 auto; justify-content: center; min-block-size: 44px; padding-inline: var(--sp-2); font-size: var(--text-sm); }
+}

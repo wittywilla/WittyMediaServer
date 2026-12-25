@@ -845,7 +845,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // Said beside the progress line where there is one; barely started, not at all.
   const left = bar ? p.facts?.find((f) => f.id === 'remaining') : undefined
   const split = splitActions(buttons)
-  const ownActions = useTitleActions(bar && !page.inert)
+  const ownActions = useTitleActions((bar || p.kind === 'track' || MUSIC_KINDS.includes(p.kind || '')) && !page.inert)
   // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the rest; what
   // looks after the title last.
   type Entry = MenuEntry & { key: string }
@@ -927,10 +927,10 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
               under the title on a wide screen and centred under a full-width Play on a phone (sdui.css). */}
           <div className="actions sdui-detail-actions" data-nav-group>
             {standing.filter((b) => b.primary).map(button)}
-            {(standing.some((b) => !b.primary) || inMenu.length > 0) && (
+            {(standing.some((b) => !b.primary) || inMenu.length > 0 || ownActions.length > 0) && (
               <div className="sdui-detail-more">
                 {standing.filter((b) => !b.primary).map(button)}
-                {inMenu.length > 0 && (
+                {(inMenu.length > 0 || ownActions.length > 0) && (
                   <Pop label={t('More for {title}', { title: p.title || '' })} icon={<><span className="sdui-action-icon"><IconMore /></span><span className="sdui-action-label">{t('More')}</span></>} className="sdui-action">
                     {(close) => (
                       <div className="mp-menu" role="menu">
@@ -941,6 +941,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
                           if (step.do === 'go' && !page.inert) return <Link key={b.id} role="menuitem" className="mh-menu-link" data-button={b.primary ? 'main' : ''} to={step.to} onClick={close}>{icon} <span>{b.label}</span></Link>
                           return <button key={b.id} type="button" role="menuitem" data-button={b.primary ? 'main' : ''} onClick={() => { close(); if (!page.inert) page.act(b.action, view) }}>{icon} <span>{b.label}</span></button>
                         })}
+                        {ownActions.map((o) => <button key={o.key} type="button" role="menuitem" aria-haspopup={o.dialog ? 'dialog' : undefined} onClick={() => { close(); o.onSelect?.() }}>{o.icon} <span>{o.label}</span></button>)}
                       </div>
                     )}
                   </Pop>
@@ -1295,6 +1296,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (tools && music) entries.push({ key: 'station', label: t('Start a station'), action: { type: 'native', to: 'song.station' } })
     if (tools?.addTo && music) entries.push({ key: 'list', label: t('Add to a playlist…'), action: { type: 'native', to: 'song.addTo' } })
     if (tools?.lyrics && music) entries.push({ key: 'lyrics', label: t('Lyrics'), action: { type: 'native', to: 'song.lyrics' } })
+    if (tools?.edit && music) entries.push({ key: 'edit', label: t('Edit details and picture'), action: { type: 'native', to: 'song.edit' } })
     if (tools?.playOn) entries.push({ key: 'on', label: t('Play on…'), action: { type: 'native', to: 'song.playOn' } })
   }
   const chose = (a: Action | undefined) => {
@@ -1304,6 +1306,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     else if (a.to === 'song.station') tools?.station(id)
     else if (a.to === 'song.addTo') tools?.addTo?.(id)
     else if (a.to === 'song.lyrics') tools?.lyrics?.(id, menu.song.text.title || '')
+    else if (a.to === 'song.edit') tools?.edit?.(id)
     else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
     else void page.act(a, menu.song)
   }

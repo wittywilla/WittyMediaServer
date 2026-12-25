@@ -45,6 +45,7 @@ mod module_covers;
 mod module_describe;
 mod module_rating;
 mod modules;
+mod music_edit;
 mod music_files;
 mod music_links;
 mod neighbours;
@@ -133,6 +134,7 @@ pub use matching::{
 };
 pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
+pub use music_edit::{MusicDetails, MusicEdited, MusicField, MusicKind, MusicPlace, MusicTouched};
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};
@@ -333,6 +335,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0037_skipped_seasons.sql"),
     include_str!("../migrations/0038_unread.sql"),
     include_str!("../migrations/0039_house_list.sql"),
+    include_str!("../migrations/0040_music_names.sql"),
 ];
 
 /// Seconds since 1970.

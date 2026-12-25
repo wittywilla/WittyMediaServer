@@ -71,6 +71,7 @@ mod module_steps;
 mod modules;
 mod music;
 mod music_browse;
+mod music_edit;
 mod name;
 mod notifications;
 pub(crate) use notifications::connect as connect_notifications;

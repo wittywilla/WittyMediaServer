@@ -160,6 +160,9 @@ impl Pages for SofaPages {
                     who.source = source.into_iter().collect();
                 }
                 s.push(who);
+                if looking.people.is_empty() {
+                    s.push(middle("sofa-alone", "Just you so far. Choose who else is watching.", "caption"));
+                }
             }
             s.push(self.0.sofa_chips(&looking));
             let found = self.0.sofa_titles(&ask.viewer, &looking, OFFERED).await.unwrap_or_default();

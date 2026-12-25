@@ -76,3 +76,6 @@ input[type=color].theme-colour::-moz-color-swatch { border: 0; border-radius: va
 .theme-card { display: grid; align-content: start; overflow: hidden; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--r-lg); transition: border-color var(--dur-2); }
 .theme-card:hover { border-color: var(--border-strong); }
 .theme-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.ap-choice { display: grid; gap: var(--sp-1); flex: 1 1 12rem; max-inline-size: 18rem; }
+.ap-choice > span { font-size: var(--text-sm); color: var(--fg-2); }

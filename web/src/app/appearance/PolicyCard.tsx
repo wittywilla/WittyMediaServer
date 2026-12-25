@@ -40,22 +40,34 @@ function usePolicy(own: (keyof Policy)[]) {
       await setLookPolicy(http, next as LookPolicy); setDraft(null); reload(); toast(t('Saved'), { tone: 'ok' })
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
-  return { value, failed, reload, now, change, bar: { dirty, busy, save: () => void save(), discard: () => setDraft(null) } }
+  // Setup has no Save button to miss: what is chosen there is kept at once.
+  const keep = async (p: Partial<Policy>) => {
+    const next = { ...now, ...p }
+    setDraft(next); setBusy(true)
+    try {
+      const mine = cleanPolicy(next)
+      await setLookPolicy(http, { ...cleanPolicy(await read()), ...Object.fromEntries(own.map((k) => [k, mine[k]])) } as LookPolicy)
+      reload()
+    } catch (e) { setDraft(null); toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
+  return { value, failed, reload, now, change, keep, busy, bar: { dirty, busy, save: () => void save(), discard: () => setDraft(null) } }
 }
 
 /** What an administrator requires: of everyone, of a kind of person, or of one profile. */
-export function RequiredCard({ looks, themes }: { looks: LookInfo[]; themes: ThemeSummary[] }) {
-  const { value, failed, reload, now, change, bar } = usePolicy(['required'])
-  const title = t('Required looks and themes')
+export function RequiredCard({ looks, themes, setup }: { looks: LookInfo[]; themes: ThemeSummary[]; setup?: boolean }) {
+  const { value, failed, reload, now, change, keep, busy, bar } = usePolicy(['required'])
+  const title = setup ? t('Looks for grown-ups, children and guests') : t('Required looks and themes')
   if (failed && !value) return <LoadFailed what={title} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
-  const lookOptions = [{ value: '', label: t('Not set') }, ...looks.map((l) => ({ value: l.id, label: l.name }))]
-  const themeOptions = [{ value: '', label: t('Not set') }, { value: 'auto', label: t('Automatic') }, ...themes.filter((x) => !x.own).map((x) => ({ value: x.id, label: x.name }))]
+  const lookOptions = [{ value: '', label: t('Their own choice') }, ...looks.map((l) => ({ value: l.id, label: l.name }))]
+  const themeOptions = [{ value: '', label: t('Their own choice') }, { value: 'auto', label: t('Automatic') }, ...themes.filter((x) => !x.own).map((x) => ({ value: x.id, label: x.name }))]
   const required = (key: string, label: string, r: Requirement | undefined, set: (r: Requirement) => void, remove?: () => void) => (
     <Row key={key} label={label} stack>
       <div className="ap-pair">
-        <Select aria-label={t('{who}: required look', { who: label })} value={r?.experience ?? ''} options={lookOptions} onChange={(e) => set({ ...r, experience: e.target.value })} />
-        <Select aria-label={t('{who}: required theme', { who: label })} value={r?.theme ?? ''} options={themeOptions} onChange={(e) => set({ ...r, theme: e.target.value })} />
+        <label className="ap-choice"><span aria-hidden="true">{t('Look')}</span>
+          <Select aria-label={t('{who}: required look', { who: label })} value={r?.experience ?? ''} options={lookOptions} disabled={setup && busy} onChange={(e) => set({ ...r, experience: e.target.value })} /></label>
+        <label className="ap-choice"><span aria-hidden="true">{t('Colours')}</span>
+          <Select aria-label={t('{who}: required theme', { who: label })} value={r?.theme ?? ''} options={themeOptions} disabled={setup && busy} onChange={(e) => set({ ...r, theme: e.target.value })} /></label>
         {remove && <Button size="sm" variant="ghost" aria-label={t('Stop requiring anything of {who}', { who: label })} onClick={remove}>{t('Remove')}</Button>}
       </div>
     </Row>
@@ -63,6 +75,13 @@ export function RequiredCard({ looks, themes }: { looks: LookInfo[]; themes: The
   const profiles = now.required?.profiles ?? {}
   const setRequired = (p: NonNullable<Policy['required']>) => change({ required: { ...now.required, ...p } })
   const nameOf = (id: string) => { const a = value.accounts.find((x: Account) => x.id === id); return a?.displayName || a?.name || t('Profile {id}', { id }) }
+  if (setup) {
+    return (
+      <Section title={title} desc={t('Leave a choice to them, or decide it for everyone of that kind. You can change this later in Settings.')}>
+        {['adults', 'kids', 'guests'].map((k) => required(k, tx(KIND_NAMES[k]), kindRule(now, k), (r) => void keep({ required: { ...now.required, [k]: r } })))}
+      </Section>
+    )
+  }
   return (
     <Section id="required" title={title} desc={t('A profile’s own rule wins over the rule for its kind, and that wins over the rule for everyone. Look and theme are decided separately.')}>
       {kindsOf(value.policy).map((k) => required(k, KIND_NAMES[k] ? tx(KIND_NAMES[k]) : k, kindRule(now, k), (r) => setRequired({ [k]: r })))}

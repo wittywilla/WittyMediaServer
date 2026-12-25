@@ -237,7 +237,7 @@ def tokens():
         },
         'depth': {'resting': shadow(t['e-1'])},
         'motion': {
-            'duration': {'press': ms(t['dur-1']), 'hoverFocus': ms(t['dur-2']), 'appear': ms(t['dur-3']), 'backdrop': ms(t['dur-4'])},
+            'duration': {'press': ms(t['dur-2']), 'hoverFocus': ms(t['dur-2']), 'appear': ms(t['dur-3']), 'backdrop': ms(t['dur-backdrop'])},
             'easing': {'out': bezier(t['ease-out']), 'standard': bezier(t['ease-standard'])},
             'focusMove': ms(t['dur-focus']), 'screen': ms(t['dur-screen']), 'hero': ms(t['dur-hero']),
             'reduced': MOTION_REDUCED,

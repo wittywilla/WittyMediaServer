@@ -4,15 +4,16 @@
    panel under it, key glyphs on buttons, and the module scope's look (glossy tiles, rounded, presence dots). */
 
 /* ---- Shelf focusGrow: the focused card is large, the rest stay small ---- */
-.sdui-shelf.focus-grow .row { padding-block: var(--sp-4); align-items: center; }
+.sdui-shelf.focus-grow .row { padding-block: calc(var(--sp-4) + var(--card-w, 140px) * (var(--grow, 1.25) - 1)); align-items: center; }
 /* The detail panel says what the grown card's own caption would. */
 .sdui-shelf.focus-grow.has-detail .sdui-item.grown .card .title, .sdui-shelf.focus-grow.has-detail .sdui-item.grown .card .sub { display: none; }
-.sdui-shelf.focus-grow .sdui-item { transition: margin var(--dur-2) var(--ease-out); }
-.sdui-shelf.focus-grow .sdui-item .card { transition: width var(--dur-2) var(--ease-out), box-shadow var(--dur-2); }
-.sdui-shelf.focus-grow .sdui-item.grown .card { width: calc(var(--card-w, 140px) * var(--grow, 1.25)); box-shadow: var(--e-3), 0 0 0 3px var(--fg); }
+/* Every card has the room the grown one needs, so growing moves nothing. */
+.sdui-shelf.focus-grow .sdui-item { margin-inline: calc(var(--card-w, 140px) * (var(--grow, 1.25) - 1) / 2); }
+.sdui-shelf.focus-grow .sdui-item .card { transition: scale var(--dur-2) var(--ease-out), box-shadow var(--dur-2); }
+.sdui-shelf.focus-grow .sdui-item.grown .card { scale: var(--grow, 1.25); box-shadow: var(--e-3), 0 0 0 3px var(--fg); }
 html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 @media (max-width: 599px) { .sdui-shelf.focus-grow { --grow: 1.2; } }
-@media (prefers-reduced-motion: reduce) { .sdui-shelf.focus-grow .sdui-item .card { transition: none; } .sdui-shelf.focus-grow .sdui-item.grown .card { width: var(--card-w, 140px); } }
+@media (prefers-reduced-motion: reduce) { .sdui-shelf.focus-grow .sdui-item .card { transition: none; } .sdui-shelf.focus-grow .sdui-item.grown .card { scale: 1; } }
 
 /* ---- the consoles of a games row, over it: chips that scroll sideways (arrows to page them only where a fine pointer is) ---- */
 .sdui-console-bar { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; }

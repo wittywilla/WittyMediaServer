@@ -81,7 +81,7 @@ function onFocus(e: FocusEvent) {
   if (!poster || poster === active) return
   const lean = lastArrow === 'ArrowLeft' ? 'rotateY(-5deg)' : lastArrow === 'ArrowRight' ? 'rotateY(5deg)' : lastArrow === 'ArrowUp' ? 'rotateX(5deg)' : lastArrow === 'ArrowDown' ? 'rotateX(-5deg)' : 'rotateX(2deg)'
   const rest = getComputedStyle(document.documentElement).getPropertyValue('--focus-scale').trim() || '1'
-  poster.animate([{ transform: `${PERSPECTIVE} ${lean} scale(${scale})` }, { transform: `${PERSPECTIVE} rotateX(0deg) rotateY(0deg) scale(${rest})` }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+  poster.animate([{ transform: `${PERSPECTIVE} ${lean} scale(${scale})` }, { transform: `${PERSPECTIVE} rotateX(0deg) rotateY(0deg) scale(${rest})` }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' })
 }
 
 let installed = false

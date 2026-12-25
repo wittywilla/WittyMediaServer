@@ -14,16 +14,6 @@
 .ro-icon svg { width: 1.5rem; height: 1.5rem; display: block; }
 .ro-what { flex: 1 1 160px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .ro-what span { color: var(--fg-2); font-size: var(--text-sm); }
-.ro-do, .ro-keys { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.ro-remote { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
-.ro-line { display: flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
-.ro-keys { justify-content: center; }
-.ro-range { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--accent); }
-.ro-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); }
-.ro-queue ol { margin: var(--sp-2) 0 0; padding-inline-start: var(--sp-5); max-height: 240px; overflow: auto; }
-.ro-entry { width: 100%; min-height: 44px; padding: var(--sp-2); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.ro-entry[aria-current] { font-weight: 700; }
-.ro-entry:disabled { cursor: default; }
-.ro-pad { display: grid; grid-template-columns: repeat(3, 56px); justify-content: center; gap: var(--sp-2); }
-.ro-pad > * { width: 56px; height: 48px; }
+.ro-do { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.ro-do > * { min-block-size: 2.75rem; }
 .ro-page .ro-none { text-align: center; }

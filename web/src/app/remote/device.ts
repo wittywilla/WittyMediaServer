@@ -36,6 +36,8 @@ export type Surroundings = {
   open: (item: string, atSec?: number) => void
   home: () => void
   press: (key: string) => void
+  /** Puts text in the box that has the focus; false when none does. */
+  type?: (text: string) => boolean
   words: Words
   /** The device's id from before, kept for as long as the tab. */
   keep: { get: () => string; set: (id: string) => void }
@@ -45,7 +47,7 @@ export type Surroundings = {
 }
 
 /** What a remote is told when something can't be done here. */
-export type Words = { nothing: string; cant: string; end: string; start: string; late: string }
+export type Words = { nothing: string; cant: string; end: string; start: string; late: string; noBox: string }
 
 const HEARTBEAT_MS = 25_000
 const PLAYING_MS = 5_000
@@ -205,6 +207,10 @@ export class Device {
     const { words, press, home } = this.around
     const player = this.active()
     if (command.type === 'play') return this.play(command)
+    if (command.type === 'type') {
+      if (!this.around.type?.(command.text ?? '')) throw new Error(words.noBox)
+      return
+    }
     if (command.type === 'navigate') {
       if (command.key === 'home') return home()
       if (command.key === 'playpause') { if (player) return player.command({ type: player.state().status === 'paused' ? 'resume' : 'pause' }); throw new Error(words.nothing) }

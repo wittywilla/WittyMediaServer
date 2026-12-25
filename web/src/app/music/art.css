@@ -26,16 +26,19 @@
 .ar-arm::before { content: ''; position: absolute; inset-block-start: 0; inset-inline-start: 50%; inline-size: 600%; aspect-ratio: 1; border-radius: var(--r-full); translate: calc(-50% * var(--ar-dir)) -50%; }
 .ar-arm::after { content: ''; position: absolute; inset-block-end: -3%; inset-inline: -90%; block-size: 11%; border-radius: var(--r-xs); }
 /* Cassette: a shell with the cover as its label and a window in it on the two reels. Places are parts of the shell. */
-.ar-shell { position: absolute; inset: 0; padding: 4% 4% 13%; overflow: hidden; border-radius: var(--r-md); }
-.ar-shell > * { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: var(--r-sm); }
-.ar-window { position: absolute; inset-inline: 13%; inset-block: 29% 31%; overflow: hidden; border-radius: var(--r-full); direction: ltr; }
-.ar-reel { position: absolute; inset-block-start: 50%; inline-size: calc(var(--ar-full) * 2 / .74 * 100%); aspect-ratio: 1; translate: -50% -50%; }
-.ar-reel-left { left: 24.5%; }
-.ar-reel-right { left: 75.5%; }
+.ar-shell { position: absolute; inset: 0; padding: 5% 5% 14%; overflow: hidden; border-radius: var(--r-md); }
+.ar-shell .mu-art { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: var(--r-sm); }
+.ar-shell > * { display: block; inline-size: 100%; block-size: 100%; border-radius: var(--r-sm); }
+.ar-window { position: absolute; inset-inline: 22%; inset-block: 49% 23%; overflow: hidden; border-radius: var(--r-full); direction: ltr; }
+.ar-reel { position: absolute; inset-block-start: 50%; inline-size: calc(var(--ar-full) * 2 / .56 * 100%); aspect-ratio: 1; translate: -50% -50%; }
+.ar-reel-left { left: 22%; }
+.ar-reel-right { left: 78%; }
 .ar-tape, .ar-hub { position: absolute; border-radius: var(--r-full); }
 .ar-tape { inset: 0; transform: scale(var(--ar-left)); }
 .ar-reel-right .ar-tape { transform: scale(var(--ar-right)); }
 .ar-hub { inset: 27%; }
+/* The four screws of the shell. */
+.ar-look-cassette .mu-cover-in::before { content: ''; position: absolute; inset: 1.2%; z-index: 1; pointer-events: none; }
 /* The foot of the shell, where the tape runs past the head. */
 .ar-look-cassette .mu-cover-in::after { content: ''; position: absolute; inset-inline: 22%; inset-block-end: 0; block-size: 10%; clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%); }
 /* Stack: the cover in front, the next songs' covers behind it, each a little further and turned. */
@@ -50,6 +53,7 @@
 .ar-arm::before { background: radial-gradient(circle, #eef0f2 0 22%, #6b7077 24% 58%, #2c2e32 60%); }
 .ar-arm::after { background: #2c2e32; border: 1px solid #8d9298; }
 .ar-look-cassette .mu-cover-in::after { background: rgb(255 255 255 / .09); }
+.ar-look-cassette .mu-cover-in::before { background: radial-gradient(circle closest-side, #8b8f96 0 55%, #3a3d43 60% 100%, transparent) 0 0 / 2.6% 4.2% no-repeat, radial-gradient(circle closest-side, #8b8f96 0 55%, #3a3d43 60% 100%, transparent) 100% 0 / 2.6% 4.2% no-repeat, radial-gradient(circle closest-side, #8b8f96 0 55%, #3a3d43 60% 100%, transparent) 0 100% / 2.6% 4.2% no-repeat, radial-gradient(circle closest-side, #8b8f96 0 55%, #3a3d43 60% 100%, transparent) 100% 100% / 2.6% 4.2% no-repeat; }
 .ar-shell { background: #2a2c31; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .12), 0 .8rem 2rem rgb(0 0 0 / .45); }
 .ar-window { background: #17181b; box-shadow: 0 0 0 .3rem rgb(0 0 0 / .65), inset 0 2px 6px rgb(0 0 0 / .7); }
 .ar-tape { background: repeating-radial-gradient(circle, #3b2a20 0 1.5px, #2b1e17 1.5px 3px); }
@@ -99,21 +103,24 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ar-slide { transition: transform var(--dur-4) var(--ease-standard); }
+  .ar-slide { transition: transform var(--dur-3) var(--ease-standard); }
   /* While the record is in, the sleeve stands in the middle of the box (half the record's space along), the record
      inside it; as the record comes out both move to the pair's places. With reduced motion they are there from the start. */
-  .ar-sleeve-face { transition: transform var(--dur-4) var(--ease-standard); }
+  .ar-sleeve-face { transition: transform var(--dur-3) var(--ease-standard); }
   .ar:not(.ar-out) .ar-sleeve-face { transform: translateX(calc(var(--ar-out) * var(--ar-size) * 50% * var(--ar-dir))); }
   .ar:not(.ar-out):has(> .mu-cover-in > .ar-sleeve-face) .ar-slide { transform: translateX(calc(var(--ar-out) * -50% * var(--ar-dir))); }
   .ar-platter { animation: ar-spin var(--ar-turn) linear infinite paused; }
   .ar.mu-turning .ar-platter { animation-play-state: running; will-change: transform; }
   .ar-hub { animation: ar-spin var(--ar-turn) linear infinite paused; }
   .ar.mu-turning .ar-hub { animation-play-state: running; will-change: transform; }
-  .ar-arm, .ar-tape { transition: transform var(--dur-4) var(--ease-standard); }
-  .ar-card { transition: transform var(--dur-4) var(--ease-standard); }
-  .ar-gone { animation: ar-leave var(--dur-4) var(--ease-standard) both; }
+  .ar-arm, .ar-tape { transition: transform var(--dur-3) var(--ease-standard); }
+  .ar-card { transition: transform var(--dur-3) var(--ease-standard); }
+  .ar-gone { animation: ar-leave var(--dur-3) var(--ease-standard) both; }
   /* Under karaoke the cover is out of sight: nothing turns. */
   .mu-full:has(> .kar) .ar :is(.ar-platter, .ar-hub) { animation-play-state: paused; }
 }
+/* A snapshot lies a little crooked, its title written by hand. */
+.mu-cover.mu-cover-polaroid { rotate: -2.5deg; }
+.mu-cover-polaroid .mu-caption { font-family: "Segoe Print", "Bradley Hand", "Comic Neue", cursive; font-size: var(--text-lg); }
 @keyframes ar-leave { from { opacity: 1; } to { opacity: 0; transform: translate(calc(-30% * var(--ar-dir)), 4%) rotate(calc(-10deg * var(--ar-dir))); } }
 @keyframes ar-spin { to { transform: rotate(1turn); } }

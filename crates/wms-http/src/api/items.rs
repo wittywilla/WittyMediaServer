@@ -358,6 +358,24 @@ impl ItemsApi for App {
         Ok(().into())
     }
 
+    async fn mark_many_watched(&self, caller: Caller, body: ManyWatched) -> Outcome<ManyMarked> {
+        let viewer = caller.viewer()?;
+        // Each once; what isn't a number is the id of nothing.
+        let (mut ids, mut not_found) = (Vec::new(), Vec::new());
+        for text in &body.items {
+            match number(text) {
+                Ok(id) if !ids.contains(&id) => ids.push(id),
+                Ok(_) => {}
+                Err(_) => not_found.push(text.clone()),
+            }
+        }
+        let unknown = self.library.mark_many(viewer, &ids, body.watched).await.map_err(library_problem)?;
+        let marked = i32::try_from(ids.len() - unknown.len()).unwrap_or(i32::MAX);
+        not_found.extend(unknown.into_iter().map(|id| id.to_string()));
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(ManyMarked { marked, not_found }.into())
+    }
+
     async fn set_watched(&self, caller: Caller, item_id: String) -> Outcome<()> {
         self.watched(&caller, &item_id, true).await
     }

@@ -18,6 +18,8 @@ use crate::{Error, Library};
 
 /// The most a list gives at once.
 pub const MAX_BROWSE: usize = 500;
+/// The most ids one browse for ids alone gives.
+pub const MAX_BROWSE_IDS: usize = 20_000;
 
 /// The console or system a module says a title is for, over `items i`; NULL when it says none.
 pub(crate) const PLATFORM_OF: &str = "coalesce(nullif(json_extract(i.extra, '$.facets.platform'), ''), \
@@ -677,6 +679,23 @@ pub(crate) fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Foun
     Ok(Found { items: found, total: usize::try_from(total).unwrap_or(0) })
 }
 
+/// The ids alone of what [`browse`] finds, in the same order, up to [`MAX_BROWSE_IDS`] from the offset.
+fn browse_ids(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<(Vec<i64>, usize), Error> {
+    let (base, mut args) = clauses(viewer, b, c)?;
+    let total: i64 =
+        c.query_row(&format!("SELECT count(*) FROM {FROM} WHERE {base}"), params_from_iter(&args), |r| r.get(0))?;
+    let order = order_of(b, &mut args, viewer.account.id);
+    args.push(Value::Integer(MAX_BROWSE_IDS as i64));
+    let n = args.len();
+    args.push(Value::Integer(b.offset as i64));
+    let sql = format!("SELECT i.id FROM {FROM} WHERE {base} ORDER BY {order} LIMIT ?{n} OFFSET ?{}", n + 1);
+    let found = c
+        .prepare(&sql)?
+        .query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), |r| r.get(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((found, usize::try_from(total).unwrap_or(0)))
+}
+
 /// How many episodes each show, season or album holds and how many of those the viewer hasn't finished.
 fn counts(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<HashMap<i64, Counts>, Error> {
     let mut found = HashMap::new();
@@ -932,6 +951,12 @@ pub enum OnlyBooks {
 }
 
 impl Library {
+    /// The ids alone of a browse, for choosing everything at once.
+    pub async fn browse_ids(&self, viewer: &Viewer, query: Browse) -> Result<(Vec<i64>, usize), Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| browse_ids(c, &viewer, &query)).await
+    }
+
     /// Titles by what they are about and how they sort, a page at a time.
     pub async fn browse(&self, viewer: &Viewer, query: Browse) -> Result<Found, Error> {
         let viewer = viewer.clone();

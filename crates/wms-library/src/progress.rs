@@ -175,6 +175,27 @@ impl Library {
         self.db.write(move |tx| write(tx, &core, &viewer, item, input, now)).await
     }
 
+    /// Marks each of these titles watched or not, in one go; a show or an album by all it holds. Gives back the ids
+    /// nothing was done for: there is no such title, or this viewer may not see it, which is answered the same.
+    pub async fn mark_many(&self, viewer: &Viewer, items: &[i64], watched: bool) -> Result<Vec<i64>, Error> {
+        let (viewer, items, now) = (viewer.clone(), items.to_vec(), crate::now());
+        let core = self.core.clone();
+        self.db
+            .write(move |tx| {
+                let mut unknown = Vec::new();
+                let mark = ProgressInput { position_ms: 0, watched: Some(watched), made_at: None };
+                for id in items {
+                    match write(tx, &core, &viewer, id, mark, now) {
+                        Ok(_) => {}
+                        Err(Error::NotFound) => unknown.push(id),
+                        Err(error) => return Err(error),
+                    }
+                }
+                Ok(unknown)
+            })
+            .await
+    }
+
     /// Where the viewer got to in each of these titles, for a list. Titles they have not started are left out. The
     /// ids are not checked against the viewer's limits: they come from a list that was.
     pub async fn progress_of(

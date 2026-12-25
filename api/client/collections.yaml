@@ -145,6 +145,28 @@ paths:
       responses:
         '204': { description: Deleted. }
         default: { $ref: '#/components/responses/Problem' }
+  /collections/{collectionId}/holds:
+    post:
+      operationId: listTitlesHeld
+      tags: [collections]
+      summary: Which of these titles are in a collection.
+      description: 'Only titles this account may see are named; any other id is answered as one the collection lacks.'
+      x-witty-auth: user
+      x-witty-max-body: 32768
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitlesAsked' }
+      responses:
+        '200':
+          description: Those in it, in the order asked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitlesHeld' }
+        default: { $ref: '#/components/responses/Problem' }
   /collections/{collectionId}/next:
     get:
       operationId: getNextInCollection
@@ -256,6 +278,17 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    TitlesAsked:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, minItems: 1, maxItems: 500, items: { type: string, maxLength: 40 }, description: Ids of titles. }
+    TitlesHeld:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { type: string } }
     CollectionFile:
       type: object
       required: [format, name, titles]

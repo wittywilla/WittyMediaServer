@@ -80,7 +80,7 @@ function Key({ icon, word, label, onClick, main, wide, info }: { icon: ReactNode
 
 /** A row of the options. */
 /** The TV themes, each with its name; the drawn picture of each is its own colours. */
-const LOOKS = [['modern', 'Modern'], ['classic', 'Classic'], ['satellite', 'Satellite'], ['teletext', 'Teletext'], ['newspaper', 'Newspaper']] as const
+const LOOKS = [['modern', 'Modern'], ['classic', 'Classic'], ['satellite', 'Satellite'], ['teletext', 'Teletext'], ['newspaper', 'Newspaper'], ['daytime', 'Daytime'], ['latenight', 'Late night'], ['bigpicture', 'Big picture']] as const
 
 function Item({ label, value, onClick, first }: { label: string; value?: string; onClick: () => void; first?: boolean }) {
   return <button type="button" className="cb-item" data-first={first || undefined} onClick={onClick}><span>{label}</span>{value && <small>{value}</small>}</button>

@@ -54,6 +54,7 @@ html.tv-mode .app[data-experience="dashboard"] .sdui .hub-head :is(h2, h3), html
 html.tv-mode .app[data-experience="dashboard"] { --dash-pad: calc(var(--tvu) * 32); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic { inline-size: calc(var(--tvu) * 48); block-size: calc(var(--tvu) * 48); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic svg { inline-size: calc(var(--tvu) * 28); block-size: calc(var(--tvu) * 28); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .hub-head { margin-block-end: calc(var(--tvu) * 16); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: calc(var(--tvu) * 180); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle h3 { font-size: var(--tvm-body); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .muted { font-size: var(--tvm-caption); }

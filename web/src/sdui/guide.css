@@ -183,7 +183,7 @@ html.tv-mode .sdui-guide .sdui-guide-nav .ibtn { inline-size: var(--tvm-quiet-h)
 html.tv-mode .sdui-guide .sdui-guide-day { min-inline-size: var(--tvm-quiet-h); block-size: var(--tvm-quiet-h); }
 html.tv-mode .sdui-guide[data-whole] { --guide-head: var(--tvm-quiet-h); }
 /* With the title gone the picture and the words are the first thing under the bar: clear of its fade. */
-html.tv-mode .sdui-guide.sdui-guide[data-whole] { margin-block-start: calc(var(--tvu, 1px) * 8); }
+html.tv-mode .sdui-guide.sdui-guide[data-whole] { margin-block-start: calc(var(--tvu, 1px) * 24); }
 html.tv-mode .sdui-guide .sdui-guide-nav { gap: 0; padding-inline: 0; }
 html.tv-mode .sdui-guide .sdui-guide-nav .btn { padding-inline: var(--sdui-xs, .25rem); }
 html.tv-mode .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-col: max(min(40%, calc(var(--g-column) * var(--sdui-pt, 1))), min(calc(var(--tvu) * 344), 45%)); }
@@ -242,6 +242,7 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --gui
 [dir=rtl] .sdui-guide .sdui-guide-now b { transform: translateX(50%); }
 /* A television says it in the bar, and its ruler stays while the rows and the line move under it. */
 html.tv-mode .sdui-guide .sdui-guide-now b { display: none; }
+html.tv-mode .sdui-guide .sdui-guide-head > .sdui-guide-now { inset-block-start: 78%; } /* under the hour, not through it */
 
 /* A programme's times are on the ruler, and in full in the band: a cell repeats them only with room to spare. */
 @container (max-width: 17em) { .sdui-guide-slot .sdui-guide-when:not([data-alone]) { display: none; } }
@@ -259,7 +260,8 @@ html.tv-mode .sdui-guide .sdui-guide-now b { display: none; }
 /* A logo keeps its room in the channel's column, however long the name. */
 .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex: 0 0 calc(var(--guide-row) - 2 * var(--sdui-s, .5rem)); }
 /* A television's names need the column more than its logos do. */
-html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex-basis: calc(.7 * var(--guide-row)); }
+html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-logo { flex: 0 1 calc(.7 * var(--guide-row)); }
+html.tv-mode .sdui-guide:not([data-narrow]) .sdui-guide-name { min-inline-size: min-content; } /* the logo gives way, not the name's end */
 
 /* A name is broken between its words, never inside one. */
 .sdui-guide:not([data-narrow]) .sdui-guide-name { overflow-wrap: normal; hyphens: manual; }
@@ -268,6 +270,7 @@ html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40
 .sdui-guide-box { position: relative; container-type: inline-size; }
 @container (max-width: 20rem) { .sdui-guide-sound > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .sdui-guide-sound { min-inline-size: 2.25rem; justify-content: center; padding-inline: 0; } }
 .sdui-guide-sound { position: absolute; z-index: 2; inset-block-start: var(--sdui-xs, .25rem); inset-inline-end: var(--sdui-xs, .25rem); display: inline-flex; align-items: center; gap: var(--sdui-xs, .25rem); min-block-size: 2.25rem; padding: 0 var(--sdui-s, .5rem); border: 1px solid transparent; border-radius: var(--r-full); background: rgb(0 0 0 / .75); color: #fff; font: inherit; font-size: var(--sdui-text-caption, .75rem); font-weight: 600; cursor: pointer; } /* design-ok: on the moving picture, whatever the theme */
+@media (pointer: coarse) { .sdui-guide .sdui-guide-sound { min-block-size: 44px; } }
 .sdui-guide-sound[aria-pressed=true] { background: #fff; color: #000; } /* design-ok: on the moving picture, whatever the theme */
 .sdui-guide-sound:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
 .sdui-guide-sound svg { inline-size: 1.25em; block-size: 1.25em; }
@@ -294,7 +297,8 @@ html.tv-mode[data-guide-full] .app-framed > .sdui-frame, html.tv-mode[data-guide
    stay for screen readers. */
 .sdui-guide .sdui-guide-box { container: guide-box / inline-size; }
 @container guide-box (max-width: 240px) {
-  .sdui-guide .sdui-guide-sound { min-inline-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; padding-inline: 0; }
+  /* 44 across to the finger; the disc that is drawn covers less of so small a picture. */
+  .sdui-guide .sdui-guide-sound { inset: 0 0 auto auto; min-inline-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; padding: .5rem; background-clip: content-box; border-radius: 50%; }
   .sdui-guide .sdui-guide-sound > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 

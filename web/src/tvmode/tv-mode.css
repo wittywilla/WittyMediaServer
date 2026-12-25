@@ -311,3 +311,6 @@ html.tv-mode .help h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .help :is(.help-row, .help-side-link) { min-block-size: calc(var(--tvu) * 64); }
 html.tv-mode .ui-dialog .su-tick-words b, html.tv-mode .ui-dialog .ui-dialog-desc { font-size: var(--tvm-body); }
 html.tv-mode .ui-dialog .su-tick-text { font-size: var(--text-md); }
+
+/* The two looks with square keys keep them square on a television, whose own rules draw pills. */
+html.tv-mode .app:is([data-experience="retro"], [data-experience="classicCable"]) :is(.btn, .seg, .seg > *, .tvm-key, .input, select) { border-radius: 0; }

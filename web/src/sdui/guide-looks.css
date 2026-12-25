@@ -25,6 +25,7 @@
 .sdui-guide[data-progress=blocks] .sdui-guide-slot .progress { height: 4px; mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); } /* design-ok: a mask takes only alpha */
 
 .sdui-guide[data-number-blocks] .sdui-guide-channel .sdui-guide-number { align-self: stretch; display: grid; place-items: center; min-inline-size: 2.5em; margin-block: calc(-1 * var(--sdui-s, .5rem)); margin-inline-start: calc(-1 * var(--sdui-s, .5rem)); background: var(--g-accent); color: var(--g-background); }
+.sdui-guide[data-number-blocks][data-narrow] .sdui-guide-channel .sdui-guide-number { align-self: center; margin-block: 0; } /* the name is on a line of its own under it */
 .sdui-guide[data-double-rule] .sdui-guide-times { border-bottom: calc(3 * var(--g-rule)) double var(--g-line); }
 .sdui-guide[data-flat] .sdui-guide-slot:not([data-kind]):not(:focus) { background: none; }
 .sdui-guide[data-plate] .sdui-guide-preview { background: var(--g-panel); padding: var(--sdui-xs, .25rem); }

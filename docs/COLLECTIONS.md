@@ -6,6 +6,7 @@ Gather things from any library into lists, listen to internet radio stations, an
 - [The house's list](#the-houses-list)
 - [Internet radio](#internet-radio)
 - [Your year](#your-year)
+- [Timeline](#timeline)
 - [Recommended for you](#recommended-for-you)
 - [For developers](#for-developers)
 
@@ -118,7 +119,13 @@ Stations come from [Radio Browser](https://www.radio-browser.info/), a free, com
 
 **Clear my history**, at the top of the page, forgets it, along with the numbers For You learns from. Your places in videos and books stay. This can't be undone.
 
-Time only counts from when the server started keeping this record, so earlier years may be empty.
+Time only counts from when the server started keeping this record, so earlier years may be empty. A title this profile may no longer see counts nowhere, not in the totals either.
+
+## Timeline
+
+**Month by month with pictures**, on the Your year page, shows the same year title by title, and what came into the house. Each month has two columns: what this profile watched and listened to, and what was added (movies and shows, music, books and photos). Open a month to see all of it. Every year with something in it can be chosen.
+
+The first column is only ever the profile's own, and both keep to what the profile may see. A profile without its own watch history sees only what was added. Clearing your history empties your column; what was added stays.
 
 ## Recommended for you
 

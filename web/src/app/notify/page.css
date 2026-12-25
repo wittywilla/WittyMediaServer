@@ -29,3 +29,5 @@ html.tv-mode .nl-page > .set-head h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .nl-words strong { font-size: var(--tvm-body); }
 html.tv-mode .nl-words span, html.tv-mode .nl-when { font-size: var(--tvm-secondary); }
 @media (forced-colors: active) { .nl-item.unread::before { background: Highlight; } }
+/* English or a name in a right-to-left page keeps its full stop at its end (bidi.css). */
+:where(.nl-page) :where(.empty-title, .empty p) { unicode-bidi: plaintext; }

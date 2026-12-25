@@ -13,6 +13,7 @@ import { BASE } from '../api/http'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { isGrownUp } from '../people/rules'
 import { LoadFailed, PageHead, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { useNoticeActions, pressedId } from './press'
@@ -34,7 +35,7 @@ function when(at: string): string {
 }
 
 export default function NotificationsPage() {
-  const { http } = useSession()
+  const { http, me } = useSession()
   // How many to show: more is asked for by a press.
   const wanted = useRef(50)
   const { value, failed, reload } = useReload(async () => {
@@ -71,7 +72,7 @@ export default function NotificationsPage() {
         <LinkButton to="/settings/notifications">{t('Notification settings')}</LinkButton>
       </>} />
       {!value ? (failed ? <LoadFailed what={t('Notifications')} why={why(failed)} retry={reload} /> : <Spinner />)
-        : !shown.length ? <EmptyState icon={<IconBell />} title={t('Nothing new')} text={t('New episodes, finished recordings, invitations and sign-ins show up here.')} />
+        : !shown.length ? <EmptyState icon={<IconBell />} title={t('Nothing new')} text={isGrownUp(me?.role ?? 'guest') ? t('New episodes, finished recordings, invitations and sign-ins show up here.') : t('New titles and episodes, and answers to what you asked for, show up here.')} />
           : <ul className="nl-list">{shown.map((n) => <Item key={n.id} notice={n} act={act} />)}</ul>}
       {value?.more && <div className="nl-more"><Button onClick={() => { wanted.current += 50; reload() }}>{t('Show more')}</Button></div>}
     </div>

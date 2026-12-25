@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { date, num, t, tn } from '../../i18n'
+import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
 import { getYearInReview, type ReviewEntry, type YearReview } from '../api/client.generated'
@@ -11,6 +12,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
+import './lists.css'
 
 const spent = (seconds: number) => {
   const minutes = Math.round(seconds / 60)
@@ -38,6 +40,7 @@ function Review({ year, choose, http }: { year?: number; choose: (y: number) => 
   return (
     <>
       {years.length > 1 && <p><Select aria-label={t('Year')} value={String(r.year)} onChange={(e) => choose(Number(e.target.value))} options={years.map((y) => ({ value: String(y), label: String(y) }))} /></p>}
+      <p><LinkButton to={'/page/' + encodeURIComponent('timeline/' + r.year)}>{t('Month by month with pictures')}</LinkButton></p>
       {r.items === 0 ? <EmptyState title={t('Nothing watched in {year}', { year: String(r.year) })} text={t('What you watch and listen to adds up here.')} /> : <Full r={r} />}
     </>
   )

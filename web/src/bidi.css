@@ -58,3 +58,12 @@
 :is(.ro-pad, .remote-dpad, .rb-arrows) { direction: ltr; }
 [dir="rtl"] :is(.ro-pad, .remote-dpad, .rb-arrows) svg[data-turns] { transform: none; }
 .rb-arrows { display: inline-flex; align-items: center; gap: inherit; }
+
+/* Words here may still be English, or a name, in a right-to-left page: each takes its direction from its own first
+   letter, so its full stop stays at its end, and lines up as the page does. What t() fills in is isolated,
+   so a translated sentence that starts with a name still reads right to left. */
+:where(.set-head h1, .set-head p, .set-card-head h2, .set-card-head p, .set-row-label, .set-row-desc, .set-prose, .set-main .hint, .layout-opt .muted, .sm-person-sub) {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}

@@ -308,6 +308,7 @@ impl LibrarySources {
             kind if kind.starts_with("server.sofa") => self.sofa(ask, req),
             kind if crate::room::TYPES.contains(&kind) => self.room_rows(ask, req),
             kind if crate::coming::TYPES.contains(&kind) => self.coming_up(ask, req),
+            kind if crate::timeline::TYPES.contains(&kind) => self.timeline_rows(ask, req),
             kind if crate::wishes::TYPES.contains(&kind) => self.wishes(ask, req),
             kind if crate::house::TYPES.contains(&kind) => self.house_rows(ask, req),
             kind if crate::notes::TYPES.contains(&kind) => self.notes_rows(ask, req),
@@ -1476,6 +1477,8 @@ impl LibrarySources {
                     id: format!("month-{}", m + 1),
                     kind: "view".into(),
                     title: MONTHS[m].into(),
+                    // What was watched, listened to and added that month, with pictures.
+                    route: crate::timeline::month_address(year, m + 1),
                     trailing: hours(*s),
                     icon: "calendar".into(),
                     ..ws::Item::default()
@@ -1672,7 +1675,7 @@ impl LibrarySources {
     }
 }
 
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",
@@ -1840,7 +1843,7 @@ pub(crate) fn collection_card(c: &wms_library::Collection) -> ws::Item {
 }
 
 /// Time watched as the pages write it.
-fn hours(seconds: f64) -> String {
+pub(crate) fn hours(seconds: f64) -> String {
     if seconds >= 36_000.0 { format!("{:.0} hr", seconds / 3600.0) } else { ws::format_runtime(seconds) }
 }
 

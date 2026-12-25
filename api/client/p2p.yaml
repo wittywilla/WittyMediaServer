@@ -339,6 +339,17 @@ paths:
       responses:
         '204': { description: It is no longer used. }
         default: { $ref: '#/components/responses/Problem' }
+  /p2p/relays/{relayId}/first:
+    post:
+      operationId: preferP2pRelay
+      tags: [p2p]
+      summary: Put one of the owner's WittyRelays before the others. Devices away are sent to it first.
+      x-witty-auth: admin
+      parameters:
+        - { name: relayId, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '204': { description: It comes first. }
+        default: { $ref: '#/components/responses/Problem' }
   /p2p/relay:
     get:
       operationId: getP2pRelay
@@ -671,11 +682,42 @@ components:
         state: { $ref: '#/components/schemas/P2pRelayState' }
         error: { type: string, description: 'Why it doesn''t work, in words.' }
         allows: { type: string, description: 'What the relay allows, in words.' }
+        public: { $ref: '#/components/schemas/P2pPublicUse' }
+    P2pPublicUse:
+      type: object
+      description: How this server stands with a relay for everybody. Only with one of those.
+      required: [chosen, usedMb, mostMb, slowKbps, introductions]
+      properties:
+        chosen: { type: boolean, description: 'It was picked from the list because it is near, not added by the owner.' }
+        name: { type: string }
+        region: { type: string, description: Where it stands. }
+        contact: { type: string, description: 'Where to write to whoever runs it.' }
+        rules: { type: string, description: The page with its rules. }
+        privacy: { type: string, description: The page that says what it keeps. }
+        message: { type: string, description: What whoever runs it wants everybody to know. }
+        usedMb: { type: integer, format: int64, description: 'What it passed on for this server this month, in megabytes.' }
+        mostMb: { type: integer, format: int64, description: 'How much of that goes at full speed. 0 when it doesn''t say.' }
+        slowKbps: { type: integer, format: int64, description: 'How fast it goes now that this is used up. 0 for full speed.' }
+        introductions: { type: boolean, description: 'The relay''s own month is used up: it introduces devices and passes no films.' }
+        until: { type: string, format: date-time, description: When a new month begins. }
+    P2pPublicRelay:
+      type: object
+      description: A relay for everybody that may be chosen.
+      required: [id, code, name]
+      properties:
+        id: { type: string }
+        code: { type: string, description: What adding it takes. It holds no secret. }
+        name: { type: string }
+        region: { type: string }
+        contact: { type: string }
+        rules: { type: string }
+        privacy: { type: string }
     P2pRelayList:
       type: object
-      required: [relays]
+      required: [relays, public]
       properties:
         relays: { type: array, items: { $ref: '#/components/schemas/P2pOwnRelay' } }
+        public: { type: array, items: { $ref: '#/components/schemas/P2pPublicRelay' }, description: 'The relays for everybody there are to choose from. Empty when there is no list.' }
     P2pRelayNew:
       type: object
       additionalProperties: false
@@ -742,7 +784,7 @@ components:
         refused: { type: string, description: 'Why it was turned away: key (a code that was taken back, or never was one), full, busy or bad. Missing when it was let in.' }
     P2pSettings:
       type: object
-      required: [enabled, port, layers, devicesOnly, relayKbps, inviteFiles, inviteAsks, relayOn, staticRelays, shareKbps, shareMaxHeight]
+      required: [enabled, port, layers, devicesOnly, relayKbps, inviteFiles, inviteAsks, relayOn, staticRelays, publicRelay, shareKbps, shareMaxHeight]
       properties:
         enabled: { type: boolean }
         port: { type: integer, format: int32, description: 'UDP and TCP. 0 until it is chosen, once, when this is first turned on.' }
@@ -753,6 +795,7 @@ components:
         inviteAsks: { type: boolean, description: 'Every device that comes with a file waits for an administrator.' }
         relayOn: { type: boolean, description: This server is a relay for whoever has one of its relay codes. }
         staticRelays: { type: array, items: { type: string } }
+        publicRelay: { type: boolean, description: 'The nearest relays for everybody are used too. Off until it is turned on.' }
         shareKbps: { type: integer, format: int32, description: 'The most that passes through this server as a relay, in kilobits a second. 0 for no limit.' }
         shareMaxHeight: { type: integer, format: int32, description: 'The picture size through this server''s relay, in lines. 0 for any.' }
     P2pSettingsChange:
@@ -768,6 +811,7 @@ components:
         inviteAsks: { type: boolean }
         relayOn: { type: boolean }
         staticRelays: { type: array, maxItems: 8, items: { type: string, maxLength: 300 }, description: 'Each ends in /p2p/ and the relay''s ID.' }
+        publicRelay: { type: boolean }
         shareKbps: { type: integer, format: int32, minimum: 0, maximum: 1000000, description: '0, or 500 to 1000000.' }
         shareMaxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: '0, or 144 to 4320.' }
         accept: { type: boolean, description: 'The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page.' }

@@ -7,6 +7,10 @@ use hmac::{Hmac, KeyInit, Mac};
 use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use wittyrelay::{
+    protocol::{About, Standing},
+    puzzle::Puzzle,
+};
 use wms_p2p::clean_name;
 
 /// HTTP/1.1, one stream to a connection, to the server's own listener.
@@ -182,6 +186,9 @@ pub struct RegisterRequest {
     /// The keys of open invitations and waiting codes: the relay lets them through on tight limits, only to show one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invites: Vec<String>,
+    /// The answer to the puzzle of a relay for everybody.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub proof: String,
 }
 
 /// A WittyRelay's answer.
@@ -190,7 +197,7 @@ pub struct RegisterRequest {
 pub struct RegisterResponse {
     /// It took the registration.
     pub ok: bool,
-    /// `key`, `full`, `busy`, `bad` or `off`.
+    /// `key`, `full`, `busy`, `bad`, `blocked`, `puzzle`, `closed` or `stopped`.
     pub reason: String,
     /// In words.
     pub error: String,
@@ -202,6 +209,10 @@ pub struct RegisterResponse {
     /// With `busy`: when it will take a registration from this server again.
     #[serde(rename = "retryAfterSec")]
     pub retry_after_sec: u64,
+    /// With `puzzle`: what a relay for everybody wants solved first.
+    pub puzzle: Option<Puzzle>,
+    /// How this server stands with a relay for everybody.
+    pub standing: Option<Standing>,
 }
 
 /// How full a relay is.
@@ -250,6 +261,9 @@ pub struct Offer {
     /// How it is doing now, when it says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<Health>,
+    /// What a relay for everybody says of itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public: Option<About>,
 }
 
 impl Offer {
@@ -276,6 +290,17 @@ impl Offer {
             }
             _ => None,
         };
+        if let Some(about) = &mut self.public {
+            let page = |p: &str| if p.starts_with("https://") { clean_name(p, 200) } else { String::new() };
+            *about = About {
+                region: clean_name(&about.region, 60),
+                contact: clean_name(&about.contact, 200),
+                rules: page(&about.rules),
+                privacy: page(&about.privacy),
+                message: clean_name(&about.message, 280),
+                ..about.clone()
+            };
+        }
         self
     }
 

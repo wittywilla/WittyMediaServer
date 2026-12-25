@@ -7463,7 +7463,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#42aad69b04bf97d5ce22f2cf604da982ffe8176f"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
 dependencies = [
  "asynchronous-codec",
  "base64 0.23.1",
@@ -7495,7 +7495,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-code"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#42aad69b04bf97d5ce22f2cf604da982ffe8176f"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
 dependencies = [
  "bs58",
  "sha2",
@@ -7505,7 +7505,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-file"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#42aad69b04bf97d5ce22f2cf604da982ffe8176f"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -7525,7 +7525,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-quic"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#42aad69b04bf97d5ce22f2cf604da982ffe8176f"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#bc8719ee88ea242e75fcfdeab5eabe302bce1e89"
 dependencies = [
  "futures",
  "futures-timer",
@@ -8254,6 +8254,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "clap",
+ "http",
  "jiff",
  "mimalloc",
  "rpassword",
@@ -8283,6 +8284,7 @@ dependencies = [
  "wms-lyrics",
  "wms-media",
  "wms-modules",
+ "wms-net",
  "wms-notify",
  "wms-p2p",
  "wms-pictures",

@@ -69,7 +69,7 @@ function Owner() {
   return (
     <>
       <Waiting list={list} />
-      <Standing view={view} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} turnOff={async () => {
+      <Standing view={view} save={save} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} turnOff={async () => {
         if (await ask({ title: t('Turn this off?'), body: t('Devices away from home are cut off. At home nothing changes.'), confirm: t('Turn off'), danger: true })) await save({ enabled: false }, t('It’s off'))
       }} busy={busy}>
         <Ways list={list} />

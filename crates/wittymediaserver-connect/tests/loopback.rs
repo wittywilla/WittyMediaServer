@@ -61,6 +61,7 @@ fn settings(seed: &Seed, http_port: u16, devices: Vec<String>) -> HelperSettings
         relay: None,
         static_relays: Vec::new(),
         own_relays: Vec::new(),
+        public_relays: Vec::new(),
         devices,
         enrol_ids: Vec::new(),
         joins: Vec::new(),
@@ -646,6 +647,34 @@ async fn the_owners_relay_is_registered_with_first() {
             }
         })
         .await;
+}
+
+#[tokio::test]
+async fn a_relay_for_everybody_is_not_told_the_servers_name() {
+    use wittyrelay::code::RelayCode;
+    let (http, _seen) = tiny_http().await;
+    let (addr, id, mut registered) = relay_double(RegisterResponse {
+        ok: true,
+        ttl_sec: 900,
+        offer: Offer { v: 1, name: "Example relay".into(), ..Offer::default() },
+        ..RegisterResponse::default()
+    })
+    .await;
+    let mut helper = start_helper("s", true).await;
+    let mut s = settings(&seed_of(1), http, Vec::new());
+    s.layers.relay = true;
+    let code = RelayCode::read(&relay_code(&addr, id)).expect("a code");
+    s.public_relays = vec![RelayCode { key: [0; 16], ..code }.text()];
+    helper.up(s).await;
+    let request = timeout(Duration::from_secs(20), registered.recv()).await.expect("in time").expect("a registration");
+    assert!(request.name.is_empty() && request.key.is_empty(), "{request:?}");
+    let used = helper
+        .wait_for(30, |e| {
+            if let Event::State(s) = e { s.own_relays.iter().find(|r| r.state == "ok").cloned() } else { None }
+        })
+        .await;
+    let public = used.public.expect("a public relay");
+    assert!(public.chosen && public.name == "Example relay", "{public:?}");
 }
 
 #[tokio::test]

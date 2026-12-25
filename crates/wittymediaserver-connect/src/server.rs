@@ -18,7 +18,8 @@ use wittyrelay::desk::Desk;
 use wms_p2p::{
     Seed,
     control::{
-        Addrs, Command, Connected, Counters, Event, HelperSettings, OwnRelayState, PROTOCOL, Ready, RelayState, State,
+        Addrs, Command, Connected, Counters, Event, HelperSettings, OwnRelayState, PROTOCOL, PublicUse, Ready,
+        RelayState, State,
     },
 };
 
@@ -26,7 +27,7 @@ use crate::{
     builtin, introducers,
     node::{Handle, Node, NodeConfig},
     pinholes::{PinholeReport, Pinholes},
-    registrar::{keep_registered, parse_relay_addr, read_code},
+    registrar::{PUBLIC_AT_ONCE, keep_public, keep_registered, parse_relay_addr, read_code},
     selftest,
     shared::{Ctx, Shared, now},
     streams::{serve_enrol, serve_http, serve_join, serve_where},
@@ -60,7 +61,7 @@ struct Running {
     tasks: Vec<AbortHandle>,
     pinholes: Option<Pinholes>,
     /// The codes of the owner's relays, and the tasks that keep this server registered with them.
-    own: Vec<String>,
+    own: (Vec<String>, Vec<String>),
     own_tasks: Vec<AbortHandle>,
     /// The relay this server is for others.
     desk: Arc<Desk>,
@@ -104,18 +105,18 @@ fn listen_addrs(port: u16) -> Vec<Multiaddr> {
 }
 
 impl Running {
-    /// Registers with these relays from now on, and no others. Nothing else is disturbed: a film being watched goes on.
-    fn keep_own(&mut self, shared: &Arc<Shared>, codes: &[String]) {
-        if self.own == codes {
+    /// Registers with these relays from now on, and with the nearest of those for everybody, and no others. Nothing else is disturbed: a film being watched goes on.
+    fn keep_own(&mut self, shared: &Arc<Shared>, codes: &[String], public: &[String]) {
+        if self.own.0 == codes && self.own.1 == public {
             return;
         }
         for task in self.own_tasks.drain(..) {
             task.abort();
         }
         let handle = self.node.handle();
-        let ids = |list: &[String]| -> Vec<_> { list.iter().filter_map(|c| read_code(c).ok()).map(|r| r.id).collect() };
-        let now = ids(codes);
-        for gone in ids(&self.own).into_iter().filter(|id| !now.contains(id)) {
+        let now: Vec<libp2p::PeerId> = codes.iter().filter_map(|c| read_code(c).ok()).map(|r| r.id).collect();
+        let had: Vec<libp2p::PeerId> = shared.live(|l| l.own.iter().filter_map(|r| r.id.parse().ok()).collect());
+        for gone in had.into_iter().filter(|id| !now.contains(id)) {
             handle.release(gone);
             shared.live(|l| {
                 l.whole.remove(&gone);
@@ -131,13 +132,20 @@ impl Running {
                     ..OwnRelayState::default()
                 })
                 .collect();
+            let chosen = Some(PublicUse { chosen: true, ..PublicUse::default() });
+            let place = OwnRelayState { state: "wait".into(), public: chosen, ..OwnRelayState::default() };
+            l.own.extend(std::iter::repeat_n(place, public.len().min(PUBLIC_AT_ONCE)));
         });
-        shared.reset_passes(codes.len());
+        shared.reset_passes(codes.len() + public.len().min(PUBLIC_AT_ONCE));
         for (index, code) in codes.iter().enumerate() {
-            let task = tokio::spawn(keep_registered(shared.clone(), handle.clone(), index, code.clone()));
+            let task = tokio::spawn(keep_registered(shared.clone(), handle.clone(), index, code.clone(), false));
             self.own_tasks.push(task.abort_handle());
         }
-        self.own = codes.to_vec();
+        if !public.is_empty() {
+            let task = tokio::spawn(keep_public(shared.clone(), handle.clone(), codes.len(), public.to_vec()));
+            self.own_tasks.push(task.abort_handle());
+        }
+        self.own = (codes.to_vec(), public.to_vec());
         handle.status.changed.notify_one();
     }
 }
@@ -160,7 +168,9 @@ impl Server {
                 running.node.handle().disconnect(device);
             }
             builtin::apply(&running.desk, &running.node.handle(), &s);
-            running.keep_own(&self.shared, &s.own_relays);
+            // Those the owner added themself aren't chosen a second time.
+            let public: Vec<String> = s.public_relays.iter().filter(|c| !s.own_relays.contains(c)).cloned().collect();
+            running.keep_own(&self.shared, &s.own_relays, &public);
             sync_joins(&self.shared, &running.node.handle(), false);
         }
     }
@@ -228,6 +238,13 @@ impl Server {
             tasks.push(task.abort_handle());
         }
         tasks.push(tokio::spawn(desk.clone().keep()).abort_handle());
+        let (parting, node_of) = (desk.clone(), handle.clone());
+        let part = async move {
+            loop {
+                parting.parted().await.into_iter().for_each(|server| node_of.disconnect(server));
+            }
+        };
+        tasks.push(tokio::spawn(part).abort_handle());
         // The router's IPv6 firewall, opened for the port on each of this computer's IPv6 addresses.
         let pinholes = (s.layers.ipv6 && port != 0 && !self.opts.local).then(|| {
             let pinholes = Pinholes::new();
@@ -254,7 +271,7 @@ impl Server {
             protocol: PROTOCOL,
             version: self.opts.version.clone(),
         }));
-        Ok(Running { node, sig, tasks, pinholes, own: Vec::new(), own_tasks: Vec::new(), desk })
+        Ok(Running { node, sig, tasks, pinholes, own: Default::default(), own_tasks: Vec::new(), desk })
     }
 }
 

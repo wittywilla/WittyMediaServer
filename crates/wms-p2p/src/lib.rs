@@ -26,6 +26,7 @@ pub mod identity;
 pub mod invitations;
 mod invites;
 pub mod process;
+pub mod public;
 pub mod relay;
 mod service;
 pub mod settings;
@@ -114,6 +115,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_p2p.sql"),
     include_str!("../migrations/0002_relay.sql"),
     include_str!("../migrations/0003_invitations.sql"),
+    include_str!("../migrations/0004_public.sql"),
 ];
 
 /// This crate's area of the database. A backup is only restored into a server that lists it.

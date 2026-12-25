@@ -86,6 +86,9 @@ pub struct HelperSettings {
     pub static_relays: Vec<String>,
     /// The codes of the owner's WittyRelays. Secret.
     pub own_relays: Vec<String>,
+    /// The codes of the relays for everybody the nearest are chosen from. Empty while the owner uses none.
+    #[serde(default)]
+    pub public_relays: Vec<String>,
     /// The IDs of the devices that may connect.
     pub devices: Vec<String>,
     /// The enrol keys of the open invites, which the owner's relays are told to admit.
@@ -416,6 +419,38 @@ pub struct OwnRelayState {
     pub state: String,
     /// What went wrong.
     pub error: String,
+    /// What a relay for everybody says of itself and of this server's use.
+    pub public: Option<PublicUse>,
+}
+
+/// How this server stands with a relay for everybody.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PublicUse {
+    /// It was chosen from the list, not given by the owner.
+    pub chosen: bool,
+    /// What it is called.
+    pub name: String,
+    /// Where it stands.
+    pub region: String,
+    /// Where to write to whoever runs it.
+    pub contact: String,
+    /// The page with its rules.
+    pub rules: String,
+    /// The page that says what happens with people's data.
+    pub privacy: String,
+    /// What whoever runs it wants everybody to know.
+    pub message: String,
+    /// What it passed on for this server this month, in megabytes.
+    pub used_mb: i64,
+    /// How much of that goes at full speed.
+    pub most_mb: i64,
+    /// How fast it goes now that this is used up, in kilobits a second. 0: at full speed.
+    pub slow_kbps: i64,
+    /// The relay's own month is used up: it introduces devices to this server and passes no films.
+    pub introductions: bool,
+    /// When a new month begins, in Unix seconds.
+    pub until: i64,
 }
 
 /// What the router did with the port.
@@ -564,6 +599,7 @@ mod tests {
             relay: None,
             static_relays: vec!["/ip4/203.0.113.7/tcp/4001/p2p/x".into()],
             own_relays: vec!["wittyrelay:relay-secret".into()],
+            public_relays: Vec::new(),
             devices: vec!["a".into(), "b".into()],
             enrol_ids: vec!["e".into()],
             joins: vec![Join { find: "f1".into(), proof: "proof-secret".into(), enrol_id: "j".into(), expires_at: 99 }],
@@ -610,7 +646,7 @@ mod tests {
             dht_peers: 12,
             reachable: vec!["/ip4/203.0.113.1/tcp/24000".into()],
             relays: vec![RelayState { id: "r".into(), whole: true, allows: "A film at 720 lines.".into() }],
-            own_relays: vec![OwnRelayState { id: "a".into(), state: "ok".into(), error: String::new() }],
+            own_relays: vec![OwnRelayState { id: "a".into(), state: "ok".into(), error: String::new(), public: None }],
             mapping: Mapping { on: true, protocol: "UPnP".into(), pinholes: 1, ..Mapping::default() },
             devices: vec![Connected { id: "d".into(), path: "direct".into(), limited: false }],
             relay: RelayUse { circuits: 1, ..RelayUse::default() },

@@ -3,15 +3,15 @@
 // How reaching this server from elsewhere stands: one state, one line of why, one thing to do. And the owner's relays,
 // each added by its code.
 import { Children, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { t } from '../../../i18n'
+import { date, num, t } from '../../../i18n'
 import { IconCamera, IconCheck, IconClock, IconClose, IconHome, IconInfo, IconPlus } from '../../../icons'
 import { Button, LinkButton } from '../../../ui/Button'
-import { Field, Input, Textarea } from '../../../ui/Field'
+import { Field, Input, Switch, Textarea } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  addP2pRelay, getP2pStatus, listP2pRelays, openP2pRelayFile, removeP2pRelay, testP2p, LIMITS,
-  type P2pOwnRelay, type P2pRelayFileContents, type P2pSettingsChange, type P2pSettingsView, type P2pStatus, type P2pTestResult, type P2pThirdParty,
+  addP2pRelay, getP2pStatus, listP2pRelays, openP2pRelayFile, preferP2pRelay, removeP2pRelay, testP2p, LIMITS,
+  type P2pOwnRelay, type P2pPublicRelay, type P2pRelayFileContents, type P2pRelayList, type P2pSettingsChange, type P2pSettingsView, type P2pStatus, type P2pTestResult, type P2pThirdParty,
 } from '../../api/client.generated'
 import { Failed } from '../../api/http'
 import { useFormState, useReload } from '../../forms'
@@ -86,7 +86,7 @@ function said(s: P2pStatus | undefined, relays: P2pOwnRelay[]): { tone: Tone; ti
   return { tone: v.state === 'fail' ? 'fail' : 'warn', title: v.title, text, next: v.state === 'warn' && !relays.length ? 'relay' : 'check' }
 }
 
-export function Standing({ view, children, toDevice, turnOff, busy }: { view: P2pSettingsView; children: ReactNode; toDevice: () => void; turnOff: () => Promise<void>; busy: boolean }) {
+export function Standing({ view, save, children, toDevice, turnOff, busy }: { view: P2pSettingsView; save: Save; children: ReactNode; toDevice: () => void; turnOff: () => Promise<void>; busy: boolean }) {
   const { http, server } = useSession()
   const status = useReload(() => getP2pStatus(http))
   const relays = useReload(() => listP2pRelays(http))
@@ -131,8 +131,8 @@ export function Standing({ view, children, toDevice, turnOff, busy }: { view: P2
         </Section>
       )}
       {children}
-      <Relays needed={now.tone !== 'ok'} relays={relays.value?.relays} failed={relays.failed} reload={again} add={() => setAdding(true)} />
-      {adding && <AddRelay who={null} close={() => setAdding(false)} added={again} />}
+      <Relays needed={now.tone !== 'ok'} list={relays.value ?? undefined} failed={relays.failed} reload={again} add={() => setAdding(true)} view={view} save={save} busy={busy} />
+      {adding && <AddRelay who={null} free={relays.value?.public.filter((p) => !relays.value?.relays.some((x) => x.id === p.id))} close={() => setAdding(false)} added={again} />}
       <details className="set-card away-more">
         <summary>{t('Every single thing, for finding a fault')}</summary>
         <ul className="net-list">
@@ -155,29 +155,90 @@ const MOST = 4
 const MOST_BYTES = 128 * 1024
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/wittywilla/WittyRelay/main/install.sh | sudo sh'
 
-function Relays({ needed, relays, failed, reload, add }: { needed: boolean; relays?: P2pOwnRelay[]; failed: unknown; reload: () => void; add: () => void }) {
+/** What to call a relay: a public one by its name, any other by where it is. */
+const nameOf = (r: P2pOwnRelay) => r.public?.name || placeOf(r) || t('A free public relay')
+const spent = (r: P2pOwnRelay) => !!r.public && (r.public.introductions || r.public.slowKbps > 0)
+
+const gb = (mb: number) => num(mb / 1000, { maximumFractionDigits: 1 })
+
+/** What a public relay says, in one line: how much of the month is used, or what has become of it. */
+function publicSays(r: P2pOwnRelay): string {
+  const p = r.public
+  if (!p) return ''
+  const until = p.until ? date(p.until, { dateStyle: 'medium' }) : ''
+  if (p.introductions) return until ? t('It has passed on all it can this month. It passes films on again from {day}', { day: until }) : t('It has passed on all it can this month')
+  if (p.slowKbps > 0) return until ? t('Slow until {day}: this month’s free amount is used up', { day: until }) : t('Slow: this month’s free amount is used up')
+  return p.mostMb > 0 ? t('{used} of {most} GB used this month', { used: gb(p.usedMb), most: gb(p.mostMb) }) : ''
+}
+
+function Links({ rules, privacy, name }: { rules?: string; privacy?: string; name: string }) {
+  if (!rules && !privacy) return null
+  return (
+    <span className="away-links">
+      {rules && <a href={rules} target="_blank" rel="noreferrer" aria-label={t('Rules of {name}', { name })}>{t('Rules')}</a>}
+      {privacy && <a href={privacy} target="_blank" rel="noreferrer" aria-label={t('What {name} keeps', { name })}>{t('What it keeps')}</a>}
+    </span>
+  )
+}
+
+function Relays({ needed, list, failed, reload, add, view, save, busy: saving }: { needed: boolean; list?: P2pRelayList; failed: unknown; reload: () => void; add: () => void; view: P2pSettingsView; save: Save; busy: boolean }) {
   const { http } = useSession()
   const [busy, setBusy] = useState('')
+  const relays = list?.relays
+  const given = relays?.filter((r) => !r.public?.chosen) ?? []
+  const carries = relays?.some((r) => r.state === 'ok' && !spent(r))
+  const out = relays?.filter(spent) ?? []
+  const stuck = out.length > 0 && !carries
+  const free = view.settings.publicRelay
+  const until = out.map((r) => r.public?.until ?? '').filter(Boolean).sort()[0]
+  const back = until ? date(until, { dateStyle: 'medium' }) : ''
+  const change = async (r: P2pOwnRelay, run: () => Promise<void>, done: string) => {
+    setBusy(r.id)
+    try { await run(); toast(done) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+  }
   const drop = async (r: P2pOwnRelay) => {
     if (!await ask({ title: t('Stop using this relay?'), body: t('Devices on networks that block a direct connection can then only get in through another relay of yours.'), confirm: t('Stop using it'), danger: true })) return
-    setBusy(r.id)
-    try { await removeP2pRelay(http, r.id); toast(t('Removed')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+    await change(r, () => removeP2pRelay(http, r.id), t('Removed'))
   }
   return (
-    <Section title={t('Your relays')} desc={t('A relay helps where a network blocks the direct way, such as at a hotel. It passes the connection on without being able to read it.')}
-      actions={relays && relays.length > 0 && relays.length < MOST && <Button size="sm" onClick={add}><IconPlus size={16} />{t('Add a relay')}</Button>}>
-      {!relays && (failed ? <LoadFailed what={t('Your relays')} why={why(failed)} retry={reload} /> : <Spinner />)}
-      {relays?.length === 0 && (
+    <Section title={t('Relays')} desc={t('A relay helps where a network blocks the direct way, such as at a hotel. It passes the connection on without being able to read it.')}
+      actions={!stuck && given.length > 0 && given.length < MOST && <Button size="sm" onClick={add}><IconPlus size={16} />{t('Add a relay')}</Button>}>
+      {!relays && (failed ? <LoadFailed what={t('Relays')} why={why(failed)} retry={reload} /> : <Spinner />)}
+      {stuck && (
+        <div className="inv-warn away-spent" role="status">
+          <b>{t('This month’s free amount is used up')}</b>
+          <p>{t('Away from home, films may stop or look poor where the direct way is blocked. A direct connection and everything at home go on as before.')} {back ? t('It is full speed again from {day}. Until then a friend’s relay or one of your own helps.', { day: back }) : t('A friend’s relay or one of your own helps.')}</p>
+          <div className="app-actions">
+            <Button size="sm" variant="primary" onClick={add}>{t('Add another relay')}</Button>
+          </div>
+        </div>
+      )}
+      {relays && !relays.length && (
         <div className="away-empty">
           <p>{needed ? t('You have none.') : t('You have none. At home and on most networks you don’t need one.')}</p>
           <Button onClick={add}><IconPlus size={16} />{t('Add a relay')}</Button>
         </div>
       )}
-      {relays?.map((r) => (
-        <Row key={r.id} label={<><span className={'away-dot ' + r.state} aria-hidden="true" /><bdi dir="ltr">{placeOf(r)}</bdi></>} desc={[relayWord(r), r.error || r.allows].filter(Boolean).join(' · ')}>
-          <Button size="sm" busy={busy === r.id} onClick={() => void drop(r)} aria-label={t('Stop using {name}', { name: placeOf(r) })}>{t('Remove')}</Button>
+      {relays?.map((r) => {
+        const place = given.indexOf(r)
+        const p = r.public
+        return (
+          <Row key={r.id} label={<span className="away-name"><span className={'away-dot ' + (spent(r) && r.state === 'ok' ? 'wait' : r.state)} aria-hidden="true" /><bdi dir={p ? undefined : 'ltr'}>{nameOf(r)}</bdi></span>}
+            desc={<>
+              {[!(spent(r) && r.state === 'ok') && relayWord(r), p?.region, p?.chosen && t('Near you'), (r.error || publicSays(r) || r.allows)?.replace(/\.$/, ''), place === 0 && given.length > 1 && t('Used first')].filter(Boolean).join(' · ')}
+              {p?.message && <span className="away-message">{t('Its owner says: {text}', { text: p.message })}</span>}
+              {p && <Links rules={p.rules} privacy={p.privacy} name={nameOf(r)} />}
+            </>}>
+            {place > 0 && r.state !== 'fail' && <Button size="sm" disabled={!!busy} onClick={() => void change(r, () => preferP2pRelay(http, r.id), t('It’s used first now'))} aria-label={t('Use {name} first', { name: nameOf(r) })}>{t('Use first')}</Button>}
+            {!p?.chosen && <Button size="sm" busy={busy === r.id} onClick={() => void drop(r)} aria-label={t('Stop using {name}', { name: nameOf(r) })}>{t('Remove')}</Button>}
+          </Row>
+        )
+      })}
+      {(free || !!list?.public.length) && (
+        <Row label={t('Use the free public relay')} desc={t('Your connection goes through a free relay near you when nothing else works. It sees which addresses are connected and how much passes, never what you watch.')}>
+          <Switch label={t('Use the free public relay')} checked={free} disabled={saving} onChange={(v) => void save({ publicRelay: v }, v ? t('It’s on') : t('It’s off')).then(reload)} />
         </Row>
-      ))}
+      )}
       <Row label={t('The relay in this server')} desc={t('For friends whose servers can’t be reached. Your own devices don’t need it.')}>
         <LinkButton size="sm" to="/settings/relay">{t('Open')}</LinkButton>
       </Row>
@@ -186,7 +247,7 @@ function Relays({ needed, relays, failed, reload, add }: { needed: boolean; rela
 }
 
 /** Paste or scan the code; the server tries the relay before it says anything. `who` is said when this turns things on. */
-export function AddRelay({ who, close, added }: { who: P2pThirdParty[] | null; close: () => void; added: () => void }) {
+export function AddRelay({ who, free, close, added }: { who: P2pThirdParty[] | null; free?: P2pPublicRelay[]; close: () => void; added: () => void }) {
   const { http } = useSession()
   const [code, setCode] = useState('')
   const [accept, setAccept] = useState(false)
@@ -245,6 +306,17 @@ export function AddRelay({ who, close, added }: { who: P2pThirdParty[] | null; c
             <CopyLine block value={INSTALL} copyWord={t('Copy the line')} />
             <p className="muted">{t('Many providers have a box for a start-up script: the line works there too. The smallest computer they offer is enough.')}</p>
           </details>
+          {!!free?.length && (
+            <details className="away-own">
+              <summary>{t('Or choose a free public one')}</summary>
+              <p className="muted">{t('Run by others for everybody, with a monthly amount for each server. No account is needed.')}</p>
+              {free.map((p) => (
+                <Row key={p.id} label={<bdi>{p.name}</bdi>} desc={<>{p.region}<Links rules={p.rules} privacy={p.privacy} name={p.name} /></>}>
+                  <Button size="sm" disabled={busy || (!!who && !accept)} onClick={() => void add(p.code)} aria-label={t('Use {name}', { name: p.name })}>{t('Use this one')}</Button>
+                </Row>
+              ))}
+            </details>
+          )}
           </>}
           <input ref={picker} type="file" accept=".wittyrelay" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = '' }} />
           {from && <p className="inv-warn" role="status">{from.from ? t('This file is from {server}, sent by {person}. Only go on if you know them.', { server: from.server, person: from.from }) : t('This file is from {server}. Only go on if you know whose it is.', { server: from.server })}</p>}

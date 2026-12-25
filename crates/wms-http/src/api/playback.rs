@@ -187,8 +187,9 @@ async fn written_out(inside: Vec<lib::InfoSubtitle>) -> (Vec<Beside>, Option<tem
             std::fs::write(&path, &s.data)?;
             out.push(Beside {
                 path,
-                language: s.language,
-                title: Some(s.label.unwrap_or(s.name)),
+                language: s.language.clone(),
+                // Called what someone named it; else by its language, like a file beside the video.
+                title: s.label.clone().or_else(|| s.language.is_empty().then(|| s.name.clone())),
                 forced: s.kind == "forced",
                 default: false,
                 sdh: s.kind == "sdh",

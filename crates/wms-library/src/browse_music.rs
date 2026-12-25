@@ -371,6 +371,12 @@ pub(crate) fn artist_seen(viewer: &Viewer) -> Sql {
     }
 }
 
+/// That a name says whose music it is: records by several people are filed under a word for "several", which is nobody
+/// to look up.
+pub(crate) fn names_somebody(of: &str) -> String {
+    format!("lower(trim({of}.title)) NOT IN ('various artists', 'various artist', 'various', 'va', 'v.a.', 'v/a')")
+}
+
 /// The libraries a list is over: the one asked for, or every music library the viewer may open. The `+` keeps SQLite
 /// walking the index that is in the list's order rather than the library's.
 fn libraries(c: &Connection, viewer: &Viewer, asked: Option<i64>, alias: &str) -> Result<String, Error> {
@@ -946,6 +952,7 @@ fn artist_list(
 ) -> Result<Listing<Artist>, Error> {
     let mut filter = artist_seen(viewer);
     filter.push(libraries(c, viewer, library, "ar")?, []);
+    filter.push(names_somebody("ar"), []);
     let keys = vec![up("ar.sort_title"), up("ar.id")];
     let plan = Plan { with: Sql::default(), from: "items ar".into(), filter, keys };
     hydrate(plan.page(c, limit, cursor)?, |ids| artists(c, viewer, ids))
@@ -1003,6 +1010,7 @@ fn mixes(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<Mi
 fn your_artists(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i64>, Error> {
     let mut filter = artist_seen(viewer);
     filter.push(libraries(c, viewer, library, "ar")?, []);
+    filter.push(names_somebody("ar"), []);
     let with = Sql {
         text: "WITH mine (artist, plays, last) AS MATERIALIZED (SELECT al.parent_id, sum(pr.play_count), \
                max(pr.updated_at) FROM progress pr CROSS JOIN items t ON t.id = pr.item_id \

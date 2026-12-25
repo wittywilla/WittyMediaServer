@@ -146,6 +146,8 @@ pub struct Browse {
     pub service: Option<String>,
     /// Only what this person is in.
     pub person: Option<i64>,
+    /// Leave out the artists whose name only says that a record is by several people.
+    pub somebody: bool,
     /// Only what this artist, author or series is of: the name it holds.
     pub artist: Option<String>,
     /// Only this series (a comic's, a book's).
@@ -557,6 +559,9 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection, spelled: Option<&str>) -
                JOIN items e ON e.id = cr.item_id JOIN items s ON s.id = e.parent_id \
              WHERE cr.person_id = {n} AND s.parent_id = i.id AND e.kind = 'episode' AND e.missing = 0 AND e.hidden = 0))"
         ));
+    }
+    if b.somebody {
+        filters.push(crate::browse_music::names_somebody("i"));
     }
     if let Some(artist) = &b.artist {
         let n = a.push(artist.clone());

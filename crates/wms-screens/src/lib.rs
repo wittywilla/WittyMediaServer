@@ -44,7 +44,7 @@ use wms_core::{Core, Viewer};
 use wms_words::{Words, isolate};
 
 pub use ask::{Ask, Jump, Kept, PersonClock, ServerCan};
-pub use builtin::wish_address;
+pub use builtin::{NEWEST_ALBUMS, wish_address};
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{

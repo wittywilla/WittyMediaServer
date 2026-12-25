@@ -954,9 +954,18 @@ impl LibrarySources {
                 let now = now.map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
                 // What they played most and then left comes first.
                 let (back, _) = self.library.music_next(&ask.viewer, Some(library), now).await.map_err(failed)?;
-                let mut ids: Vec<i64> = back.into_iter().map(|a| a.id).collect();
+                // Nothing the row of the newest albums shows on the same page.
+                let newest = AlbumQuery {
+                    library: Some(library),
+                    sort: AlbumSort::Added,
+                    limit: Some(wms_screens::NEWEST_ALBUMS),
+                    ..AlbumQuery::default()
+                };
+                let newest = self.library.albums(&ask.viewer, newest).await.map_err(failed)?;
+                let is_new = |id: i64| newest.rows.iter().any(|a| a.id == id);
+                let mut ids: Vec<i64> = back.into_iter().map(|a| a.id).filter(|id| !is_new(*id)).collect();
                 self.library.music_rediscover(&ask.viewer, Some(library), now).await.map(|more| {
-                    let more: Vec<i64> = more.into_iter().filter(|id| !ids.contains(id)).collect();
+                    let more: Vec<i64> = more.into_iter().filter(|id| !ids.contains(id) && !is_new(*id)).collect();
                     ids.extend(more);
                     ids.truncate(MOST_BACK);
                     ids
@@ -1238,6 +1247,7 @@ impl LibrarySources {
         let query = Browse {
             library: Some(library),
             kinds: vec![if artists { ItemKind::Artist } else { ItemKind::Album }],
+            somebody: artists,
             artist: text("artist").or(chosen.filter(|a| !a.is_empty())),
             genre: text("genre"),
             year: number(&all, "year"),

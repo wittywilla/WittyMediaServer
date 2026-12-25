@@ -3018,9 +3018,40 @@ async fn the_music_librarys_home_is_its_first_tab_and_full_without_a_history() {
         assert_eq!(card["action"]["params"]["radio"], true);
         assert!(!card["props"]["subtitle"].as_str().unwrap_or_default().is_empty(), "{card}");
     }
-    assert_eq!(cards(&home, "rediscover").len(), 4);
+    // Few enough albums to be in the row of the newest all at once: none is shown a second time.
+    assert!(node(&home, "rediscover").is_none(), "{home}");
+    let newer = |tx: &wms_db::rusqlite::Transaction<'_>| {
+        for n in 1..=30 {
+            let add = |parent: Option<i64>, kind: &str, title: &str| {
+                tx.execute(
+                    "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, artist, album_artist, added_at,
+                       updated_at) VALUES (3, ?1, ?2, ?3, ?3, lower(?3), 'Various Artists', 'Various Artists', 5000000000, 0)",
+                    wms_db::rusqlite::params![parent, kind, title],
+                )?;
+                Ok::<_, wms_db::Error>(tx.last_insert_rowid())
+            };
+            let by = if n == 1 { add(None, "artist", "Various Artists")? } else {
+                tx.query_row("SELECT id FROM items WHERE title = 'Various Artists'", [], |r| r.get(0))?
+            };
+            let held = add(Some(by), "album", &format!("Sampler {n}"))?;
+            add(Some(held), "track", &format!("Sample {n}"))?;
+        }
+        Ok::<_, wms_db::Error>(())
+    };
+    w.server.db.write(newer).await.unwrap();
+    let full = music_page(&w, "owner", json!({"library": "3"})).await;
+    let back = cards(&full, "rediscover");
+    assert_eq!(back.len(), 4, "{back:?}");
+    let new = cards(&full, "newest");
+    assert!(new.len() == 30 && !back.iter().any(|b| new.contains(b)), "{new:?}");
+    // Records by several people are under nobody's name in the lists of artists.
+    let named = music_page(&w, "owner", json!({"library": "3", "tab": "artists"})).await;
+    for (page, row) in [(&full, "your-artists"), (&named, "artists-grid")] {
+        let names = cards(page, row);
+        assert!(!names.is_empty() && !names.iter().any(|n| n == "Various Artists"), "{row}: {names:?}");
+    }
     assert_eq!(
-        cards(&home, "rediscover"),
+        back,
         cards(&music_page(&w, "owner", json!({"library": "3"})).await, "rediscover")
     );
     // One tab's grid and none of the rows.
@@ -3129,7 +3160,7 @@ async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
     let w = world().await;
     more_artists(&w).await;
     let token = w.server.token("owner").await;
-    let own = json!({"personal": {"hidden": ["newest"], "order": ["rediscover", "quick"]}}).to_string();
+    let own = json!({"personal": {"hidden": ["newest"], "order": ["your-artists", "quick"]}}).to_string();
     let path = "/api/v2/screens/library/personal?for=me";
     let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &own))).await;
     assert!(status.is_success(), "{status}: {said}");
@@ -3141,7 +3172,7 @@ async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
         .iter()
         .map(|c| c["id"].as_str().unwrap())
         .collect();
-    assert_eq!(rows[..2], ["rediscover", "quick"], "{rows:?}");
+    assert_eq!(rows[..2], ["your-artists", "quick"], "{rows:?}");
     // The list of what can be customised has every row, the hidden one said to be so.
     let listed = home.pointer("/document/personal/sections").or_else(|| home.pointer("/personal/sections"));
     let listed = listed.and_then(Value::as_array).expect("a list");

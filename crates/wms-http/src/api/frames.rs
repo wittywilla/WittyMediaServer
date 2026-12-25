@@ -31,7 +31,7 @@ impl FramesApi for App {
         let scan = self.scan()?;
         let ffmpeg = scan.ffmpeg().ok_or_else(none)?;
         let of = self.library.item_file(viewer, item).await.map_err(library_problem)?.ok_or_else(none)?;
-        if !matches!(of.kind, ItemKind::Movie | ItemKind::Video | ItemKind::Episode) {
+        if !matches!(of.kind, ItemKind::Movie | ItemKind::Video | ItemKind::Episode | ItemKind::Extra) {
             return Err(none());
         }
         let at = moment(query.at, of.runtime_sec).ok_or_else(|| {

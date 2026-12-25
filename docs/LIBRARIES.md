@@ -304,3 +304,17 @@ What someone can't see is hidden everywhere, in lists, search and counts alike, 
 ---
 
 <sub>WittyMediaServer documentation</sub>
+
+## Special features
+
+A title's page shows its trailers, making-of films, interviews, deleted scenes, commentaries, shorts, galleries and other extras in rows of their own. A series shows its own and those of the season you are on; a season shows its episodes' too. Watching one is not watching the title, and nobody sees one of a title they may not see.
+
+An administrator adds them with **Add special features** on the title's page (on a TV, do it on your phone or computer):
+
+- **From this device:** choose or drop files. The server names them, checks them with FFmpeg and keeps them beside the title, or in its own data folder when the library is read-only or can't be written. The size limit is the upload size in Settings.
+- **From the server:** choose files or a folder inside a library's folders, or inside a folder named in `import-folders` in the [configuration](CONFIG.md). Leave them where they are (the usual choice), copy them or move them. A read-only library is never written into.
+- **From the library:** pick a movie, video or episode that is already there.
+
+Check what each is and what it belongs to before adding. **Change** corrects it later. **Remove** undoes it: a title of the library is its own again, a file left in place stays, a moved one goes back, and a copy or upload made by the server is deleted.
+
+Files in the server's data folder aren't part of a backup of its settings and records: keep your own copy of what you upload.

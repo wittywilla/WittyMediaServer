@@ -108,6 +108,7 @@ mod share;
 mod shows;
 mod signed;
 mod song_videos;
+mod specials;
 mod stations;
 mod store;
 mod store_pictures;

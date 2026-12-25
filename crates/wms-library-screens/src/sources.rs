@@ -323,6 +323,7 @@ impl LibrarySources {
             kind if crate::notes::TYPES.contains(&kind) => self.notes_rows(ask, req),
             kind if crate::disc_places::TYPES.contains(&kind) => self.disc_rows(ask, req),
             kind if crate::morning::TYPES.contains(&kind) => self.morning_rows(ask, req),
+            kind if crate::specials::TYPES.contains(&kind) => self.special_rows(ask, req),
             kind if crate::music::TYPES.contains(&kind) => Box::pin(self.music_page(ask, req)),
             "continueWatching" => Box::pin(self.continue_watching(ask, req)),
             "nextUp" => Box::pin(self.next_up(ask, req)),

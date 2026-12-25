@@ -101,6 +101,9 @@ pub struct Options {
     /// A program that splits a song into its parts for karaoke, with {input} and {output} in its command line.
     #[arg(long, env = "WITTY_STEM_SEPARATOR", value_name = "COMMAND", global = true)]
     pub stem_separator: Option<String>,
+    /// Folders besides the libraries' that special features can be imported from, separated as in PATH.
+    #[arg(long, env = "WITTY_IMPORT_FOLDERS", value_name = "LIST", global = true)]
+    pub import_folders: Option<String>,
     /// Reverse proxies whose forwarded address is believed: addresses or networks, separated by commas.
     #[arg(long, env = "WITTY_TRUSTED_PROXIES", value_name = "LIST", global = true)]
     pub trusted_proxies: Option<String>,
@@ -172,6 +175,7 @@ struct File {
     local_module_store_key: Option<String>,
     stem_separator: Option<String>,
     trusted_proxies: Option<String>,
+    import_folders: Option<String>,
     open_browser: Option<bool>,
     memory_limit: Option<Size>,
 }
@@ -233,6 +237,8 @@ pub struct Config {
     pub local_module_store_key: Option<String>,
     /// The command line of the program that splits songs into stems, when there is one.
     pub stem_separator: Option<String>,
+    /// Folders besides the libraries' that special features can be imported from.
+    pub import_folders: Vec<PathBuf>,
     /// The reverse proxies whose forwarded address is believed.
     pub trusted_proxies: Vec<TrustedProxy>,
     /// The web app is served from disk.
@@ -509,6 +515,11 @@ impl Config {
             local_module_store_key: text(options.local_module_store_key, file.local_module_store_key.take()),
             stem_separator: text(options.stem_separator, file.stem_separator.take()),
             trusted_proxies,
+            import_folders: std::env::split_paths(
+                &text(options.import_folders, file.import_folders.take()).unwrap_or_default(),
+            )
+            .filter(|p| p.is_absolute())
+            .collect(),
             dev: on(options.dev, None),
             watch_stdin: on(options.watch_stdin, None),
             open_browser,

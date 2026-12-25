@@ -33,6 +33,8 @@ const extraName = (kind?: string) => {
     case 'deleted-scene': return t('Deleted scene')
     case 'interview': return t('Interview')
     case 'short': return t('Short')
+    case 'commentary': return t('Commentary')
+    case 'gallery': return t('Gallery')
     default: return t('Extra')
   }
 }

@@ -9140,6 +9140,78 @@ export interface SongVideo {
   videoId?: string
 }
 
+export interface Special {
+  id: string
+  title: string
+  extraType: string
+  /** The title it belongs to. */
+  onId: string
+  onTitle: string
+  /** leave, copy, move, upload, linked (a title of the library) or folder (found in the title's own folder). */
+  how: string
+  runtimeMs?: number
+}
+
+export interface SpecialList {
+  specials: Special[]
+}
+
+export interface SpecialPaths {
+  paths: string[]
+}
+
+export interface SpecialGuess {
+  path: string
+  name: string
+  title: string
+  extraType: string
+  onId: string
+  sizeBytes: number
+  /** The title of the library this file is already. */
+  itemId?: string
+}
+
+export interface SpecialGuesses {
+  files: SpecialGuess[]
+}
+
+export interface SpecialAddition {
+  /** A file of the server. Or itemId. */
+  path?: string
+  /** A title of the library. Or path. */
+  itemId?: string
+  /** What it belongs to, when not the title asked about: a season or an episode of it. */
+  onId?: string
+  extraType: string
+  title?: string
+  /** leave (when left out), copy or move. */
+  how?: string
+}
+
+export interface SpecialAdditions {
+  files: SpecialAddition[]
+}
+
+export interface SpecialFailed {
+  name: string
+  detail: string
+}
+
+export interface SpecialsAdded {
+  added: string[]
+  failed: SpecialFailed[]
+}
+
+export interface SpecialMade {
+  id: string
+}
+
+export interface SpecialChange {
+  onId: string
+  extraType: string
+  title?: string
+}
+
 export interface StationStart {
   songId: string
   /** How many songs in all. 50 when left out. */
@@ -11115,6 +11187,22 @@ export const LIMITS = {
     items: { minimum: 0 },
     opened: { minimum: 0 },
   },
+  SpecialPaths: {
+    paths: { maxItems: 200 },
+  },
+  SpecialAddition: {
+    path: { maxLength: 4096 },
+    extraType: { maxLength: 40 },
+    title: { maxLength: 200 },
+    how: { maxLength: 10 },
+  },
+  SpecialAdditions: {
+    files: { maxItems: 200 },
+  },
+  SpecialChange: {
+    extraType: { maxLength: 40 },
+    title: { maxLength: 200 },
+  },
   StationStart: {
     limit: { minimum: 2, maximum: 200 },
   },
@@ -12340,6 +12428,20 @@ export interface ListSharesQuery {
 export interface GetSharedPictureQuery {
   /** The width wanted, at most 1920. */
   w?: number
+}
+
+/** What `listSpecialFiles` can be asked. */
+export interface ListSpecialFilesQuery {
+  /** An absolute path inside one of the places. */
+  path?: string
+}
+
+/** What `uploadSpecial` can be asked. */
+export interface UploadSpecialQuery {
+  /** What the file is called, with its ending. */
+  name: string
+  extraType: string
+  title?: string
 }
 
 /** What `startStation` can be asked. */
@@ -14978,6 +15080,27 @@ export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Opt
 
 /** Say by hand which music video is a song's, or that it has none. A match never changes it. */
 export const setSongVideo = (http: Http, songId: string, body: SongVideoChange, options?: Options): Promise<SongVideo> => http.json('PUT', `/music/songs/${segment(songId)}/video`, body, options)
+
+/** The folders and files a special feature can be taken from. */
+export const listSpecialFiles = (http: Http, query?: ListSpecialFilesQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/specials/files${search(query)}`, undefined, options)
+
+/** A title's special features; of a series those of its seasons and episodes too. */
+export const listSpecials = (http: Http, itemId: string, options?: Options): Promise<SpecialList> => http.json('GET', `/items/${segment(itemId)}/specials`, undefined, options)
+
+/** Add files of the server, or titles of the library, as special features of a title. */
+export const addSpecials = (http: Http, itemId: string, body: SpecialAdditions, options?: Options): Promise<SpecialsAdded> => http.json('POST', `/items/${segment(itemId)}/specials`, body, options)
+
+/** What files and folders of the server look to be, to be corrected before they are added. */
+export const guessSpecials = (http: Http, itemId: string, body: SpecialPaths, options?: Options): Promise<SpecialGuesses> => http.json('POST', `/items/${segment(itemId)}/specials/guess`, body, options)
+
+/** Send a video, sound or picture from a device as a special feature. The body is the file. */
+export const uploadSpecial = (http: Http, itemId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query: UploadSpecialQuery, options?: Options): Promise<SpecialMade> => http.upload('POST', `/items/${segment(itemId)}/specials/uploads${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as SpecialMade)
+
+/** Correct what a special feature is and what it belongs to. The file stays where it is. */
+export const changeSpecial = (http: Http, specialId: string, body: SpecialChange, options?: Options): Promise<void> => http.none('PUT', `/specials/${segment(specialId)}`, body, options)
+
+/** Take a special feature off its title, undoing how it came. */
+export const removeSpecial = (http: Http, specialId: string, options?: Options): Promise<void> => http.none('DELETE', `/specials/${segment(specialId)}`, undefined, options)
 
 /** Start the queue over with a station: a song, then others like it. */
 export const startStation = (http: Http, body: StationStart, query?: StartStationQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/station${search(query)}`, body, options)

@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Special features: one centered column that fits a phone and large text. */
+.sp-page { inline-size: min(100%, 880px); margin-inline: auto; padding-inline: var(--sp-4); }
+.sp-drop { border: 2px dashed var(--border); border-radius: var(--r-lg); padding: var(--sp-4); text-align: center; }
+.sp-drop.over { border-color: var(--accent); }
+.sp-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); justify-content: center; }
+.sp-rows, .sp-files { list-style: none; margin: 0; padding: 0; }
+.sp-rows > li { padding-block: var(--sp-4); border-block-start: 1px solid var(--border); }
+.sp-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.sp-what { display: flex; flex-direction: column; flex: 1 1 240px; min-inline-size: 0; overflow-wrap: anywhere; }
+.sp-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); margin-block-start: var(--sp-3); }
+.sp-form > .ui-field { flex: 1 1 200px; min-inline-size: 0; }
+.sp-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.sp-file { display: flex; align-items: center; gap: var(--sp-3); inline-size: 100%; min-block-size: 44px; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }

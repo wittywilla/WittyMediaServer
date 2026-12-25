@@ -402,14 +402,18 @@ pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
         "({}) AND NOT EXISTS (SELECT 1 FROM item_links attached WHERE attached.item_id = i.id AND (NOT {}
            OR EXISTS (SELECT 1 FROM item_links other WHERE other.main_id = attached.main_id AND other.link = 'version'
              AND NOT {})))
-         AND NOT EXISTS (SELECT 1 FROM item_links copy WHERE copy.main_id = i.id AND copy.link = 'version' AND NOT {})",
+         AND NOT EXISTS (SELECT 1 FROM item_links copy WHERE copy.main_id = i.id AND copy.link = 'version' AND NOT {})
+         AND NOT EXISTS (SELECT 1 FROM items held WHERE held.id = i.id AND held.kind = 'extra'
+           AND held.parent_id IS NOT NULL AND NOT {})",
         clause.sql,
         seen("attached.main_id"),
         seen("other.item_id"),
-        seen("copy.item_id")
+        seen("copy.item_id"),
+        // An extra found in a title's folder is never seen by someone who may not see the title.
+        seen("held.parent_id")
     );
     let one = args.clone();
-    for _ in 0..3 {
+    for _ in 0..4 {
         args.extend(one.clone());
     }
     (held, args)

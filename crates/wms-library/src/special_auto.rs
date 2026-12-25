@@ -40,9 +40,8 @@ pub struct AutoTitle {
 }
 
 fn options(c: &Connection, library: i64) -> Result<serde_json::Value, Error> {
-    let text: Option<String> = c
-        .query_row("SELECT options FROM library_options WHERE library_id = ?1", [library], |r| r.get(0))
-        .optional()?;
+    let text: Option<String> =
+        c.query_row("SELECT options FROM library_options WHERE library_id = ?1", [library], |r| r.get(0)).optional()?;
     let json = text.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
     Ok(json.filter(serde_json::Value::is_object).unwrap_or_else(|| serde_json::json!({})))
 }
@@ -150,7 +149,8 @@ impl Library {
                        ORDER BY id DESC LIMIT ?1)",
                     [KEPT_DONE],
                 )?;
-                let sql = "SELECT count(*), coalesce(sum(automatic = 1 AND state IN ('waiting', 'running', 'paused')), 0)
+                let sql =
+                    "SELECT count(*), coalesce(sum(automatic = 1 AND state IN ('waiting', 'running', 'paused')), 0)
                     FROM special_downloads";
                 let (all, waiting): (i64, i64) = tx.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 let room = (MOST_WAITING - waiting).min(MOST_IN_QUEUE - all).max(0);

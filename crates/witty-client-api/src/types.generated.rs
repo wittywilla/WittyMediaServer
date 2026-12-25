@@ -15893,9 +15893,25 @@ pub struct LibrarySwitches {
     /// It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them.
     #[serde(rename = "showMain")]
     pub show_main: bool,
+    /// Special features of newly added movies and series are searched for and downloaded by themselves.
+    #[serde(rename = "autoSpecials")]
+    pub auto_specials: bool,
 }
 
 impl Validate for LibrarySwitches {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `AutoSpecialsChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutoSpecialsChoice {
+    /// `on`
+    pub on: bool,
+}
+
+impl Validate for AutoSpecialsChoice {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }

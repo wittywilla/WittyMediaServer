@@ -1903,6 +1903,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["libraries", library_id, "read-only"])?, Some(body)).await
     }
 
+    /// Get special features for new titles of this library by itself, or stop.
+    pub async fn set_library_auto_specials(&self, library_id: &str, body: &AutoSpecialsChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "auto-specials"])?, Some(body)).await
+    }
+
     /// Whether a library's folders are watched, and if not, why.
     pub async fn get_library_watch(&self, library_id: &str) -> Result<WatchStatus, Error> {
         self.send(Method::GET, path(&["libraries", library_id, "watch"])?, None::<&()>).await

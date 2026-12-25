@@ -12798,6 +12798,45 @@
         }
       }
     },
+    "/libraries/{libraryId}/auto-specials": {
+      "put": {
+        "operationId": "setLibraryAutoSpecials",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Get special features for new titles of this library by itself, or stop.",
+        "description": "Off unless turned on, and only for a library of movies or series. Titles of movies and series added from then on are sent to the free sources that are turned on, and only sure matches that state a free license are queued. Turning it off also takes out the downloads it queued that are still waiting.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoSpecialsChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libraries/{libraryId}/watch": {
       "get": {
         "operationId": "getLibraryWatch",
@@ -43291,7 +43330,8 @@
           "readOnly",
           "useNfo",
           "watch",
-          "showMain"
+          "showMain",
+          "autoSpecials"
         ],
         "properties": {
           "readOnly": {
@@ -43309,6 +43349,21 @@
           "showMain": {
             "type": "boolean",
             "description": "It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them."
+          },
+          "autoSpecials": {
+            "type": "boolean",
+            "description": "Special features of newly added movies and series are searched for and downloaded by themselves."
+          }
+        }
+      },
+      "AutoSpecialsChoice": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
           }
         }
       },

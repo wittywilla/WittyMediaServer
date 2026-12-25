@@ -314,7 +314,7 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
     let lists = std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections));
     for sections in lists {
         let found = |id: &str| sections.iter().position(|s| s.id == id);
-        let mut at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
+        let mut at = found("nextup").or_else(|| found("jump")).map_or(sections.len(), |n| n + 1);
         for (n, source) in live.iter().enumerate() {
             if shows(sections, &source.kind) {
                 continue;
@@ -430,16 +430,22 @@ fn coming_up(page: &mut ws::Page) {
     }
 }
 
-/// Puts the way to something to watch together on Home, after what the person was in the middle of.
+/// Puts the way to something to watch together on Home, on the greeting's line.
 pub(crate) fn what_to_watch(page: &mut ws::Page) {
     if page.id != "home" {
         return;
     }
-    let props = json!({"label": WHAT_TO_WATCH, "icon": "users", "to": "/page/together%2Fpick"});
+    let props = json!({"label": WHAT_TO_WATCH, "icon": "users", "variant": "secondary", "to": "/page/together%2Fpick"});
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
-        let found = |id: &str| sections.iter().position(|s| s.id == id);
-        let at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
-        sections.insert(at, section("what-to-watch", "Button", props.clone(), Value::Null));
+        let button = section("what-to-watch", "Button", props.clone(), Value::Null);
+        let Some(line) = sections.iter_mut().find(|s| s.id == "greeting" && s.component == "Text") else {
+            sections.push(button);
+            continue;
+        };
+        let across = json!({"direction": "row", "gap": "l", "align": "center", "wrap": true});
+        let mut hello = std::mem::replace(line, section("greeting", "Stack", across, Value::Null));
+        hello.id = "greeting-text".into();
+        line.children = vec![hello, button];
     }
 }
 
@@ -486,6 +492,26 @@ fn left_for_you(page: &mut ws::Page) {
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
         let at = sections.iter().position(|s| s.id == "greeting").map_or(0, |n| n + 1);
         sections.insert(at, row.clone());
+    }
+}
+
+/// Puts Home in order: the big picture, the greeting, what the person was in the middle of, the next episodes and what is
+/// new, and only then the libraries, which the menu has too, and what else there is.
+fn to_watch_first(page: &mut ws::Page) {
+    const ORDER: [&str; 10] = [
+        "setup",
+        "welcome",
+        "welcome-guest",
+        "hero",
+        "greeting",
+        "left-for-you",
+        "jump",
+        "nextup",
+        "recent",
+        "new-music-videos",
+    ];
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.sort_by_key(|s| ORDER.iter().position(|id| *id == s.id).unwrap_or(ORDER.len()));
     }
 }
 
@@ -963,6 +989,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             welcomes(&mut page);
             newest_music_videos(&mut page);
             left_for_you(&mut page);
+            to_watch_first(&mut page);
         }
         "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),
@@ -1116,7 +1143,7 @@ mod tests {
         assert_eq!(page.sections, home().sections);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
         let at = page.sections.iter().position(|s| s.id == "tv-now-aerial-now").expect("a row");
-        assert_eq!(page.sections[at - 1].id, "jump");
+        assert_eq!(page.sections[at - 1].id, "nextup");
         assert_eq!(page.sections[at].props["title"], ON_TV_NOW);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
         assert_eq!(page.sections.iter().filter(|s| s.id.starts_with("tv-now-")).count(), 1);
@@ -1163,7 +1190,13 @@ mod tests {
         let page = finished(stock_page("home").expect("home"));
         assert_eq!(page.sections.iter().filter(|s| s.id == "greeting").count(), 1);
         let at = |id: &str| page.sections.iter().position(|s| s.id == id);
-        assert!(at("greeting") < at("libraries"));
+        let order = ["hero", "greeting", "jump", "nextup", "recent", "libraries"].map(at);
+        assert!(order[0].is_some() && order.is_sorted(), "{order:?}");
+        let mut page = page;
+        what_to_watch(&mut page);
+        let line = page.sections.iter().find(|s| s.id == "greeting").expect("the greeting");
+        assert_eq!(line.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["greeting-text", "what-to-watch"]);
+        assert!(!page.sections.iter().any(|s| s.id == "what-to-watch"));
     }
 
     #[test]

@@ -206,7 +206,7 @@ impl Shown<'_> {
             kind: kind.into(),
             title: i.title.clone(),
             overview: i.overview.clone().unwrap_or_default(),
-            tagline: i.tagline.clone().unwrap_or_default(),
+            tagline: i.tagline.clone().filter(|t| !is_licence(t)).unwrap_or_default(),
             content_rating: i.content_rating.clone().unwrap_or_default(),
             runtime_sec: i.runtime_ms.map_or(0.0, |ms| ms as f64 / 1000.0),
             genres: i.genres.clone(),
@@ -368,4 +368,31 @@ pub(crate) fn person_images(id: i64, photo: bool) -> std::collections::BTreeMap<
     }
     let url = format!("/api/v2/pictures/person-{id}");
     [("poster".to_owned(), url.clone()), ("square".to_owned(), url)].into()
+}
+
+/// Whether a tagline is only the licence a title is given away under, as files of free films often have it. It is a fact
+/// about the title, not its line.
+pub(crate) fn is_licence(tagline: &str) -> bool {
+    let words = tagline.trim().to_lowercase().replace('-', " ");
+    let by_name = ["cc by", "cc0", "creative commons", "public domain"]
+        .iter()
+        .any(|l| words.strip_prefix(l).is_some_and(|rest| !rest.starts_with(char::is_alphabetic)));
+    by_name && words.chars().count() <= 60 && !words.ends_with(['!', '?'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_licence;
+
+    #[test]
+    fn a_licence_is_no_tagline() {
+        for yes in ["CC BY 3.0", "CC-BY-SA 4.0", "CC0", "Creative Commons Attribution", "Public Domain"] {
+            assert!(is_licence(yes), "{yes}");
+        }
+        for no in
+            ["", "CC Byron rides again", "Free at last", "The licence to thrill", "Public domain? Not this house!"]
+        {
+            assert!(!is_licence(no), "{no}");
+        }
+    }
 }

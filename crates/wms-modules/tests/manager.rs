@@ -90,11 +90,13 @@ struct Made {
     status: &'static str,
     asks: Vec<&'static str>,
     more: Value,
+    /// A build for this system.
+    here: bool,
     files: Vec<(&'static str, &'static str)>,
 }
 
 fn made(id: &'static str, version: &'static str) -> Made {
-    Made { id, version, server: FITS, status: "stable", asks: vec!["data"], more: json!({}), files: vec![] }
+    Made { id, version, server: FITS, status: "stable", asks: vec!["data"], more: json!({}), here: true, files: vec![] }
 }
 
 impl Made {
@@ -188,7 +190,7 @@ impl Shop {
             let mut version = json!({"version": m.version, "channel": release.channel(), "api": "7", "server": m.server,
                 "status": m.status, "statusNote": "No sound yet.", "capabilities": m.asks,
                 "published": "2026-12-01T10:00:00Z", "changelog": format!("What's new in {}", m.version),
-                "packages": [{"platform": wms_modules::platform(), "url": format!("{}/{name}", self.base),
+                "packages": [{"platform": if m.here { wms_modules::platform() } else { "other-system" }, "url": format!("{}/{name}", self.base),
                     "size": bytes.len(), "sha256": hex(&bytes)}]});
             // The release a build named by its date leads to, as its manifest says it.
             if let Some(line) = m.more.get("line") {
@@ -420,6 +422,7 @@ async fn an_update_that_asks_for_more_waits() {
         let now = s.install(want("one")).await.unwrap();
         assert_eq!((now.version.as_str(), now.enabled), ("1.0.0", true), "the one agreed to runs on");
         let waits = s.managed("one").await.pending.unwrap();
+        assert_eq!(s.m.waiting("one").await.unwrap().as_deref(), Some("2.0.0"));
         assert_eq!((waits.version.as_str(), waits.new), ("2.0.0", vec!["notify".to_owned()]));
         s.m.drop_pending("one", &by()).await.unwrap();
         assert!(s.managed("one").await.pending.is_none());
@@ -462,6 +465,22 @@ async fn risks_have_to_be_accepted() {
     assert_eq!(s.managed("one").await.accepted, [Risk::Server]);
     assert_eq!(s.m.take_back("one", &by()).await.unwrap().version, "1.0.0");
     assert!(s.managed("one").await.accepted.is_empty());
+    s.m.stop().await;
+}
+
+/// The newest has no build for this system, so what is asked about is the one before it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_build_for_this_system_is_offered() {
+    let unfinished = |version| Made { status: "incomplete", ..made("one", version) };
+    let s = Server::with(&[Made { here: false, ..unfinished("1.2.0") }, unfinished("1.1.0"), unfinished("1.0.0")]).await;
+    assert_eq!(risks(s.m.plan(want("one")).await.unwrap_err()), [Risk::Unfinished]);
+    let yes = Wanted { accept: [Risk::Unfinished].into(), ..want("one") };
+    assert_eq!(s.install(yes).await.unwrap().version, "1.1.0");
+    s.m.stop().await;
+
+    let s = Server::with(&[Made { here: false, ..made("one", "1.0.0") }]).await;
+    let e = s.m.plan(want("one")).await.unwrap_err().to_string();
+    assert!(e.contains("no build for this system"), "{e}");
     s.m.stop().await;
 }
 

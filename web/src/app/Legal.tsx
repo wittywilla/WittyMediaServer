@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import legal from '../../../crates/wms-diag/data/legal.json'
 import { WebLink } from '../components/WebLink'
-import { t, tx } from '../i18n'
+import { language, t, tx } from '../i18n'
 import { OwnerNotice } from './OwnerNotice'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
@@ -81,6 +81,7 @@ function Services() {
 function Doc() {
   return (
     <div className="legal-doc">
+      {language() !== 'en' && <p>{t('This page is in English for now.')}</p>}
       <nav className="legal-toc" aria-label={t('On this page')}>
         <ul>{legal.sections.map((s) => <li key={s.id}><a href={`#${s.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({ block: 'start' }) }}>{tx(s.title)}</a></li>)}</ul>
       </nav>

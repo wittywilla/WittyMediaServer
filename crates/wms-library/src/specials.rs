@@ -6,8 +6,8 @@
 //!
 //! One is either a title of the library attached to another (`item_links`), a file the scan found in a title's own
 //! folder (a title of kind `extra`), or a file an administrator added here. The last is a title held outside the scan
-//! (`extra.heldEntry`), with `extra.special` saying how it came: `{"how": "leave" | "copy" | "move" | "upload",
-//! "from": …, "outside": …}`. A source, a licence and a credit would go there too.
+//! (`extra.heldEntry`), with `extra.special` saying how it came: `{"how": "leave" | "copy" | "move" | "upload" |
+//! "download", "from": …, "outside": …}`, and for a download where it came from ([`Provenance`]).
 //!
 //! Safety: a file is only taken from a library's folders or a folder the server's configuration allows, as the disk has
 //! them now (no `..`, no link leading out), and a read-only library is never written into.
@@ -87,9 +87,28 @@ pub struct Special {
     pub kind: String,
     /// What it belongs to.
     pub on: i64,
-    /// How it came: `leave`, `copy`, `move`, `upload`, `linked` (a title of the library) or `folder` (found in the
-    /// title's own folder, where it stays).
+    /// How it came: `leave`, `copy`, `move`, `upload`, `download`, `linked` (a title of the library) or `folder`
+    /// (found in the title's own folder, where it stays).
     pub how: String,
+    /// Where a downloaded one came from, and its license.
+    pub from: Option<Provenance>,
+}
+
+/// Where a downloaded file came from, kept with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Provenance {
+    /// The source's word.
+    pub source: String,
+    /// `public-domain`, `cc-by`, `cc-by-sa` and the like.
+    pub license: String,
+    /// The license's own page.
+    pub license_url: String,
+    /// Who made it, as the source says. Empty when it doesn't.
+    #[serde(default)]
+    pub credit: String,
+    /// Its page at the source.
+    pub page: String,
 }
 
 /// What is thought of a chosen file, to be corrected before it is added.
@@ -204,7 +223,7 @@ fn title_of(path: &Path) -> String {
     clean_title(&stem.replace(['_', '.'], " "))
 }
 
-fn clean_title(title: &str) -> String {
+pub(crate) fn clean_title(title: &str) -> String {
     let words = title.split_whitespace().collect::<Vec<_>>().join(" ");
     words.chars().filter(|c| !c.is_control()).take(MAX_TITLE).collect()
 }
@@ -237,13 +256,13 @@ fn kind_from(path: &Path, roots: &[PathBuf]) -> &'static str {
     if classify(file) == FileClass::Photo { "gallery" } else { "other" }
 }
 
-fn only_admins(viewer: &Viewer) -> Result<(), Error> {
+pub(crate) fn only_admins(viewer: &Viewer) -> Result<(), Error> {
     if viewer.is_admin() { Ok(()) } else { Err(Error::NotFound) }
 }
 
 /// What a title is that specials are added to: its library and its kind. A song, a picture, an extra and a title that
 /// is itself attached to another take none.
-fn taking(c: &Connection, viewer: &Viewer, on: i64) -> Result<(i64, String), Error> {
+pub(crate) fn taking(c: &Connection, viewer: &Viewer, on: i64) -> Result<(i64, String), Error> {
     let item = items::get(c, viewer, on)?;
     let kind = item.kind.word().to_owned();
     let attached: bool =
@@ -288,6 +307,7 @@ struct Kept {
     size: i64,
     modified: i64,
     probe: Option<MediaInfo>,
+    provenance: Option<Provenance>,
 }
 
 /// Makes the title of an added file and attaches it.
@@ -302,12 +322,17 @@ fn record(c: &Connection, on: i64, library: i64, kind: &str, title: &str, kept: 
     };
     let picture = kept.path.file_name().and_then(|n| n.to_str()).is_some_and(|n| classify(n) == FileClass::Photo);
     let video = kept.probe.as_ref().and_then(|p| p.video()).and_then(|s| s.video.as_ref());
-    let extra = serde_json::json!({
+    let mut extra = serde_json::json!({
         "heldEntry": 1,
         "special": { "how": kept.how, "from": kept.from, "outside": kept.outside, "size": kept.size },
         "width": video.map(|v| v.width),
         "height": video.map(|v| v.height),
     });
+    if let Some(from) = &kept.provenance {
+        for (key, value) in serde_json::to_value(from).unwrap_or_default().as_object().into_iter().flatten() {
+            extra["special"][key] = value.clone();
+        }
+    }
     let (content_rating, min_age) = rating_of(c, on)?;
     let runtime = kept.probe.as_ref().and_then(|p| p.duration_ms).filter(|_| !picture);
     let at = now();
@@ -518,6 +543,11 @@ impl SpecialUpload {
 }
 
 impl Library {
+    /// The server's own folder where a download is written until it is whole. Never a library's.
+    pub fn special_downloads_dir(&self) -> Option<PathBuf> {
+        self.specials.get().map(|own| own.join(".downloads"))
+    }
+
     /// Where the server keeps special features that can't go beside their title.
     pub fn keep_specials_in(&self, data_dir: &Path) {
         let _ = self.specials.set(data_dir.join(OWN));
@@ -548,7 +578,8 @@ impl Library {
                 let mut out = Vec::new();
                 let (limits_sql, args) = limits(&viewer);
                 let sql = format!(
-                    "SELECT i.id, l.extra_type, coalesce(json_extract(i.extra, '$.special.how'), 'linked')
+                    "SELECT i.id, l.extra_type, coalesce(json_extract(i.extra, '$.special.how'), 'linked'),
+                       json_extract(i.extra, '$.special')
                      FROM item_links l JOIN items i ON i.id = l.item_id
                        LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
                      WHERE ({limits_sql}) AND l.main_id = ? AND l.link = 'extra' AND i.missing = 0 AND i.hidden = 0
@@ -556,7 +587,7 @@ impl Library {
                      ORDER BY l.created_at, i.id"
                 );
                 let folder_sql = format!(
-                    "SELECT i.id, json_extract(i.extra, '$.extraType'), 'folder' FROM {FROM}
+                    "SELECT i.id, json_extract(i.extra, '$.extraType'), 'folder', NULL FROM {FROM}
                      WHERE ({limits_sql}) AND i.parent_id = ? AND i.kind = 'extra' AND i.missing = 0 AND i.hidden = 0
                      ORDER BY i.number, i.id"
                 );
@@ -570,13 +601,16 @@ impl Library {
                         all.push(Value::Integer(main));
                         let mut q = c.prepare_cached(sql)?;
                         let rows = q.query_map(params_from_iter(&all), |r| {
-                            Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))
+                            let special: Option<String> = r.get(3)?;
+                            Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?, special))
                         })?;
                         for row in rows.collect::<Result<Vec<_>, _>>()? {
-                            let (id, kind, how) = row;
+                            let (id, kind, how, special) = row;
                             let Ok(item) = items::get(c, &viewer, id) else { continue };
                             let kind = special_kind(&kind.unwrap_or_default()).to_owned();
-                            out.push(Special { item, kind, on: main, how });
+                            // Only a download has a source.
+                            let from = special.and_then(|s| serde_json::from_str::<Provenance>(&s).ok());
+                            out.push(Special { item, kind, on: main, how, from });
                         }
                     }
                 }
@@ -768,7 +802,7 @@ impl Library {
             self.db.read(library_roots).await?.into_iter().filter(|(l, _)| *l == library).map(|(_, p)| p).collect();
         let (size, modified) = stamp(&path).map_err(|_| Error::NotFound)?;
         let outside = own || allowed_file(&path, &mine).is_none();
-        let kept = Kept { path, how: how.word(), from, outside, size, modified, probe };
+        let kept = Kept { path, how: how.word(), from, outside, size, modified, probe, provenance: None };
         let (viewer, title) = (viewer.clone(), add.title.clone());
         let saved = self
             .db
@@ -904,7 +938,7 @@ impl Library {
                     })
                     .await?;
                 }
-                "copy" | "upload" if same && writable => {
+                "copy" | "upload" | "download" if same && writable => {
                     fs::remove_file(&path).map_err(|_| Error::Conflict("The copy couldn't be deleted.".into()))?;
                 }
                 _ => {}
@@ -913,6 +947,69 @@ impl Library {
         // The record goes with the link.
         self.detach(id).await?;
         Ok(())
+    }
+
+    /// Moves a checked file from the server's own folder to where a special feature of its title is kept, and records
+    /// it, unless its place in the queue was given up meanwhile.
+    pub(crate) async fn keep_file(
+        &self,
+        viewer: &Viewer,
+        download: &crate::SpecialDownload,
+        file: &Path,
+        from: Provenance,
+        probe: MediaInfo,
+        free: fn(&Path) -> Option<u64>,
+    ) -> Result<i64, Error> {
+        let kind = special_kind(&download.kind);
+        let (on, queued) = (download.on, download.id);
+        let (library, destination) = self.destination(viewer, on, kind).await?;
+        let (source, to) = (file.to_owned(), destination.clone());
+        let (path, own) = crate::music_files::blocking(move || bring(&source, &to, How::Move, free)).await?;
+        let stamped = stamp(&path).map_err(|_| Error::NotFound);
+        let made = path.clone();
+        let saved = match stamped {
+            Ok((size, modified)) => {
+                let kept = Kept {
+                    path,
+                    how: "download",
+                    from: None,
+                    outside: own,
+                    size,
+                    modified,
+                    probe: Some(probe),
+                    provenance: Some(from),
+                };
+                let (viewer, title) = (viewer.clone(), download.title.clone());
+                self.db
+                    .write(move |tx| {
+                        taking(tx, &viewer, on)?;
+                        let id = record(tx, on, library, kind, &title, &kept)?;
+                        let done = "UPDATE special_downloads SET state = 'done', special_id = ?2, got = ?3, size = ?3
+                            WHERE id = ?1 AND state = 'running'";
+                        // Paused or taken out meanwhile: nothing is kept.
+                        if tx.execute(done, params![queued, id, kept.size])? == 0 {
+                            return Err(Error::Conflict("The download was stopped.".into()));
+                        }
+                        Ok(id)
+                    })
+                    .await
+            }
+            Err(e) => Err(e),
+        };
+        match saved {
+            Ok(id) => {
+                self.core.tell(wms_core::Change::Items { library });
+                Ok(id)
+            }
+            Err(e) => {
+                // Back where it came from.
+                if fs::rename(&made, file).is_err() {
+                    let _ = fs::copy(&made, file);
+                    let _ = fs::remove_file(&made);
+                }
+                Err(e)
+            }
+        }
     }
 
     /// Starts taking a file from a device. The server chooses its name; only the ending is the sender's, and only one
@@ -969,7 +1066,7 @@ impl Library {
         let (size, modified) = stamp(&path).map_err(cant)?;
         let (viewer, kind, title) = (viewer.clone(), special_kind(kind), title.to_owned());
         let made = path.clone();
-        let kept = Kept { path, how: "upload", from: None, outside: own, size, modified, probe };
+        let kept = Kept { path, how: "upload", from: None, outside: own, size, modified, probe, provenance: None };
         let saved = self
             .db
             .write(move |tx| {

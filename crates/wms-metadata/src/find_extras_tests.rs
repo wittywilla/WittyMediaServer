@@ -8,6 +8,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::fetch::FetchError;
 use crate::fetch::FixtureFetch;
 
 #[test]
@@ -163,4 +164,66 @@ async fn requests_to_one_source_are_paced() {
     let start = Instant::now();
     finder.search(&[Site::Archive], "Harbor Lights", Some(1999)).await;
     assert!(start.elapsed() >= PAUSE * 2, "a search and two titles");
+}
+
+struct Hop(&'static str, std::sync::Mutex<Vec<String>>);
+
+struct Nothing;
+
+impl crate::pull::Chunks for Nothing {
+    fn next(&mut self) -> crate::fetch::BoxFuture<'_, Result<Option<Vec<u8>>, FetchError>> {
+        Box::pin(async { Ok(None) })
+    }
+}
+
+impl Pull for Hop {
+    fn pull<'a>(
+        &'a self,
+        url: &'a Url,
+        _: u64,
+        _: Option<&'a str>,
+    ) -> crate::fetch::BoxFuture<'a, Result<Pulled, FetchError>> {
+        Box::pin(async move {
+            let mut asked = self.1.lock().unwrap();
+            asked.push(url.to_string());
+            let first = asked.len() == 1;
+            let headers = if first { vec![("location".to_owned(), self.0.to_owned())] } else { Vec::new() };
+            Ok(Pulled { status: if first { 302 } else { 200 }, headers, body: Box::new(Nothing) })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_download_is_redirected_only_within_the_sources_hosts() {
+    let start = Url::parse("https://archive.org/download/a/b.mp4").unwrap();
+    let own = Hop("https://ia1.us.archive.org/1/items/a/b.mp4", Default::default());
+    assert_eq!(open(&own, Site::Archive, &start, 0, None).await.unwrap().status, 200);
+    assert_eq!(own.1.lock().unwrap().len(), 2);
+    for away in ["https://archive.org.example.test/b.mp4", "https://127.0.0.1/b.mp4", "https://archive.org:8443/b"] {
+        let hop = Hop(away, Default::default());
+        assert_eq!(open(&hop, Site::Archive, &start, 0, None).await.unwrap_err(), Gone::LedAway, "{away}");
+        assert_eq!(hop.1.lock().unwrap().len(), 1, "{away} is never asked");
+    }
+}
+
+#[tokio::test]
+async fn commons_is_asked_again_about_one_file_and_its_credit_is_plain_words() {
+    let answer = |url: &str| {
+        json!({ "query": { "pages": [{ "title": "File:Harbor trailer.webm", "imageinfo": [{
+            "url": url, "size": 10, "duration": 4.0,
+            "extmetadata": { "License": { "value": "cc-by-sa-4.0" }, "Artist": { "value": "<a href=\"x\">A &amp; B</a>" } },
+        }]}]}})
+    };
+    let id = "File:Harbor trailer.webm";
+    let at = "https://upload.wikimedia.org/x/Harbor.webm";
+    let finder = Finder::new(Arc::new(FixtureFetch::new().json("api.php", answer(at))), Duration::ZERO);
+    let found = finder.details(Site::Commons, id, id).await.unwrap();
+    assert!(found.downloadable());
+    assert_eq!((found.url.as_str(), found.credit.as_str(), found.size), (at, "A & B", Some(10)));
+    for (ref_, file) in [(id, "File:Other.webm"), ("File:a.webm|File:b.webm", "File:a.webm|File:b.webm")] {
+        assert_eq!(finder.details(Site::Commons, ref_, file).await.unwrap_err(), Gone::NotThere);
+    }
+    let away = FixtureFetch::new().json("api.php", answer("https://example.test/x.webm"));
+    let finder = Finder::new(Arc::new(away), Duration::ZERO);
+    assert_eq!(finder.details(Site::Commons, id, id).await.unwrap_err(), Gone::NotThere);
 }

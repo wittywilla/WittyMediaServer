@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Special features added by hand: choosing files of the server, sending them from a device, correcting and taking
-//! off. And finding them on the free sources an administrator turned on.
+//! off. And finding them on the free sources an administrator turned on, and the queue of downloads.
 
 use std::path::{Path, PathBuf};
 
@@ -34,7 +34,7 @@ impl App {
     }
 
     /// The media check for a video or a sound. A picture is checked by its first bytes, by the library.
-    async fn special_probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, ()>> {
+    pub(crate) async fn special_probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, ()>> {
         let read = self.special_scanner()?.probe(path).await?;
         Some(match read {
             Ok(info) if info.video().is_some() || info.audio().next().is_some() => Ok(info),
@@ -76,12 +76,12 @@ fn hit_of(h: Hit) -> SpecialHit {
 }
 
 impl App {
-    fn extras_finder(&self) -> Result<&Finder, Problem> {
+    pub(crate) fn extras_finder(&self) -> Result<&Finder, Problem> {
         self.finder.as_deref().ok_or_else(|| super::unavailable("This server can't make secure connections"))
     }
 
     /// The sources that are turned on.
-    async fn special_sources(&self) -> Result<Vec<Site>, Problem> {
+    pub(crate) async fn special_sources(&self) -> Result<Vec<Site>, Problem> {
         let keys = SOURCES.iter().map(|(k, _)| (*k).to_owned()).collect();
         let kept = self.core.stored(keys).await.map_err(problem)?;
         Ok(SOURCES.iter().filter(|(k, _)| kept.get(*k).is_some_and(|v| v == "1")).map(|(_, s)| *s).collect())
@@ -113,6 +113,44 @@ impl SpecialsApi for App {
             failed: found.failed.into_iter().map(|s| s.word().to_owned()).collect(),
         }
         .into())
+    }
+
+    async fn download_special(&self, caller: Caller, item_id: String, body: SpecialWanted) -> Outcome<SpecialMade> {
+        let viewer = caller.viewer()?;
+        let id = self.want_special(viewer, number(&item_id)?, &body.source, &body.r#ref, &body.file).await?;
+        tracing::info!(by = viewer.account.id, "a special feature was asked to be downloaded");
+        Ok(SpecialMade { id: id.to_string() }.into())
+    }
+
+    async fn list_special_downloads(&self, caller: Caller) -> Outcome<DownloadQueue> {
+        let found = self.library.special_downloads(caller.viewer()?).await.map_err(library_problem)?;
+        let downloads = found
+            .into_iter()
+            .map(|d| QueuedDownload {
+                id: d.id.to_string(),
+                on_id: d.on.to_string(),
+                on_title: d.on_title,
+                source: d.source,
+                r#ref: d.r#ref,
+                title: d.title,
+                extra_type: d.kind,
+                state: d.state,
+                got_bytes: d.got,
+                size_bytes: d.size,
+                error: Some(d.error).filter(|e| !e.is_empty()),
+            })
+            .collect();
+        Ok(DownloadQueue { downloads }.into())
+    }
+
+    async fn steer_special_download(&self, caller: Caller, download_id: String, body: DownloadSteer) -> Outcome<()> {
+        self.steer_download(caller.viewer()?, number(&download_id)?, &body.action).await?;
+        Ok(().into())
+    }
+
+    async fn remove_special_download(&self, caller: Caller, download_id: String) -> Outcome<()> {
+        self.drop_download(caller.viewer()?, number(&download_id)?).await?;
+        Ok(().into())
     }
 
     async fn get_special_find_picture(&self, _: Caller, query: GetSpecialFindPictureQuery) -> Outcome<Response> {
@@ -208,6 +246,11 @@ impl SpecialsApi for App {
                 on_title,
                 how: s.how,
                 runtime_ms: s.item.runtime_ms,
+                source: s.from.as_ref().map(|f| f.source.clone()),
+                license: s.from.as_ref().map(|f| f.license.clone()),
+                license_url: s.from.as_ref().map(|f| f.license_url.clone()),
+                credit: s.from.as_ref().map(|f| f.credit.clone()).filter(|c| !c.is_empty()),
+                page_url: s.from.map(|f| f.page),
             });
         }
         Ok(SpecialList { specials }.into())

@@ -25,6 +25,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod podcasts;
+mod specials_queue;
 mod reach;
 mod renders;
 mod request_id;
@@ -170,6 +171,8 @@ pub struct App {
     allow_network_paths: bool,
     /// Searches the free sources for special features. None when the computer's certificates can't be read.
     finder: Option<Arc<wms_metadata::find_extras::Finder>>,
+    /// The queue of special features being downloaded.
+    downloads: Arc<specials_queue::Downloads>,
     /// Folders besides the libraries' that special features can be taken from (`import-folders`).
     import_folders: std::sync::Arc<[std::path::PathBuf]>,
     /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
@@ -409,6 +412,12 @@ impl App {
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
         let _ = scan.shared.playing.set(Arc::clone(&engine));
+        // Guarded: it reaches internet addresses only, and names nothing but the program and its version.
+        let free_sources = wms_metadata::HttpFetch::new(concat!("WittyMediaServer/", env!("CARGO_PKG_VERSION")));
+        let free_sources = free_sources.ok().map(Arc::new);
+        let downloads = Arc::new(specials_queue::Downloads::new(
+            free_sources.clone().map(|f| f as Arc<dyn wms_metadata::pull::Pull>),
+        ));
         let app = App {
             core,
             library,
@@ -453,13 +462,11 @@ impl App {
             signed: Arc::default(),
             place: None,
             allow_network_paths: false,
-            // Guarded: it reaches internet addresses only, and names nothing but the program and its version.
-            finder: wms_metadata::HttpFetch::new(concat!("WittyMediaServer/", env!("CARGO_PKG_VERSION"))).ok().map(
-                |fetch| {
-                    use wms_metadata::find_extras::{Finder, PAUSE};
-                    Arc::new(Finder::new(Arc::new(fetch), PAUSE))
-                },
-            ),
+            finder: free_sources.map(|fetch| {
+                use wms_metadata::find_extras::{Finder, PAUSE};
+                Arc::new(Finder::new(fetch, PAUSE))
+            }),
+            downloads,
             import_folders: std::sync::Arc::default(),
             picker: None,
             web_folder: None,

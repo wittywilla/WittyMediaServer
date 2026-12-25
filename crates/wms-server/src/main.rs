@@ -581,6 +581,7 @@ async fn start(
     let streamed = app.clone();
     let scanning = app.keep_scanning();
     let podcasts = tokio::spawn(app.clone().follow_podcasts());
+    let downloads = tokio::spawn(app.clone().download_specials());
     let looking_after = app.clone();
     let looking_after_karaoke = app.clone();
     let stop = async move {
@@ -592,6 +593,7 @@ async fn start(
     wms_http::serve(listener, app.router(), limits, stop).await;
     scanning.abort();
     podcasts.abort();
+    downloads.abort();
     converting.abort();
     hearing.abort();
     if let Some(telling) = telling {

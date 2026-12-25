@@ -75,6 +75,7 @@ mod scan;
 mod search;
 mod sofa;
 mod songs;
+mod special_downloads;
 mod specials;
 mod stock;
 mod timeline;
@@ -184,9 +185,10 @@ pub use scan::{
 };
 pub use search::fts_query;
 pub use sofa::SofaWish;
+pub use special_downloads::{MOST_QUEUED, NewDownload, SpecialDownload};
 pub use specials::{
-    Addition, Guess, How, MOST_AT_ONCE, SPECIAL_GROUPS, Special, SpecialUpload, allowed_file, is_special_file,
-    special_kind,
+    Addition, Guess, How, MOST_AT_ONCE, Provenance, SPECIAL_GROUPS, Special, SpecialUpload, allowed_file,
+    is_special_file, special_kind,
 };
 pub use stock::TitleExtras;
 pub use timeline::{TimelineCard, TimelinePart};
@@ -388,6 +390,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0055_podcasts.sql"),
     include_str!("../migrations/0056_wild_lengths.sql"),
     include_str!("../migrations/0057_specials.sql"),
+    include_str!("../migrations/0058_special_downloads.sql"),
 ];
 
 /// Seconds since 1970.

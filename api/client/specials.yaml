@@ -80,6 +80,71 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SpecialFinds' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/specials/downloads:
+    post:
+      operationId: downloadSpecial
+      tags: [specials]
+      summary: Put a find in the queue of downloads, as a special feature of a title.
+      description: >-
+        Only the source's names for it are taken. The server asks the source again what it is, now and when its turn
+        comes, and downloads only what is public domain or Creative Commons (403 not_free otherwise). One file is
+        downloaded at a time, is checked with the media check, and is kept as a file added by hand is: a read-only
+        library is never written into. 413 (too_large) above the server's upload size, 507 (no_room), 409 when the
+        source is off, didn't answer or it is in the queue already.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SpecialWanted' }
+      responses:
+        '201':
+          description: In the queue.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpecialMade' }
+        default: { $ref: '#/components/responses/Problem' }
+  /specials/downloads:
+    get:
+      operationId: listSpecialDownloads
+      tags: [specials]
+      summary: The queue of downloads, oldest first, finished ones included.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The queue.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DownloadQueue' }
+        default: { $ref: '#/components/responses/Problem' }
+  /specials/downloads/{downloadId}:
+    put:
+      operationId: steerSpecialDownload
+      tags: [specials]
+      summary: Pause, resume or retry a download. What had arrived is kept.
+      x-witty-auth: admin
+      parameters:
+        - { name: downloadId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DownloadSteer' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeSpecialDownload
+      tags: [specials]
+      summary: Cancel a download, or take a finished or failed one out of the list. A finished special feature stays.
+      x-witty-auth: admin
+      parameters:
+        - { name: downloadId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Taken out. }
+        default: { $ref: '#/components/responses/Problem' }
   /specials/find/picture:
     get:
       operationId: getSpecialFindPicture
@@ -184,8 +249,13 @@ components:
         extraType: { type: string }
         onId: { type: string, description: The title it belongs to. }
         onTitle: { type: string }
-        how: { type: string, description: 'leave, copy, move, upload, linked (a title of the library) or folder (found in the title''s own folder).' }
+        how: { type: string, description: 'leave, copy, move, upload, download, linked (a title of the library) or folder (found in the title''s own folder).' }
         runtimeMs: { type: integer, format: int64 }
+        source: { type: string, description: Where a downloaded one came from. }
+        license: { type: string, description: 'A downloaded one''s license, as SpecialHit says it.' }
+        licenseUrl: { type: string }
+        credit: { type: string, description: 'Who made it, as the source says.' }
+        pageUrl: { type: string, description: Its own page at the source. }
     SpecialList:
       type: object
       required: [specials]
@@ -247,6 +317,40 @@ components:
       required: [id]
       properties:
         id: { type: string }
+    SpecialWanted:
+      type: object
+      additionalProperties: false
+      required: [source, ref, file]
+      properties:
+        source: { type: string, maxLength: 40 }
+        ref: { type: string, maxLength: 300 }
+        file: { type: string, maxLength: 300 }
+    QueuedDownload:
+      type: object
+      required: [id, onId, onTitle, source, ref, title, extraType, state, gotBytes]
+      properties:
+        id: { type: string }
+        onId: { type: string }
+        onTitle: { type: string }
+        source: { type: string }
+        ref: { type: string }
+        title: { type: string }
+        extraType: { type: string }
+        state: { type: string, description: 'waiting, running, paused, failed or done.' }
+        gotBytes: { type: integer, format: int64 }
+        sizeBytes: { type: integer, format: int64 }
+        error: { type: string, description: Why it failed. }
+    DownloadQueue:
+      type: object
+      required: [downloads]
+      properties:
+        downloads: { type: array, items: { $ref: '#/components/schemas/QueuedDownload' } }
+    DownloadSteer:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, maxLength: 10, description: 'pause, resume or retry.' }
     SpecialChange:
       type: object
       additionalProperties: false

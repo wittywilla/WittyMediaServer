@@ -27,8 +27,9 @@ import { useDraft } from './useDraft'
 import './edit.css'
 
 type Adding = { fileName: string; name: string; text: string; language: string; kind: string }
-type Renaming = { name: string; label: string; was: string }
-type Unsaved = { adding: Adding | null; renaming: Renaming | null }
+/** A row's changes not yet saved: nothing is sent until Save, so arrowing through a list changes nothing. */
+type Row = { language?: string; kind?: string; label?: string }
+type Unsaved = { adding: Adding | null; rows: Record<string, Row> }
 
 export function SubtitlesDialog({ itemId, close }: { itemId: string; close: () => void }) {
   return <AdminOnly heading={t('Subtitles')} close={close}><Subtitles itemId={itemId} close={close} /></AdminOnly>
@@ -63,13 +64,13 @@ function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
   const { http } = useSession()
   const list = useReload(() => listWittyinfoSubtitles(http, 'item', itemId))
   const [adding, setAdding] = useState<Adding | null>(null)
-  const [renaming, setRenaming] = useState<Renaming | null>(null)
+  const [rows, setRows] = useState<Record<string, Row>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const picker = useRef<HTMLInputElement>(null)
-  const dirty = !!adding || (!!renaming && renaming.label !== renaming.was)
-  const keeper = useDraft<Unsaved>('subtitles.' + itemId, { adding, renaming }, dirty)
+  const dirty = !!adding || Object.keys(rows).length > 0
+  const keeper = useDraft<Unsaved>('subtitles.' + itemId, { adding, rows }, dirty)
 
   const run = async (what: () => Promise<WittyInfo>) => {
     setBusy(true); setError(''); setNotice('')
@@ -96,9 +97,12 @@ function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
     await send({ fileName: file.name, name: keptName(file.name, taken), text: read.text, language: guessLanguage(file.name), kind: guessKind(file.name) })
   }
   const change = (s: WittyInfoSubtitle, to: { language?: string; kind?: string; label?: string }) => run(() => editWittyinfoSubtitle(http, 'item', itemId, s.name, to))
-  const rename = async (e: FormEvent, s: WittyInfoSubtitle) => {
+  const drop = (name: string) => setRows((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== name)))
+  const set = (s: WittyInfoSubtitle, to: Row) => setRows((r) => ({ ...r, [s.name]: { ...r[s.name], ...to } }))
+  const keep = async (e: FormEvent, s: WittyInfoSubtitle) => {
     e.preventDefault()
-    if (renaming && await change(s, { label: renaming.label.trim() })) setRenaming(null)
+    const row = rows[s.name]
+    if (row && await change(s, { ...row, label: row.label?.trim() })) drop(s.name)
   }
   const remove = async (s: WittyInfoSubtitle) => {
     if (!await ask({ title: t('Remove {name}?', { name: s.label || s.name }), body: t('It is taken out of the title’s .wittyinfo. Download it first if you want to keep a copy.'), confirm: t('Remove'), cancel: t('Keep it'), danger: true })) return
@@ -122,7 +126,7 @@ function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
   const draw = () => {
     if (keeper.found) {
       const found = keeper.found
-      return <DraftOffer at={found.at} goOn={() => { setAdding(found.value.adding); setRenaming(found.value.renaming); keeper.resume() }} startOver={keeper.discard} />
+      return <DraftOffer at={found.at} goOn={() => { setAdding(found.value.adding); setRows(found.value.rows ?? {}); keeper.resume() }} startOver={keeper.discard} />
     }
     if (!list.value) return list.failed ? <LoadFailed what={t('Subtitles')} why={why(list.failed)} retry={list.reload} /> : <Spinner />
     return (
@@ -145,21 +149,26 @@ function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
           <ul className="te-list">
             {own.map((s) => {
               const name = s.label || s.name
+              const row = rows[s.name]
+              const language = row?.language ?? s.language ?? ''
+              const kind = row?.kind ?? s.kind
               return (
-                <li key={s.name}>
-                  <span className="te-grow"><b><bdi>{name}</bdi></b> {s.label && <span className="muted"><bdi>{s.name}</bdi></span>}</span>
-                  <Field label={t('Language')}><Select value={s.language ?? ''} disabled={busy} options={languages(s.language ?? '')} onChange={(e) => void change(s, { language: e.target.value })} /></Field>
-                  <Field label={t('Kind')}><Select value={s.kind} disabled={busy} options={kinds(s.kind)} onChange={(e) => void change(s, { kind: e.target.value })} /></Field>
-                  <Button size="sm" variant="ghost" disabled={busy} icon={<IconEdit size={16} />} aria-label={t('Rename {name}', { name })} onClick={() => setRenaming({ name: s.name, label: s.label ?? '', was: s.label ?? '' })}>{t('Rename')}</Button>
-                  <Button size="sm" variant="ghost" icon={<IconDownload size={16} />} aria-label={t('Download {name}', { name })} onClick={() => saveFile(BASE + getWittyinfoSubtitlePath('item', itemId, s.name), s.name)}>{t('Download')}</Button>
-                  <Button size="sm" variant="ghost" disabled={busy} icon={<IconTrash size={16} />} aria-label={t('Remove {name}', { name })} onClick={() => void remove(s)}>{t('Remove')}</Button>
-                  {renaming?.name === s.name && (
-                    <form className="te-row" onSubmit={(e) => void rename(e, s)}>
-                      <Field label={t('Name shown in the player')}><Input autoFocus maxLength={200} value={renaming.label} onChange={(e) => setRenaming({ ...renaming, label: e.target.value })} /></Field>
+                <li key={s.name} className="te-sub">
+                  <div className="te-row">
+                    <span className="te-grow"><b><bdi>{name}</bdi></b> {s.label && <span className="muted"><bdi>{s.name}</bdi></span>}</span>
+                    <Button size="sm" variant="ghost" disabled={busy} icon={<IconEdit size={16} />} aria-label={t('Rename {name}', { name })} aria-expanded={row?.label !== undefined} onClick={() => set(s, { label: row?.label ?? s.label ?? '' })}>{t('Rename')}</Button>
+                    <Button size="sm" variant="ghost" icon={<IconDownload size={16} />} aria-label={t('Download {name}', { name })} onClick={() => saveFile(BASE + getWittyinfoSubtitlePath('item', itemId, s.name), s.name)}>{t('Download')}</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} icon={<IconTrash size={16} />} aria-label={t('Remove {name}', { name })} onClick={() => void remove(s)}>{t('Remove')}</Button>
+                  </div>
+                  <form className="te-sub-fields" onSubmit={(e) => void keep(e, s)}>
+                    <Field label={t('Language')}><Select value={language} disabled={busy} options={languages(language)} onChange={(e) => set(s, { language: e.target.value })} /></Field>
+                    <Field label={t('Kind')}><Select value={kind} disabled={busy} options={kinds(kind)} onChange={(e) => set(s, { kind: e.target.value })} /></Field>
+                    {row?.label !== undefined && <Field className="te-sub-name" label={t('Name shown in the player')}><Input autoFocus maxLength={200} value={row.label} onChange={(e) => set(s, { label: e.target.value })} /></Field>}
+                    {row && <div className="te-row te-sub-name">
                       <Button size="sm" variant="primary" type="submit" busy={busy}>{t('Save')}</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setRenaming(null)}>{t('Cancel')}</Button>
-                    </form>
-                  )}
+                      <Button size="sm" variant="ghost" onClick={() => drop(s.name)}>{t('Cancel')}</Button>
+                    </div>}
+                  </form>
                 </li>
               )
             })}

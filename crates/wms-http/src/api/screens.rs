@@ -1080,9 +1080,11 @@ pub(crate) fn screen_problem(error: Error) -> Problem {
         Error::NotFound => Problem::not_found(),
         Error::Core(e) => problem(e),
         Error::Failed(why) => Problem::internal(&why),
-        e @ Error::NotByName => Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
-            .detail(e.to_string())
-            .field("/startsAt"),
+        e @ Error::NotByName => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(e.to_string())
+                .field("/startsAt")
+        }
         Error::Invalid(wrong) => wrong.into_iter().fold(
             Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "Check what you entered"),
             |p, (field, detail)| p.wrong(field, detail),

@@ -25,7 +25,8 @@ fn problem(error: LogoError) -> Problem {
         }
         LogoError::NotFound => Problem::new(StatusCode::NOT_FOUND, "not_found", "There's no such logo").detail(words),
         LogoError::Invalid(_) => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.").detail(words)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
         }
         LogoError::Source(_) => {
             Problem::new(StatusCode::BAD_GATEWAY, "logo_source", "The logo source didn't help").detail(words)
@@ -181,9 +182,13 @@ impl LogosApi for App {
 
     async fn get_logo_preview(&self, _: Caller, query: GetLogoPreviewQuery) -> Outcome<Response> {
         if !logo::is_logo_preview(&query.src) {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
-                .detail("That isn't a logo address.")
-                .field("/src"));
+            return Err(Problem::new(
+                StatusCode::BAD_REQUEST,
+                "invalid",
+                "That didn't work. Reload the page and try again.",
+            )
+            .detail("That isn't a logo address.")
+            .field("/src"));
         }
         if self.logos.consent().await.map_err(problem)? != logo::Consent::Yes {
             return Err(problem(LogoError::NotAgreed));

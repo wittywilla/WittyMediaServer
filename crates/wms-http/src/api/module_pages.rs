@@ -227,7 +227,6 @@ impl wms_screens::Modules for ModulePages {
             let mut items = read;
             items.retain(|item| may_see(&ask.viewer.limits, item, country));
             self.without_kept(&ask.viewer.limits, &mut items).await?;
-            items.iter_mut().for_each(|item| opens_disc_player(module, item));
             // How many there are counts the ones left out, so it isn't said once any were.
             let total = found.total.filter(|_| items.len() == sent);
             let total = total.and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
@@ -284,16 +283,6 @@ impl wms_screens::Settings for ModulePages {
             let pages = s.pages.into_iter().map(page).collect();
             Ok(Sheet { schema: s.schema, pages, values: s.values, set: s.set })
         })
-    }
-}
-
-/// A link to the module's own disc player, made the item's action. The disc player is a screen of the apps', which the
-/// shared table of pages doesn't list, so the renderer would take the `route` for a mistake and draw a card that can't
-/// be pressed.
-fn opens_disc_player(module: &str, item: &mut Item) {
-    let own = item.route.strip_prefix("/play/disc/").and_then(|rest| rest.strip_prefix(module));
-    if item.action.is_none() && own.is_some_and(|rest| rest.starts_with('/')) {
-        item.action = Some(Action::navigate(&item.route));
     }
 }
 
@@ -608,20 +597,10 @@ mod routed {
 
 #[cfg(test)]
 mod disc_link_tests {
-    use super::*;
-
     #[test]
-    fn a_link_to_the_modules_own_disc_player_is_the_cards_action() {
-        let pressed = |module: &str, route: &str| {
-            let mut item = Item { route: route.to_owned(), ..Item::default() };
-            opens_disc_player(module, &mut item);
-            item.action.map(|a| (a.kind, a.to))
-        };
-        let route = "/play/disc/discs/7?mode=title&ttn=0&chapter=2";
-        assert_eq!(pressed("discs", route), Some(("navigate".to_owned(), route.to_owned())));
-        // Another module's player, another address and no address are left to the renderer.
-        assert_eq!(pressed("disc", route), None);
-        assert_eq!(pressed("discs", "/item/7"), None);
-        assert_eq!(pressed("discs", ""), None);
+    fn a_link_to_a_modules_disc_player_is_a_page_the_apps_have() {
+        let pages = witty_screens::ModuleSet::default();
+        assert!(pages.route("/play/disc/discs/7?mode=title&ttn=0&chapter=2").is_some());
+        assert!(pages.route("/play/disc/discs/7/8").is_none());
     }
 }

@@ -262,6 +262,7 @@ impl Shown<'_> {
                     let url = format!("/api/v2/pictures/{face}-poster");
                     out.images.insert("poster".into(), url.clone());
                     out.images.insert("square".into(), url);
+                    out.poster_titled = false;
                 }
             }
             ItemKind::Album => {
@@ -355,6 +356,7 @@ impl Shown<'_> {
         let photo = i.kind == ItemKind::Photo;
         if photo || has("poster") || has("cover") {
             out.images.insert("poster".into(), url("poster"));
+            out.poster_titled = !photo && i.poster_titled;
             if photo || i.kind.is_music() {
                 out.images.insert("square".into(), url("poster"));
             }

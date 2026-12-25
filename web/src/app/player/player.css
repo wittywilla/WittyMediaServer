@@ -158,3 +158,5 @@
 }
 /* While the picture is being got ready there is nothing to skip through: the spinner has the middle. */
 .ap:has(.ap-wait) .pbs-mid { visibility: hidden; }
+/* A failure's ways out stand apart, so a focus ring is nobody else's. */
+.ap-failed .empty { display: grid; justify-items: center; align-content: center; gap: var(--sp-3); }

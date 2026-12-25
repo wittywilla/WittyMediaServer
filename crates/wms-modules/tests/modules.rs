@@ -1257,8 +1257,10 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
 
     // A disc stretch the module described plays with a live window too. A disc is read as what it is said to be.
     let file = dir.path().join("media/film.mkv");
+    let known = std::fs::metadata(&file).unwrap().len();
     picture(&tools, &file, 6, &["-f", "vob"]);
-    let size = std::fs::metadata(&file).unwrap().len();
+    // No further than the library knows the file to go.
+    let size = known.min(std::fs::metadata(&file).unwrap().len());
     let media = serde_json::from_value(json!({"container": "mpeg", "files": ["film.mkv"],
         "extents": [[0, 0, size]], "durationSec": 6.0}))
     .unwrap();

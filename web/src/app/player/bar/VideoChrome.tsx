@@ -15,7 +15,7 @@ import { PlayerTop } from './PlayerTop'
 import { QualityMenu } from './QualityMenu'
 import { ScenePanel } from './ScenePanel'
 import { ShortcutHelp } from './ShortcutHelp'
-import { Timeline, type Mark } from './Timeline'
+import { hasChapters, Timeline, type Mark } from './Timeline'
 import { methodWords, type QualityRow } from './words'
 import './bar.css'
 
@@ -96,7 +96,8 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
     else { before.current = null; if (refocus) to?.focus({ preventScroll: true }) }
   }
   const then = (f?: () => void) => () => { setPop(null); f?.() }
-  const current = Math.max(0, p.marks.filter((m) => m.start <= p.now + 0.5).length - 1)
+  // -1 before the first chapter: none is playing.
+  const current = p.marks.filter((m) => m.start <= p.now + 0.5).length - 1
   const rows: MoreRow[] = [
     // The bar's own buttons, for a bar too narrow to show them.
     ...(p.onPrev ? [{ key: 'prev', fit: 'jump', icon: <IconPrev />, label: t('Previous'), disabled: p.locked, run: then(p.onPrev) }] : []),
@@ -105,7 +106,7 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
     ...(p.onSubtitles ? [{ key: 'subtitles', fit: 'subtitles', icon: <IconSubs />, label: t('Subtitles'), run: then(p.onSubtitles) }] : []),
     ...(p.quality ? [{ key: 'quality', fit: 'quality', icon: <IconTune />, label: t('Quality'), value: p.quality.chip, run: () => setPop('quality') }] : []),
     ...(p.speed ? [{ key: 'speed', fit: 'speed', icon: <IconBolt />, label: t('Speed'), value: `${p.speed.now}×`, run: () => setPop('speed') }] : []),
-    ...(p.marks.length > 1 ? [{ key: 'chapters', fit: 'chapters', icon: <IconChapters />, label: t('Chapters'), run: () => setPop('chapters') }] : []),
+    ...(hasChapters(p.marks) ? [{ key: 'chapters', fit: 'chapters', icon: <IconChapters />, label: t('Chapters'), run: () => setPop('chapters') }] : []),
     ...(p.onRemote ? [{ key: 'remote', fit: 'remote', icon: <IconRemote />, label: 'WittyRemote', run: then(p.onRemote) }] : []),
     ...(p.onViewSettings ? [{ key: 'view', icon: <IconSettings />, label: t('Viewing settings'), run: then(p.onViewSettings) }] : []),
     ...(p.playInfo ? [{ key: 'info', icon: <IconInfo />, label: t('How this is playing'), run: () => { before.current = null; setPop('info') } }] : []),
@@ -128,7 +129,7 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
         <PlayerBar now={p.now} duration={p.duration} paused={p.paused} muted={p.muted} volume={p.volume} onMute={p.onMute} onVolume={p.onVolume}
           onToggle={p.onToggle} onBack={() => p.onSeekBy(-10)} onForward={() => p.onSeekBy(30)} canForward={p.duration <= 0 || p.now < p.duration - 1} locked={p.locked}
           onPrev={p.onPrev} onNext={p.onNext} onAudio={p.onAudio} onSubtitles={p.onSubtitles}
-          quality={p.quality?.chip} speed={p.speed?.now} chapters={p.marks.length > 1} remoteOn={p.remoteOn} onRemote={p.onRemote}
+          quality={p.quality?.chip} speed={p.speed?.now} chapters={hasChapters(p.marks)} remoteOn={p.remoteOn} onRemote={p.onRemote}
           open={pop === 'info' ? null : pop} onMenu={(m) => setPop(pop === m ? null : m)} fullscreen={p.fullscreen} onFullscreen={p.onFullscreen} extra={p.barExtra} />
         {p.locked && p.lockedNote && <p className="pb-note">{p.lockedNote}</p>}
         {pop === 'speed' && p.speed && <SpeedMenu speeds={p.speed.all} now={p.speed.now} onPick={(x) => { p.speed!.pick(x); close(true) }} onClose={close} />}

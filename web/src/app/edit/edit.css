@@ -29,3 +29,23 @@
 .te-sub .te-grow { flex: 1 1 12rem; overflow-wrap: anywhere; }
 .te-sub-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
 .te-sub-name { grid-column: 1 / -1; }
+
+/* The title's one editor: its parts at the side, or along the top on a narrow screen. */
+.tf-layout { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.tf-parts { display: flex; flex-direction: column; gap: var(--sp-1); position: sticky; inset-block-start: 0; }
+.tf-parts .btn { justify-content: flex-start; }
+.tf-part, .tf-body { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; }
+.tf-body > * { flex: none; min-inline-size: 0; }
+.tf-holds { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.tf-holds li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; border-block-end: 1px solid var(--border); }
+.tf-problems { margin: 0; overflow-wrap: anywhere; }
+.tf-said { margin: 0; display: grid; gap: var(--sp-2); }
+.tf-said dt { color: var(--fg-2); text-transform: capitalize; }
+.tf-said dd { margin: 0; overflow-wrap: anywhere; }
+.tf-pictures { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.tf-pictures li { display: grid; gap: var(--sp-1); justify-items: center; }
+.tf-pictures img { max-inline-size: 9rem; max-block-size: 9rem; border-radius: var(--r-md); }
+@media (max-width: 640px) {
+  .tf-layout { grid-template-columns: minmax(0, 1fr); }
+  .tf-parts { flex-direction: row; flex-wrap: wrap; position: static; }
+}

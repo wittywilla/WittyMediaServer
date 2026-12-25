@@ -364,17 +364,41 @@ impl App {
         &self,
         caller: &Caller,
         (target, id, season): (&str, &str, Option<i32>),
+        preview: bool,
         body: &[u8],
     ) -> Result<api::WittyInfo, Problem> {
         let t = self.info_target(target, id, season).await?;
         let a = Package::load(body).map_err(refused)?;
-        // What is set aside in a file that is brought in would be kept and never used: say it instead.
-        if let Some(first) = a.doc.report.problems.first() {
+        // What is set aside in a file that is brought in would be kept and never used: say it instead. A preview
+        // lists it all.
+        if let Some(first) = a.doc.report.problems.first()
+            && !preview
+        {
             return Err(invalid(first.to_string()));
         }
         let wanted = self.library.info_blank(t).await.map_err(library_problem)?;
         if a.doc.format != wanted.doc.format || a.doc.scope() != wanted.doc.scope() {
             return Err(invalid(format!("This file is for a {}, not a {}.", a.doc.scope(), wanted.doc.scope())));
+        }
+        if preview {
+            // What the file holds, beside what is in use: nothing is kept or written.
+            let mut answer = self.info_answer(target, t).await?;
+            answer.files = a
+                .files
+                .iter()
+                .map(|(name, body)| api::WittyInfoFile { name: name.clone(), size: body.len() as i64, url: None })
+                .collect();
+            answer.newer = a.doc.newer();
+            let problems: Vec<_> = a
+                .doc
+                .report
+                .problems
+                .iter()
+                .map(|p| api::WittyInfoProblem { r#where: p.place.clone(), what: p.what.clone() })
+                .collect();
+            answer.problems = (!problems.is_empty()).then_some(problems);
+            answer.info = Some(a.doc.manifest.clone());
+            return Ok(answer);
         }
         self.info_saved(caller, (target, t), a).await
     }

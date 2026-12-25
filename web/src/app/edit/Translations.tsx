@@ -10,7 +10,8 @@ import { LANGUAGES, UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Textarea } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
-import { ask, Dialog } from '../../ui/Overlay'
+import { ask } from '../../ui/Overlay'
+import { Frame } from './Frame'
 import { toast } from '../../ui/Toast'
 import { getWittyinfo, putWittyinfo, useWittyinfoAnyway as forceWittyinfo, type WittyInfo } from '../api/client.generated'
 import { useSession } from '../session'
@@ -255,12 +256,12 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
 
   const editing = !!work && !keeper.found
   return (
-    <Dialog title={heading} description={<bdi>{title.name}</bdi>} size="wide" onClose={() => void tryClose()}
+    <Frame title={heading} description={<bdi>{title.name}</bdi>} size="wide" onClose={() => void tryClose()}
       actions={<>
         <Button variant="ghost" onClick={() => void tryClose()}>{t('Close')}</Button>
         {editing && <Button variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>{t('Save')}</Button>}
       </>}>
       {draw()}
-    </Dialog>
+    </Frame>
   )
 }

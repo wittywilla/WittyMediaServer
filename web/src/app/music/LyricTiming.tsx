@@ -7,7 +7,8 @@ import { num, t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { Field, Input, Textarea } from '../../ui/Field'
-import { ask, Dialog } from '../../ui/Overlay'
+import { ask } from '../../ui/Overlay'
+import { Frame } from '../edit/Frame'
 import { toast } from '../../ui/Toast'
 import '../edit/edit.css'
 import { DraftOffer } from '../edit/DraftOffer'
@@ -143,7 +144,7 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
   const steps: [Step, string][] = [['words', t('1. Words')], ['tap', t('2. Tap along')], ['check', t('3. Check')]]
 
   return (
-    <Dialog title={t('Time the lyrics')} description={<bdi>{title}</bdi>} onClose={() => void tryClose()} size="wide" className="lt">
+    <Frame title={t('Time the lyrics')} description={<bdi>{title}</bdi>} onClose={() => void tryClose()} size="wide" className="lt">
       {!keeper.found && <Segmented<Step> className="lt-steps" label={t('Steps')} value={step} onChange={go}
         options={steps.map(([id, label]) => ({ value: id, label, disabled: !lines || (id !== 'words' && !lines.length && !draft.trim()) }))} />}
       <audio ref={audio} className="lt-audio" controls preload="auto" hidden={step === 'words' || !!keeper.found} onPlay={hush} aria-label={t('The song')} />
@@ -165,7 +166,7 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
           <Button variant="primary" busy={busy} disabled={!dirty && !!notice} onClick={() => void save()}>{t('Save')}</Button>
         </div>
       </>}
-    </Dialog>
+    </Frame>
   )
 }
 

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, mayDeleteCollection, mayMakeCollection, mayManage, maySave, mayShare, secondsOf, titleEdit } from './rules.ts'
+import { clock, mayDeleteCollection, mayMakeCollection, mayManage, maySave, mayShare, secondsOf, titleEdit, isHomeVideo } from './rules.ts'
 
 const who = (role) => ({ role })
 const limits = (sharing) => ({ features: { sharing } })
@@ -44,4 +44,10 @@ test('times as typed', () => {
 test('only what changed is saved, with the locks set by hand', () => {
   const fields = [{ name: 'title', value: 'A', locked: false }, { name: 'year', value: '2000', locked: true }]
   assert.deepEqual(titleEdit(fields, { title: 'B', year: '2000' }, { year: false }), { fields: [{ name: 'title', value: 'B' }], unlock: ['year'] })
+})
+
+test('a home video is told by its library', () => {
+  assert.equal(isHomeVideo('videos'), true)
+  assert.equal(isHomeVideo('photos'), true)
+  for (const k of ['movies', 'shows', 'anime', 'discs', undefined]) assert.equal(isHomeVideo(k), false)
 })

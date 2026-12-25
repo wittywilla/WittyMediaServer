@@ -43,6 +43,7 @@ function words(kind: NotificationKind, me: string): [string, string] {
     case 'scans': return [t('Failed scans'), t('A library scan stops on an error.')]
     case 'modules': return [t('Modules'), t('A module has a new version, or stopped working.')]
     case 'server': return [t('The server'), t('A new version is out, a drive is nearly full or a scheduled backup failed.')]
+    case 'weekly': return [t('A weekly letter'), t('Once a week, what arrived and what was watched.')]
     case 'messages': return [t('Messages'), t('What modules have to tell you.')]
     default: return [kind, '']
   }

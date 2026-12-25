@@ -32,7 +32,8 @@ async fn only_an_administrator_adds_and_only_from_allowed_folders() {
             .unwrap();
         tokens.push(server.token(name).await);
     }
-    let asks: [(&str, &str, Option<(&str, &str)>); 9] = [
+    type Ask<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>);
+    let asks: [Ask<'_>; 9] = [
         ("GET", "/api/v2/specials/files", None),
         ("POST", "/api/v2/items/1/specials/find", None),
         ("GET", "/api/v2/specials/find/picture?source=internet-archive&ref=a", None),

@@ -367,8 +367,12 @@ fn length_ms(value: Option<&Value>) -> Option<i64> {
         }
         v => number(Some(v))?,
     };
+    if !(seconds.is_finite() && seconds > 0.0 && seconds < 1e6) {
+        return None;
+    }
     #[allow(clippy::cast_possible_truncation)]
-    (seconds.is_finite() && seconds > 0.0 && seconds < 1e6).then(|| (seconds * 1000.0) as i64)
+    let ms = (seconds * 1000.0) as i64;
+    Some(ms)
 }
 
 fn archive_id(id: &str) -> bool {

@@ -38,6 +38,7 @@ wms-db.workspace = true
 wms-diag.workspace = true
 wms-media.workspace = true
 wms-midi.workspace = true
+wms-tunes.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
 wms-scan.workspace = true

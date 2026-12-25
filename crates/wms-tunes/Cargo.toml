@@ -1,0 +1,24 @@
+[package]
+name = "wms-tunes"
+description = "SID and AdLib tunes read and played with emulated chips: no ROMs, no other program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The SID chips are reSID's port, under GPL version 3 exactly: a program with them is under version 3. A build leaves
+# them out with `default-features = false` on this crate's line in the workspace's Cargo.toml.
+default = ["sid"]
+sid = ["dep:mos6510", "dep:resid-rs"]
+
+[dependencies]
+mos6510 = { workspace = true, optional = true }
+opal_nrp.workspace = true
+resid-rs = { workspace = true, optional = true }
+thiserror.workspace = true

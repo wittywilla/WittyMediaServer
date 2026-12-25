@@ -614,6 +614,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bit_field"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb2907cc03d08cdb1c6724ad0670ce67c4a71e1c45a6d7635224011714cfc4b1"
+
+[[package]]
 name = "bitcoin_hashes"
 version = "0.14.101"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3821,6 +3827,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "mos6510"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9612d313617edd0a032e922a09cdc9ba7492bc373b357b745b2c166ae0a00fbd"
+
+[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4483,6 +4495,12 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+
+[[package]]
+name = "opal_nrp"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b9492e41e4392dd87c8b788a7e138370dd3ad9a5c21c7eb41f2a4dbff424150"
 
 [[package]]
 name = "openssl-probe"
@@ -5224,6 +5242,15 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "resid-rs"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4cf0a31213e31d3ecb79e1dadc41ae14a5936f7503361509df19fa2493199ea"
+dependencies = [
+ "bit_field",
+]
 
 [[package]]
 name = "resolv-conf"
@@ -8188,6 +8215,7 @@ dependencies = [
  "sha2",
  "socket2",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.30.0",
@@ -8236,6 +8264,7 @@ dependencies = [
  "wms-settings",
  "wms-share",
  "wms-together",
+ "wms-tunes",
  "wms-update",
  "wms-web",
  "wms-words",
@@ -8318,6 +8347,7 @@ dependencies = [
  "wms-pictures",
  "wms-play",
  "wms-scan",
+ "wms-tunes",
  "zip",
 ]
 
@@ -8776,6 +8806,16 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "wms-tunes"
+version = "0.10.0-alpha"
+dependencies = [
+ "mos6510",
+ "opal_nrp",
+ "resid-rs",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

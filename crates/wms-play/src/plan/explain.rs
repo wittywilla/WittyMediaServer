@@ -104,6 +104,8 @@ fn codec_name(id: &str) -> String {
         "alac" => "Apple Lossless",
         "ape" => "Monkey's Audio",
         "midi" => "MIDI",
+        "sid" => "SID",
+        "opl" => "OPL",
         _ => return id.to_uppercase(),
     };
     n.to_string()
@@ -273,7 +275,7 @@ pub fn explain_audio_file(direct: bool, container: &str, codec: &str) -> Explana
     if direct {
         return base("Playing the file as it is.", "Passed on untouched.", vec![], Load::None);
     }
-    if codec == "midi" {
+    if matches!(codec, "midi" | "sid" | "opl") {
         return base(
             "The server's synthesizer plays this file once, and keeps the sound.",
             "Made into FLAC.",

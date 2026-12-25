@@ -34,7 +34,7 @@ import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
-import { drawn, focusOf, px, stop, usePage, usePress } from './context'
+import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
 import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
@@ -865,6 +865,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // A collection's or a playlist's short header keeps the placeholder too, so the page isn't just a name.
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact') || (layout === 'compact' && COVERED_KINDS.includes(p.kind || '')))
   const music = MUSIC_KINDS.includes(p.kind || '')
+  // Their look comes with them: nothing else pays for it.
+  useLayoutEffect(() => { if (music) void import('../music-pages.css') }, [music])
   const cover = music ? picture(poster) : ''
   // The faint wash of the cover's colour, only where no picture is behind the words.
   const header = useRef<HTMLDivElement | null>(null)
@@ -1460,6 +1462,8 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const page = usePage()
   const p = view.node.props || {}
   const onSearch = page.doc.page.kind === 'search'
+  const under = useContext(AfterSearch)
+  const after = onSearch && under ? <div className="search-after" ref={under} /> : null
   // It searches here, as the person types: the search page's own search, or the grid it names on any other page.
   const here = onSearch || !!p.target
   const param = p.target ? p.param || 'search' : 'q'
@@ -1531,9 +1535,9 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
       )}
     </form>
   )
-  if (!page.tv || !onSearch) return <div data-sdui-section={view.id}>{input}</div>
+  if (!page.tv || !onSearch) return <><div data-sdui-section={view.id}>{input}</div>{after}</>
   // A television: letters a remote can reach, under the field a real keyboard types in.
-  return (
+  return (<>
     <div className="sdui-tv-search" data-sdui-section={view.id} data-sdui-stop={view.id} {...focusOf(view.node)}>
       {input}
       <div className="tvm-keys sdui-keys" role="group" aria-label={t('Keyboard')} data-nav-group data-sdui-keys>
@@ -1543,7 +1547,8 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
         <button type="button" className="tvm-key wide" onClick={() => setText('')}>{t('Clear')}</button>
       </div>
     </div>
-  )
+    {after}
+  </>)
 }
 
 // ---------------------------------------------------------------- blocks of text and pictures

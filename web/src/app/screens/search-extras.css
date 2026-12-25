@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The search page's best result, under the box, and the pages of Settings it found. */
+.search-after:empty { display: none; }
+/* Where the box stands in the title's row the page is a grid: the result takes the row under it, filters the next. */
+.search-after { grid-area: 2 / 1; min-inline-size: 0; }
+.sdui.kind-search:has(> .search-after > .search-top) { --found-row: 3; }
+.search-top { display: flex; gap: var(--sp-4); align-items: center; inline-size: 100%; max-inline-size: 44rem; margin-inline: auto; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
+.search-top-art { position: relative; flex: 0 0 6rem; aspect-ratio: 2 / 3; border-radius: var(--r-md); overflow: hidden; display: grid; place-items: center; background: var(--bg-3); }
+.search-top-art:is(.kind-album, .kind-track, .kind-artist, .kind-settings) { aspect-ratio: 1; }
+.search-top-art:is(.kind-artist, .kind-person) { border-radius: 50%; }
+.search-top-art.kind-person { aspect-ratio: 1; }
+.search-top-art img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.search-top-art img[hidden] { display: none; }
+.search-top-art > svg { inline-size: 2.5rem; block-size: 2.5rem; }
+.search-top-art .art-ph b { display: none; }
+.search-top-text { min-inline-size: 0; display: grid; gap: var(--sp-1); }
+.search-top-text p { margin: 0; }
+.search-top-kind { font-size: var(--text-sm); color: var(--fg-2); }
+.search-top h2 { margin: 0; font-size: var(--text-xl); line-height: var(--leading-tight); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.search-top-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-block-start: var(--sp-2); }
+.search-top-buttons .btn { min-block-size: 44px; min-inline-size: 5.5rem; justify-content: center; }
+.search-settings { inline-size: 100%; max-inline-size: 44rem; margin: var(--sp-6) auto 0; }
+.search-settings h2 { font-size: var(--text-lg); margin-block: 0 var(--sp-2); }
+.search-settings ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--sp-2); }
+.search-settings a { display: flex; gap: var(--sp-3); align-items: center; min-block-size: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); color: inherit; text-decoration: none; }
+.search-settings a:hover, .search-settings a:focus-visible { background: var(--bg-3); }
+.search-settings a > svg { flex: 0 0 1.25rem; inline-size: 1.25rem; block-size: 1.25rem; }
+.search-settings a span { display: grid; min-inline-size: 0; }
+.search-settings small { color: var(--fg-2); }
+/* The page's own "nothing found" row is not true beside a result of the app's. */
+.sdui.found-nothing:has(.search-top) :is(.sdui-empty-state, .hub-head),
+.sdui.found-nothing:has(~ .search-settings) :is(.sdui-empty-state, .hub-head) { display: none; }
+html.tv-mode .search-top { max-inline-size: none; }
+html.tv-mode .search-top-art { flex-basis: 9rem; }

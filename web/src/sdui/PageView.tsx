@@ -25,7 +25,6 @@ import { t, tn, said, tx, bidi } from '../i18n'
 import { setWords } from './words'
 import { useInSettings } from '../app/shared/settings/open'
 import './sdui.css'
-import './music-pages.css'
 import './play.css'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
@@ -84,6 +83,8 @@ const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, fa
 
 // PageView: a document, drawn. With no handlers it is a still drawing (the editor's preview).
 export function PageView({ doc: sent, device, handlers, width, headTools, children }: { doc: Document; device: Device; handlers?: Handlers; width?: number; headTools?: ReactNode; children?: ReactNode }) {
+  // The music library's own look (a music title's header asks for it too).
+  useLayoutEffect(() => { if (sent.page.id.startsWith('library-music')) void import('./music-pages.css') }, [sent.page.id])
   // What a browser can't do is left out before anything is drawn or given focus.
   // A library page's ways to its modules (the server's way-… buttons) are not a row of their own: they are in Manage,
   // or where there is none, among the title row's buttons.

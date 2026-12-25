@@ -57,3 +57,6 @@ export const focusOf = (node: Pick<Node, 'id' | 'focus'>) => ({ 'data-sdui-focus
 
 // stop: a thing with buttons of its own (a spotlight, a title's header, the filters) that the page's focus order names.
 export const stop = (view: Pick<View, 'id' | 'node'>) => ({ 'data-sdui-stop': view.id, ...focusOf(view.node), 'data-sdui-section': view.id })
+
+/** What the app puts right under the search page's box (the best result): the box gives it a place to stand. */
+export const AfterSearch = createContext<((el: HTMLElement | null) => void) | null>(null)

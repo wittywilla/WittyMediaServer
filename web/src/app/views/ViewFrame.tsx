@@ -9,6 +9,7 @@
 // for). Only that frame's window is given the port, so nothing else on the page can speak on it, and nothing arrives
 // on the window's own message events. The frame has no origin to name, so the handshake is posted to '*'.
 
+import { readerAt } from '../read/readPlace'
 import { paramsNow, useViewAddress } from '../modules/viewAddress'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -284,7 +285,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
           },
           search: (q) => http.json<{ hits: unknown[] }>('GET', `${at}/search?q=${seg(q)}`),
           // A place in a book is kept in thousandths of a chapter or page, where playback keeps milliseconds.
-          progress: (position) => saveProgress(http, book.item, { positionMs: Math.round(position * 1000) }),
+          progress: (position) => { readerAt(book.item, Math.round(position * 1000)); return saveProgress(http, book.item, { positionMs: Math.round(position * 1000) }) },
           report: (p) => console[p.level](`${id()} reader: ${p.message}`, p.detail ?? ''),
         }
       },
@@ -295,7 +296,11 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
         // After the answer has gone and the view has had a moment to take the look.
         setTimeout(() => setReady(true), 100)
         // Its name is a nicety: a view opens without it too.
-        const server = await getServer(http).then((s) => ({ name: s.name, parts: s.nameParts.map((p) => ({ text: p.text, ...(p.color.kind !== 'fg' && { accent: true }) })) }), () => undefined)
+        const server = await getServer(http).then((s) => ({ name: s.name, parts: s.nameParts.map((p) => {
+          // A fixed color goes as it is, a gradient by its first; the view draws it instead of its accent.
+          const color = p.color.kind === 'static' ? p.color.hex : p.color.kind === 'gradient' ? p.color.stops?.[0] : undefined
+          return { text: p.text, ...(p.color.kind !== 'fg' && { accent: true }), ...(color && { color }) }
+        }) }), () => undefined)
         return buildHello({
           module: live.current.module, view: name(),
           // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.

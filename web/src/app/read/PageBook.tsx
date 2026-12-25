@@ -3,6 +3,7 @@
 // A book of pages (a comic): one page, two side by side or one long strip, either way round. Only the pages on
 // show and the next two are fetched.
 
+import { ReadAloudButton } from './ReadAloud'
 import { usePageTarget } from '../remote/RemoteProvider'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
@@ -103,6 +104,7 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
       <Select inputSize="sm" aria-label={t('Zoom')} value={String(zoom)} onChange={(e) => setZoom(Number(e.target.value))}
         options={ZOOM.map((z) => ({ value: String(z), label: `${z}%` }))} />
       <Button variant="ghost" size="sm" aria-pressed={rtl} onClick={() => setPrefs({ rtl: { ...prefs.rtl, [item]: !rtl } })}>{t('Right to left')}</Button>
+      <ReadAloudButton item={item} turnTo={(ms) => go(Math.floor(ms / 1000))} />
       <Button variant="ghost" size="sm" disabled={!count} onClick={() => setMarks(true)}>{t('Bookmarks')}</Button>
       <Button variant="ghost" size="sm" aria-pressed={thumbs} onClick={() => setThumbs((x) => !x)}>{t('Pages')}</Button>
     </>} foot={<>

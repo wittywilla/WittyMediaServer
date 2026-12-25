@@ -36,3 +36,9 @@
 .ms-note { margin: 0; padding: var(--sp-3); color: var(--fg-2); font-size: var(--text-sm); }
 .ms-end { block-size: 1px; }
 @media (forced-colors: active) { :is(.ms-place, .ms-row)[aria-current="page"] { border-inline-start-color: Highlight; } .ms-panel { border: 1px solid CanvasText; } }
+
+/* On an ultrawide screen the column stands with the page, in the middle, not alone at the far edge. */
+@media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
+  html:not(.tv-mode) .content:has(> .ms-side) { --ms-gap: max(var(--gutter), (100vw - 2000px - var(--ms-w)) / 2); padding-inline: calc(var(--ms-gap) + var(--ms-w) + var(--gutter)) var(--ms-gap); }
+  html:not(.tv-mode) .content > .ms-side { inset-inline-start: var(--ms-gap); }
+}

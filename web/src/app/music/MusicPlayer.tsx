@@ -148,6 +148,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const [vizShows, setVizShows] = useState<VizShows>('show')
   // Turned off in its own controls, which go with it: the keyboard goes on at the button that turns it on.
   const vizOffHere = useRef(false)
+  // Nothing for the light show to draw yet (not played): the cover and its colours are shown until there is.
+  const quiet = visualizing && vizShows === 'waits'
   useEffect(() => {
     if (visualizing) return
     setVizShows('show')
@@ -442,7 +444,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   // The cover's colours fill the whole view: with "Blurred cover", and under a canvas video where that is chosen (as it
   // comes), so a song without one is not a flat page.
   const behind = !view.docked && look.backdrop === 'canvas' && !inArt && panel !== 'karaoke' ? canvasHere('mu-behind') : null
-  const washed = !view.docked && (big || ((look.backdrop === 'blur' || look.backdrop === 'canvas') && !!(entry?.picture || behind)))
+  const washed = !view.docked && (big || ((look.backdrop === 'blur' || look.backdrop === 'canvas' || quiet) && !!(entry?.picture || behind)))
 
   const lyricsHere = panel === 'lyrics' && itemId && (
     <div className="mu-panel mu-lyrics">
@@ -455,7 +457,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const repeat = q && <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
 
   return (
-    <div ref={root} className={view.docked ? 'mu mu-bar' + (oneRow ? ' mu-one' : '') : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
+    <div ref={root} className={view.docked ? 'mu mu-bar' + (oneRow ? ' mu-one' : '') : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (quiet ? ' mu-viz-waits' : visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
       style={view.docked ? undefined : { '--cover': colour || undefined, '--lay-art': layout.art + 'rem', '--lay-under': layout.under + 'rem', '--lay-title': layout.title + 'rem' } as CSSProperties}
       data-layout={view.docked ? undefined : layout.id} tabIndex={view.docked ? undefined : -1}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
@@ -513,11 +515,10 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             <Menu label={t('More')} items={fullMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip><IconMenu /></IconButton>} />
           </header>
           <div className="mu-main">
-            {!visualizing ? cover(inArt) : prefs.vizArt !== 'off' && <div className={'mu-over mu-over-' + prefs.vizArt}>{cover(prefs.vizArt === 'canvas')}</div>}
+            {!visualizing || quiet ? cover(inArt) : prefs.vizArt !== 'off' && <div className={'mu-over mu-over-' + prefs.vizArt}>{cover(prefs.vizArt === 'canvas')}</div>}
             <div className="mu-under">
               <h1 key={'t' + entry?.entryId}><bdi>{title}</bdi></h1>
               {entry?.subtitle && <p key={'s' + entry.entryId} className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
-              {visualizing && vizShows === 'waits' && !engine.failed && !time.waiting && <p className="mu-sub" role="status">{t('Press play, and the light show follows the music.')}</p>}
               {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
               <div className="mu-controls mu-fades">
                 {seekBar}

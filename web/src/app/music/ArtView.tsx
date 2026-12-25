@@ -90,7 +90,7 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
   const [started, setStarted] = useState(playing)
   const song = songKey ?? src
   const [seated, setSeated] = useState({ song, src })
-  useEffect(() => { if (playing) setStarted(true) }, [playing])
+  useEffect(() => { if (playing || progress > 0) setStarted(true) }, [playing, progress])
   useEffect(() => {
     if (seated.song === song && seated.src === src) return
     // The same song with another picture (it came late), or no slide at all: change in place.

@@ -96,7 +96,7 @@ function WaitingDevice({ invitation: i, device: d, reload }: { invitation: P2pIn
 const called = (i: P2pInvitation) => i.name || t('For {name}', { name: i.user })
 // It ran out and let nobody in: there is nothing to take back.
 const over = (i: P2pInvitation) => i.state === 'expired' && !i.devices.length
-const wayWord = (i: P2pInvitation) => i.way === 'file' ? t('File') : i.way === 'code' ? t('Code from a device') : t('QR code or link')
+const wayWord = (i: P2pInvitation) => i.way === 'file' ? t('File') : i.way === 'tv' ? t('TV set up from a phone') : i.way === 'code' ? t('Code from a device') : t('QR code or link')
 
 function stateLine(i: P2pInvitation) {
   if (i.state === 'open') return i.uses === 1 ? t('Works until {time}', { time: time(i.until) }) : t('{used} of {uses} used, works until {time}', { used: i.used, uses: i.uses, time: time(i.until) })

@@ -43,6 +43,9 @@ if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# A phone and a TV agree on a key from the code on the TV's screen, so a wrong code is one guess and no more. The crate was
+# never audited; the connection's own encryption and the picture on both screens don't depend on it.
+spake2 = { version = "0.5.0-pre.0", features = ["getrandom"] }
 subtle.workspace = true
 tokio = { workspace = true, features = ["io-std", "io-util"] }
 tokio-util.workspace = true

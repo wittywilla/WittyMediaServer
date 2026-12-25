@@ -148,7 +148,8 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &mut
         return pass("unreachable");
     }
     let name = shared.live(|l| l.name.clone());
-    let request = RegisterRequest { v: 1, key: own.key.clone(), name, devices: shared.registration_list() };
+    let (devices, invites) = shared.registration_list();
+    let request = RegisterRequest { v: 1, key: own.key.clone(), name, devices, invites };
     let mut control = handle.control.clone();
     let talk = async {
         let mut stream = control

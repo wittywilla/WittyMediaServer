@@ -80,6 +80,7 @@ pub(super) fn by_module(
 /// An item as someone sees it who may be told of these modules ([`App::told_modules`]).
 pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[String]>) -> Item {
     let pictures = pictures(&i);
+    let poster_titled = i.poster_titled.then_some(true);
     let (module, module_kind) = by_module(i.module, i.module_kind, told);
     let tmdb_id = i.ids.get("tmdb").filter(|id| !id.is_empty()).cloned();
     let service_ids: Vec<ItemServiceId> =
@@ -101,6 +102,7 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[Stri
         added_at: when(i.added_at),
         progress,
         pictures,
+        poster_titled,
         attached: None,
         attached_to: None,
         source: None,

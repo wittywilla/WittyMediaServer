@@ -110,6 +110,12 @@ pub fn is_made_poster(reference: &str) -> bool {
     reference.starts_with("cache:thumb-") || reference.starts_with("cache:auto-")
 }
 
+/// Whether a poster has its title painted into it by this server, whoever asked for it, so that a page doesn't write
+/// the name again beside it.
+pub fn has_painted_title(reference: &str) -> bool {
+    reference.starts_with("cache:auto-") || reference.starts_with("cache:made-")
+}
+
 fn words(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -397,6 +403,8 @@ mod tests {
         assert_ne!(made_poster_name(&b, false), made_poster_name(&TitlePoster { frame: true, ..b.clone() }, false));
         assert!(made_poster_name(&b, true).starts_with("auto-") && made_poster_name(&b, false).starts_with("made-"));
         assert!(is_made_poster("cache:auto-ab.jpg") && is_made_poster("cache:thumb-ab.jpg"));
+        assert!(has_painted_title("cache:auto-ab.jpg") && has_painted_title("cache:made-ab.jpg"));
+        assert!(!has_painted_title("cache:thumb-ab.jpg") && !has_painted_title("/m/poster.jpg"));
         assert!(!is_made_poster("cache:made-ab.jpg") && !is_made_poster("/m/poster.jpg"));
     }
 }

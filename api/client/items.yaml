@@ -445,6 +445,7 @@ components:
         addedAt: { type: string, format: date-time }
         progress: { $ref: '#/components/schemas/Progress' }
         pictures: { $ref: '#/components/schemas/Pictures' }
+        posterTitled: { type: boolean, description: 'true when the server painted the title into the poster, so that the name is not written again below it. Left out otherwise.' }
         attached:
           type: array
           items: { $ref: '#/components/schemas/Attached' }

@@ -149,6 +149,8 @@ pub struct Item {
     pub pictures: Vec<String>,
     /// Which pictures those are: another word when one is exchanged or a photo is turned. None with no picture.
     pub pictures_mark: Option<String>,
+    /// Whether the poster shown for it has its name painted into it by this server.
+    pub poster_titled: bool,
     /// A line under its name.
     pub tagline: Option<String>,
     /// A song's or album's artist.
@@ -275,6 +277,12 @@ fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// Whether the picture served as the poster, the poster or else the cover, has the title painted into it.
+fn poster_titled(kept: &str) -> bool {
+    let of = |role: &str| kept.split('\u{1f}').find_map(|p| p.strip_prefix(role)?.strip_prefix(':'));
+    of("poster").or_else(|| of("cover")).is_some_and(wms_pictures::has_painted_title)
+}
+
 /// The roles of a title's pictures and the mark of which they are, from what [`COLUMNS`] reads of them: how far a photo
 /// is turned, then each role with where its picture is.
 fn pictures(kept: &str) -> (Vec<String>, Option<String>) {
@@ -293,7 +301,9 @@ fn pictures(kept: &str) -> (Vec<String>, Option<String>) {
 
 pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
     let kind: String = r.get(3)?;
-    let (pictures, pictures_mark) = pictures(&r.get::<_, String>(17)?);
+    let kept: String = r.get(17)?;
+    let poster_titled = poster_titled(&kept);
+    let (pictures, pictures_mark) = pictures(&kept);
     Ok(Item {
         id: r.get(0)?,
         library_id: r.get(1)?,
@@ -314,6 +324,7 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         added_at: r.get(16)?,
         pictures,
         pictures_mark,
+        poster_titled,
         tagline: r.get(18)?,
         artist: r.get(19)?,
         album_artist: r.get(20)?,
@@ -1036,6 +1047,7 @@ impl Item {
         }
         self.pictures.clear();
         self.pictures_mark = None;
+        self.poster_titled = false;
         self.overview = None;
         self.tagline = None;
         if how == wms_core::Spoilers::NamesToo {

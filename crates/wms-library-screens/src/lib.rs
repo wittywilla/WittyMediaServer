@@ -103,6 +103,8 @@ pub trait Scanning: std::fmt::Debug + Send + Sync {
     fn scanning(&self, library: i64) -> bool;
     /// Whether a kind of library waits for a module that is not there or turned off.
     fn waits_for_module(&self, kind: wms_core::LibraryKind) -> BoxFuture<'_, bool>;
+    /// Where that scan is, and that somebody has the library's page open.
+    fn opened(&self, library: i64) -> Option<wms_library::Stage>;
 }
 
 /// The pictures only the server has: logos it fetched, and stills it can take.

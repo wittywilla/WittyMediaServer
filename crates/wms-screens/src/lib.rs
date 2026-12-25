@@ -140,6 +140,10 @@ pub trait Titles: Send + Sync {
     ) -> BoxFuture<'a, Option<std::collections::BTreeSet<String>>> {
         Box::pin(async { None })
     }
+    /// What an empty library's page says while it isn't known that nothing is in it, and whether a scan is under way.
+    fn not_yet<'a>(&'a self, _ask: &'a Ask, _library: i64) -> BoxFuture<'a, Option<(String, bool)>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -1109,6 +1113,9 @@ impl Screens {
             {
                 builtin::ask_for_it(&mut page, vars.get("query").map(String::as_str).unwrap_or_default());
             }
+            if id.starts_with("library") && ask.params.contains_key("library") {
+                self.say_scan(ask, &mut page).await?;
+            }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
                 if let Some(name) = vars.get("pictured").filter(|n| !n.trim().is_empty()) {
@@ -1236,6 +1243,16 @@ impl Screens {
         let asked = json!({"type": "server.musicVideos"}).as_object().cloned().unwrap_or_default();
         let req = SourceRequest { source: asked, limit: 1, ..SourceRequest::default() };
         source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
+    }
+
+    /// Has an empty library's page say where its scan is, until one has ended.
+    async fn say_scan(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
+        let library = number(ask.params.get("library"))?;
+        let Some(titles) = self.0.titles.as_ref() else { return Ok(()) };
+        if let Some((text, scanning)) = titles.not_yet(ask, library).await {
+            builtin::says_not_yet(&mut page.sections, &text, scanning);
+        }
+        Ok(())
     }
 
     /// Opens a library's page on the tab this person chose for the library.

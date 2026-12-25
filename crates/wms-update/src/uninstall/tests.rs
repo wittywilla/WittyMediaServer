@@ -170,6 +170,29 @@ fn keeping_data_removes_only_the_program() {
 }
 
 #[test]
+fn what_the_server_writes_as_it_stops_goes_too_and_libraries_of_modules_stay() {
+    let data = "/var/lib/wittymediaserver";
+    let full_plan = |with_library: bool| {
+        let m = Machine::new();
+        put(&m.fs(data).join("server.db"), "db");
+        put(&m.fs(data).join("module-cache/a/b"), "x");
+        if with_library {
+            put(&m.fs(data).join("library-storage/a1/A Made-Up Game.rom"), "game");
+        }
+        let plan = make_plan(&m.env(Os::Linux, true));
+        put(&m.fs(data).join("statistics.json"), "{}");
+        let out = plan.execute(full(true));
+        assert!(out.ok(), "{}", out.report());
+        m
+    };
+    assert!(!full_plan(false).fs(data).exists());
+    let m = full_plan(true);
+    let left: Vec<_> = std::fs::read_dir(m.fs(data)).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(left, ["library-storage"]);
+    assert!(m.fs(data).join("library-storage/a1/A Made-Up Game.rom").exists());
+}
+
+#[test]
 fn recordings_and_backups_each_have_their_own_question() {
     let m = Machine::new();
     linux_install(&m);

@@ -319,7 +319,7 @@ Check what each is and what it belongs to before adding. **Change** corrects it 
 
 ### Find special features
 
-On the same page an administrator can search the free sources. Turn on the ones you want (both start off), then choose **Find special features**. Nothing is searched until you do, and nothing is downloaded unless you press **Download**.
+On the same page an administrator can search the free sources. Turn on the ones you want (both start off), then choose **Find special features**. Nothing is searched until you do, and nothing is downloaded unless you press **Download** (or turn on getting them by itself, below).
 
 - **Sources:** the Internet Archive and Wikimedia Commons, through their public APIs. Only the words of the title are sent (of a season or an episode, the series' title). The server asks one thing at a time of each, with a pause between, and names itself only as WittyMediaServer and its version.
 - **What you see:** picture, kind, length, size, license, source, a link to its own page, and **Sure match** (title and year both fit) or **Maybe**. Videos only, at most eight from each source.
@@ -335,3 +335,14 @@ A find that is **Free to download** has a **Download** button (administrators on
 - Its source, license, credit and source page stay with it, on this page and in the title's rows. Keep to what the license asks when you pass it on.
 
 Files in the server's data folder aren't part of a backup of its settings and records: keep your own copy of what you upload.
+
+### By itself, for a library
+
+**Settings → Libraries → More → Get special features for new titles by itself** (administrators; libraries of movies, series, anime or discs). It is off until you turn it on, and does nothing unless a source is on.
+
+- **What is sent:** the titles of movies and series added to that library from then on go to the sources that are on, as when you search by hand. What the library already held is not searched.
+- **What is downloaded:** only a **Sure match** that is **Free to download**. Never a **Maybe**, never a link-only find. A title without a year has no sure match and is not sent.
+- **Pace:** at most five titles every half hour, none while something plays, each title once. A title that has special features already is left alone.
+- **Limits:** at most three per title and ten unfinished at once. The limits under **Download** apply too.
+- **Parental limits:** a special feature keeps those of its title.
+- **Off again:** nothing new is searched, and its downloads that are still waiting are removed. What was downloaded stays.

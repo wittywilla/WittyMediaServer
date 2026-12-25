@@ -75,6 +75,7 @@ mod scan;
 mod search;
 mod sofa;
 mod songs;
+mod special_auto;
 mod special_downloads;
 mod specials;
 mod stock;
@@ -185,6 +186,7 @@ pub use scan::{
 };
 pub use search::fts_query;
 pub use sofa::SofaWish;
+pub use special_auto::AutoTitle;
 pub use special_downloads::{MOST_QUEUED, NewDownload, SpecialDownload};
 pub use specials::{
     Addition, Guess, How, MOST_AT_ONCE, Provenance, SPECIAL_GROUPS, Special, SpecialUpload, allowed_file,
@@ -391,6 +393,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0056_wild_lengths.sql"),
     include_str!("../migrations/0057_specials.sql"),
     include_str!("../migrations/0058_special_downloads.sql"),
+    include_str!("../migrations/0059_special_auto.sql"),
 ];
 
 /// Seconds since 1970.

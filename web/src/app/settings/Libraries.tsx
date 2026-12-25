@@ -3,6 +3,7 @@
 // The libraries: what each is called, what it holds, the folders it comes from, how it is read, and clearing out what
 // was downloaded for it.
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { t, tn } from '../../i18n'
 import { IconPlus } from '../../icons'
 import { Button, LinkButton } from '../../ui/Button'
@@ -12,7 +13,7 @@ import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
   addLibraryFolders, cancelScan, changeSettings, deleteLibrary, forgetLibraryMetadata, getLibrarySwitches, getScan, getSettings,
-  checkLibraryArtwork, listLibraries, purgeLibraryMetadata, setLibraryMain, setLibraryNfo, setLibraryReadOnly, setLibraryWatch, startScan, updateLibrary,
+  checkLibraryArtwork, listLibraries, purgeLibraryMetadata, setLibraryAutoSpecials, setLibraryMain, setLibraryNfo, setLibraryReadOnly, setLibraryWatch, startScan, updateLibrary,
   type ForgetRequest, type Library, type LibrarySwitches, type ScanMode, type ScanStatus,
 } from '../api/client.generated'
 import { useChanges } from '../events'
@@ -30,6 +31,8 @@ import { readModuleMenus, type ModuleMenu } from './moduleMenus'
 import { useModuleRun } from './moduleRun'
 
 // The kinds whose scan reads other programs' NFO files.
+// The kinds that hold movies or series.
+const SPECIALS_KINDS = new Set(['movies', 'shows', 'anime', 'discs'])
 const NFO_KINDS = new Set(['movies', 'shows', 'anime', 'discs', 'videos', 'commercials'])
 
 export function Libraries() {
@@ -91,7 +94,7 @@ export function Libraries() {
         : (
           <>
             {libraries.map((l) => (
-              <One key={l.id} library={l} scan={scans.value?.get(l.id)} changed={() => { reload(); scans.reload() }} edit={() => setEditing(l)} forget={() => setForgetting(l)} />
+              <One key={l.id} library={l} sources={!!(settings.value?.values.specialsArchive || settings.value?.values.specialsCommons)} scan={scans.value?.get(l.id)} changed={() => { reload(); scans.reload() }} edit={() => setEditing(l)} forget={() => setForgetting(l)} />
             ))}
             <Section title={t('Every library')}>
               <Row label={t('Remove downloaded details')} desc={t('To try matching and downloading again from a clean start. What people watched, their lists and your own edits stay.')}>
@@ -127,7 +130,7 @@ export function Libraries() {
   )
 }
 
-function One({ library: l, scan, changed, edit, forget }: { library: Library; scan?: ScanStatus; changed: () => void; edit: () => void; forget: () => void }) {
+function One({ library: l, sources, scan, changed, edit, forget }: { library: Library; sources: boolean; scan?: ScanStatus; changed: () => void; edit: () => void; forget: () => void }) {
   const { http } = useSession()
   const switches = useReload(() => getLibrarySwitches(http, l.id))
   useChanges(['libraries'], switches.reload)
@@ -209,6 +212,16 @@ function One({ library: l, scan, changed, edit, forget }: { library: Library; sc
         <Row label={t('Watch the folders')} desc={t('Changes are scanned as they happen. Off, the library is scanned every few hours, or when you ask.')}>
           <Switch label={t('Watch the folders of {name}', { name: l.name })} checked={s.watch}
             onChange={(watch) => void flip({ watch }, () => setLibraryWatch(http, l.id, { watch }), t('Saved'))} />
+        </Row>
+      )}
+      {s && SPECIALS_KINDS.has(l.kind) && (
+        <Row label={t('Get special features for new titles by itself')} desc={<>
+          {t('The titles of newly added movies and series are sent to the sources you turned on. Only sure matches that are free to download are downloaded.')}
+          {!sources && <span className="lib-line">{t('No place to search is turned on.')} <Link to="/settings/metadata">{t('Turn one on')}</Link></span>}
+        </>}>
+          <Switch label={t('Get special features for new titles of {name} by itself', { name: l.name })} checked={s.autoSpecials}
+            disabled={!sources && !s.autoSpecials}
+            onChange={(on) => void flip({ autoSpecials: on }, () => setLibraryAutoSpecials(http, l.id, { on }), t('Saved'))} />
         </Row>
       )}
       <Row label={t('Downloaded details')} desc={t('Take away what was downloaded, to match and download again.')}>

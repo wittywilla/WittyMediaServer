@@ -117,7 +117,7 @@ impl SpecialsApi for App {
 
     async fn download_special(&self, caller: Caller, item_id: String, body: SpecialWanted) -> Outcome<SpecialMade> {
         let viewer = caller.viewer()?;
-        let id = self.want_special(viewer, number(&item_id)?, &body.source, &body.r#ref, &body.file).await?;
+        let id = self.want_special(viewer, number(&item_id)?, &body.source, &body.r#ref, &body.file, false).await?;
         tracing::info!(by = viewer.account.id, "a special feature was asked to be downloaded");
         Ok(SpecialMade { id: id.to_string() }.into())
     }

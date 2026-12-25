@@ -43,12 +43,12 @@ pub(crate) const SECTIONS: &[Section] = &[
             (
                 "specialsArchive",
                 "Search the Internet Archive for special features",
-                "Only the title is sent, when an administrator searches",
+                "Only the title is sent, on a search or for a library that gets special features by itself",
             ),
             (
                 "specialsCommons",
                 "Search Wikimedia Commons for special features",
-                "Only the title is sent, when an administrator searches",
+                "Only the title is sent, on a search or for a library that gets special features by itself",
             ),
             ("animeIn", "Where anime appears", "Anime found in a TV library"),
             ("animeTitles", "Anime titles", "The language anime titles are shown in"),

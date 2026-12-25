@@ -80,7 +80,7 @@ export function FindSpecials({ itemId, kindName, done }: { itemId: string; kindN
   return (
     <>
     <Section id="specials-find" title={t('Find special features')}>
-      <p>{t('Only the title you search for is sent, and only to the places you turn on. Nothing is downloaded unless you ask.')}</p>
+      <p>{t('Only the title you search for is sent, and only to the places you turn on. Nothing is downloaded unless you ask, or turn on getting them by itself for a library.')}</p>
       {!settings.value ? (settings.failed ? <LoadFailed what={t('Find special features')} why={why(settings.failed)} retry={settings.reload} /> : <Spinner />) : (
         <>
           <ul className="sp-sources">

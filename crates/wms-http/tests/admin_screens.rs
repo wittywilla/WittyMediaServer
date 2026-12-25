@@ -159,6 +159,45 @@ async fn every_page_renders_for_an_administrator_and_passes_the_page_checker() {
     }
 }
 
+/// A page as it is while this is typed in its search box.
+async fn searched(server: &Server, token: &str, id: &str, words: &str) -> String {
+    let mut ask: Value = serde_json::from_str(WEB).unwrap();
+    ask["params"] = json!({"search": words});
+    let (status, _, body) = server.json(&route(id), &[("authorization", token)], &ask.to_string()).await;
+    assert_eq!(status, StatusCode::OK, "{id}, {words}: {body}");
+    body
+}
+
+#[tokio::test]
+async fn a_setting_is_found_by_an_everyday_word_and_only_by_whom_it_is_for() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let found = searched(&server, &token, "admin/settings", "dark mode").await;
+    assert!(found.contains("/page/admin%2Flooks") && found.contains("/page/you%2Flooks"), "{found}");
+    assert!(!found.contains("/page/admin%2Fbackup"), "what wasn't found isn't there: {found}");
+    let found = searched(&server, &token, "admin/settings", "parental controls").await;
+    assert!(found.contains("Parents' PIN") && found.contains("/page/profiles%2Fall"), "{found}");
+    let none = searched(&server, &token, "admin/settings", "zebra").await;
+    assert!(none.contains("No setting is called that"), "{none}");
+
+    server
+        .owner()
+        .await
+        .create_account(&NewAccount {
+            name: "adult".into(),
+            password: Some(support::IntoSecret::into_secret(PASSWORD)),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let adult = format!("Bearer {}", server.token("adult").await.expose());
+    let found = searched(&server, &adult, "you/account", "dark mode").await;
+    assert!(found.contains("/page/you%2Flooks") && !found.contains("admin%2F"), "{found}");
+    let none = searched(&server, &adult, "you/account", "backup").await;
+    assert!(none.contains("No setting is called that") && !none.contains("admin%2F"), "{none}");
+}
+
 /// The administrator's pages are added to the library's, not put in their place.
 #[tokio::test]
 async fn the_librarys_pages_are_there_beside_them() {

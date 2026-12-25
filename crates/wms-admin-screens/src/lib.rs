@@ -23,6 +23,7 @@ mod backup;
 mod connect;
 mod data;
 mod declare;
+mod find;
 mod health;
 mod home_automation;
 mod logs;
@@ -202,7 +203,7 @@ impl Pages for Admin {
                 "looks" => Some(looks::all(backend, ask).await),
                 "home-automation" => Some(home_automation::page(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
-                other => settings::page(other),
+                other => settings::page(ask, other),
             })
         })
     }
@@ -229,6 +230,9 @@ impl Source for Admin {
             let listing = match kind.as_str() {
                 "server.confirmFields" => Ok(confirm_items(ask).into()),
                 "server.settings" => settings::items(backend, ask, source).await,
+                "server.settingsFound" => {
+                    find::items(backend, ask, true, req.filter.get("search").map_or("", String::as_str)).await
+                }
                 "server.editFields" => title::items(backend, ask, source).await,
                 k if k.starts_with("server.agent") => agents::items(backend, ask, k, source).await,
                 k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,

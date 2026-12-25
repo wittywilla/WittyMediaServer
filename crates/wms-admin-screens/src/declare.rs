@@ -284,6 +284,7 @@ pub fn is_command(op: &str) -> bool {
 /// Every data source, with the parameters it takes.
 const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.confirmFields", "The password to confirm", &[]),
+    ("server.settingsFound", "Settings that a search finds", &["filterable"]),
     ("server.settings", "A section of the settings", &["section"]),
     ("server.editFields", "A title's details to edit", &["title"]),
     ("server.backupJob", "What a backup job is doing", &[]),
@@ -344,6 +345,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.looksPolicy", "What looks and themes are required", &[]),
     ("server.looksThemes", "Themes for everyone", &[]),
     ("server.looksImport", "Bringing a theme for everyone", &[]),
+    ("server.youFound", "Settings of yours that a search finds", &["filterable"]),
     ("server.youConfirm", "The password to confirm", &[]),
     ("server.youNames", "Your name and picture", &[]),
     ("server.youCorner", "What the corner shows", &[]),
@@ -417,7 +419,7 @@ pub fn declaration() -> ModuleUi {
                 .iter()
                 .map(|name| PropSpec {
                     name: (*name).into(),
-                    kind: "string".into(),
+                    kind: if *name == "filterable" { "bool" } else { "string" }.into(),
                     label: (*name).into(),
                     ..PropSpec::default()
                 })

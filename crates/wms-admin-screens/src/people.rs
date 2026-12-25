@@ -142,7 +142,9 @@ impl Source for People {
         Box::pin(async move {
             let kind = req.source.get("type").and_then(Value::as_str).unwrap_or_default().to_owned();
             let backend = self.backend.as_ref();
-            let listing: Result<Listing, Fault> = if kind.starts_with("server.you") {
+            let listing: Result<Listing, Fault> = if kind == "server.youFound" {
+                crate::find::items(backend, ask, false, req.filter.get("search").map_or("", String::as_str)).await
+            } else if kind.starts_with("server.you") {
                 you::items(backend, ask, &kind).await
             } else if kind.starts_with("server.profile") {
                 // Only someone who may look after others has these, and only for the accounts they look after.

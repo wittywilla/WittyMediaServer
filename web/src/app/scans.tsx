@@ -31,6 +31,10 @@ export function Scan({ library }: { library: Library }) {
     const timer = window.setInterval(reload, 2000)
     return () => window.clearInterval(timer)
   }, [scanning, reload])
+  // Read out when it starts, when it moves to another part, and when it ends: not at every count.
+  const [ran, setRan] = useState(false)
+  if (scanning && !ran) setRan(true)
+  const said = scanning ? t('{name}: {phase}', { name: library.name, phase: value?.progress?.phaseWords || t('Waiting to be scanned') }) : ran ? t('{name}: scan finished.', { name: library.name }) : ''
   const press = async () => {
     setBusy(true)
     try { await (scanning ? cancelScan(http, library.id) : startScan(http, library.id, {})); reload() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
@@ -39,7 +43,8 @@ export function Scan({ library }: { library: Library }) {
   const line = scanning ? (p ? p.phaseWords + (p.total ? ` · ${p.done}/${p.total}` : '') : t('Waiting to be scanned')) : value?.result
   return (
     <>
-      {line && <small className="muted" role="status"><bdi>{line}</bdi></small>}
+      {line && <small className="muted"><bdi>{line}</bdi></small>}
+      <span className="sr-only" role="status">{said}</span>
       <Button size="sm" busy={busy} onClick={() => void press()} aria-label={scanning ? t('Stop scanning {name}', { name: library.name }) : t('Scan {name}', { name: library.name })}>{scanning ? t('Stop') : t('Scan')}</Button>
     </>
   )

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode, useEffect, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import { markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
 import { BrandText } from '../../components/BrandText'
@@ -49,7 +49,10 @@ export function StandaloneCard({ children, server, wide, label, className, foot 
 }
 
 export function Spinner() {
-  return <div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>
+  // Words put into a status after a moment are read; a name on an empty one often isn't.
+  const [late, setLate] = useState(false)
+  useEffect(() => { const timer = window.setTimeout(() => setLate(true), 1000); return () => window.clearTimeout(timer) }, [])
+  return <div className="loading-box" role="status">{late && <span className="sr-only">{t('Loading')}</span>}<div className="spinner" /></div>
 }
 
 

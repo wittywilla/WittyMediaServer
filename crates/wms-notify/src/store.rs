@@ -148,7 +148,7 @@ pub struct Note {
     /// How many things it stands for.
     #[serde(default)]
     pub count: i64,
-    /// Whether it may come over a film.
+    /// Whether it may come over a film: only what can't wait until the film is over.
     #[serde(default)]
     pub urgent: bool,
     /// When it means nothing any more, in Unix seconds, or 0.

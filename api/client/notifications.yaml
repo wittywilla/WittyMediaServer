@@ -275,7 +275,7 @@ components:
         picture: { type: string, description: 'A picture''s id, for getPicture.' }
         count: { type: integer, format: int32, description: 'How many things it stands for. A second one about the same is joined to the first, under the same id, while it is unread.' }
         show: { $ref: '#/components/schemas/NotificationShow' }
-        urgent: { type: boolean, description: 'Whether it may come over a film: an invitation, or a sign-in that may not be yours.' }
+        urgent: { type: boolean, description: 'How pressing it is. True is urgent: a TV or a player shows it over what plays. False is normal: it waits in the bell until nothing plays. Urgent are a recording that failed, a drive nearly full, a child asking for more time, a device asking to come in and a new sign-in. show says whether it makes a sound.' }
         actions: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/NotificationAction' }, description: 'What can be done from the notification, the main one first.' }
         expiresAt: { type: string, format: date-time, description: 'When it means nothing any more, such as an invitation. Take it away then.' }
         createdAt: { type: string, format: date-time, description: 'When it was made, or when the newest was joined to it.' }
@@ -357,7 +357,7 @@ components:
         to: { type: string, maxLength: 5 }
         timeZone: { type: string, maxLength: 64, description: 'Such as Europe/Berlin. The device''s own when it is set there.' }
         days: { type: array, maxItems: 7, items: { type: integer, format: int32, minimum: 1, maximum: 7 }, description: 'The days they begin on, 1 for Monday. Every day when left out.' }
-        letUrgent: { type: boolean, description: 'Whether invitations and new sign-ins still make a sound. Off when left out.' }
+        letUrgent: { type: boolean, description: 'Whether the urgent ones still make a sound (see Notification.urgent). Off when left out.' }
     NotificationLockScreen:
       type: string
       description: 'What a locked screen shows. all: everything. kind: only what it is about, such as New episodes. nothing: nothing.'

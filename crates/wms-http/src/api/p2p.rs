@@ -451,6 +451,8 @@ pub(crate) async fn tell_of_arrival(
     let mut note = wms_notify::Note::new(wms_notify::Kind::Signins, title);
     note.body = body;
     note.link = if news.what == p2p::What::Waits { super::notifications::WAITING } else { "/settings/p2p" }.into();
+    // Someone at the door, or one who has just come in: it may come over a film.
+    note.urgent = true;
     notes.notes().send(&to, note, "").await?;
     Ok(())
 }

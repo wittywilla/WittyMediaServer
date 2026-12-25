@@ -378,7 +378,6 @@ impl App {
         };
         let mut note = notify::Note::new(notify::Kind::Requests, title);
         note.body = "The answer to what you asked for.".into();
-        note.urgent = true;
         let at = jiff::Timestamp::now().as_second();
         note.expires = at + 6 * 3600;
         let told = async {
@@ -404,7 +403,6 @@ impl App {
         let name = isolate(host.account.display_name.as_deref().unwrap_or(&host.account.name));
         let mut note = notify::Note::new(notify::Kind::Invites, format!("{name} invites you to watch together"));
         note.link = format!("/party?room={room}");
-        note.urgent = true;
         note.expires = until;
         // Asked again, it is said again: the one before is gone or in its place.
         let join = notify::Join::again(format!("party:{room}"));

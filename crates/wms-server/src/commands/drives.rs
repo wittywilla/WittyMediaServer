@@ -85,6 +85,7 @@ async fn look(core: &Core, db: &Db, notify: &wms_notify::Service, data: &Path) {
             space.free as f64 / GB as f64
         );
         note.link = "/page/room%2Fmake".into();
+        note.urgent = true;
         // Sent once: the same words about the same spell of being low are never kept twice.
         tell_administrators(db, notify, note, &format!("drive:{since}:{}", drive.display())).await;
     }

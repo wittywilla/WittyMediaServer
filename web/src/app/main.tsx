@@ -56,3 +56,6 @@ serverSpeaks()
 void Promise.all([setLanguage(startingLanguage()).catch(() => undefined), tvReady]).finally(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><InLanguage><App /></InLanguage></StrictMode>)
 })
+
+// Once the app is up and quiet: what it shows with no network.
+setTimeout(() => void import('./offlinePage').then((m) => m.keepOfflinePage()).catch(() => {}), 6000)

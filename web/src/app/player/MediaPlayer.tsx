@@ -78,7 +78,7 @@ import './player.css'
 // Only for who opens the words.
 const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
-type Hls = { levels?: unknown[]; currentLevel: number; loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails | string; fatal?: boolean }) => void) => void }
+type Hls = { levels?: unknown[]; currentLevel: number; loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; startLoad: () => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails | string; fatal?: boolean }) => void) => void }
 // Whether this platform lets a page set the volume: iOS doesn't (the device's own buttons do), and reads back 1.
 let volumeSettable: boolean | undefined
 const canSetVolume = () => {
@@ -393,7 +393,13 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           if (hls.current !== h) return
           // A codec the browser can't take is not always marked fatal, and nothing is drawn after it.
           if (session.current) { if (data.fatal) again() }
-          else if (itemId && (data.fatal || data.details === 'bufferAddCodecError')) lost.current()
+          else if (itemId && data.details === 'bufferAddCodecError') lost.current()
+          // The server is still making the first piece from here: wait and ask again, which is no failure.
+          else if (itemId && data.fatal) void getPlaybackWork(http, p.id).then(({ pace }) => {
+            if (hls.current !== h) return
+            if (pace.preparing) retry.current = window.setTimeout(() => h.startLoad(), 2000)
+            else lost.current()
+          }, () => { if (hls.current === h) lost.current() })
         })
         h.loadSource(address)
         h.attachMedia(v)
@@ -511,7 +517,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       const p = current.current, m = video.current
       if (!p || !m || session.current || p.method === 'direct' || !p.hasVideo || m.paused || m.ended) { slow = 0; return }
       void getPlaybackWork(http, p.id).then(({ pace }) => {
-        if (p !== current.current || pace.speedPercent === 0 || pace.keepingUp || !pace.fastest) { slow = 0; return }
+        if (p !== current.current || pace.preparing || pace.speedPercent === 0 || pace.keepingUp || !pace.fastest) { slow = 0; return }
         if (++slow < 2) return
         slow = 0
         const own = where.current ? deviceChoice(where.current) : 'auto'
@@ -1055,7 +1061,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       )}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {gaveUp ? <div className="ap-failed"><Unplayable slow={failed === SLOW} docked={view.docked} retry={tryAfresh} back={view.close} quality={choices.length ? () => setChoosing(true) : undefined} /></div>
-        : failed && !(channel && !view.docked) ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
+        : failed && !(channel && !view.docked) ? <div className="ap-failed"><LoadFailed what={title} why={failed instanceof Error && failed.name === 'Error' && !(failed instanceof Failed) ? failed.message : why(failed)} retry={() => void start(here() || undefined)}>
+            {/* A conversion that failed or a server too busy for it: a smaller picture asks less of it. */}
+            {choices.length > 0 && <button type="button" className="btn" onClick={() => setChoosing(true)}>{t('Try a lower quality')}</button>}
+          </LoadFailed></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <Waiting sound={sound} />}
       {/* Hidden controls are out of a screen reader's reach: this one brings them back. */}
       {!shown && !view.docked && !channel && <button type="button" className="sr-only" onClick={wake}>{t('Show player controls')}</button>}

@@ -34,7 +34,7 @@ import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
-import { drawn, focusOf, px, stop, usePage, usePress } from './context'
+import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch, BeforeAsk } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
 import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
@@ -50,6 +50,8 @@ import { CardRouteContext } from './cardRoute'
 import { useWash } from './Wash'
 import { CoverFlow, coverSection } from './CoverFlow'
 import { ActionMenu, type Entry } from './CardMenu'
+import { PickCell, PickContext } from './pick'
+import { pickedOf } from '../selection'
 import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
@@ -272,8 +274,10 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const art = gameArt && p.kind === 'game' && p.itemId
     ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
+  // A face of words stands for the picture: what it says is part of the button's spoken name too.
+  const spoken = faced ? [text.number, text.title, view.label].filter((x, n) => x && (n === 2 || !view.label?.includes(x))).join(', ') : undefined
   return (
-    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
+    <Pressable view={view} label={spoken} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
         {art ?? (p.form && FORMS[p.form]
@@ -639,6 +643,14 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const asList = view.node.props?.view === 'list'
   const cards = cardsOf(view)
   const shown = useNearCards(box, cards.map((c) => c.id), cols, !waiting && !failed)
+  // Where titles can be chosen, the store is told what the grid holds.
+  const pick = useContext(PickContext)
+  const total = view.node.props?.total || 0
+  const held = cards.map((c) => c.id).join()
+  useEffect(() => {
+    if (pick) pick.show(cards.flatMap((c) => pickedOf(c.node.props) ?? []), total)
+  }, [pick, held, total]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => pick?.show([], 0), [pick])
   return (
     <section id={'sdui-in-' + view.id} className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
@@ -647,7 +659,12 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
         <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '') + (shown ? ' near' : cards.length > 120 ? ' long' : '')} role="list" aria-label={view.label || undefined}
           data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>
           {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : (shown?.parts || [{ from: 0, to: cards.length }]).flatMap((part) => (part.gap === undefined
-            ? cards.slice(part.from, part.to).map((c, k) => <div role="listitem" key={c.id} data-at={part.from + k} {...placeIn(part.from + k, shown ? 0 : cards.length, view.node.props?.total || cards.length)} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)
+            ? cards.slice(part.from, part.to).map((c, k) => {
+              const props = { role: 'listitem', 'data-at': part.from + k, ...placeIn(part.from + k, shown ? 0 : cards.length, view.node.props?.total || cards.length), className: 'sdui-item' }
+              const inside = <><CardView view={c} /><ItemActions view={c} /></>
+              const one = pick && pickedOf(c.node.props)
+              return one ? <PickCell key={c.id} store={pick} one={one} {...props}>{inside}</PickCell> : <div key={c.id} {...props}>{inside}</div>
+            })
             : [<div key={'far' + part.from} aria-hidden="true" style={{ gridColumn: '1 / -1', blockSize: part.gap }} />]))}
           {page.busy(view.id) && !waiting && <Placeholders view={view} count={cols || 1} />}
         </div>
@@ -844,8 +861,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const bar = titleBar(p.kind)
   // Said beside the progress line where there is one; barely started, not at all.
   const left = bar ? p.facts?.find((f) => f.id === 'remaining') : undefined
-  const split = splitActions(buttons)
-  const ownActions = useTitleActions(bar && !page.inert)
+  const split = splitActions(buttons, p.kind)
+  const ownActions = useTitleActions((bar || p.kind === 'track' || MUSIC_KINDS.includes(p.kind || '')) && !page.inert)
   // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the rest; what
   // looks after the title last.
   type Entry = MenuEntry & { key: string }
@@ -863,6 +880,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // A collection's or a playlist's short header keeps the placeholder too, so the page isn't just a name.
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact') || (layout === 'compact' && COVERED_KINDS.includes(p.kind || '')))
   const music = MUSIC_KINDS.includes(p.kind || '')
+  // Their look comes with them: nothing else pays for it.
+  useLayoutEffect(() => { if (music) void import('../music-pages.css') }, [music])
   const cover = music ? picture(poster) : ''
   // The faint wash of the cover's colour, only where no picture is behind the words.
   const header = useRef<HTMLDivElement | null>(null)
@@ -927,10 +946,10 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
               under the title on a wide screen and centred under a full-width Play on a phone (sdui.css). */}
           <div className="actions sdui-detail-actions" data-nav-group>
             {standing.filter((b) => b.primary).map(button)}
-            {(standing.some((b) => !b.primary) || inMenu.length > 0) && (
+            {(standing.some((b) => !b.primary) || inMenu.length > 0 || ownActions.length > 0) && (
               <div className="sdui-detail-more">
                 {standing.filter((b) => !b.primary).map(button)}
-                {inMenu.length > 0 && (
+                {(inMenu.length > 0 || ownActions.length > 0) && (
                   <Pop label={t('More for {title}', { title: p.title || '' })} icon={<><span className="sdui-action-icon"><IconMore /></span><span className="sdui-action-label">{t('More')}</span></>} className="sdui-action">
                     {(close) => (
                       <div className="mp-menu" role="menu">
@@ -941,6 +960,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
                           if (step.do === 'go' && !page.inert) return <Link key={b.id} role="menuitem" className="mh-menu-link" data-button={b.primary ? 'main' : ''} to={step.to} onClick={close}>{icon} <span>{b.label}</span></Link>
                           return <button key={b.id} type="button" role="menuitem" data-button={b.primary ? 'main' : ''} onClick={() => { close(); if (!page.inert) page.act(b.action, view) }}>{icon} <span>{b.label}</span></button>
                         })}
+                        {ownActions.map((o) => <button key={o.key} type="button" role="menuitem" aria-haspopup={o.dialog ? 'dialog' : undefined} onClick={() => { close(); o.onSelect?.() }}>{o.icon} <span>{o.label}</span></button>)}
                       </div>
                     )}
                   </Pop>
@@ -1295,6 +1315,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (tools && music) entries.push({ key: 'station', label: t('Start a station'), action: { type: 'native', to: 'song.station' } })
     if (tools?.addTo && music) entries.push({ key: 'list', label: t('Add to a playlist…'), action: { type: 'native', to: 'song.addTo' } })
     if (tools?.lyrics && music) entries.push({ key: 'lyrics', label: t('Lyrics'), action: { type: 'native', to: 'song.lyrics' } })
+    if (tools?.edit && music) entries.push({ key: 'edit', label: t('Edit details and picture'), action: { type: 'native', to: 'song.edit' } })
     if (tools?.playOn) entries.push({ key: 'on', label: t('Play on…'), action: { type: 'native', to: 'song.playOn' } })
   }
   const chose = (a: Action | undefined) => {
@@ -1304,6 +1325,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     else if (a.to === 'song.station') tools?.station(id)
     else if (a.to === 'song.addTo') tools?.addTo?.(id)
     else if (a.to === 'song.lyrics') tools?.lyrics?.(id, menu.song.text.title || '')
+    else if (a.to === 'song.edit') tools?.edit?.(id)
     else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
     else void page.act(a, menu.song)
   }
@@ -1410,6 +1432,7 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
             data: { ...drawn(t), ...focusOf(t.node) } })))} />
         {mine && extra?.end}
       </div>
+      {view.type === 'Tabs' && depth === 1 && <SearchSpot at={AfterSearch} className="search-after" />}
       <div id={panel} role="tabpanel" aria-label={selected.text.title} className="sdui-stack" aria-busy={page.busy('page') || undefined}
         onFocus={cross ? aim : undefined} onMouseOver={cross ? aim : undefined}>
         {selected.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}
@@ -1453,6 +1476,13 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
 }
 
 const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'.split('')
+
+// A place the app fills on the search page (app/screens/SearchExtras).
+function SearchSpot({ at, className }: { at: typeof AfterSearch; className: string }) {
+  const page = usePage()
+  const take = useContext(at)
+  return page.doc.page.kind === 'search' && take ? <div className={className} ref={take} /> : null
+}
 
 function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const page = usePage()
@@ -1531,7 +1561,7 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   )
   if (!page.tv || !onSearch) return <div data-sdui-section={view.id}>{input}</div>
   // A television: letters a remote can reach, under the field a real keyboard types in.
-  return (
+  return (<>
     <div className="sdui-tv-search" data-sdui-section={view.id} data-sdui-stop={view.id} {...focusOf(view.node)}>
       {input}
       <div className="tvm-keys sdui-keys" role="group" aria-label={t('Keyboard')} data-nav-group data-sdui-keys>
@@ -1541,7 +1571,7 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
         <button type="button" className="tvm-key wide" onClick={() => setText('')}>{t('Clear')}</button>
       </div>
     </div>
-  )
+  </>)
 }
 
 // ---------------------------------------------------------------- blocks of text and pictures
@@ -1775,7 +1805,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'Stack': return <StackView view={view} depth={depth} />
     case 'Split': return <SplitView view={view} depth={depth} />
     case 'Form': return <FormView view={view}><Inside view={view} depth={depth} /></FormView>
-    case 'Button': return <ButtonView view={view} />
+    case 'Button': return <>{depth === 1 && view.node.props?.icon === 'star' && <SearchSpot at={BeforeAsk} className="search-before-ask" />}<ButtonView view={view} /></>
     case 'Image': return <ImageView view={view} />
     case 'SearchBox': return <SearchBoxView view={view} />
     case 'NativeView': return (

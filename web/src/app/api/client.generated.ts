@@ -5597,6 +5597,57 @@ export interface MusicSongList {
   items: MusicSong[]
 }
 
+export interface MusicDetails {
+  /** song, album or artist. */
+  kind: string
+  ids: string[]
+  /** How many songs a change reaches. */
+  songs: number
+  /** Empty for several songs. */
+  name: string
+  artist: string
+  libraryId: string
+  /** The address of the picture it has. Missing without one, and for songs whose pictures differ. */
+  picture?: string
+  /** An administrator chose the picture. */
+  pictureYours: boolean
+  fields: MusicField[]
+}
+
+export interface MusicField {
+  /** title, sortTitle, artist, albumArtist, album, track, disc, year, genres or composer. */
+  name: string
+  /** Genres have | between them. Empty when mixed. */
+  value: string
+  /** The songs don't all have the same. */
+  mixed: boolean
+  /** An administrator set it. */
+  yours: boolean
+  /** What putting it back gives, when that is one thing. */
+  original?: string
+}
+
+export interface MusicEdit {
+  ids: string[]
+  /** The fields to change, by name. picture takes a web address, a picture from stageMusicPicture, or a file in a library. */
+  set?: FieldValue[]
+  /** The fields to put back to what the files say. picture too. */
+  revert?: string[]
+}
+
+export interface MusicEdited {
+  /** The name of the change, for undoMetaBatch. */
+  batch: string
+  songs: number
+  libraryId: string
+  /** The song, album or artist as it is now: a renamed album may have joined another. */
+  id: string
+  /** The artist it is under now. */
+  artist: string
+  /** The album; empty for an artist. */
+  album: string
+}
+
 /** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen. */
 export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | 'weekly' | (string & {})
 
@@ -10041,6 +10092,11 @@ export const LIMITS = {
   StorageValue: {
     json: { minLength: 1, maxLength: 65536 },
   },
+  MusicEdit: {
+    ids: { minItems: 1, maxItems: 500 },
+    set: { maxItems: 20 },
+    revert: { maxItems: 20 },
+  },
   Notification: {
     actions: { maxItems: 3 },
   },
@@ -11375,6 +11431,12 @@ export interface GetSongExtraQuery {
 export interface GetSongRadioQuery {
   /** 50 when left out; kept between 2 and 200. */
   limit?: number
+}
+
+/** What `getMusicDetails` can be asked. */
+export interface GetMusicDetailsQuery {
+  /** One id, or up to 500 songs of one library with commas between them. */
+  ids: string
 }
 
 /** What `listNotifications` can be asked. */
@@ -13360,6 +13422,15 @@ export const getSongLoudness = (http: Http, songId: string, options?: Options): 
 
 /** A song and others like it. */
 export const getSongRadio = (http: Http, songId: string, query?: GetSongRadioQuery, options?: Options): Promise<MusicSongList> => http.json('GET', `/music/songs/${segment(songId)}/radio${search(query)}`, undefined, options)
+
+/** The details of songs, an album or an artist, for editing. */
+export const getMusicDetails = (http: Http, kind: string, query: GetMusicDetailsQuery, options?: Options): Promise<MusicDetails> => http.json('GET', `/music/details/${segment(kind)}${search(query)}`, undefined, options)
+
+/** Change the details or the picture of songs, an album or an artist. */
+export const editMusicDetails = (http: Http, kind: string, body: MusicEdit, options?: Options): Promise<MusicEdited> => http.json('POST', `/music/details/${segment(kind)}`, body, options)
+
+/** Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes. */
+export const stageMusicPicture = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<StagedPicture> => http.upload('PUT', '/music/details-picture', body, contentType, options).then(async (r) => (await r.json()) as StagedPicture)
 
 /** Your notifications, the newest first, with how many you haven't read. */
 export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)

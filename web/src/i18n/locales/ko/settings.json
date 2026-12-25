@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "마지막 초기화가 진행되지 않았으며 아무것도 바뀌지 않았습니다: {error}",
   "The last restore": "마지막 복원",
   "The last restore didn’t work": "마지막 복원이 작동하지 않았습니다",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "라이브러리 목록과 그 안의 모든 정보: 시청 진행 상황, 즐겨찾기, 평점, 재생목록, 컬렉션 및 메모.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "라이브러리 목록과 그 안의 모든 정보: 시청 진행 상황, 즐겨찾기, 평점, 재생목록, 컬렉션 및 메모.",
   "The outside address": "외부 주소",
   "The parents’ PIN is set": "부모 PIN을 설정했습니다",
   "The port this server answers on at home": "이 서버가 집에서 응답하는 포트",

@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "لم تحدث إعادة الضبط الأخيرة، ولم يتغير شيء: {error}",
   "The last restore": "آخر استعادة",
   "The last restore didn’t work": "لم تنجح آخر استعادة",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "قائمة المكتبات، وكل ما هو معروف عن محتواها: تقدّم المشاهدة، والمفضلة، والتقييمات، وقوائم التشغيل، والمجموعات والملاحظات.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "قائمة المكتبات، وكل ما هو معروف عن محتواها: تقدّم المشاهدة، والمفضلة، والتقييمات، وقوائم التشغيل، والمجموعات والملاحظات.",
   "The outside address": "العنوان الخارجي",
   "The parents’ PIN is set": "ضُبط PIN الوالدين",
   "The port this server answers on at home": "المنفذ الذي يستجيب عليه هذا الخادم في المنزل",

@@ -25,7 +25,8 @@ import { AdminOnly, picture, undoBatches, useTitleTarget, Waiting, type Title, t
 import { ART_KINDS, isArtField } from './rules.ts'
 import { Note } from './Note'
 
-type Props = TitleProps & { start?: string }
+// series: one of several titles taken one after another. close stops the run, next goes to the one after.
+type Props = TitleProps & { start?: string; series?: { at: number; of: number; next: () => void } }
 
 const kindName = (kind: string) => (kind === 'poster' ? t('Poster') : kind === 'backdrop' ? t('Backdrop') : kind === 'banner' ? t('Banner') : t('Title logo'))
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
@@ -47,7 +48,7 @@ function Editor(props: Props & { title: Title }) {
   return <Picker {...props} ed={value} />
 }
 
-function Picker({ title, ed, start, close, onChanged }: Props & { title: Title; ed: TitleEditor }) {
+function Picker({ title, ed, start, close, onChanged, series }: Props & { title: Title; ed: TitleEditor }) {
   const { http } = useSession()
   const kinds = ED_ORDER(ed)
   const [kind, setKind] = useState(start && kinds.includes(start) ? start : kinds[0] ?? 'poster')
@@ -109,8 +110,8 @@ function Picker({ title, ed, start, close, onChanged }: Props & { title: Title; 
   }
   const done = (r: EditorResult, said: string) => {
     onChanged?.()
-    toast(said, { action: { label: t('Undo'), run: () => void undoBatches(http, r.batch, onChanged) } })
-    close()
+    toast(said, { action: { label: t('Undo'), run: () => void undoBatches(http, r.batch, onChanged) }, ms: 10_000, now: true })
+    ;(series?.next ?? close)()
   }
   const apply = () => run(async () => done(await editTitle(http, title.target, title.id, { fields: changes.map(([name, value]) => ({ name, value })) }), t('Artwork changed.')))
   const remove = () => run(async () => done(await editTitle(http, title.target, title.id, { fields: [{ name: kind, value: '' }] }), t('Picture taken away.')))
@@ -118,8 +119,10 @@ function Picker({ title, ed, start, close, onChanged }: Props & { title: Title; 
 
   return (
     <Dialog title={t('Artwork for {name}', { name: ed.name })} size="wide" onClose={close}
+      description={series ? t('Title {at} of {total}', { at: series.at, total: series.of }) : undefined}
       actions={<>
-        <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
+        <Button variant="ghost" onClick={close}>{series ? t('Stop') : t('Cancel')}</Button>
+        {series && <Button variant="ghost" onClick={series.next}>{t('Skip')}</Button>}
         <Button variant="primary" busy={busy} disabled={!changes.length} onClick={() => void apply()}>{t('Apply')}</Button>
       </>}>
       <div className="te-stack">

@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* What was watched, a row each: the title, and the day and how long under it. */
+.wh-list { margin: 0; padding: 0; list-style: none; }
+.wh-list > li { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-1); min-block-size: 44px; padding-block: var(--sp-2); overflow-wrap: anywhere; }
+.wh-list > li + li { border-block-start: 1px solid var(--line); }
+.wh-list span { color: var(--fg-2); font-size: var(--text-sm); }

@@ -48,6 +48,7 @@ mod module_describe;
 mod module_rating;
 mod modules;
 mod morning;
+mod music_edit;
 mod music_files;
 mod music_links;
 mod neighbours;
@@ -139,6 +140,7 @@ pub use matching::{
 pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
 pub use morning::{Morning, MorningDays, may_have_morning};
+pub use music_edit::{MusicDetails, MusicEdited, MusicField, MusicKind, MusicPlace, MusicTouched};
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};
@@ -345,7 +347,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0042_list_order.sql"),
     include_str!("../migrations/0043_morning_music.sql"),
     include_str!("../migrations/0044_large_libraries.sql"),
-    include_str!("../migrations/0045_read_aloud.sql"),
+    include_str!("../migrations/0045_music_names.sql"),
+    include_str!("../migrations/0046_read_aloud.sql"),
 ];
 
 /// Seconds since 1970.

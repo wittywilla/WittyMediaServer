@@ -56,3 +56,15 @@
   .tf-parts { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; position: static; padding-block: 2px; }
   .tf-parts .btn { flex: none; }
 }
+
+/* The music editor: two columns of fields where there is room, one on a phone; the picture beside its buttons. */
+.me-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
+.me-fields .te-field { align-items: start; }
+.me-fields .te-field > .te-tools { padding-block-start: 1.75rem; }
+.me-picture { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: flex-start; }
+.me-picture > .te-grow { flex-basis: 16rem; }
+.me-art { inline-size: 11rem; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); }
+.me-art.round { border-radius: 50%; }
+.me-art img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.me-song { display: flex; gap: var(--sp-2); align-items: center; min-block-size: 44px; inline-size: 100%; }
+.me-song > span { min-inline-size: 0; overflow-wrap: anywhere; }

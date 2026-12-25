@@ -139,8 +139,10 @@ fn languages(json: Option<String>) -> impl Iterator<Item = String> {
     list(&json.unwrap_or_default()).into_iter().filter_map(|l| language(&l))
 }
 
-/// The top-level titles of a library, or the films, shows and videos of every library.
-pub(crate) fn facts(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<Fact>, Error> {
+/// The top-level titles of a library, or the films, shows and videos of every library. With `held`, a show also has the
+/// picture sizes and languages of its episodes, and each title those of the subtitle files beside it: only the filters
+/// count these, and a library of shows takes reading every episode to say them.
+pub(crate) fn facts(c: &Connection, viewer: &Viewer, library: Option<i64>, held: bool) -> Result<Vec<Fact>, Error> {
     if library.is_some_and(|l| !viewer.limits.allows_library(l)) {
         return Err(Error::NotFound);
     }
@@ -198,6 +200,9 @@ pub(crate) fn facts(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Re
             })
         })?
         .collect::<Result<_, _>>()?;
+    if !held {
+        return Ok(found);
+    }
     let at: HashMap<i64, usize> = found.iter().enumerate().map(|(n, f)| (f.id, n)).collect();
     // A show has what any of its episodes has.
     let sql = format!(
@@ -336,7 +341,7 @@ fn services(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec
 }
 
 fn facets(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Facets, Error> {
-    let facts = facts(c, viewer, library)?;
+    let facts = facts(c, viewer, library, true)?;
     let arranged = Arranged::read(c, library)?;
     let (mut genres, mut tags, mut editions, mut formats) =
         (Tally::default(), Tally::default(), Tally::default(), Tally::default());
@@ -428,7 +433,7 @@ fn collections(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<
 }
 
 fn shelves(c: &Connection, viewer: &Viewer, library: Option<i64>, hidden: bool) -> Result<Shelves, Error> {
-    let facts = facts(c, viewer, library)?;
+    let facts = facts(c, viewer, library, false)?;
     let mut cards: Vec<ShelfCard> = series_of(&facts)
         .into_iter()
         .map(|s| {
@@ -469,7 +474,7 @@ impl Library {
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
-                let facts = facts(c, &viewer, library)?;
+                let facts = facts(c, &viewer, library, false)?;
                 Ok(if networks { networks_of(&facts) } else { studios_of(&facts) })
             })
             .await

@@ -289,9 +289,12 @@ fn written(c: &Connection, library: Option<i64>, list: &str) -> Result<Vec<Strin
         Some(l) => items::listed_in(c, l)?.replace('?', "?1"),
         None => "?1 IS NULL".to_owned(),
     };
+    // Titles with an empty list have no values: said here, the genres are read from their own index, which has none of
+    // the episodes and songs.
+    let some = if list == "i.genres" { " AND i.genres <> '[]'" } else { "" };
     let sql = format!(
         "SELECT DISTINCT v.value FROM items i, json_each({list}) v \
-         WHERE {place} AND v.type = 'text'"
+         WHERE {place}{some} AND v.type = 'text'"
     );
     Ok(c.prepare(&sql)?.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?)
 }

@@ -46,7 +46,8 @@ impl Library {
                 let sql = format!(
                     "SELECT coalesce(sum(f.size), 0) FROM media_files f WHERE f.missing = 0 AND f.item_id IN \
                      (SELECT i.id FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) \
-                      AND (i.id = ?{n} OR i.parent_id = ?{n} OR p.parent_id = ?{n}))"
+                      AND i.id IN (SELECT ?{n} UNION ALL SELECT k.id FROM items k WHERE k.parent_id = ?{n} \
+                        UNION ALL SELECT e.id FROM items k JOIN items e ON e.parent_id = k.id WHERE k.parent_id = ?{n}))"
                 );
                 let size = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
                 let file: Option<String> = c

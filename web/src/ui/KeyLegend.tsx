@@ -9,7 +9,7 @@ import { IconInfo, IconClose } from '../icons'
 import { t, tk, tx } from '../i18n'
 import { toast } from './Toast'
 import { useKeyLegendShown } from './keyLegendPref'
-import '../sdui/guide.css'
+import './keyLegend.css'
 
 // A remote's colour keys: drawn as a filled cap with the colour's name in it (colour alone tells too little), and
 // what the key does beside it. A page names them by colour, whatever comes before the word.
@@ -19,7 +19,7 @@ const colourOf = (action: string) => /(red|green|yellow|blue)$/.exec(action.toLo
 const NAMED: Record<string, string> = { info: tk('Info') }
 
 // One line of hints, the most important first. When the line would lose a hint it is first drawn tighter
-// (data-tight: smaller caps and gaps, sdui/guide.css), then without the keys everyone knows (data-tight="2"); what
+// (data-tight: smaller caps and gaps, keyLegend.css), then without the keys everyone knows (data-tight="2"); what
 // still doesn't fit goes whole, from the end.
 function useTight(deps: string) {
   const list = useRef<HTMLUListElement | null>(null)

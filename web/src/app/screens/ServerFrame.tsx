@@ -34,6 +34,8 @@ import { AppSduiHost } from './host'
 import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 
+const looks = import.meta.glob(['../../looks/*.css', '!../../looks/index.css'])
+
 export default function ServerFrame({ children }: { children: ReactNode }) {
   return <AppSduiHost><MenuFrame>{children}</MenuFrame></AppSduiHost>
 }
@@ -60,6 +62,8 @@ function MenuFrame({ children }: { children: ReactNode }) {
     if (!experience) return
     const root = document.documentElement
     root.dataset.experience = experience
+    // A look's own sheet comes when the look is chosen, not all fourteen on every first visit.
+    looks[`../../looks/${experience}.css`]?.().catch(() => {})
     return () => { delete root.dataset.experience }
   }, [experience])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''

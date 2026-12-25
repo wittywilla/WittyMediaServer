@@ -122,6 +122,7 @@ pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldExtra, ToldF
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use history_file::{Kept, TakenIn};
+pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -163,7 +164,6 @@ pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wishes::{NewWish, Wish, Wished};
-pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSubtitle, InfoSummary, ItemInfos};
 use wms_core::Core;
@@ -332,6 +332,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0036_title_notes.sql"),
     include_str!("../migrations/0037_skipped_seasons.sql"),
     include_str!("../migrations/0038_unread.sql"),
+    include_str!("../migrations/0039_house_list.sql"),
 ];
 
 /// Seconds since 1970.

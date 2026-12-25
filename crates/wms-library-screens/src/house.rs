@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use serde_json::json;
+use witty_screens as ws;
 use witty_screens::catalogue::{CommandSpec, SourceSpec};
-use witty_screens::{self as ws, PropsExt};
 use wms_core::Role;
 use wms_library::HouseEntry;
 use wms_screens::{Ask, BoxFuture, Pages};

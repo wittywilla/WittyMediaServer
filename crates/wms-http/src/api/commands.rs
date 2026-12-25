@@ -10,17 +10,16 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
     CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    HouseVote,
-    IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace, Reaction,
-    ScanMode, ScanRequest, SettingsChange, SubscribeInput,
+    HouseVote, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace,
+    Reaction, ScanMode, ScanRequest, SettingsChange, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
 use wms_api::{
     Operation, Problem,
     server::{
-        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, HouseApi, ItemsApi,
-        LibrariesApi, MetaApi, QueueApi, SettingsApi, StoreApi,
+        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, HouseApi,
+        ItemsApi, LibrariesApi, MetaApi, QueueApi, SettingsApi, StoreApi,
     },
 };
 use wms_core::Viewer;

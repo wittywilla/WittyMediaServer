@@ -68,9 +68,8 @@ fn may_change(viewer: &Viewer) -> Result<(), Error> {
 fn seen(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Error> {
     let (limits_sql, mut args) = items::limits(viewer);
     args.push(Value::Integer(id));
-    let sql = format!(
-        "SELECT {COLUMNS} FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.id = ?"
-    );
+    let sql =
+        format!("SELECT {COLUMNS} FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.id = ?");
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), items::item).optional()?.ok_or(Error::NotFound)
 }
 
@@ -105,9 +104,7 @@ fn entries(c: &Connection, viewer: &Viewer) -> Result<Vec<HouseEntry>, Error> {
     type Row = (i64, Option<i64>, Option<String>, i64, i64, bool);
     let rows: Vec<Row> = c
         .prepare_cached(sql)?
-        .query_map([viewer.account.id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
-        })?
+        .query_map([viewer.account.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
         .collect::<Result<_, _>>()?;
     let guest = viewer.account.role == Role::Guest;
     let mut out = Vec::with_capacity(rows.len());
@@ -136,8 +133,7 @@ fn state(c: &Connection, viewer: &Viewer, id: i64) -> Result<HouseState, Error> 
     let sql = "SELECT count(*), coalesce(sum(account_id = ?2), 0) FROM house_votes WHERE item_id = ?1";
     let (votes, mine): (i64, i64) =
         c.prepare_cached(sql)?.query_row([id, viewer.account.id], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let may_remove =
-        viewer.account.role != Role::Guest && (viewer.is_admin() || adder == Some(viewer.account.id));
+    let may_remove = viewer.account.role != Role::Guest && (viewer.is_admin() || adder == Some(viewer.account.id));
     Ok(HouseState { listed: true, votes, voted: mine > 0, may_remove })
 }
 
@@ -176,8 +172,10 @@ impl Library {
                         params![id, account, now()],
                     )?;
                 }
-                let voted =
-                    tx.execute("INSERT OR IGNORE INTO house_votes (item_id, account_id) VALUES (?1, ?2)", [id, account])?;
+                let voted = tx.execute(
+                    "INSERT OR IGNORE INTO house_votes (item_id, account_id) VALUES (?1, ?2)",
+                    [id, account],
+                )?;
                 Ok(match (new, voted) {
                     (true, _) => HouseAdded::New,
                     (false, 0) => HouseAdded::Already,

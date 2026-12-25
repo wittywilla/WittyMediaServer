@@ -87,6 +87,7 @@ fn about(time: Duration, seconds: f64) -> bool {
     (time.as_secs_f64() - seconds).abs() < 0.1
 }
 
+#[cfg(feature = "sid")]
 #[test]
 fn each_song_of_a_sid_file_has_its_place_and_length() {
     let tune = read("tune.sid", two_beeps()).unwrap();
@@ -103,6 +104,7 @@ fn each_song_of_a_sid_file_has_its_place_and_length() {
     assert!(!loud(&sound[2 * rate..3 * rate]), "stopped");
 }
 
+#[cfg(feature = "sid")]
 #[test]
 fn a_tune_with_its_own_interrupt_is_played() {
     let tune = read("tune.sid", own_interrupt()).unwrap();
@@ -111,6 +113,7 @@ fn a_tune_with_its_own_interrupt_is_played() {
     assert!(loud(&samples(&tune)[10_000..20_000]));
 }
 
+#[cfg(feature = "sid")]
 #[test]
 fn a_tune_that_never_stops_plays_three_minutes() {
     let mut code = VOICE_ON.to_vec();
@@ -125,6 +128,7 @@ fn a_tune_that_never_stops_plays_three_minutes() {
     assert!(all.info().duration <= Duration::from_secs(u64::from(MAX_SECONDS)));
 }
 
+#[cfg(feature = "sid")]
 #[test]
 fn a_tune_that_needs_the_roms_says_so() {
     // Calls the ROM's routine that writes a letter.
@@ -188,7 +192,11 @@ fn adlib_tunes_are_measured_and_played() {
 
 #[test]
 fn broken_files_are_refused_and_never_take_the_reader_down() {
-    for (name, whole) in [("t.sid", two_beeps()), ("t.sid", own_interrupt()), ("t.cmf", cmf()), ("t.imf", imf())] {
+    let mut wholes = vec![("t.cmf", cmf()), ("t.imf", imf())];
+    if cfg!(feature = "sid") {
+        wholes.extend([("t.sid", two_beeps()), ("t.sid", own_interrupt())]);
+    }
+    for (name, whole) in wholes {
         for cut in (0..whole.len()).step_by(7) {
             let _ = read(name, whole[..cut].to_vec());
         }
@@ -230,7 +238,7 @@ fn broken_files_are_refused_and_never_take_the_reader_down() {
 
 #[test]
 fn names_say_which_chip() {
-    assert_eq!(family(Path::new("a/B.SID")), Some(Family::Sid));
+    assert_eq!(family(Path::new("a/B.SID")), cfg!(feature = "sid").then_some(Family::Sid));
     assert_eq!(family(Path::new("a.wlf")), Some(Family::Adlib));
     assert_eq!(family(Path::new("a.vgm")), None);
 }

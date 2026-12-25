@@ -122,12 +122,15 @@ pub const PICTURES: [&str; 64] = [
 ];
 
 /// What a phone hands a TV.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Gift {
-    /// An open `.wittyrelay` file, base64. The app reads it with the file's own reader, which checks its signature.
+    /// A `.wittyrelay` file, base64. The app reads it with the file's own reader, which checks its signature.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub file: String,
+    /// The password of a locked one, typed on the phone: the TV's app opens the file with it, and shows it to nobody.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub password: String,
     /// Or, for a server used at home only: its address on this network,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub address: String,
@@ -139,9 +142,17 @@ pub struct Gift {
     pub server: String,
 }
 
+/// Without what is secret in it.
+impl std::fmt::Debug for Gift {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Gift").field("file", &self.file.len()).field("address", &self.address).finish_non_exhaustive()
+    }
+}
+
 impl Gift {
     fn is_one(&self) -> bool {
         self.file.is_empty() != (self.address.is_empty() || self.code.is_empty())
+            && (self.password.is_empty() || !self.file.is_empty())
     }
 }
 
@@ -777,6 +788,20 @@ mod tests {
         assert_eq!(meet("K7QM2XHD", "K7QM2XHE", false), (None, None));
         assert_eq!(meet("K7QM2XHD", "K7QM2XHD", true), (None, None));
         assert_eq!(PICTURES.iter().collect::<HashSet<_>>().len(), 64);
+    }
+
+    #[test]
+    fn a_password_goes_only_with_a_file_and_is_never_shown() {
+        let gift = |file: &str, password: &str, address: &str| Gift {
+            file: file.into(),
+            password: password.into(),
+            address: address.into(),
+            code: "A".into(),
+            ..Gift::default()
+        };
+        assert!(gift("QUJD", "", "").is_one() && gift("QUJD", "a secret", "").is_one());
+        assert!(gift("", "", "http://192.168.1.2").is_one() && !gift("", "a secret", "http://192.168.1.2").is_one());
+        assert!(!format!("{:?}", gift("QUJD", "a secret", "")).contains("secret"));
     }
 
     #[test]

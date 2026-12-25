@@ -51,7 +51,7 @@ export function ownVars(look: string, colors: Colors): Record<string, string> | 
   const text = contrast(wanted, panel) >= 4.5 ? wanted : inkOn(panel)
   const under = inkOn(text) // the far side from the words
   const out: Record<string, string> = {}
-  if (bg) { out['--tv-panel'] = panel; out['--tv-head'] = panel; out['--tv-second'] = mix(panel, text, 0.14); out['--tv-line'] = mix(panel, text, 0.45) }
+  if (bg) { out['--tv-panel'] = panel; out['--tv-head'] = panel; out['--tv-second'] = toward(mix(panel, text, 0.14), under, text, 4.5); out['--tv-line'] = mix(panel, text, 0.45) }
   if (bg || of('guideColourText')) { out['--tv-text'] = text; out['--tv-soft'] = toward(mix(text, panel, 0.3), text, panel, 4.5) }
   const cell = of('guideColourCell')
   if (cell) out['--tv-second'] = toward(cell, under, text, 4.5)

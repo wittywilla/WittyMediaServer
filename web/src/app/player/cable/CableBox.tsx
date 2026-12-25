@@ -613,7 +613,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               <Item label={t('Recent channels')} onClick={() => open('recent')} />
               <Item label={faves ? t('Remove from favorites') : t('Add to favorites')} onClick={setFavourite} />
               <Item label={t('Channel settings')} onClick={() => setView('settings')} />
-              <Item label={t('Look')} value={LOOKS.find(([id]) => id === theme)?.[1]} onClick={() => { setTrying(null); setView('looks') }} />
+              <Item label={t('Look')} value={LOOKS.find(([id]) => id === theme)?.[1]} onClick={() => { setTrying(null); setTrySize(null); setView('looks') }} />
               <hr />
               {/* Playing and moving about are not settings: a group of their own. */}
               {(p.tvMode || behind) && <div className="cb-menu cb-transport">

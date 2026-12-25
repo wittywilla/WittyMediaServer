@@ -105,6 +105,8 @@ pub struct Browse {
     pub added_since: Option<i64>,
     /// Only photos taken on one of these days of any year (MM-DD), and before a day (YYYY-MM-DD).
     pub taken: Option<(Vec<String>, String)>,
+    /// Only photos with this person in them, by the name in their files.
+    pub pictured: Option<String>,
     /// Nothing longer than this many minutes. A show counts by its first episode, and what has no known length isn't found.
     pub within: Option<i64>,
     /// Only this certificate, as the title says it.
@@ -404,6 +406,10 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
                AND substr(f.taken_at, 6, 5) IN ({}) AND f.taken_at < {before})",
             days.join(", ")
         ));
+    }
+    if let Some(name) = &b.pictured {
+        let n = a.push(name.clone());
+        filters.push(format!("i.id IN (SELECT w.item_id FROM photo_people w WHERE w.name = {n})"));
     }
     if let Some(since) = b.added_since {
         let n = a.push(since);

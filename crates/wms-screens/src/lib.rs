@@ -1090,6 +1090,9 @@ impl Screens {
             }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
+                if let Some(name) = vars.get("pictured").filter(|n| !n.trim().is_empty()) {
+                    builtin::only_pictured(&mut page, name);
+                }
                 let flags = match &self.0.titles {
                     Some(titles) => titles.flags(ask, id).await,
                     None => Vec::new(),

@@ -31,6 +31,7 @@ paths:
         - { name: watched, in: query, schema: { type: boolean }, description: 'Finished by this account, or not. A show is finished when every episode is.' }
         - { name: service, in: query, schema: { type: string, maxLength: 80 }, description: 'A streaming service that lists it, by its key. Nothing is found while listings are off.' }
         - { name: person, in: query, schema: { type: string }, description: 'Someone in it, or in one of its episodes.' }
+        - { name: pictured, in: query, schema: { type: string, maxLength: 120 }, description: 'Only photos with this person in them, by a name listPhotoPeople gives. Photos are looked in, the last taken first, unless another sort is asked for.' }
         - { name: sort, in: query, schema: { $ref: '#/components/schemas/BrowseOrder' } }
         - { name: reverse, in: query, schema: { type: boolean }, description: The other way round. }
         - { name: seed, in: query, schema: { type: integer, format: int32, minimum: 0 }, description: 'What a shuffle follows: the same seed gives the same order, so each page goes on from the last.' }

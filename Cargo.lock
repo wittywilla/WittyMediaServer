@@ -8252,6 +8252,7 @@ dependencies = [
  "kamadak-exif",
  "md-5",
  "notify",
+ "quick-xml",
  "regex-lite",
  "rusqlite",
  "rustix 1.1.7",

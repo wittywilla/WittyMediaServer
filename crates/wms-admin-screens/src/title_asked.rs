@@ -29,7 +29,7 @@ pub fn asked_found_at(account: &str, request: &str, typed: &str) -> String {
 }
 
 /// The title a request is about, with a way to say yes to it.
-fn match_row(m: &AskedMatch, account: &str, request: &str, rated: bool) -> Item {
+fn match_row(m: &AskedMatch, account: &str, request: &str, rated: bool, one: bool) -> Item {
     let what = match m.kind {
         ItemKind::Show => "Show",
         ItemKind::Episode => "Episode",
@@ -43,7 +43,12 @@ fn match_row(m: &AskedMatch, account: &str, request: &str, rated: bool) -> Item 
     if rated {
         about.push(m.rating.as_deref().map_or_else(|| "No age rating".to_owned(), isolate));
     }
-    let it = item(&format!("title-{}", m.id), &isolate(&m.title), &about.join(" · "));
+    let mut it = item(&format!("title-{}", m.id), &isolate(&m.title), &about.join(" · "));
+    it.images.insert("poster".into(), format!("/api/v2/pictures/{}-poster", m.id));
+    // The only title it can be is answered with the buttons under it.
+    if one {
+        return it;
+    }
     let yes = |answer: &str| {
         let params = json!({"account": account, "request": request, "answer": answer, "title": m.id});
         command("profiles.answerTitle", params, "")
@@ -61,12 +66,12 @@ fn look_for(account: &str, request: &str) -> Section {
     let id = format!("find-{request}");
     let rows =
         list(&format!("{id}-rows"), "", "server.profileAskedFind", json!({"account": account, "words": request}), "");
-    form(&id, "It's another title", "profiles.askedFind", account, "Find", vec![rows])
+    form(&id, "Which title is it?", "profiles.askedFind", account, "Find", vec![rows])
 }
 
-fn refuse(account: &str, request: &str, label: &str) -> Section {
+fn refuse(account: &str, request: &str, label: &str, variant: &str) -> Section {
     let params = json!({"account": account, "request": request, "answer": "no"});
-    button(&format!("no-{request}"), label, "profiles.answerTitle", params, "", "secondary")
+    button(&format!("no-{request}"), label, "profiles.answerTitle", params, "", variant)
 }
 
 fn how_long(r: &TitleRequest) -> &'static str {
@@ -90,14 +95,33 @@ fn asked(a: &AskedTitle, account: &Account) -> Section {
                 source,
                 "Nothing here is called that. Look for it by another name, or say no.",
             ));
-            s.push(refuse(id, &r.id, "Not now"));
-            s.push(look_for(id, &r.id));
+            let mut answers = Vec::new();
+            if let [only] = a.matches.as_slice() {
+                let yes = |answer: &str, label: &str, variant: &str| {
+                    let params = json!({"account": id, "request": r.id, "answer": answer, "title": only.id});
+                    button(&format!("{answer}-{}", r.id), label, "profiles.answerTitle", params, "", variant)
+                };
+                if !only.only_today {
+                    answers.push(yes("once", "Yes, this once", "primary"));
+                }
+                let today = if only.only_today { "primary" } else { "secondary" };
+                answers.push(yes("today", "Yes, for today", today));
+            }
+            if a.matches.is_empty() {
+                s.push(look_for(id, &r.id));
+            } else {
+                let to = to_page(&format!("profiles/{id}/asked/{}-", r.id));
+                let other = json!({"label": "It's another title", "variant": "ghost", "to": to});
+                answers.push(section(&format!("other-{}", r.id), "Button", other));
+            }
+            answers.push(refuse(id, &r.id, "Not now", "ghost"));
+            s.push(row(&format!("answers-{}", r.id), answers));
         }
         TitleRequestState::Yes => {
             let title = a.given.as_ref().map_or_else(|| words.clone(), |g| isolate(&g.title));
             s.push(text(&format!("asked-{}", r.id), "title", &title));
             s.push(text(&format!("how-{}", r.id), "body", &format!("{name} has it {}.", how_long(r))));
-            s.push(refuse(id, &r.id, "Take it back"));
+            s.push(row(&format!("answers-{}", r.id), vec![refuse(id, &r.id, "Take it back", "secondary")]));
         }
         _ => {
             let said = if r.state == TitleRequestState::No { "You said no for now." } else { "This is over." };
@@ -122,7 +146,9 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str, found: Opti
     let mut s = Vec::new();
     if let Some(found) = found {
         let (request, words) = found.split_once('-')?;
-        let words = typed(words)?;
+        // Without words yet, there is only the form.
+        let words = if words.is_empty() { None } else { Some(typed(words)?) };
+        if let Some(words) = words {
         s.push(text("found-for", "title", &format!("Titles with \"{}\"", isolate(&words))));
         s.push(list(
             "found",
@@ -131,6 +157,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str, found: Opti
             json!({"account": id, "words": found}),
             "No title has that in its name.",
         ));
+        }
         s.push(look_for(id, request));
         s.push(links("back", "", vec![go("asked", "What was asked for", "", &format!("profiles/{id}/asked"), "user")]));
         return Some(document("profile-asked-find", TITLE, "search", s));
@@ -185,7 +212,7 @@ pub(crate) async fn items(
                     rating: None,
                     only_today: t.kind == ItemKind::Show,
                 };
-                match_row(&m, account, request, false)
+                match_row(&m, account, request, false, false)
             });
             Ok(shown.collect())
         }
@@ -193,7 +220,10 @@ pub(crate) async fn items(
             let all: AskedTitles = get(backend, &ask.viewer, Read::TitlesAsked(account.to_owned())).await?;
             let one = all.requests.iter().find(|a| a.request.id == request);
             Ok(one
-                .map(|a| a.matches.iter().map(|m| match_row(m, account, request, true)).collect())
+                .map(|a| {
+                    let one = a.matches.len() == 1;
+                    a.matches.iter().map(|m| match_row(m, account, request, true, one)).collect()
+                })
                 .unwrap_or_default())
         }
     }

@@ -31,6 +31,7 @@ pub(crate) const TYPES: &[&str] = &[
     "liked",
     "recentlyAdded",
     "server.photos",
+    "server.photoPeople",
     "recentlyReleased",
     "topRated",
     "random",
@@ -321,6 +322,7 @@ impl LibrarySources {
             "collections" => Box::pin(self.collections(ask, req)),
             "recentlyAdded" => Box::pin(self.recently_added(ask, req)),
             "server.photos" => Box::pin(self.photos(ask, req)),
+            "server.photoPeople" => Box::pin(self.photo_people(ask, req)),
             "recentlyReleased" | "topRated" | "random" | "liked" | "featured" => {
                 Box::pin(self.discover(ask, req, kind.clone()))
             }
@@ -547,6 +549,7 @@ impl LibrarySources {
             let query = Browse {
                 library,
                 kinds: vec![ItemKind::Photo],
+                pictured: Some(req.source.text("pictured").to_owned()).filter(|n| !n.is_empty()),
                 sort: BrowseSort::Taken,
                 offset: req.offset,
                 limit: want(&req),
@@ -562,6 +565,28 @@ impl LibrarySources {
             item.title = wms_words::counted("{count} year ago", "{count} years ago", years.unsigned_abs());
         }
         Ok(cut(shown, &req))
+    }
+
+    /// The people named in a photo library's files. Pressing one shows the photos they are in.
+    async fn photo_people(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
+        let found = self.library.photo_people(&ask.viewer, Some(library)).await.map_err(failed)?;
+        let shown = found.into_iter().enumerate().map(|(n, person)| {
+            let name: String = person.name.bytes().map(|b| format!("%{b:02X}")).collect();
+            let mut item = ws::Item {
+                id: format!("photo-person-{n}"),
+                kind: "view".into(),
+                title: wms_words::isolate(&person.name),
+                subtitle: wms_words::counted("{count} photo", "{count} photos", person.photos.unsigned_abs()),
+                action: Some(ws::Action::navigate(format!("/library/{library}?pictured={name}"))),
+                ..ws::Item::default()
+            };
+            let url = format!("/api/v2/pictures/{}-poster", person.newest);
+            item.images.insert("square".into(), url.clone());
+            item.images.insert("poster".into(), url);
+            item
+        });
+        Ok(cut(shown.collect(), &req))
     }
 
     pub(crate) async fn browsed(

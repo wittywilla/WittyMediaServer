@@ -109,6 +109,9 @@ impl BrowseApi for App {
             return Ok(BrowsePage { items: Vec::new(), total: 0 }.into());
         };
         let some = |text: Option<String>| text.filter(|t| !t.trim().is_empty());
+        let pictured = some(q.pictured);
+        let kinds = if pictured.is_some() { vec![lib::ItemKind::Photo] } else { kinds };
+        let sort = if pictured.is_some() && q.sort.is_none() { lib::BrowseSort::Taken } else { order(q.sort) };
         let query = lib::Browse {
             library,
             kinds,
@@ -132,7 +135,8 @@ impl BrowseApi for App {
             watched: q.watched,
             service: some(q.service),
             person: q.person.as_deref().map(number).transpose()?,
-            sort: order(q.sort),
+            pictured,
+            sort,
             descending: q.reverse.unwrap_or(false),
             seed: q.seed.map_or(1, i64::from),
             limit: q.limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(120),

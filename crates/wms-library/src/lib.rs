@@ -96,6 +96,7 @@ pub use browse_music::{
     Album, AlbumQuery, AlbumSort, Artist, ArtistPage, DailyMix, FrontMix, Listing, Mix, MusicHome, Song, SongQuery,
     SongSort, SongView,
 };
+pub use photos::PhotoPerson;
 pub use karaoke_ahead::{Ahead, AheadSong, MAX_AHEAD};
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};
@@ -353,6 +354,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0046_read_aloud.sql"),
     include_str!("../migrations/0049_daily_mixes.sql"),
     include_str!("../migrations/0050_karaoke_ahead.sql"),
+    include_str!("../migrations/0051_photo_people.sql"),
 ];
 
 /// Seconds since 1970.

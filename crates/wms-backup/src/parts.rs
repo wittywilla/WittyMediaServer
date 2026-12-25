@@ -249,6 +249,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("library_categories", LIBRARY),
     ("creator_items", LIBRARY),
     ("photo_facts", LIBRARY),
+    ("photo_people", LIBRARY),
     // What each account watched and looked for.
     ("progress", HISTORY),
     ("play_log", HISTORY),

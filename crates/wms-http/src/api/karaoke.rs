@@ -15,6 +15,7 @@ use axum::response::Response;
 use wms_api::{Outcome, rt::Upload, server::KaraokeApi};
 use wms_core::Viewer;
 use wms_karaoke as kk;
+use wms_library as library;
 
 use super::*;
 use crate::{App, Caller, watching::Counting};

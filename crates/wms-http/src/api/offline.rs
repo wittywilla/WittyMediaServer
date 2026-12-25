@@ -115,7 +115,7 @@ impl App {
         let viewer = caller.viewer()?;
         viewer.may(Feature::Downloads).map_err(problem)?;
         let id = number(item)?;
-        let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        self.library.item(viewer, id).await.map_err(library_problem)?;
         if !self
             .library
             .allowed(&viewer.limits.without_lent(), vec![id])
@@ -127,6 +127,8 @@ impl App {
             return Err(Problem::forbidden().detail("This is yours for a while only, so no copy of it can be kept."));
         }
         self.check_player(viewer, id).await?;
+        self.bring_if_far(viewer, id).await?;
+        let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
         Ok((id, file))
     }
 }

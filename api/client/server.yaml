@@ -249,6 +249,7 @@ components:
         fingerprint: { type: string, description: 'The short form of the server''s key, such as ABCD-EF01-2345, for people to compare by eye in the app''s server details. Left out when the server has no key yet.' }
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
+        oldestApp: { type: string, description: 'The oldest version of the apps this server works with, such as 0.10.0-alpha. An older app asks its person to update it. Left out when any will do.' }
         setupRequired: { type: boolean, description: True until the first account exists. }
         setupCodeRequired: { type: boolean, description: 'True when making the first account from here takes the code the server shows at its own computer. Left out otherwise.' }
         unencrypted: { type: boolean, description: 'True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.' }

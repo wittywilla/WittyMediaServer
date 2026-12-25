@@ -14,7 +14,7 @@ use crate::{App, Caller, watching::Counting};
 pub(super) const UNKNOWN_SOUND: &str = "application/octet-stream";
 
 /// What a sound file's name says it is, for a player that goes by the type.
-pub(super) fn sound_type(path: &std::path::Path) -> &'static str {
+pub(crate) fn sound_type(path: &std::path::Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("mp3" | "mp2") => "audio/mpeg",
@@ -38,7 +38,27 @@ impl App {
             return Err(Problem::not_found());
         }
         self.check_player(viewer, item.id).await?;
-        let files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        let mut files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        if let Some(source) = self.far_episode(item.id, &files).await? {
+            if let Some(sound) = App::far_sound(&source) {
+                let playing = self.core.start_playing(viewer).await.map_err(problem)?;
+                let (stream, new) =
+                    self.playbacks.watching.title(viewer.account.id, item.id, std::path::Path::new(&item.title));
+                if new {
+                    stream.show(self.stream_facts(&caller, viewer, item.id, item.runtime_ms).await);
+                }
+                let hold = ranged::Hold {
+                    login: Some((self.core.clone(), viewer.session)),
+                    cut: None,
+                    touch: None,
+                    counting: Some(Counting::new(&stream)),
+                };
+                return ranged::serve_far(&self.podcasts, &sound, caller.range(), playing, hold).await;
+            }
+            self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
+            self.bring_episode(source).await?;
+            files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        }
         let file = files.first().ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;

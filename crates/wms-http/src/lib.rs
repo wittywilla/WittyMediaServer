@@ -24,6 +24,7 @@ mod pages;
 mod place;
 mod play;
 mod play_tasks;
+mod podcasts;
 mod reach;
 mod renders;
 mod request_id;
@@ -100,6 +101,8 @@ pub struct App {
     logo_dir: PathBuf,
     /// Where books read aloud are kept.
     read_aloud_dir: PathBuf,
+    /// The way out to the sites of podcasts, and where their episodes are kept.
+    podcasts: Arc<podcasts::Podcasts>,
     /// Made fresh at every start.
     instance: String,
     network: Network,
@@ -344,6 +347,7 @@ fn library_screens(
     core: &Core,
     library: &Library,
     scan: &Arc<Scan>,
+    podcasts: &Arc<podcasts::Podcasts>,
     together: Option<&wms_together::Service>,
 ) -> wms_screens::Builder {
     let mut sources = wms_library_screens::LibrarySources::new(library.clone(), core.clone());
@@ -355,13 +359,20 @@ fn library_screens(
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
         .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
         .with_lookup(Arc::new(wish_lookup::Lookups(Arc::clone(scan))))
+        .with_podcasts(Arc::new(podcasts::Directory { podcasts: Arc::clone(podcasts), scan: Arc::clone(scan) }))
         .register(wms_screens::Screens::builder(core.clone()))
 }
 
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan, self.together.as_ref()))
+        self.page_sources.add_to(library_screens(
+            &self.core,
+            &self.library,
+            &self.scan,
+            &self.podcasts,
+            self.together.as_ref(),
+        ))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
@@ -388,7 +399,8 @@ impl App {
             started: std::time::Instant::now(),
         });
         let page_sources = PageSources(rows, channels);
-        let screens = page_sources.add_to(library_screens(&core, &library, &scan, None)).build();
+        let podcasts = Arc::new(podcasts::Podcasts::new(logo_dir.with_file_name("podcasts")));
+        let screens = page_sources.add_to(library_screens(&core, &library, &scan, &podcasts, None)).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -398,6 +410,7 @@ impl App {
             library,
             logos,
             internet,
+            podcasts,
             read_aloud_dir: logo_dir.with_file_name("read-aloud"),
             logo_dir,
             instance,

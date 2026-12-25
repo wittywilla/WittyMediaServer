@@ -1045,6 +1045,7 @@ async fn library_pages_are_made_for_their_kind() {
             "views Tabs \"\"",
             "home Tab \"\"",
             "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
+            "continue Shelf \"Continue listening\" square: Chapter one",
             "newest Shelf \"New in your library\" album: Quiet Rooms",
             "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",
@@ -1677,12 +1678,15 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
     let me = person(&w, "owner").await;
     // The rows of the page, on either of its tabs.
     let rows = async |tab: &str| {
-        let page = me.page("activity", json!({"query": {"tab": tab}})).await;
+        let mut page = me.page("activity", json!({"query": {"tab": tab}})).await;
         let mut found = Vec::new();
-        let tabs = page["root"]["children"][0]["children"].as_array().unwrap();
-        let shown = tabs.iter().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}: {page}"));
+        let tabs = page["root"]["children"][0]["children"].as_array_mut().unwrap();
+        let shown = tabs.iter_mut().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}"));
+        // What ended last stands under what is running, and is told apart from it here.
+        let lists = shown["children"].as_array_mut().unwrap();
+        let lately = lists.iter().position(|l| l["id"] == "lately").map(|at| lists.remove(at));
         collect(shown, "Counting kites", &mut found);
-        (found, live(shown))
+        (found, live(shown), lately.map(|l| l.to_string()).unwrap_or_default())
     };
     let gate = std::sync::Arc::new(tokio::sync::Notify::new());
     let wait = std::sync::Arc::clone(&gate);
@@ -1722,6 +1726,7 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
         now = rows("now").await;
     }
     assert!(now.0.is_empty(), "it is over: {:?}", now.0);
+    assert!(now.2.contains("12 kites"), "a quiet server says what it did last: {}", now.2);
     let done = rows("history").await;
     assert_eq!(done.0[0]["subtitle"], "12 kites \u{b7} Just now");
     let canvas = me.page("canvas", json!({"item": w.ids.kite.to_string()})).await.to_string();
@@ -1938,6 +1943,36 @@ async fn a_child_is_held_to_the_same_rules_by_a_pages_buttons() {
         let offered = offers(&child.page(page, params).await).contains(op);
         let (status, said) = child.press(page, op, w.ids.kite.into(), form).await;
         assert_eq!(status, 403, "{op}, offered: {offered}: {said}");
+    }
+}
+
+/// A song's way into a playlist is only for who may have one, and a canvas is made and removed only by an
+/// administrator.
+#[tokio::test]
+async fn playlists_and_canvases_are_only_for_who_may_have_them() {
+    let w = world().await;
+    let owner = w.server.sign_in("owner").await;
+    for (name, role) in [("Child", Role::Kids), ("Visitor", Role::Guest), ("Grown", Role::Adult)] {
+        let account = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+        owner.create_account(&account).await.unwrap();
+    }
+    let songs = json!({"type": "songs", "library": "3", "view": "all"});
+    for (name, may) in [("owner", true), ("Grown", true), ("Child", false), ("Visitor", false)] {
+        let ask = ask_for(viewer_of(&w.server, name).await, &[]);
+        let found = ask_source(&w, &ask, songs.clone()).await;
+        assert!(!found.items.is_empty(), "{name}");
+        let offered = found.items.iter().any(|song| song.actions.iter().any(|a| a.id == "playlist"));
+        assert_eq!(offered, may, "{name}");
+    }
+    let kite = json!({"item": w.ids.kite.to_string()});
+    for name in ["Child", "Visitor", "Grown"] {
+        let them = person(&w, name).await;
+        let ops = offers(&them.page("canvas", kite.clone()).await);
+        assert!(!ops.iter().any(|op| op.starts_with("canvas.")), "{name}: {ops:?}");
+        for op in ["canvas.make", "canvas.remove"] {
+            let (status, said) = them.press("canvas", op, w.ids.kite.into(), json!({})).await;
+            assert_eq!(status, 403, "{name} {op}: {said}");
+        }
     }
 }
 

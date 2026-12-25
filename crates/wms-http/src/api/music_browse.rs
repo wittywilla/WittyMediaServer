@@ -67,6 +67,8 @@ pub(super) fn song(s: library::Song) -> MusicSong {
         loudness: known(s.loudness),
         canvas: s.canvas.map(super::items::canvas),
         video_id: None,
+        synopsis: s.synopsis,
+        release_date: s.release_date,
     }
 }
 

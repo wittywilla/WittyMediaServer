@@ -70,6 +70,10 @@ pub struct Song {
     pub loudness: crate::Loudness,
     /// The canvas it has: its own or its album's.
     pub canvas: Option<crate::CanvasMark>,
+    /// What a podcast's or an audiobook's episode is about, as plain text.
+    pub synopsis: Option<String>,
+    /// The day it came out, as it is written down, such as 2024-05-31.
+    pub release_date: Option<String>,
 }
 
 /// An album (or a book in an audiobook library).
@@ -554,7 +558,9 @@ pub(crate) fn songs(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<
            i.year, i.genres, i.runtime_ms, i.added_at,
            CASE WHEN {own} THEN i.id WHEN {album} THEN p.id END,
            EXISTS (SELECT 1 FROM item_reactions f WHERE f.account_id = ?1 AND f.item_id = i.id AND f.value > 0),
-           coalesce(pr.play_count, 0), nullif(pr.position_ms, 0), {canvas}
+           coalesce(pr.play_count, 0), nullif(pr.position_ms, 0), {canvas},
+           CASE WHEN (SELECT kind FROM libraries WHERE id = i.library_id) IN ('podcasts', 'audiobooks')
+             THEN nullif(i.overview, '') END, nullif(i.released, '')
          FROM {from} LEFT JOIN progress pr ON pr.account_id = ?1 AND pr.item_id = i.id
          WHERE i.id IN ({marks})",
         own = has("i.id"),
@@ -589,6 +595,8 @@ pub(crate) fn songs(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<
                 position_ms: r.get(17)?,
                 loudness: crate::Loudness::default(),
                 canvas: canvases::mark(r.get(18)?),
+                synopsis: r.get(19)?,
+                release_date: r.get(20)?,
             })
         })?
         .map(|s| s.map(|s| (s.id, s)))

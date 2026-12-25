@@ -51,7 +51,7 @@ impl Looked {
     }
 
     /// Counts a lookup, unless the account has made too many lately.
-    fn may_look(&self, account: i64, now: Instant) -> bool {
+    pub(crate) fn may_look(&self, account: i64, now: Instant) -> bool {
         let mut state = self.state();
         let asked = state.asked.entry(account).or_default();
         while asked.front().is_some_and(|at| now.duration_since(*at) >= WINDOW) {
@@ -65,7 +65,7 @@ impl Looked {
     }
 
     /// The token of this address for this account.
-    fn keep(&self, account: i64, url: &str) -> Option<String> {
+    pub(crate) fn keep(&self, account: i64, url: &str) -> Option<String> {
         let mut state = self.state();
         state.pictures.retain(|_, (_, _, at)| at.elapsed() < PICTURE_KEPT);
         let had = state.pictures.iter_mut().find(|(_, (a, u, _))| *a == account && u == url);

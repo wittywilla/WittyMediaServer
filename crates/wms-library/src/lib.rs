@@ -62,6 +62,7 @@ mod originals;
 mod people;
 mod photos;
 mod playing;
+mod podcasts;
 mod progress;
 mod proposals;
 mod queue;
@@ -123,7 +124,7 @@ pub use describe::editor::{
 };
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
-pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
+pub use describe::listings::{ListedService, ListingSettings, ListingTarget, WATCH_CREDIT};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs, picture_path};
@@ -161,6 +162,7 @@ pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
+pub use podcasts::{EpisodeSource, FeedEpisode, MOST_KEPT, Podcast, PodcastEpisode, PodcastFeed, read_feed};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use proposals::{CollectionProposal, ProposalKind, ProposedMovie};
 pub use queue::{
@@ -186,7 +188,7 @@ pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use versions::{VersionCopy, VersionsOverview};
-pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
+pub use videos::{CreatorMark, Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wishes::{NewWish, Wish, Wished};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
@@ -373,6 +375,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0052_names_in_order.sql"),
     include_str!("../migrations/0053_versions.sql"),
     include_str!("../migrations/0054_collection_proposals.sql"),
+    include_str!("../migrations/0055_podcasts.sql"),
 ];
 
 /// Seconds since 1970.

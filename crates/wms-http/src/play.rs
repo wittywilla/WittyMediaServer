@@ -400,6 +400,8 @@ pub(crate) enum How {
         /// Where it was recorded is kept from whoever plays it.
         no_places: bool,
     },
+    /// A podcast's episode, as its maker's site sends it.
+    Far(crate::podcasts::FarSound),
     /// Converted into HLS pieces by a session of the same name.
     Hls,
     /// A disc title converted as it plays.
@@ -736,7 +738,7 @@ impl Playbacks {
             entry.announce = Some(announce);
         }
         let method = match entry.how {
-            How::Direct { .. } => watching::DIRECT,
+            How::Direct { .. } | How::Far(_) => watching::DIRECT,
             How::Hls | How::Disc(_) => watching::TRANSCODE,
         };
         let stream = self.watching.start(entry.account, entry.item, method, &entry.media, entry.used.clone());

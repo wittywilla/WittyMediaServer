@@ -214,6 +214,84 @@ pub(crate) async fn serve_written(
     Ok(response)
 }
 
+/// An episode's sound as its maker's site sends it, or the piece of it asked for. The answer says nothing of where it
+/// comes from. `playing` and `hold` count for it and end it as they do for a file.
+pub(crate) async fn serve_far(
+    podcasts: &crate::podcasts::Podcasts,
+    sound: &crate::podcasts::FarSound,
+    range: Option<&str>,
+    playing: Playing,
+    hold: Hold,
+) -> Result<Response, Problem> {
+    let no = |words: &str| {
+        Problem::new(StatusCode::BAD_GATEWAY, "podcast_site", "The episode can't be played now").detail(words)
+    };
+    // One plain piece is asked for, or everything.
+    let range = range.map(str::trim).filter(|r| {
+        r.strip_prefix("bytes=").is_some_and(|r| r.contains('-') && r.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+    });
+    let far = podcasts.sound(&sound.url, range).await.map_err(no)?;
+    let status = far.status();
+    // "bytes 5-9/10", read and written again: nothing else of the site's words goes on.
+    let piece = far.header("content-range").and_then(|v| {
+        let (piece, all) = v.trim().strip_prefix("bytes ")?.split_once('/')?;
+        let (from, to) = piece.split_once('-')?;
+        let all = all.parse::<u64>().map_or_else(|_| "*".to_owned(), |n| n.to_string());
+        Some(format!("bytes {}-{}/{all}", from.parse::<u64>().ok()?, to.parse::<u64>().ok()?))
+    });
+    if status == StatusCode::RANGE_NOT_SATISFIABLE {
+        return Err(Problem::new(status, "bad_range", "That part isn't in the file"));
+    }
+    if !(status == StatusCode::OK || status == StatusCode::PARTIAL_CONTENT && piece.is_some()) {
+        return Err(no("The podcast's site doesn't have it, or won't send it."));
+    }
+    let length = far.content_length();
+    let state = (far.into_body(), playing, hold, Instant::now());
+    let body = futures_util::stream::unfold(Some(state), |state| async move {
+        let (mut far, playing, hold, mut looked) = state?;
+        if hold.cut() {
+            return None;
+        }
+        if looked.elapsed() >= LOOK_EVERY {
+            looked = Instant::now();
+            if !hold.still_good().await {
+                return None;
+            }
+        }
+        let read = tokio::select! {
+            read = far.chunk() => read,
+            () = playing.ended() => return None,
+        };
+        match read {
+            Ok(None) => None,
+            Ok(Some(chunk)) => {
+                if let Some(c) = &hold.counting {
+                    c.sent(chunk.len());
+                }
+                if !playing.sent() {
+                    return None;
+                }
+                Some((Ok::<_, std::io::Error>(chunk), Some((far, playing, hold, looked))))
+            }
+            Err(_) => Some((Err(std::io::Error::other("the podcast's site stopped")), None)),
+        }
+    });
+    let mut response = Response::new(Body::from_stream(body));
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(sound.mime));
+    headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    if let Some(length) = length {
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    }
+    if let Some(piece) = piece.filter(|_| status == StatusCode::PARTIAL_CONTENT).and_then(|p| p.parse().ok()) {
+        headers.insert(header::CONTENT_RANGE, piece);
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    }
+    Ok(response)
+}
+
 struct Sending {
     file: tokio::fs::File,
     at: u64,

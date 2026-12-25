@@ -21606,6 +21606,13 @@ pub struct MusicSong {
     #[serde(rename = "positionMs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position_ms: Option<i64>,
+    /// What a podcast's or an audiobook's episode is about, as plain text. Left out for music and when nothing says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synopsis: Option<String>,
+    /// The day it came out, such as 2024-05-31. Left out when unknown.
+    #[serde(rename = "releaseDate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
     /// `pictures`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Pictures>,
@@ -27765,6 +27772,104 @@ impl Validate for EveryonePlacements {
     }
 }
 
+/// `PodcastList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PodcastList {
+    /// `podcasts`
+    pub podcasts: Vec<Podcast>,
+}
+
+impl Validate for PodcastList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.podcasts;
+        {
+            let at = &format!("{at}/podcasts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `Podcast`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Podcast {
+    /// `id`
+    pub id: String,
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// `title`
+    pub title: String,
+    /// `author`
+    pub author: String,
+    /// `description`
+    pub description: String,
+    /// The address of its feed. Some are a password in themselves.
+    pub url: Secret,
+    /// How many of its newest episodes are kept on the server's disk.
+    pub keep: i64,
+    /// `episodes`
+    pub episodes: i64,
+    /// How many episodes are on the disk now.
+    pub kept: i64,
+    /// When its feed was last looked at.
+    #[serde(rename = "checkedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<String>,
+    /// Why the last look didn't work. Not there when it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+}
+
+impl Validate for Podcast {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PodcastFollow`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PodcastFollow {
+    /// `url`
+    pub url: Secret,
+    /// How many of its newest episodes to keep on the server's disk. None without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<i64>,
+}
+
+impl Validate for PodcastFollow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.url;
+        check::length(v.expose(), Some(1), Some(4000), &format!("{at}/url"))?;
+
+        if let Some(v) = &self.keep {
+            check::range(*v, Some(0), Some(50), &format!("{at}/keep"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `PodcastChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PodcastChange {
+    /// `keep`
+    pub keep: i64,
+}
+
+impl Validate for PodcastChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.keep;
+        check::range(*v, Some(0), Some(50), &format!("{at}/keep"))?;
+
+        Ok(())
+    }
+}
+
 /// The kind of library an agent is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MetadataAgentKind {
@@ -31792,6 +31897,10 @@ pub struct ServerInfo {
     /// The server's version. Only for someone signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The oldest version of the apps this server works with, such as 0.10.0-alpha. An older app asks its person to update it. Left out when any will do.
+    #[serde(rename = "oldestApp")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_app: Option<String>,
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,

@@ -1059,6 +1059,9 @@ html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-p
   html:not(.tv-mode) .sdui.sdui.sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > .sdui-detail > .detail { box-sizing: border-box; padding-inline-end: calc(22rem + var(--sp-8)); }
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table { grid-column: 2; grid-row: 1; align-self: start; margin-block-start: calc(max(300px, 38vh) - clamp(120px, 16vh, 190px) - var(--sp-2)); z-index: 1; }
   html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table table { inline-size: 100%; }
+  /* No artwork behind the header: the title is at the top, and Details begins level with it. */
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail > .detail-hero.bare) > .sdui-table { margin-block-start: var(--sp-2); }
+  html:not(.tv-mode) .sdui.sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table tbody th { inline-size: 7rem; }
 }
 
 /* A cast of a few: small rows, a face beside each name, not one huge circle. */
@@ -1068,7 +1071,7 @@ html:not(.tv-mode) .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"
 html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person .art-ph { justify-content: center; align-items: center; padding: 0; }
 html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person .art-ph b { display: block; font-size: var(--text-md); }
 .sdui-table .sdui-place { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; overflow-wrap: anywhere; min-block-size: 1.5rem; text-decoration: underline dotted; text-underline-offset: 0.2em; border-radius: var(--r-sm); }
-.sdui-table .sdui-place[aria-expanded="false"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sdui-table .sdui-place[aria-expanded="false"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .sdui-table .sdui-place:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 @media (pointer: coarse) { .sdui-table .sdui-place { min-block-size: 44px; } }
 .sdui-ch-face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--sp-1); padding: var(--sp-3); text-align: center; container-type: size; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--bg-3)), var(--bg-2) 85%); }
@@ -1080,8 +1083,6 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
   html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > h1 { flex-basis: 100%; }
   html:not(.tv-mode) .sdui.sdui.kind-home [data-sdui-section="greeting"] > .btn { flex: 1 1 auto; justify-content: center; min-block-size: 44px; padding-inline: var(--sp-2); font-size: var(--text-sm); }
 }
-/* Details begins level with the title beside it, and a file's place has the whole row under its label. */
-.sdui-table tr:has(.sdui-place) { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* A page with one form reads as one column: the search as wide as the form, the parts evenly apart. */
 .sdui.sdui:has(> .sdui-form) { row-gap: var(--sp-6); }
 .sdui.sdui:has(> .sdui-form) .sdui-search { inline-size: 100%; max-inline-size: none; }

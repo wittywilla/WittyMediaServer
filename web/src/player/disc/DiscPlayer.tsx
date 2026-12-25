@@ -1047,7 +1047,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
     audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
     subtitle: { heading: t('Subtitles') },
-    mix: { heading: t('Second sound'), hint: t('Mixed into the film’s own sound, such as a commentary.') },
+    mix: { heading: t('Second sound'), hint: t('Mixed into the movie’s own sound, such as a commentary.') },
     pip: { heading: t('Picture in picture') },
     angle: {
       heading: t('Video version'),

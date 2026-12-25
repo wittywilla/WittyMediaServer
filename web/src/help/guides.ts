@@ -32,7 +32,7 @@ export type GuideGroup = { title: string; quiet?: boolean; guides: Guide[] }
 
 export const GROUPS: GuideGroup[] = [
   { title: tk('Start here'), guides: [
-    { file: 'GETTING_STARTED', title: tk('Getting started'), about: tk('From installing to your first film playing.') },
+    { file: 'GETTING_STARTED', title: tk('Getting started'), about: tk('From installing to your first movie playing.') },
     { file: 'FIRST-TIME-SETUP', title: tk('First-time setup, step by step'), about: tk('Every page of setup, with a picture of each.') },
     { file: 'POST-UPDATE-SETUP', title: tk('Setup after an update'), about: tk('Updating or removing the modules made for an older version, and what everyone else sees meanwhile.') },
     { file: 'LIBRARIES', title: tk('Libraries'), about: tk('Adding your folders, and how to name what’s in them.') },
@@ -47,7 +47,7 @@ export const GROUPS: GuideGroup[] = [
     { file: 'TROUBLESHOOTING', title: tk('Troubleshooting'), about: tk('Something’s wrong: find it by what you’re seeing.') },
   ] },
   { title: tk('Your media'), guides: [
-    { file: 'MEDIA-TYPES', title: tk('What each media type supports'), about: tk('Films to games: what works, and what needs a module.') },
+    { file: 'MEDIA-TYPES', title: tk('What each media type supports'), about: tk('Movies to games: what works, and what needs a module.') },
     { file: 'SUPPORTED-FORMATS', title: tk('Supported formats'), about: tk('Every file type, and how it plays.') },
     { file: 'TV', title: tk('TV shows'), about: tk('Seasons, episodes, specials and naming.') },
     { file: 'CHANNELS', title: tk('Channels and live TV'), about: tk('WittyTV: your own channels, the guide, bumpers, tuners and recordings.') },

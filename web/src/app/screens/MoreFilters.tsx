@@ -73,7 +73,7 @@ function Filters({ library, search, go, bar, close }: { library: string; search:
           {found.networks.length > 0 && pick('network', t('TV network'), choices(found.networks))}
           {found.years.length > 0 && pick('year', t('Year'), choices(found.years))}
           {pick('kind', t('On disc'), [{ value: '', label: t('Any') }, { value: 'disc', label: t('On any disc') }, { value: 'dvd', label: t('On DVD') }, { value: 'bluray', label: t('On Blu-ray') }, { value: 'video', label: t('Not on a disc') }])}
-          {found.series.length > 0 && pick('series', t('Film series'), choices(found.series))}
+          {found.series.length > 0 && pick('series', t('Movie series'), choices(found.series))}
         </div>
       )}
     </Dialog>

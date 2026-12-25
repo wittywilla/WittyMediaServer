@@ -214,7 +214,7 @@ function publicSays(r: P2pOwnRelay): string {
   const p = r.public
   if (!p) return ''
   const until = p.until ? date(p.until, { dateStyle: 'medium' }) : ''
-  if (p.introductions) return until ? t('It has passed on all it can this month. It passes films on again from {day}', { day: until }) : t('It has passed on all it can this month')
+  if (p.introductions) return until ? t('It has passed on all it can this month. It passes movies on again from {day}', { day: until }) : t('It has passed on all it can this month')
   if (p.slowKbps > 0) return until ? t('Slow until {day}: this month’s free amount is used up', { day: until }) : t('Slow: this month’s free amount is used up')
   return p.mostMb > 0 ? t('{used} of {most} GB used this month', { used: gb(p.usedMb), most: gb(p.mostMb) }) : ''
 }
@@ -255,7 +255,7 @@ function Relays({ needed, list, failed, reload, add, view, save, busy: saving }:
       {stuck && (
         <div className="inv-warn away-spent" role="status">
           <b>{t('This month’s free amount is used up')}</b>
-          <p>{t('Away from home, films may stop or look poor where the direct way is blocked. A direct connection and everything at home go on as before.')} {back ? t('It is full speed again from {day}. Until then a friend’s relay or one of your own helps.', { day: back }) : t('A friend’s relay or one of your own helps.')}</p>
+          <p>{t('Away from home, movies may stop or look poor where the direct way is blocked. A direct connection and everything at home go on as before.')} {back ? t('It is full speed again from {day}. Until then a friend’s relay or one of your own helps.', { day: back }) : t('A friend’s relay or one of your own helps.')}</p>
           <div className="app-actions">
             <Button size="sm" variant="primary" onClick={add}>{t('Add another relay')}</Button>
           </div>

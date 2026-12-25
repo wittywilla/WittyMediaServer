@@ -79,7 +79,7 @@ fn length(said: &str) -> Option<i64> {
 }
 
 fn in_utc(at: jiff::Timestamp) -> Option<String> {
-    at.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok().map(|t| t.date().to_string())
+    Some(at.to_zoned_datetime(jiff::tz::TimeZone::UTC).date().to_string())
 }
 
 /// The day of `Tue, 02 Jan 2024 15:04:05 GMT`, or of a date written as computers do.

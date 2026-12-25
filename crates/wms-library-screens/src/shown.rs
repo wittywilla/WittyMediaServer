@@ -302,7 +302,8 @@ impl Shown<'_> {
             }
             let views = u64::try_from(c.views).ok().filter(|n| *n > 0);
             let views = views.map(|n| wms_words::counted("{count} view", "{count} views", n));
-            let parts = [Some(wms_words::isolate(&c.creator)), views, age(&c.upload_date, jiff::ZonedDateTime::now().date())];
+            let parts =
+                [Some(wms_words::isolate(&c.creator)), views, age(&c.upload_date, jiff::ZonedDateTime::now().date())];
             out.subtitle = parts.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
         }
         if let Some(p) = known.progress.get(&i.id) {

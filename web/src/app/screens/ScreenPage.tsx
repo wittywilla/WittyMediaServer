@@ -637,6 +637,7 @@ const MANAGE: Partial<Record<ManageKey, { label: (kind: string) => string; icon:
   markers: { label: (kind) => (kind === 'show' ? t('Skip times') : t('Edit scenes and skips')), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
   subtitles: { label: () => t('Subtitles'), icon: <IconSubs /> },
+  translations: { label: () => t('Translations'), icon: <IconSubs /> },
 }
 
 /** A film's, a show's or an episode's Manage and module actions, offered to its header's "…" menu

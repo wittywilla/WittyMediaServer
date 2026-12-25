@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The Connect page: one column in the middle, at every width. */
-.cn { font-size: clamp(16px, 0.5vw + 10px, 20px); --text-sm: 0.875em; --text-base: 1em; --text-lg: 1.15em; min-block-size: 100dvh; display: grid; place-items: center; padding: var(--sp-4); box-sizing: border-box; }
+.cn { font-size: clamp(16px, 0.5vw + 10px, 24px); --text-sm: 0.875em; --text-base: 1em; --text-lg: 1.15em; min-block-size: 100dvh; display: grid; place-items: center; padding: var(--sp-4); box-sizing: border-box; }
 .cn-card { inline-size: min(100%, 34em); box-sizing: border-box; padding: var(--sp-8) var(--sp-5); background: var(--bg-2); border-radius: var(--r-lg); display: flex; flex-direction: column; gap: var(--sp-4); text-align: center; align-items: center; }
 .cn-card h1, .cn-card p { margin: 0; }
+.cn-card h1 { font-size: 1.75em; }
 .cn-promise { font-size: var(--text-lg); font-weight: 600; }
 .cn-kept { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .cn-kept li { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }

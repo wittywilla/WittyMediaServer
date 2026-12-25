@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* A game's cover in its form (GameForm.tsx). Lights and darks are the form's own colour, lit and dimmed. */
+.card .poster:has(> .sdui-form-case) { aspect-ratio: 7 / 10; background: none; box-shadow: none; }
+.sdui-form-case { --case: var(--surface-2); position: absolute; inset: 0; filter: drop-shadow(0 0 1px color-mix(in srgb, var(--fg) 45%, transparent)); }
+.sdui-form-case .case-body { position: absolute; inset: 0; background: linear-gradient(115deg, color-mix(in srgb, var(--case) 80%, white), color-mix(in srgb, var(--case) 80%, black)); }
+.sdui-form-case .case-label { position: absolute; overflow: hidden; border-radius: 3%; }
+.sdui-form-case .case-label > * { inline-size: 100%; block-size: 100%; }
+.sdui-form-case .case-label > img { position: absolute; inset: 0; object-fit: cover; }
+.sdui-form-case .case-extra { position: absolute; pointer-events: none; }
+/* The grip of a cartridge: upright ribs. */
+.sdui-form-case:is(.is-cartridge, .is-cartridge-notched) .case-extra { left: 21%; width: 58%; top: 2.8%; height: 4.4%; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--case) 55%, black) 0 4%, transparent 4% 9%); }
+.sdui-form-case.is-disc .case-label { border-radius: 1%; }
+.sdui-form-case.is-disc .case-extra { left: 0; width: 9%; top: 0; bottom: 0; background: color-mix(in srgb, var(--case) 60%, black); }
+.sdui-form-case.is-tape .case-extra { left: 19%; width: 62%; top: 66%; height: 17%; border-radius: 6px; background: radial-gradient(circle at 24% 50%, white 0 14%, transparent 15%), radial-gradient(circle at 76% 50%, white 0 14%, transparent 15%), color-mix(in srgb, var(--case) 50%, black); }
+.sdui-form-case.is-card .case-extra { left: 10%; width: 56%; top: 4%; height: 9%; background: repeating-linear-gradient(90deg, #d8b35a 0 10%, transparent 10% 16%); }
+.sdui-form-case.is-floppy .case-extra { left: 22%; width: 54%; top: 17.4%; height: 24%; background: linear-gradient(115deg, #eef1f7, #b9c1cf); }
+.sdui-form-case.is-marquee .case-extra { left: 5%; width: 90%; top: 3%; height: 12%; border-radius: 4px; background: linear-gradient(color-mix(in srgb, var(--case) 20%, white), color-mix(in srgb, var(--case) 40%, white)); }
+.sdui-form-case.is-box .case-extra { left: 89%; width: 11%; top: 5%; bottom: 2.5%; background: color-mix(in srgb, var(--case) 55%, black); clip-path: polygon(0 4%, 100% 0, 100% 95%, 0 100%); }
+/* The disc looking out at the side. */
+.sdui-form-case.is-disc .case-body::after { content: ''; position: absolute; inset: 30% 0 30% 94%; background: linear-gradient(#e6ebf4, #9aa5b8); }

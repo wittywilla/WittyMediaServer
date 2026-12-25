@@ -29,6 +29,7 @@ import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
 import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
+import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
@@ -271,7 +272,9 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
-        {art ?? <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />}
+        {art ?? (p.form && FORMS[p.form]
+          ? <GameForm name={p.form} colour={p.formColour}><Picture image={p.image} kind={p.kind} icon={p.icon} title={gameName?.main || p.title} /></GameForm>
+          : <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />)}
         {badges.length > 0 && <span className="sdui-badges" data-part="badges">{badges}</span>}
         {text.unwatched && <span className="badge count" aria-hidden="true" data-part="unwatched">{text.unwatched}</span>}
         {text.count && <span className="badge count" aria-hidden="true" data-part="count" data-value={text.count}>{text.count}</span>}

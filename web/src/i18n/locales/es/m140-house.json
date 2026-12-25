@@ -1,0 +1,12 @@
+{
+  "Usual region": "Región habitual",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Cómo se escriben fechas, horas y números para quienes no han elegido los suyos.",
+  "Posters and descriptions": "Carteles y descripciones",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Si falta un texto en este idioma, se muestra el inglés. Los títulos que ya están en tus bibliotecas conservan lo que tienen hasta que se vuelva a obtener.",
+  "The server’s language": "El idioma del servidor",
+  "A code such as de. Empty uses the server's language.": "Un código como de. Vacío usa el idioma del servidor.",
+  "That isn't one of the choices.": "Esa no es una de las opciones.",
+  "Use a two-letter country code, or nothing.": "Usa un código de país de dos letras o nada.",
+  "Use a whole number from 0 to 7.": "Usa un número entero de 0 a 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Usa un nombre de zona como Europe/London o nada."
+}

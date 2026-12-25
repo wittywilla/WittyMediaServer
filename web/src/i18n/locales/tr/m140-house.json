@@ -1,0 +1,12 @@
+{
+  "Usual region": "Olağan bölge",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Kendi seçimini yapmamış kişiler için tarih, saat ve sayıların yazılış biçimi.",
+  "Posters and descriptions": "Posterler ve açıklamalar",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Bu dilde bir metin yoksa İngilizcesi gösterilir. Kitaplıklarınızda zaten bulunan yapımlar, yeniden alınana kadar mevcut bilgilerini korur.",
+  "The server’s language": "Sunucunun dili",
+  "A code such as de. Empty uses the server's language.": "de gibi bir kod. Boş bırakılırsa sunucunun dili kullanılır.",
+  "That isn't one of the choices.": "Bu, seçeneklerden biri değil.",
+  "Use a two-letter country code, or nothing.": "İki harfli bir ülke kodu girin veya boş bırakın.",
+  "Use a whole number from 0 to 7.": "0 ile 7 arasında bir tam sayı girin.",
+  "Use a zone name such as Europe/London, or nothing.": "Europe/London gibi bir saat dilimi adı girin veya boş bırakın."
+}

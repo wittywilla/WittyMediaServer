@@ -540,10 +540,15 @@ impl Shared {
     async fn sources(&self) -> Result<Sources, wms_core::Error> {
         let settings = self.core.settings().await?;
         let keys = self.core.metadata_keys().await?;
-        let kept = self.core.stored(["tvmaze", "wikidata", "animeTitles"].map(str::to_owned).into()).await?;
+        let kept = self
+            .core
+            .stored(["tvmaze", "wikidata", "animeTitles", "metadataLanguage"].map(str::to_owned).into())
+            .await?;
         let mut config = self.base.clone();
         switch(&mut config, &kept);
         config.rating_country = settings.rating_country.to_owned();
+        let chosen = kept.get("metadataLanguage").filter(|code| !code.is_empty());
+        config.language = chosen.map_or(settings.ui_language, String::as_str).to_owned();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
         config.agents = wms_metadata::agents::parse_agents(&self.core.metadata_agents().await?);

@@ -255,6 +255,7 @@ components:
         unencrypted: { type: boolean, description: 'True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.' }
         openUnencrypted: { type: boolean, description: 'True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.' }
         uiLanguage: { type: string, description: 'The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device''s own.' }
+        region: { $ref: '#/components/schemas/RegionChoices' }
         afterUpdate: { type: boolean, description: 'True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.' }
         features:
           type: array

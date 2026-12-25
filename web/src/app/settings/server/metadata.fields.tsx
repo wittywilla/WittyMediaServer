@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { t } from '../../../i18n'
+import { languageNameHere, t } from '../../../i18n'
+import { UI_LANGUAGES } from '../../../languages'
 import type { SectionSpec } from '../form'
 import { KeyTest } from './KeyTest'
 
@@ -40,6 +41,16 @@ export const metadataSections: SectionSpec[] = [
       {
         id: 'metadata-anime-titles', name: 'animeTitles', in: 'values', kind: 'choice', title: () => t('Title language'), desc: () => t('How anime titles are written.'),
         options: () => [{ value: 'english', label: t('English') }, { value: 'romaji', label: t('Rōmaji') }, { value: 'native', label: t('Japanese') }],
+      },
+    ],
+  },
+  {
+    id: 'metadata-languages',
+    title: () => t('Language'),
+    fields: [
+      {
+        id: 'metadata-language', name: 'metadataLanguage', in: 'values', kind: 'choice', title: () => t('Posters and descriptions'), desc: () => t('Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.'),
+        options: () => [{ value: '', label: t('The server’s language') }, ...UI_LANGUAGES.map((code) => ({ value: code, label: languageNameHere(code) }))],
       },
     ],
   },

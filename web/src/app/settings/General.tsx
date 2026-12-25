@@ -2,6 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { languageLabel, t, tk, language } from '../../i18n'
+import { readChoice } from '../../i18n/formats'
+import { RegionForm } from '../language/RegionForm'
 import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
@@ -20,7 +22,8 @@ import { regionName } from '../edit/regions'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
 const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry', 'uiLanguage'] as const
-const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
+const sameRegion = (a: Settings, b: Settings) => JSON.stringify(readChoice(a.region)) === JSON.stringify(readChoice(b.region))
+const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k]) && sameRegion(a, b)
 
 // Each language as its own speakers write it, so that anyone finds theirs whatever language the page is in.
 const ownName = (code: string) => new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
@@ -62,6 +65,7 @@ export function General() {
     if (draft.pairingPin !== saved.pairingPin) change.pairingPin = draft.pairingPin
     if (draft.ratingCountry !== saved.ratingCountry) change.ratingCountry = draft.ratingCountry
     if (draft.uiLanguage !== saved.uiLanguage) change.uiLanguage = draft.uiLanguage
+    if (!sameRegion(draft, saved)) change.region = draft.region
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -95,6 +99,9 @@ export function General() {
           <Row label={t('Adults look after the kids’ accounts')} desc={t('Adults without limits can add, change and remove the kids’ accounts. Off, only administrators can.')}>
             <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />
           </Row>
+        </Section>
+        <Section title={t('Usual region')} desc={t('How dates, times and numbers are written for people who haven’t chosen their own.')}>
+          <div className="app-pad"><RegionForm house={{ value: readChoice(draft.region), change: (region) => setDraft({ ...draft, region }) }} /></div>
         </Section>
         <Section title={t('Parents’ PIN')} desc={<>{sentenceLink(tk('How people sign in is under {link}.'), "/settings/security", tk('Sign-in and security'))}</>}>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />

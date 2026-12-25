@@ -1,0 +1,12 @@
+{
+  "Usual region": "Звичайний регіон",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Як записуються дати, час і числа для тих, хто не вибрав власні налаштування.",
+  "Posters and descriptions": "Постери та описи",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Якщо тексту цією мовою немає, показується англійський. Фільми й серіали, які вже є в бібліотеках, зберігають наявні відомості, доки їх не буде завантажено знову.",
+  "The server’s language": "Мова сервера",
+  "A code such as de. Empty uses the server's language.": "Код, наприклад de. Якщо порожньо, використовується мова сервера.",
+  "That isn't one of the choices.": "Такого варіанта немає.",
+  "Use a two-letter country code, or nothing.": "Укажіть дволітерний код країни або нічого.",
+  "Use a whole number from 0 to 7.": "Укажіть ціле число від 0 до 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Укажіть назву часового поясу, наприклад Europe/London, або нічого."
+}

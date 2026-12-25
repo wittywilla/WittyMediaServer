@@ -161,6 +161,7 @@ impl Sources {
             String::new()
         });
         self.add_images(&mut d, at(&m, "images"));
+        self.tmdb_localize(&format!("/movie/{}", enc(id)), &mut d).await;
         Ok(d)
     }
 
@@ -215,7 +216,43 @@ impl Sources {
             }
         }
         self.add_images(&mut d, at(&m, "images"));
+        self.tmdb_localize(&format!("/tv/{}", enc(id)), &mut d).await;
         Ok(d)
+    }
+
+    /// Lays what TMDB has in the chosen language over a film or show read in English. What it lacks stays, and so
+    /// does everything when it can't answer.
+    async fn tmdb_localize(&self, path: &str, d: &mut Details) {
+        let Some(tag) = self.cfg.other_language() else { return };
+        let query = [
+            ("language", crate::language::tmdb(tag)),
+            ("append_to_response", "images"),
+            ("include_image_language", crate::language::short(tag)),
+        ];
+        let Ok(m) = self.tmdb_get(path, &query).await else { return };
+        for (text, key) in [(&mut d.overview, "overview"), (&mut d.tagline, "tagline")] {
+            let there = s(at(&m, key));
+            if !there.is_empty() {
+                *text = there;
+            }
+        }
+        let posters: Vec<String> = arr(at(at(&m, "images"), "posters"))
+            .iter()
+            .filter(|p| s(at(p, "iso_639_1")) == crate::language::short(tag))
+            .map(|p| self.tmdb_img("w500", &s(at(p, "file_path"))))
+            .filter(|u| !u.is_empty())
+            .collect();
+        if let Some(first) = posters.first() {
+            d.poster = first.clone();
+            d.posters.retain(|p| !posters.contains(p));
+            d.posters.splice(0..0, posters);
+        }
+        for sn in arr(at(&m, "seasons")) {
+            let p = s(at(sn, "poster_path"));
+            if !p.is_empty() {
+                d.season_posters.insert(i(at(sn, "season_number")) as i32, self.tmdb_img("w500", &p));
+            }
+        }
     }
 
     /// A show's episodes, read a season at a time (at most 100 seasons).
@@ -244,6 +281,21 @@ impl Sources {
                         credits_read: true,
                     },
                 );
+            }
+            if let Some(tag) = self.cfg.other_language() {
+                let query = [("language", crate::language::tmdb(tag))];
+                let Ok(there) = self.tmdb_get(&format!("/tv/{}/season/{n}", enc(id)), &query).await else { continue };
+                for e in arr(at(&there, "episodes")) {
+                    let number = i(at(e, "episode_number")) as i32;
+                    let Some(episode) = out.get_mut(&(n, number)) else { continue };
+                    let (title, overview) = (s(at(e, "name")), s(at(e, "overview")));
+                    if !title.is_empty() && !crate::language::placeholder(&title, number, &episode.title) {
+                        episode.title = title;
+                    }
+                    if !overview.is_empty() {
+                        episode.overview = overview;
+                    }
+                }
             }
         }
         Ok(out)

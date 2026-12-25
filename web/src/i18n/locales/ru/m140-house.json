@@ -1,0 +1,12 @@
+{
+  "Usual region": "Обычный регион",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Как записываются даты, время и числа для тех, кто не выбрал свои настройки.",
+  "Posters and descriptions": "Постеры и описания",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Если текста на этом языке нет, показывается английский. Фильмы и сериалы, уже добавленные в библиотеки, сохраняют имеющиеся сведения, пока они не будут загружены заново.",
+  "The server’s language": "Язык сервера",
+  "A code such as de. Empty uses the server's language.": "Код, например de. Если пусто, используется язык сервера.",
+  "That isn't one of the choices.": "Такого варианта нет.",
+  "Use a two-letter country code, or nothing.": "Укажите двухбуквенный код страны или ничего.",
+  "Use a whole number from 0 to 7.": "Укажите целое число от 0 до 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Укажите название часового пояса, например Europe/London, или ничего."
+}

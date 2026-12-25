@@ -1,0 +1,12 @@
+{
+  "Usual region": "常用地区",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "为尚未自行选择的人设定日期、时间和数字的写法。",
+  "Posters and descriptions": "海报和简介",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "如果缺少该语言的文字，则显示英文。媒体库中已有的影片会保留现有内容，直到重新获取。",
+  "The server’s language": "服务器语言",
+  "A code such as de. Empty uses the server's language.": "语言代码，例如 de。留空则使用服务器语言。",
+  "That isn't one of the choices.": "这不是可选项之一。",
+  "Use a two-letter country code, or nothing.": "请输入两个字母的国家代码，或留空。",
+  "Use a whole number from 0 to 7.": "请输入 0 到 7 之间的整数。",
+  "Use a zone name such as Europe/London, or nothing.": "请输入时区名称，例如 Europe/London，或留空。"
+}

@@ -1,0 +1,12 @@
+{
+  "Usual region": "ภูมิภาคปกติ",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "รูปแบบการเขียนวันที่ เวลา และตัวเลข สำหรับผู้ที่ยังไม่ได้เลือกเอง",
+  "Posters and descriptions": "โปสเตอร์และคำอธิบาย",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "หากไม่มีข้อความในภาษานี้ จะแสดงภาษาอังกฤษแทน เรื่องที่อยู่ในคลังของคุณแล้วจะคงข้อมูลเดิมไว้จนกว่าจะดึงข้อมูลใหม่",
+  "The server’s language": "ภาษาของเซิร์ฟเวอร์",
+  "A code such as de. Empty uses the server's language.": "รหัสเช่น de หากเว้นว่างจะใช้ภาษาของเซิร์ฟเวอร์",
+  "That isn't one of the choices.": "ค่านี้ไม่ใช่หนึ่งในตัวเลือก",
+  "Use a two-letter country code, or nothing.": "ใช้รหัสประเทศสองตัวอักษร หรือเว้นว่าง",
+  "Use a whole number from 0 to 7.": "ใช้จำนวนเต็มตั้งแต่ 0 ถึง 7",
+  "Use a zone name such as Europe/London, or nothing.": "ใช้ชื่อเขตเวลาเช่น Europe/London หรือเว้นว่าง"
+}

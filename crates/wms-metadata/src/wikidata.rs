@@ -286,6 +286,10 @@ impl Sources {
 
     async fn wd_entities(&self, ids: &[String], props: &str) -> Result<BTreeMap<String, Value>> {
         let joined = ids.join("|");
+        let sites = match self.cfg.other_language() {
+            Some(tag) => format!("enwiki|{}wiki", crate::language::short(tag)),
+            None => "enwiki".into(),
+        };
         let u = wd_url(
             &self.cfg.urls.wikidata,
             &[
@@ -293,7 +297,7 @@ impl Sources {
                 ("ids", &joined),
                 ("props", props),
                 ("languages", "en"),
-                ("sitefilter", "enwiki"),
+                ("sitefilter", &sites),
                 ("format", "json"),
             ],
         );
@@ -503,6 +507,20 @@ impl Sources {
             let u = format!("{}{}", self.cfg.urls.wikipedia_summary, crate::tmdb::enc(&page.replace(' ', "_")));
             if let Ok(sum) = self.wiki_get(u).await {
                 d.overview = s(at(&sum, "extract"));
+            }
+        }
+        if let Some(tag) = self.cfg.other_language() {
+            let code = crate::language::short(tag);
+            let page = s(at(at(at(e, "sitelinks"), &format!("{code}wiki")), "title"));
+            if !page.is_empty() {
+                let base = self.cfg.urls.wikipedia_summary.replacen("//en.", &format!("//{code}."), 1);
+                let u = format!("{base}{}", crate::tmdb::enc(&page.replace(' ', "_")));
+                if let Ok(sum) = self.wiki_get(u).await {
+                    let there = s(at(&sum, "extract"));
+                    if !there.is_empty() {
+                        d.overview = there;
+                    }
+                }
             }
         }
         if d.overview.is_empty() {

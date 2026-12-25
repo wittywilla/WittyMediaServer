@@ -1,0 +1,12 @@
+{
+  "Usual region": "Συνήθης περιοχή",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Πώς γράφονται ημερομηνίες, ώρες και αριθμοί για όσους δεν έχουν επιλέξει δικές τους ρυθμίσεις.",
+  "Posters and descriptions": "Αφίσες και περιγραφές",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Όπου λείπει κείμενο σε αυτή τη γλώσσα, εμφανίζεται το αγγλικό. Οι τίτλοι που υπάρχουν ήδη στις βιβλιοθήκες σας κρατούν ό,τι έχουν μέχρι να ληφθούν ξανά.",
+  "The server’s language": "Η γλώσσα του διακομιστή",
+  "A code such as de. Empty uses the server's language.": "Ένας κωδικός όπως de. Κενό σημαίνει τη γλώσσα του διακομιστή.",
+  "That isn't one of the choices.": "Αυτή δεν είναι μία από τις επιλογές.",
+  "Use a two-letter country code, or nothing.": "Χρησιμοποιήστε κωδικό χώρας δύο γραμμάτων ή τίποτα.",
+  "Use a whole number from 0 to 7.": "Χρησιμοποιήστε ακέραιο αριθμό από 0 έως 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Χρησιμοποιήστε όνομα ζώνης όπως Europe/London ή τίποτα."
+}

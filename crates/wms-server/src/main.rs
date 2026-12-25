@@ -455,7 +455,8 @@ async fn start(
         let streams = std::sync::Arc::clone(&streams);
         move || streams.get().is_some_and(|s| s.active_count() > 0)
     };
-    let (small, scan_waits, others) = (kept.pace.class() != wms_diag::pace::MachineClass::Roomy, converts.clone(), converts.clone());
+    let (small, scan_waits, others) =
+        (kept.pace.class() != wms_diag::pace::MachineClass::Roomy, converts.clone(), converts.clone());
     scan.give_busy(std::sync::Arc::new(move || small && scan_waits()));
     scan.give_alone(std::sync::Arc::new(move || small || others()));
     scan.give_notes(notify.notes().clone());

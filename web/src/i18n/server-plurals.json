@@ -1,7 +1,9 @@
 {
   "An update for {count} module": "Updates for {count} modules",
+  "Listing its folders: {count} file so far.": "Listing its folders: {count} files so far.",
   "On the house's list, {count} vote": "On the house's list, {count} votes",
   "Signed out on {count} other device.": "Signed out on {count} other devices.",
+  "Waiting for its turn, behind {count} other library.": "Waiting for its turn, behind {count} other libraries.",
   "You have {count} more minute": "You have {count} more minutes",
   "{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.": "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",
   "{count} administrator signs in with a password only": "{count} administrators sign in with a password only",

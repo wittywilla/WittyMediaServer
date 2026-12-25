@@ -1534,7 +1534,9 @@ async fn an_owner_names_chapters_in_a_home_video() {
     finished(&owner, &library).await;
     let query = ListItemsQuery { library: Some(library), ..Default::default() };
     let video = owner.list_items(&query).await.unwrap().items.remove(0).id;
-    assert_eq!(owner.get_item(&video).await.unwrap().kind, ItemKind::Video);
+    // Filed as a film: the web app goes by the library's kind to call the editor "Chapters".
+    let item = owner.get_item(&video).await.unwrap();
+    assert_eq!((item.kind, item.library_kind), (ItemKind::Movie, Some(LibraryKind::Videos)));
 
     let manifest = serde_json::json!({"format": "wittyinfo", "version": 2, "scope": "item",
         "chapters": [{"id": "c1", "title": "The cake", "start": 65}]});

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // "Edit scenes and skips" for a film or an episode: the parts to skip, the scenes and the content marks of its
 // .wittyinfo, on a timeline and by typed times, with the video to find them in. Everything else in the file is kept.
-// For a home video (kind "video") it is "Chapters": the scenes alone, under that name. The sums are timelineModel.ts.
+// For a home video (rules.ts, isHomeVideo) it is "Chapters": the scenes alone, under that name. The sums are timelineModel.ts.
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { t } from '../../i18n'
@@ -23,7 +23,7 @@ import type { Title, TitleProps } from './common'
 import { DraftOffer } from './DraftOffer'
 import { keptWords } from './keptWords.ts'
 import { Preview, type PreviewHandle } from './Preview'
-import { clock, secondsOf } from './rules.ts'
+import { clock, isHomeVideo, secondsOf } from './rules.ts'
 import { TimelineBar, type BarLane } from './TimelineBar'
 import { ABSENT_KINDS, anyChanged, back, byStart, changed, handRows, keep, newKey, newSkip, noHistory, placed, problems, read, SKIP_KINDS, twice, usualAction, view, write, type Action, type Grip, type Lane, type MarkRow, type Problem, type SceneRow, type Sections, type SkipRow, type Work } from './timelineModel.ts'
 import { useDraft } from './useDraft'
@@ -79,7 +79,7 @@ type Loaded = { info: WittyInfo; markers: ItemMarkers }
 export function TimelineEditor(props: TitleProps & { title: Title }) {
   const { http } = useSession()
   const { title, close, onChanged } = props
-  const home = title.kind === 'video'
+  const home = isHomeVideo(title.libraryKind)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [saved, setSaved] = useState<Work | null>(null)
   const [work, setWork] = useState<Work | null>(null)

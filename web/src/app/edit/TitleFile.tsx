@@ -15,6 +15,7 @@ import { BASE } from '../api/http'
 import { Spinner } from '../ui/parts'
 import { AdminOnly, useTitleTarget, Waiting, type TitleProps } from './common'
 import { InEditor } from './Frame'
+import { isHomeVideo } from './rules'
 import { FilePart } from './FilePart'
 import './edit.css'
 
@@ -75,16 +76,17 @@ export function TitleFile(props: TitleProps) {
 }
 
 function Loaded(props: TitleProps) {
-  const heading = t('Scenes, subtitles and languages')
   const { itemId, close } = props
   const target = useTitleTarget(itemId)
   const [other, setOther] = useState<'details' | 'pictures' | null>(null)
+  const heading = isHomeVideo(target.title?.libraryKind) ? t('Chapters, subtitles and languages') : t('Scenes, subtitles and languages')
   if (!target.title) return <Waiting heading={heading} failed={target.failed} retry={target.retry} close={close} />
   const { target: kind, id, name } = target.title
   const show = kind === 'show'
+  const home = isHomeVideo(target.title.libraryKind)
   const parts: Part[] = [
     ...(show ? [] : [
-      { id: 'scenes', label: t('Intro and scenes'), body: () => <Scenes {...props} /> },
+      { id: 'scenes', label: home ? t('Chapters') : t('Intro and scenes'), body: () => <Scenes {...props} /> },
       { id: 'subtitles', label: t('Subtitles'), body: () => <Subtitles itemId={itemId} close={close} /> },
     ]),
     { id: 'languages', label: t('Languages'), body: () => <Languages {...props} /> },

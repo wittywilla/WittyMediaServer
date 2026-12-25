@@ -24,6 +24,10 @@ export const maySave = (me: Who): boolean => me?.role === 'admin' || me?.role ==
 export const mayDeleteCollection = (me: Who, c: { mine: boolean; system?: string }): boolean =>
   !c.system && mayMakeCollection(me) && (c.mine === true || me?.role === 'admin')
 
+/** Home videos, and the clips of a photo library: their editor is "Chapters" alone. The server files them as films
+ * (or videos), so it is the library that says. */
+export const isHomeVideo = (libraryKind: string | undefined): boolean => libraryKind === 'videos' || libraryKind === 'photos'
+
 export type Target = 'item' | 'show'
 
 /** What an id says by itself: "show-5" is show 5. Nothing when the title has to be asked what it is. */

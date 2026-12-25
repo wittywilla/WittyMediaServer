@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
 import { t, tn } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
 import { browseTitles, getPicturePath, getScan, type Item } from '../api/client.generated'
@@ -47,7 +46,8 @@ export function Welcome({ added }: { added: () => void }) {
       <h1>{who ? t('Welcome, {name}! Let’s fill your server.', { name: who }) : t('Welcome! Let’s fill your server.')}</h1>
       <p className="muted">{admin
         ? t('Choose what kind of media you have, then point to the folder it’s in. Your files stay where they are; nothing is moved or changed. You can add more libraries any time.')
-        : t('There’s nothing to watch, read or listen to yet. Whoever runs this server can add libraries in Settings, and they’ll appear here.')} <Link to="/help/getting-started">{t('Getting started')}</Link></p>
+        : t('There’s nothing to watch, read or listen to yet. Whoever runs this server can add libraries in Settings, and they’ll appear here.')}</p>
+      <p><LinkButton variant={admin ? 'ghost' : 'primary'} to="/help/getting-started">{t('Getting started')}</LinkButton></p>
       {admin && <LibraryForm onSave={async (input) => { await addLibrary(http, input); added() }} />}
     </div>
   )

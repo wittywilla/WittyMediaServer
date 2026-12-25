@@ -374,7 +374,19 @@ pub(crate) const TOLD_KIND: &str = "coalesce(nullif(json_extract(i.extra, '$.mod
 /// Someone's limits as SQL over [`FROM`], with its values.
 pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
     let clause = limits.clause(&LIMIT_COLUMNS);
-    (clause.sql, clause.args.into_iter().map(Value::Text).collect())
+    let mut args: Vec<Value> = clause.args.into_iter().map(Value::Text).collect();
+    if clause.sql == "1=1" {
+        return (clause.sql, args);
+    }
+    // What is attached to a title, a trailer or another copy, is only for whoever may see that title. The inner names
+    // are the title's own.
+    let held = format!(
+        "({0}) AND NOT EXISTS (SELECT 1 FROM item_links attached WHERE attached.item_id = i.id
+           AND NOT EXISTS (SELECT 1 FROM {FROM} WHERE i.id = attached.main_id AND ({0})))",
+        clause.sql
+    );
+    args.extend(args.clone());
+    (held, args)
 }
 
 /// The cursor: the sort value and id of the last row, so new titles added during a scan don't shift the pages.

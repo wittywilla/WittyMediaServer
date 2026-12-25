@@ -117,7 +117,7 @@ pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES,
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
-pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
+pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldExtra, ToldFacet, ToldSort, Watched};
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use history_file::{Kept, TakenIn};

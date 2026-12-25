@@ -107,6 +107,21 @@ pub struct Told {
     pub show: Option<i64>,
 }
 
+/// A trailer or another extra of a title, as a module is told of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToldExtra {
+    /// Its own item.
+    pub id: i64,
+    /// What kind it is: one of [`crate::links::EXTRA_TYPES`].
+    pub kind: String,
+    /// Its title.
+    pub title: String,
+    /// Its length.
+    pub runtime_ms: Option<i64>,
+    /// The youngest age that may see it: the higher of the title's and its own.
+    pub min_age: Option<i64>,
+}
+
 /// Which titles a module asks for.
 #[derive(Debug, Clone, Default)]
 pub struct Asked {
@@ -938,6 +953,52 @@ impl Library {
     /// Titles for a module, in the order of their numbers, so that a page isn't moved by what comes while it reads.
     pub async fn told(&self, asked: Asked) -> Result<Vec<Told>, Error> {
         self.db.read(move |c| list(c, &asked)).await
+    }
+
+    /// The extras of these titles, by title: those someone attached, then those found in its folder. Each is told only
+    /// within `limits`; that the titles themselves may be seen is for whoever asks to know. One without any isn't there.
+    pub async fn extras_told(
+        &self,
+        titles: Vec<i64>,
+        limits: Option<Limits>,
+    ) -> Result<HashMap<i64, Vec<ToldExtra>>, Error> {
+        if titles.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let read = move |c: &Connection| -> Result<_, Error> {
+            let (allowed, mut held) = limits.as_ref().map_or_else(|| ("1=1".into(), vec![]), items::limits_of);
+            let asked = Sql::Text(serde_json::json!(titles).to_string());
+            let mut args = vec![asked.clone(), asked];
+            args.append(&mut held);
+            let sql = format!(
+                "WITH extras (id, title_id, kind, found, at) AS (
+                   SELECT item_id, main_id, extra_type, 0, created_at FROM item_links
+                     WHERE link = 'extra' AND main_id IN (SELECT value FROM json_each(?))
+                   UNION ALL
+                   SELECT id, parent_id, json_extract(extra, '$.extraType'), 1, number FROM items
+                     WHERE kind = 'extra' AND parent_id IN (SELECT value FROM json_each(?)))
+                 SELECT e.title_id, i.id, coalesce(e.kind, ''), i.title, i.runtime_ms,
+                   nullif(max(coalesce(i.min_age, -1), coalesce(t.min_age, -1)), -1)
+                 FROM {} JOIN extras e ON e.id = i.id JOIN items t ON t.id = e.title_id
+                 WHERE i.missing = 0 AND i.hidden = 0 AND ({allowed}) ORDER BY e.found, e.at, i.id",
+                items::FROM
+            );
+            let mut found: HashMap<i64, Vec<ToldExtra>> = HashMap::new();
+            let mut q = c.prepare_cached(&sql)?;
+            let mut rows = q.query(params_from_iter(&args))?;
+            while let Some(r) = rows.next()? {
+                let kind: String = r.get(2)?;
+                let kind = if crate::links::EXTRA_TYPES.contains(&kind.as_str()) { kind } else { "other".into() };
+                let extra =
+                    ToldExtra { id: r.get(1)?, kind, title: r.get(3)?, runtime_ms: r.get(4)?, min_age: r.get(5)? };
+                let of = found.entry(r.get(0)?).or_default();
+                if of.iter().all(|e| e.id != extra.id) {
+                    of.push(extra);
+                }
+            }
+            Ok(found)
+        };
+        self.db.read(read).await
     }
 
     /// The intros of these titles and where their credits start, by title. One with neither isn't there.

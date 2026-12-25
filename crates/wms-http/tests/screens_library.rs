@@ -2128,6 +2128,9 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
     me.does("manage-categories", "categories.reset", json!("1"), json!({})).await;
     assert_eq!(names(&list().await), names(&before));
     // Nobody else is shown them.
+    let little =
+        NewAccount { name: "Little".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    w.server.sign_in("owner").await.create_account(&little).await.unwrap();
     let sprout = format!("Bearer {}", w.server.token("Little").await.expose());
     let asked = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
         "locale": "en-GB", "params": {"item": "1"}});

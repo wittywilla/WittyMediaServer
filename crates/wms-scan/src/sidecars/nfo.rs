@@ -167,6 +167,40 @@ fn int(s: &str) -> Option<i32> {
     s.trim().parse::<i32>().ok()
 }
 
+/// A length in minutes: a plain number is minutes; `95 min`, `1h 35m`, `5700 s`, `PT1H35M` and `1:35:00` say theirs.
+fn minutes(text: &str) -> Option<i32> {
+    let text = text.trim().to_ascii_lowercase();
+    if let Some(plain) = int(&text) {
+        return Some(plain);
+    }
+    let mut seconds = 0f64;
+    if text.contains(':') {
+        let parts: Vec<u32> = text.split(':').map(|p| p.trim().parse().ok()).collect::<Option<_>>()?;
+        let [h, m, s] = match parts[..] {
+            [h, m] => [h, m, 0],
+            [h, m, s] => [h, m, s],
+            _ => return None,
+        };
+        seconds = f64::from(h) * 3600.0 + f64::from(m) * 60.0 + f64::from(s);
+    } else {
+        let mut rest = text.strip_prefix("pt").unwrap_or(&text).trim_start();
+        while !rest.is_empty() {
+            let end = rest.find(|c: char| !c.is_ascii_digit() && c != '.')?;
+            let amount: f64 = rest[..end].parse().ok()?;
+            let unit = rest[end..].trim_start();
+            seconds += amount
+                * match unit.chars().next()? {
+                    'h' => 3600.0,
+                    'm' => 60.0,
+                    's' => 1.0,
+                    _ => return None,
+                };
+            rest = unit.trim_start_matches(|c: char| !c.is_ascii_digit());
+        }
+    }
+    (seconds > 0.0 && seconds < 6e6).then(|| ((seconds / 60.0).round() as i32).max(1))
+}
+
 /// The day a time such as `2024-05-17 21:03:00` starts with.
 fn day_of(s: &str) -> Option<(i32, u8, u8)> {
     let mut parts = s.trim().get(..10)?.split('-');
@@ -233,7 +267,7 @@ impl Nfo {
             tmdb_id: clean::provider_id(t("tmdbid")).unwrap_or_default(),
             tvdb_id: clean::provider_id(t("tvdbid")).unwrap_or_default(),
             year: int(t("year")).filter(|y| valid_year(*y)),
-            runtime_min: int(t("runtime")).filter(|m| (0..=100_000).contains(m)),
+            runtime_min: minutes(t("runtime")).filter(|m| (0..=100_000).contains(m)),
             season: int(t("season")).filter(|s| (0..=9999).contains(s)),
             episode: int(t("episode")).filter(|e| (0..=99_999).contains(e)),
             thumbs: r.texts("thumb"),
@@ -492,6 +526,16 @@ mod tests {
             Some(NfoKind::Movie),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_length_is_read_in_the_unit_it_is_written_in() {
+        for (text, is) in [("95", 95), ("95 min", 95), ("1h 35m", 95), ("PT1H35M", 95), ("1:35:00", 95), ("635 sec", 11)] {
+            assert_eq!(minutes(text), Some(is), "{text}");
+        }
+        for text in ["", "long", "95 parsecs or so", "1:2:3:4", "1e9 h"] {
+            assert_eq!(minutes(text), None, "{text}");
+        }
     }
 
     #[test]

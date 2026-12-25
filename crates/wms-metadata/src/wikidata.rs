@@ -194,6 +194,18 @@ fn snak_time(c: &Value) -> String {
 fn snak_amount(c: &Value) -> f64 {
     s(at(value(c), "amount")).trim_start_matches('+').parse().unwrap_or(0.0)
 }
+/// A length in minutes, from the unit it is given in. None when that isn't a unit of time.
+fn snak_minutes(c: &Value) -> Option<i32> {
+    let unit = s(at(value(c), "unit"));
+    let minutes = match unit.rsplit('/').next().unwrap_or_default() {
+        "Q11574" => snak_amount(c) / 60.0,
+        "Q7727" => snak_amount(c),
+        "Q25235" => snak_amount(c) * 60.0,
+        _ => return None,
+    };
+    // A film shorter than a minute still has a length.
+    (minutes > 0.0 && minutes < 10_000.0).then(|| (minutes.round() as i32).max(1))
+}
 fn year_claim(e: &Value) -> Option<i32> {
     arr(at(at(e, "claims"), WD_PUBLICATION)).first().and_then(|c| first_n(&snak_time(c), 4).parse().ok())
 }
@@ -444,9 +456,7 @@ impl Sources {
         };
         d.url = crate::matching::source_url(&Source::Wikidata, id);
         d.year = year_claim(e);
-        if let Some(c) = arr(at(at(e, "claims"), WD_DURATION)).first() {
-            d.runtime_min = snak_amount(c) as i32;
-        }
+        d.runtime_min = arr(at(at(e, "claims"), WD_DURATION)).iter().find_map(snak_minutes).unwrap_or(0);
         // Other items are named in a second request, in one go.
         let mut refs: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         let mut all: Vec<String> = Vec::new();
@@ -738,4 +748,24 @@ pub fn released_near(e: &Value, year: i32) -> bool {
     arr(at(at(e, "claims"), WD_PUBLICATION))
         .iter()
         .any(|c| first_n(&snak_time(c), 4).parse::<i32>().is_ok_and(|y| y != 0 && (y - year).abs() <= 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_length_is_read_in_its_own_unit() {
+        let claim = |amount: &str, unit: &str| {
+            let value = serde_json::json!({"amount": amount, "unit": unit});
+            serde_json::json!({"mainsnak": {"datavalue": {"value": value}}})
+        };
+        let of = |amount, id: &str| snak_minutes(&claim(amount, &format!("http://www.wikidata.org/entity/{id}")));
+        assert_eq!(of("+635", "Q11574"), Some(11), "seconds");
+        assert_eq!(of("+98", "Q7727"), Some(98), "minutes");
+        assert_eq!(of("+1.5", "Q25235"), Some(90), "hours");
+        assert_eq!(of("+98", "Q11573"), None, "not a time");
+        assert_eq!(snak_minutes(&claim("+98", "1")), None, "no unit");
+        assert_eq!(of("-5", "Q7727"), None);
+    }
 }

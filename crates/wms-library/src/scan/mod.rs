@@ -14,6 +14,7 @@ mod by_module;
 mod claims;
 pub(crate) mod creators;
 mod disc;
+mod disc_length;
 mod hashes;
 mod health;
 mod hooks;

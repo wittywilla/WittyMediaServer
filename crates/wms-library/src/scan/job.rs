@@ -1283,6 +1283,7 @@ impl Runner {
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
             Box::pin(super::music::finish(self)).await?;
         }
+        Box::pin(super::disc_length::read(self)).await?;
         Ok(())
     }
 

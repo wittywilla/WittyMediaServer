@@ -47,4 +47,4 @@ deny = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = ["https://github.com/wittywilla/WittyMediaSDK", "https://github.com/wittywilla/WittyRelay"]
+allow-git = ["https://github.com/wittywilla/WittyMediaSDK", "https://github.com/wittywilla/WittyRelay", "https://github.com/wittywilla/WittyDisc"]

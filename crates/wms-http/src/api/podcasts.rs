@@ -81,8 +81,16 @@ impl App {
                 json!({"go": go, "message": format!("You don't follow {} any more", isolate(&p.title)), "tone": "success"})
             }
             "episode.keep" => {
-                self.keep_one(viewer, number(item)?).await?;
-                done("The episode is being fetched".to_owned())
+                // A page's switch says which way it went.
+                if text("kept") == "false" {
+                    self.drop_one(viewer, number(item)?).await?;
+                    return Ok(done("Taken off the server's disk".to_owned()));
+                }
+                match self.keep_one(viewer, number(item)?).await? {
+                    true => done("It's on the server's disk now".to_owned()),
+                    // The page isn't drawn again, so that the switch stays as it was put.
+                    false => json!({"message": "The episode is still being fetched", "tone": "success"}),
+                }
             }
             _ => {
                 self.drop_one(viewer, number(item)?).await?;

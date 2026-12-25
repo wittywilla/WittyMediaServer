@@ -140,6 +140,15 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(kept, 1);
+    // The switch of an episode on the podcast's page has the other one there too, and takes it off again.
+    let bearer = format!("Bearer {}", server.token("owner").await.expose());
+    for (on, there) in [(true, 2), (false, 1)] {
+        let press = serde_json::json!({"item": one, "params": {"value": on, "values": {"kept": on}}}).to_string();
+        let to = "/api/v2/commands/episode.keep";
+        let (code, _, said) = server.json(to, &[("authorization", bearer.as_str())], &press).await;
+        assert_eq!(code, StatusCode::OK, "{said}");
+        assert_eq!(owner.list_podcasts(&casts).await.unwrap().podcasts[0].kept, there);
+    }
     owner.unfollow_podcast(&made.id).await.unwrap();
     assert!(owner.list_podcasts(&casts).await.unwrap().podcasts.is_empty());
     assert!(sam.get_item(&two).await.is_ok());

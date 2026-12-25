@@ -38,6 +38,8 @@ const MOST_REDIRECTS: u32 = 8;
 const WAIT_FOR_FILE: Duration = Duration::from_secs(45);
 /// How often it is looked whether a feed is due.
 const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
+/// How long whoever keeps an episode waits to be told that it is there.
+const PATIENCE: Duration = Duration::from_secs(20);
 /// A file nothing knows of is left alone this long: it may be on its way.
 const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
 /// The directory that podcasts are found by name in.
@@ -520,12 +522,20 @@ impl App {
     }
 
     /// Keeps an episode on the disk because an administrator says so. It is fetched in the background.
-    pub(crate) async fn keep_one(&self, viewer: &Viewer, item: i64) -> Result<(), Problem> {
+    ///
+    /// Waits a while for the file, so that what went wrong can be said. False: it is still being fetched.
+    pub(crate) async fn keep_one(&self, viewer: &Viewer, item: i64) -> Result<bool, Problem> {
         crate::may_use(wms_api::Auth::Admin, Some(viewer))?;
         self.library.item(viewer, item).await.map_err(library_problem)?;
         let source = self.library.episode_source(item).await.map_err(library_problem)?;
-        drop(self.fetch_episode(source.ok_or_else(Problem::not_found)?, true));
-        Ok(())
+        let work = self.fetch_episode(source.ok_or_else(Problem::not_found)?, true);
+        match tokio::time::timeout(PATIENCE, work).await {
+            Ok(Ok(())) => Ok(true),
+            Ok(Err(why)) => {
+                Err(Problem::new(StatusCode::BAD_GATEWAY, "not_fetched", "The episode couldn't be fetched").detail(why))
+            }
+            Err(_) => Ok(false),
+        }
     }
 
     /// Takes an episode off the disk because an administrator says so.

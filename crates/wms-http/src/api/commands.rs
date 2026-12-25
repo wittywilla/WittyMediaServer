@@ -46,6 +46,17 @@ impl Said<'_> {
         }
     }
 
+    /// What a form or a control that saves by itself sent under this name; a switch as `true` or `false`.
+    fn chosen(&self, key: &str) -> String {
+        let own = self.params.get(key).or_else(|| self.params.get("values").and_then(|all| all.get(key)));
+        match own {
+            Some(Value::String(s)) => s.trim().to_owned(),
+            Some(Value::Number(n)) => n.to_string(),
+            Some(Value::Bool(on)) => on.to_string(),
+            _ => String::new(),
+        }
+    }
+
     /// The title it is about. A show may be named `show-12`.
     fn title(&self) -> Result<String, Problem> {
         let id = self.item.strip_prefix("show-").unwrap_or(self.item);
@@ -257,7 +268,7 @@ impl App {
             "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
             "podcast.follow" | "podcast.refresh" | "podcast.keep" | "podcast.unfollow" | "episode.keep"
             | "episode.drop" => {
-                let done = self.podcast_command(&me, op, said.item, |key| said.text(key)).await;
+                let done = self.podcast_command(&me, op, said.item, |key| said.chosen(key)).await;
                 at_control(done, &[("url", "url"), ("keep", "keep")], |answer| answer)
             }
             "note.send" | "note.dismiss" => self.note_command(viewer, op, &said).await,

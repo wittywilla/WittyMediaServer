@@ -143,6 +143,7 @@ belong to their stations.
 | React, React DOM | MIT |
 | react-router-dom | MIT |
 | hls.js | Apache-2.0 |
+| Ruffle (@ruffle-rs/ruffle; the Flash player, loaded only when a Flash movie is played) | MIT OR Apache-2.0 |
 | Some interface icons in `web/src/icons.tsx` follow the shapes of Material Icons | Apache-2.0 |
 | The map's outline of the world's land (`web/public/world-land.txt`, loaded only when the photo map is opened), made from [Natural Earth](https://www.naturalearthdata.com) 1:110m land via world-atlas (ISC) | Public domain |
 | pdf.js (pdfjs-dist; loaded only when a PDF is opened) | Apache-2.0 |

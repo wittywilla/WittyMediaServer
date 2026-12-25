@@ -25,6 +25,28 @@ const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; 
                       style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; \
                       frame-ancestors 'none'";
 
+/// What the page the Flash player runs in may do. It is framed by the app with no origin of its own (`sandbox`), may
+/// run our own scripts and compile WebAssembly, and may fetch nothing but the player's own files: the movie is handed
+/// to it by the app, and nothing it does reaches this server or any other.
+const FLASH_POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
+                            connect-src 'self' data: blob:; style-src 'unsafe-inline'; img-src data: blob:; \
+                            media-src data: blob:; font-src data:; frame-src 'none'; object-src 'none'; \
+                            form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+
+/// The page of [`FLASH_POLICY`], and the folder of the files it loads.
+const FLASH_PAGE: &str = "ruffle/frame.html";
+const FLASH_FILES: &str = "ruffle/";
+
+/// The rules a file of the web app is sent with, and whether a page with no origin may fetch it.
+fn rules_for(name: &str, headers: &mut HeaderMap) {
+    let policy = if name == FLASH_PAGE { FLASH_POLICY } else { POLICY };
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
+    // The Flash player's frame fetches its WebAssembly from an origin of its own. These are a public library's files.
+    if name.starts_with(FLASH_FILES) {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    }
+}
+
 /// Answers an address that isn't the API's.
 pub(crate) async fn answer(request: Request) -> Response {
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
@@ -195,7 +217,7 @@ async fn on_disk(folder: &Path, name: &str) -> Option<Vec<u8>> {
 fn fresh(name: &str, bytes: Vec<u8>, gzip: bool, asked: &HeaderMap) -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
+    rules_for(name, &mut headers);
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind(name)));
     if gzip {
         headers.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
@@ -224,7 +246,7 @@ fn send(file: &'static File, asked: &HeaderMap) -> Response {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
     headers.insert(header::ETAG, HeaderValue::from_static(file.tag));
     // On a 304 as well: a browser puts its headers over the ones it kept, and the API's policy would stop the page.
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
+    rules_for(file.name, &mut headers);
     if file.gzip {
         headers.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
     }
@@ -287,6 +309,24 @@ mod tests {
 
     async fn body(response: Response) -> Vec<u8> {
         axum::body::to_bytes(response.into_body(), 1000).await.expect("a body").to_vec()
+    }
+
+    #[test]
+    fn only_the_flash_players_page_has_other_rules() {
+        let sent = |name: &str| {
+            let mut headers = HeaderMap::new();
+            rules_for(name, &mut headers);
+            headers
+        };
+        let page = sent("ruffle/frame.html");
+        let rules = page[header::CONTENT_SECURITY_POLICY].to_str().expect("text");
+        assert!(rules.starts_with("sandbox allow-scripts;") && !rules.contains("allow-same-origin"));
+        assert!(rules.ends_with("frame-ancestors 'self'"));
+        for name in ["index.html", "assets/a.js", "ruffle/frame.js", "x/ruffle/frame.html"] {
+            assert_eq!(sent(name)[header::CONTENT_SECURITY_POLICY], POLICY, "{name}");
+        }
+        assert!(!sent("assets/a.js").contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+        assert_eq!(sent("ruffle/a.wasm")[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
     }
 
     #[tokio::test]

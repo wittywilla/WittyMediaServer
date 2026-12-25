@@ -2956,7 +2956,7 @@ async fn commercials_are_listed_to_whoever_looks_after_the_server_and_to_nobody_
     let rows = node(&list, "commercials").unwrap()["children"].as_array().unwrap().clone();
     let said: Vec<_> = rows.iter().map(|r| (r["props"]["title"].as_str(), r["props"]["trailing"].as_str())).collect();
     assert_eq!(said, [(Some("Hearthside Sale"), Some("0:30")), (Some("Lantern Fair"), Some("1:35"))]);
-    assert_eq!((&rows[0]["action"]["kind"], &rows[0]["action"]["item"]), (&json!("play"), &json!("901")));
+    assert_eq!((&rows[0]["action"]["type"], &rows[0]["action"]["item"]), (&json!("play"), &json!("901")));
     let source = json!({"type": "server.commercials", "library": "30"});
     let mut asked = source.clone();
     asked["search"] = "fair".into();

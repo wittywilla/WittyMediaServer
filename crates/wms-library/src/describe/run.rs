@@ -359,7 +359,8 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     let mut out = Found::default();
     let t = &inp.title.state;
     // A picture was taken away from the title: the match it has is asked for another, a chosen match too.
-    let refill = inp.title.extra.contains_key(ART_REFILL);
+    // One whose length was in doubt is asked again too.
+    let refill = inp.title.extra.contains_key(ART_REFILL) || inp.title.extra.contains_key(store::ASK_LENGTH);
     if t.meta.match_state == MatchState::None || t.meta.match_state == MatchState::Manual && !full && !refill {
         return out;
     }
@@ -449,18 +450,18 @@ pub(crate) struct Applied {
 pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> Applied {
     let before = t.state.clone();
     let before_rt = t.runtime_ms;
-    let mut rt = t.runtime_ms;
+    let mut told = None;
     for layer in &loc.layers {
-        local::apply_layer(&mut t.state, layer, &mut rt);
+        local::apply_layer(&mut t.state, layer, &mut told);
     }
-    t.runtime_ms = rt;
+    let mut lengths = Vec::from_iter(told);
     // Pictures beside the media: they beat a service's and a made one, never a person's.
     for (f, p) in &loc.art {
         local::put(&mut t.state, f, &p.to_string_lossy(), &Source::Local);
     }
     for d in &found.agents {
         if let Some(m) = agents::apply(&mut t.state, d) {
-            t.runtime_ms = t.runtime_ms.or(Some(i64::from(m) * 60_000));
+            lengths.push(i64::from(m) * 60_000);
         }
     }
     let mut out = Applied { changed: false, credits: None, air: None };
@@ -474,11 +475,7 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
         // A lookup must never move what a person owns.
         t.state.keep_locked(&prev);
         art::set_art_credits(&mut t.extra, &rep.applied, &found.art_credits);
-        if t.runtime_ms.is_none()
-            && let Some(m) = rep.runtime_min
-        {
-            t.runtime_ms = Some(i64::from(m) * 60_000);
-        }
+        lengths.extend(rep.runtime_min.map(|m| i64::from(m) * 60_000));
         if let Some(c) = rep.credits {
             let list = c.iter().filter_map(|c| credits::stored_of(rep.credits_source.unwrap_or("tmdb"), c)).collect();
             out.credits = Some((rep.credits_source, list));
@@ -503,6 +500,7 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
             }
         }
     }
+    t.take_length(&lengths);
     out.changed = t.state != before || t.runtime_ms != before_rt;
     out
 }
@@ -523,10 +521,8 @@ pub(crate) fn fill_episode(t: &mut Title, provider: &Source, eps: &Episodes) -> 
         t.state.meta.sources.insert("overview".into(), provider.clone());
     }
     t.state.keep_locked(&prev);
-    if t.runtime_ms.is_none()
-        && let Some(m) = rep.runtime_min
-    {
-        t.runtime_ms = Some(i64::from(m) * 60_000);
+    if let Some(m) = rep.runtime_min {
+        t.take_length(&[i64::from(m) * 60_000]);
     }
     Some(rep)
 }
@@ -560,6 +556,9 @@ fn apply_described(
     }
     t.state.meta.suggestions.clear();
     t.extra.remove(ART_REFILL);
+    if found.failure.is_none() {
+        t.extra.remove(store::ASK_LENGTH);
+    }
     if found.asked {
         let again = (found.missed || found.failure.is_some()) && !real_poster(&t.state);
         super::recheck::note_try(&mut t.extra, again, crate::now());

@@ -7512,6 +7512,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-disc-fs"
+version = "0.5.0"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=0ccc1566257c9ad2213423cf13ec03f9107e106e#0ccc1566257c9ad2213423cf13ec03f9107e106e"
+dependencies = [
+ "witty-isofs",
+]
+
+[[package]]
 name = "witty-doc"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=0f6f470e2ce4384408df48b0422cb89e74b264ba#0f6f470e2ce4384408df48b0422cb89e74b264ba"
@@ -7651,6 +7659,15 @@ dependencies = [
  "quick-xml",
  "resvg",
  "serde_json",
+]
+
+[[package]]
+name = "witty-isofs"
+version = "0.5.0"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=0ccc1566257c9ad2213423cf13ec03f9107e106e#0ccc1566257c9ad2213423cf13ec03f9107e106e"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -8318,6 +8335,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "witty-disc-fs",
  "witty-format",
  "wms-core",
  "wms-db",

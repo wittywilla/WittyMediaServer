@@ -550,6 +550,34 @@ async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
 }
 
 #[tokio::test]
+async fn a_disc_has_its_own_length_and_a_wrong_one_is_put_right_at_the_next_scan() {
+    let w = world().await;
+    let root = w.folder("discs");
+    let disc = root.join("Film (1999)/BDMV");
+    big(&disc.join("index.bdmv"), 100);
+    big(&disc.join("STREAM/00001.m2ts"), MB6);
+    // One playlist with one piece of ten and a half minutes.
+    let mut list = b"MPLS0200".to_vec();
+    list.extend(20u32.to_be_bytes());
+    list.extend([0; 14]);
+    list.extend([0, 1, 0, 0, 0, 20]);
+    list.extend(b"00001M2TS\0\0\0");
+    list.extend(0u32.to_be_bytes());
+    list.extend((45_000u32 * 630).to_be_bytes());
+    std::fs::create_dir_all(disc.join("PLAYLIST")).unwrap();
+    std::fs::write(disc.join("PLAYLIST/00800.mpls"), list).unwrap();
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let length = "SELECT runtime_ms FROM items WHERE kind = 'movie'";
+    assert_eq!(w.rows(length).await, vec![vec!["630000"]]);
+    // As a server of before has it: a length from elsewhere, and a disc that was never asked.
+    w.exec("UPDATE items SET runtime_ms = 38100000, extra = json_remove(extra, '$.discLength')".into()).await;
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows(length).await, vec![vec!["630000"]]);
+}
+
+#[tokio::test]
 async fn a_read_only_library_is_scanned_and_nothing_is_written_beside_its_media() {
     // LIB-001: read-only does not skip the scan (only a rig, which is the WittyRigs module's, is skipped): what the
     // scan finds is kept, and no file is written into the library's folders.

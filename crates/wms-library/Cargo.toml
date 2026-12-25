@@ -45,6 +45,7 @@ wms-scan.workspace = true
 witty-format.workspace = true
 wms-play.workspace = true
 wms-guard.workspace = true
+witty-disc-fs.workspace = true
 notify.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

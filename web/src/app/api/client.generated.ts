@@ -5992,10 +5992,52 @@ export interface P2pOwnRelay {
   error?: string
   /** What the relay allows, in words. */
   allows?: string
+  public?: P2pPublicUse
+}
+
+/** How this server stands with a relay for everybody. Only with one of those. */
+export interface P2pPublicUse {
+  /** It was picked from the list because it is near, not added by the owner. */
+  chosen: boolean
+  name?: string
+  /** Where it stands. */
+  region?: string
+  /** Where to write to whoever runs it. */
+  contact?: string
+  /** The page with its rules. */
+  rules?: string
+  /** The page that says what it keeps. */
+  privacy?: string
+  /** What whoever runs it wants everybody to know. */
+  message?: string
+  /** What it passed on for this server this month, in megabytes. */
+  usedMb: number
+  /** How much of that goes at full speed. 0 when it doesn't say. */
+  mostMb: number
+  /** How fast it goes now that this is used up. 0 for full speed. */
+  slowKbps: number
+  /** The relay's own month is used up: it introduces devices and passes no films. */
+  introductions: boolean
+  /** When a new month begins. */
+  until?: string
+}
+
+/** A relay for everybody that may be chosen. */
+export interface P2pPublicRelay {
+  id: string
+  /** What adding it takes. It holds no secret. */
+  code: string
+  name: string
+  region?: string
+  contact?: string
+  rules?: string
+  privacy?: string
 }
 
 export interface P2pRelayList {
   relays: P2pOwnRelay[]
+  /** The relays for everybody there are to choose from. Empty when there is no list. */
+  public: P2pPublicRelay[]
 }
 
 export interface P2pRelayNew {
@@ -6084,6 +6126,8 @@ export interface P2pSettings {
   /** This server is a relay for whoever has one of its relay codes. */
   relayOn: boolean
   staticRelays: string[]
+  /** The nearest relays for everybody are used too. Off until it is turned on. */
+  publicRelay: boolean
   /** The most that passes through this server as a relay, in kilobits a second. 0 for no limit. */
   shareKbps: number
   /** The picture size through this server's relay, in lines. 0 for any. */
@@ -6103,6 +6147,7 @@ export interface P2pSettingsChange {
   relayOn?: boolean
   /** Each ends in /p2p/ and the relay's ID. */
   staticRelays?: string[]
+  publicRelay?: boolean
   /** 0, or 500 to 1000000. */
   shareKbps?: number
   /** 0, or 144 to 4320. */
@@ -13245,6 +13290,9 @@ export const addP2pRelay = (http: Http, body: P2pRelayNew, options?: Options): P
 
 /** Stop using one of the owner's WittyRelays. */
 export const removeP2pRelay = (http: Http, relayId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relays/${segment(relayId)}`, undefined, options)
+
+/** Put one of the owner's WittyRelays before the others. Devices away are sent to it first. */
+export const preferP2pRelay = (http: Http, relayId: string, options?: Options): Promise<void> => http.none('POST', `/p2p/relays/${segment(relayId)}/first`, undefined, options)
 
 /** The relay this server is for whoever has one of its codes, and how it is used now. */
 export const getP2pRelay = (http: Http, options?: Options): Promise<P2pRelay> => http.json('GET', '/p2p/relay', undefined, options)

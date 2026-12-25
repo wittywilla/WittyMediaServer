@@ -434,6 +434,7 @@ mod tests {
             relay: None,
             static_relays: Vec::new(),
             own_relays: Vec::new(),
+            public_relays: Vec::new(),
             devices: Vec::new(),
             enrol_ids: Vec::new(),
             joins: Vec::new(),

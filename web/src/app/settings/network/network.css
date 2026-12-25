@@ -37,7 +37,8 @@
 .away-state.wait .away-state-mark { animation: away-wait 0.8s ease-in-out infinite alternate; }
 @keyframes away-wait { to { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .away-state.wait .away-state-mark { animation: none; } }
-.away-dot { display: inline-block; inline-size: 0.65rem; block-size: 0.65rem; margin-inline-end: 0.6rem; border-radius: var(--r-full); background: var(--fg-2); }
+.away-name { display: flex; align-items: baseline; }
+.away-dot { flex: none; display: inline-block; inline-size: 0.65rem; block-size: 0.65rem; margin-inline-end: 0.6rem; border-radius: var(--r-full); background: var(--fg-2); }
 .away-dot.ok { background: var(--ok); }
 .away-dot.fail { background: var(--danger); }
 .away-dot.wait { background: var(--warn); }
@@ -65,4 +66,10 @@
 @media (max-width: 40rem) { .inv-waiting { grid-template-columns: 1fr; } }
 html.tv-mode .inv-waiting { grid-template-columns: minmax(0, 1fr) auto; }
 .away-other { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.away-other .btn { border: 1px solid var(--border); }
+.away-own .set-row .btn, .away-other .btn { border: 1px solid var(--border); }
+.away-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
+.away-links a { display: inline-flex; align-items: center; min-block-size: 1.75rem; }
+.away-message { display: block; color: var(--fg); }
+.away-spent { margin-block: var(--sp-3); }
+.away-spent .app-actions { justify-content: flex-start; }
+.away-spent p { margin-block: var(--sp-1) var(--sp-3); }

@@ -23,7 +23,10 @@ use wms_db::rusqlite::params;
 
 use crate::{
     Error, codes,
-    control::{Ask, Attempt, Command, Counters, Event, HelperSettings, Join, Limits, State, TestStep, Tested},
+    control::{
+        Ask, Attempt, Command, Counters, Event, HelperSettings, Join, Limits, OwnRelayState, PublicUse, State,
+        TestStep, Tested,
+    },
     describe::{self, Check, Verdict},
     helper::{Helper, Run},
     history::History,
@@ -127,6 +130,8 @@ pub struct RelayView {
     pub error: String,
     /// What it allows, in words.
     pub allows: String,
+    /// How this server stands with it, when it is a relay for everybody.
+    pub public: Option<PublicUse>,
 }
 
 /// Changes to the settings. What's `None` stays.
@@ -148,6 +153,8 @@ pub struct SettingsChange {
     pub invite_files: Option<bool>,
     /// See [`Settings::invite_asks`].
     pub invite_asks: Option<bool>,
+    /// See [`Settings::public_relay`].
+    pub public_relay: Option<bool>,
     /// See [`Settings::static_relays`].
     pub static_relays: Option<Vec<String>>,
     /// See [`Settings::share_kbps`].
@@ -450,7 +457,7 @@ impl Service {
     async fn command(&self, settings: &Settings, seed: &Seed, name: &str, port: u16) -> Result<Command, Error> {
         let at = now();
         let chosen = settings.clone();
-        let (enrol_ids, joins, relay) = self
+        let (enrol_ids, joins, relay, public) = self
             .inner
             .db
             .read(move |c| {
@@ -458,9 +465,11 @@ impl Service {
                     crate::invitations::enrol_ids(c, at)?,
                     store::joins_live(c, at)?,
                     crate::relay::told(c, &chosen)?,
+                    if chosen.public_relay { crate::public::listed(c)? } else { Vec::new() },
                 ))
             })
             .await?;
+        let public_relays = public.into_iter().map(|r| r.entry.code).collect();
         let mut devices: Vec<String> =
             self.inner.devices.read().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
         devices.sort();
@@ -485,6 +494,7 @@ impl Service {
             relay,
             static_relays: settings.static_relays.clone(),
             own_relays: settings.own_relays.clone(),
+            public_relays,
             devices,
             enrol_ids,
             joins,
@@ -722,6 +732,9 @@ impl Service {
         if let Some(v) = change.relay_on {
             now.relay_on = v;
         }
+        if let Some(v) = change.public_relay {
+            now.public_relay = v;
+        }
         if let Some(v) = change.static_relays {
             now.static_relays = v;
         }
@@ -752,7 +765,10 @@ impl Service {
         let rt = lock(&self.inner.run);
         let running = rt.run.is_some() && settings.layers.relay;
         let view = |relay: OwnRelay| {
-            let own = rt.state.own_relays.iter().find(|r| r.id == relay.id);
+            // One the owner just added may still be told of as one that was chosen from the list.
+            let chosen = |r: &&OwnRelayState| r.public.as_ref().is_some_and(|p| p.chosen);
+            let given = settings.own().iter().any(|r| r.id == relay.id);
+            let own = rt.state.own_relays.iter().find(|r| r.id == relay.id && chosen(r) != given);
             let state = match own {
                 _ if !running => "off",
                 Some(own) if !own.state.is_empty() => &own.state,
@@ -761,11 +777,20 @@ impl Service {
             RelayView {
                 state: state.to_owned(),
                 error: own.filter(|_| running).map(|r| r.error.clone()).unwrap_or_default(),
+                public: own.filter(|_| running).and_then(|r| r.public.clone()),
                 allows: rt.state.relays.iter().find(|r| r.id == relay.id).map(|r| r.allows.clone()).unwrap_or_default(),
                 relay,
             }
         };
-        Ok(settings.own().into_iter().map(view).collect())
+        let mut all = settings.own();
+        // Those chosen from the list, as long as they are in use.
+        for used in rt.state.own_relays.iter().filter(|r| r.public.as_ref().is_some_and(|p| p.chosen)) {
+            let known = all.iter().any(|r| r.id == used.id);
+            if settings.public_relay && running && !known && !used.id.is_empty() {
+                all.push(OwnRelay { id: used.id.clone(), places: Vec::new(), port: 0, public: true });
+            }
+        }
+        Ok(all.into_iter().map(view).collect())
     }
 
     /// Adds a WittyRelay by its code, or takes the new code of one that is there already, and waits until it has given
@@ -789,6 +814,15 @@ impl Service {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
+    }
+
+    /// Puts one of the owner's WittyRelays before the others: devices away are sent to it first.
+    pub async fn prefer_relay(&self, id: &str, server_name: &str) -> Result<(), Error> {
+        let mut now = self.settings().await?;
+        let is = |c: &String| settings::own_relay(c).is_ok_and(|r| r.id == id);
+        let at = now.own_relays.iter().position(is).ok_or(Error::NotFound)?;
+        now.own_relays[..=at].rotate_right(1);
+        self.save(now, server_name).await
     }
 
     /// Stops using one of the owner's WittyRelays, by its ID.

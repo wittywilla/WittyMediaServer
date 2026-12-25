@@ -147,6 +147,8 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         blocked_tags: l.blocked_tags.unwrap_or_default(),
         allowed: titles(l.allowed, "/allowed")?,
         blocked: titles(l.blocked, "/blocked")?,
+        // Only an answer to what was asked for lends anything.
+        lent: core::Titles::default(),
         channels: l.channels.map(|c| core::Channels { library: c.library, tuner: c.tuner }),
         off,
         // The core keeps the ones there are: they are changed with setModuleSwitches.

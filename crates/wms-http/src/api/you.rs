@@ -507,7 +507,7 @@ impl App {
                     "today" => format!("{name} can open it today."),
                     _ => format!("{name} is told that the answer is no for now."),
                 };
-                let back = title_requests::page_of(a.id.parse().unwrap_or_default());
+                let back = super::title_requests::page_of(a.id.parse().unwrap_or_default());
                 Ok(Answer::go(Action::navigate(back)).with_message(words, "success"))
             }
             "profiles.askedFind" => {

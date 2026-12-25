@@ -20,7 +20,7 @@ use witty_client_api::Validate;
 use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
-use wms_api::server::{
+use wms_api::server::{MeApi, 
     AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, HomeAutomationApi, ItemsApi, LibrariesApi,
     LogsApi, LooksApi, MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi,
     SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi, UpdateChannelApi,

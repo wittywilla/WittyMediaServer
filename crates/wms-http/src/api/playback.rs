@@ -147,7 +147,7 @@ fn disc_problem(e: wms_play::disc::DiscError) -> Problem {
 
 fn unavailable() -> Problem {
     Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_ffmpeg", "This server can't convert video")
-        .detail("FFmpeg wasn't found, or the server is still looking for it.")
+        .detail("The video converter isn't ready. Wait a minute and try again. If it still fails, ask whoever runs the server to check Settings, Repair.")
 }
 
 fn pace(p: wms_play::hls::Pace) -> PlaybackPace {

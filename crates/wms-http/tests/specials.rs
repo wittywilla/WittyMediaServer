@@ -33,7 +33,7 @@ async fn only_an_administrator_adds_and_only_from_allowed_folders() {
         tokens.push(server.token(name).await);
     }
     type Ask<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>);
-    let asks: [Ask<'_>; 13] = [
+    let asks: [Ask<'_>; 14] = [
         (
             "POST",
             "/api/v2/items/1/specials/downloads",

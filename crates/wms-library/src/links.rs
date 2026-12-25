@@ -18,8 +18,17 @@ const MAX_LABEL: usize = 80;
 /// The most copies made versions of one film at once.
 const MAX_AT_ONCE: usize = 20;
 /// The kinds of bonus feature; anything else is `other`.
-pub const EXTRA_TYPES: [&str; 7] =
-    ["trailer", "featurette", "behind-the-scenes", "deleted-scene", "interview", "short", "other"];
+pub const EXTRA_TYPES: [&str; 9] = [
+    "trailer",
+    "featurette",
+    "behind-the-scenes",
+    "deleted-scene",
+    "interview",
+    "commentary",
+    "short",
+    "gallery",
+    "other",
+];
 
 /// How a title is attached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,12 +129,13 @@ pub(crate) fn attach(
     })?;
     let ok_main = match link {
         Link::Version => matches!(main_kind.as_str(), "movie" | "video"),
-        Link::Extra => matches!(main_kind.as_str(), "movie" | "video" | "show"),
+        // Anything with a page of its own: not a song, a picture or an extra.
+        Link::Extra => !matches!(main_kind.as_str(), "track" | "photo" | "extra"),
     };
     if !ok_main {
         let words = match link {
             Link::Version => "Another copy belongs to a movie or a video.",
-            Link::Extra => "Attach it to the show, not to a season or an episode.",
+            Link::Extra => "Special features can't be added to that title.",
         };
         return Err(Error::invalid("main", words));
     }
@@ -154,7 +164,7 @@ pub(crate) fn attach(
 impl Library {
     /// Attaches `item` to `main` as an extra or another copy, so lists show only `main`. A title can't be attached to
     /// itself, to something attached, or while it has attachments; only films and videos are copies; an extra goes
-    /// to a film, a video or a show.
+    /// to any title with a page of its own.
     pub async fn attach(&self, item: i64, main: i64, link: Link, extra_type: &str, label: &str) -> Result<(), Error> {
         let (extra_type, label) = (extra_type.to_owned(), label.to_owned());
         let library = self

@@ -168,6 +168,8 @@ pub struct App {
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
     allow_network_paths: bool,
+    /// Folders besides the libraries' that special features can be taken from (`import-folders`).
+    import_folders: std::sync::Arc<[std::path::PathBuf]>,
     /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
     picker: Option<FolderPicker>,
     /// Karaoke, when the server has it.
@@ -449,6 +451,7 @@ impl App {
             signed: Arc::default(),
             place: None,
             allow_network_paths: false,
+            import_folders: std::sync::Arc::default(),
             picker: None,
             web_folder: None,
             manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
@@ -627,6 +630,12 @@ impl App {
     /// Lets administrators on other devices name network shares and device paths, as the config file can say.
     pub fn allow_network_paths(self, on: bool) -> App {
         App { allow_network_paths: on, ..self }
+    }
+
+    /// Lets special features be taken from these folders too, as the config file can say.
+    #[must_use]
+    pub fn import_folders(self, folders: Vec<std::path::PathBuf>) -> App {
+        App { import_folders: folders.into(), ..self }
     }
 
     /// Serves the web app from a folder instead of the copy inside the program, for working on it.

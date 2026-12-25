@@ -18,6 +18,7 @@ mod room;
 mod shown;
 mod sofa;
 mod sources;
+mod specials;
 mod stock;
 mod timeline;
 mod titles;
@@ -224,6 +225,7 @@ impl LibrarySources {
             .declare(notes::declaration())
             .pages(Arc::new(disc_places::DiscPages(this.clone())))
             .declare(disc_places::declaration())
+            .pages(Arc::new(specials::SpecialPages(this.clone())))
             .pages(Arc::new(morning::MorningPages(this.clone())))
             .declare(morning::declaration())
             .pages(Arc::new(timeline::TimelinePages(this.clone())))
@@ -249,6 +251,7 @@ impl Source for LibrarySources {
                 .chain(notes::TYPES)
                 .chain(disc_places::TYPES)
                 .chain(morning::TYPES)
+                .chain(specials::TYPES)
                 .chain(timeline::TYPES)
                 .copied()
                 .collect()

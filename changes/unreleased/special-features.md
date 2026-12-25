@@ -1,0 +1,2 @@
+Added
+- **Special features in one place.** A title's trailers, making-of films, interviews, deleted scenes, commentaries, shorts and galleries have their own rows on its page, with length, resume and watched. An episode's also show on its season. An administrator can add them by hand: from the server's folders, from a phone or computer, or from the library, and undo it. A read-only library is never written into.

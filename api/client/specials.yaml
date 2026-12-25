@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Special features added by hand: trailers, making-of films, interviews and the rest that go with a title.
+paths:
+  /specials/files:
+    get:
+      operationId: listSpecialFiles
+      tags: [specials]
+      summary: The folders and files a special feature can be taken from.
+      description: >-
+        Without a path, only the places to start from: the libraries' folders and the folders the server's configuration
+        allows (import-folders). Only videos, sounds and pictures are listed. A path outside those places is refused.
+      x-witty-auth: admin
+      parameters:
+        - { name: path, in: query, schema: { type: string, maxLength: 4096 }, description: An absolute path inside one of the places. }
+      responses:
+        '200':
+          description: The folder, and the places to start from.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FolderListing' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/specials:
+    get:
+      operationId: listSpecials
+      tags: [specials]
+      summary: A title's special features; of a series those of its seasons and episodes too.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The special features.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpecialList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: addSpecials
+      tags: [specials]
+      summary: Add files of the server, or titles of the library, as special features of a title.
+      description: >-
+        Each is added on its own: what can't be is said in failed, and the others are added all the same. A read-only
+        library is never written into: a copy goes to the server's own folder, and moving out of one is refused. A file
+        that is a title of the library already is attached where it is.
+      x-witty-auth: admin
+      x-witty-max-body: 1048576
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SpecialAdditions' }
+      responses:
+        '200':
+          description: What was added and what wasn't.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpecialsAdded' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/specials/guess:
+    post:
+      operationId: guessSpecials
+      tags: [specials]
+      summary: What files and folders of the server look to be, to be corrected before they are added.
+      x-witty-auth: admin
+      x-witty-max-body: 1048576
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SpecialPaths' }
+      responses:
+        '200':
+          description: A guess for each file found, at most 200.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpecialGuesses' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/specials/uploads:
+    post:
+      operationId: uploadSpecial
+      tags: [specials]
+      summary: Send a video, sound or picture from a device as a special feature. The body is the file.
+      description: >-
+        The server chooses the file's name. It is checked with the media check before it is shown, and takes at most the
+        server's upload size. Refused with 415 (wrong_file), 413 (too_large) and 507 (no_room).
+      x-witty-auth: admin
+      x-witty-max-body: 68719476736
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 500 }, description: 'What the file is called, with its ending.' }
+        - { name: extraType, in: query, required: true, schema: { type: string, maxLength: 40 } }
+        - { name: title, in: query, schema: { type: string, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpecialMade' }
+        default: { $ref: '#/components/responses/Problem' }
+  /specials/{specialId}:
+    put:
+      operationId: changeSpecial
+      tags: [specials]
+      summary: Correct what a special feature is and what it belongs to. The file stays where it is.
+      x-witty-auth: admin
+      parameters:
+        - { name: specialId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SpecialChange' }
+      responses:
+        '204': { description: Changed. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeSpecial
+      tags: [specials]
+      summary: Take a special feature off its title, undoing how it came.
+      description: >-
+        A title of the library is on its own again, a file left where it is stays, a moved one goes back, and a copy or
+        an upload made here is deleted.
+      x-witty-auth: admin
+      parameters:
+        - { name: specialId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Taken off. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Special:
+      type: object
+      required: [id, title, extraType, onId, onTitle, how]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        extraType: { type: string }
+        onId: { type: string, description: The title it belongs to. }
+        onTitle: { type: string }
+        how: { type: string, description: 'leave, copy, move, upload, linked (a title of the library) or folder (found in the title''s own folder).' }
+        runtimeMs: { type: integer, format: int64 }
+    SpecialList:
+      type: object
+      required: [specials]
+      properties:
+        specials: { type: array, items: { $ref: '#/components/schemas/Special' } }
+    SpecialPaths:
+      type: object
+      additionalProperties: false
+      required: [paths]
+      properties:
+        paths: { type: array, maxItems: 200, items: { type: string, maxLength: 4096 } }
+    SpecialGuess:
+      type: object
+      required: [path, name, title, extraType, onId, sizeBytes]
+      properties:
+        path: { type: string }
+        name: { type: string }
+        title: { type: string }
+        extraType: { type: string }
+        onId: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        itemId: { type: string, description: The title of the library this file is already. }
+    SpecialGuesses:
+      type: object
+      required: [files]
+      properties:
+        files: { type: array, items: { $ref: '#/components/schemas/SpecialGuess' } }
+    SpecialAddition:
+      type: object
+      additionalProperties: false
+      required: [extraType]
+      properties:
+        path: { type: string, maxLength: 4096, description: A file of the server. Or itemId. }
+        itemId: { type: string, description: A title of the library. Or path. }
+        onId: { type: string, description: 'What it belongs to, when not the title asked about: a season or an episode of it.' }
+        extraType: { type: string, maxLength: 40 }
+        title: { type: string, maxLength: 200 }
+        how: { type: string, maxLength: 10, description: 'leave (when left out), copy or move.' }
+    SpecialAdditions:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/SpecialAddition' } }
+    SpecialFailed:
+      type: object
+      required: [name, detail]
+      properties:
+        name: { type: string }
+        detail: { type: string }
+    SpecialsAdded:
+      type: object
+      required: [added, failed]
+      properties:
+        added: { type: array, items: { type: string } }
+        failed: { type: array, items: { $ref: '#/components/schemas/SpecialFailed' } }
+    SpecialMade:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    SpecialChange:
+      type: object
+      additionalProperties: false
+      required: [onId, extraType]
+      properties:
+        onId: { type: string }
+        extraType: { type: string, maxLength: 40 }
+        title: { type: string, maxLength: 200 }

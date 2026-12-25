@@ -27,21 +27,27 @@ pub enum ExtraType {
     DeletedScene,
     /// An interview.
     Interview,
+    /// A commentary.
+    Commentary,
     /// A short film.
     Short,
+    /// Pictures: stills, sketches, posters.
+    Gallery,
     /// Any other bonus feature.
     Other,
 }
 
 impl ExtraType {
     /// Every kind, in the order the server lists them.
-    pub const ALL: [ExtraType; 7] = [
+    pub const ALL: [ExtraType; 9] = [
         ExtraType::Trailer,
         ExtraType::Featurette,
         ExtraType::BehindTheScenes,
         ExtraType::DeletedScene,
         ExtraType::Interview,
+        ExtraType::Commentary,
         ExtraType::Short,
+        ExtraType::Gallery,
         ExtraType::Other,
     ];
 
@@ -54,7 +60,9 @@ impl ExtraType {
             ExtraType::BehindTheScenes => "behind-the-scenes",
             ExtraType::DeletedScene => "deleted-scene",
             ExtraType::Interview => "interview",
+            ExtraType::Commentary => "commentary",
             ExtraType::Short => "short",
+            ExtraType::Gallery => "gallery",
             ExtraType::Other => "other",
         }
     }
@@ -68,7 +76,7 @@ impl ExtraType {
 // The folder names media centres use, with spaces, dashes or underscores between words.
 static FOLDER: LazyLock<Regex> = LazyLock::new(|| {
     fixed(
-        r"(?i)^(trailers?|featurettes?|behind[ ._-]*the[ ._-]*scenes?|deleted[ ._-]*scenes?|interviews?|shorts?|extras?|bonus|other|scenes?|samples?)$",
+        r"(?i)^(trailers?|featurettes?|behind[ ._-]*the[ ._-]*scenes?|deleted[ ._-]*scenes?|interviews?|commentaries|making[ ._-]*of|shorts?|extras?|bonus|other|scenes?|samples?)$",
     )
 });
 static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
@@ -85,6 +93,8 @@ fn from_word(w: &str) -> Option<ExtraType> {
         "behindthescene" => ExtraType::BehindTheScenes,
         "deletedscene" => ExtraType::DeletedScene,
         "interview" => ExtraType::Interview,
+        "commentarie" => ExtraType::Commentary,
+        "makingof" => ExtraType::Featurette,
         "short" => ExtraType::Short,
         "extra" | "bonu" | "other" | "scene" | "sample" => ExtraType::Other,
         _ => return None,
@@ -157,6 +167,8 @@ mod tests {
             ("behind-the-scenes", ExtraType::BehindTheScenes),
             ("Deleted Scenes", ExtraType::DeletedScene),
             ("Interviews", ExtraType::Interview),
+            ("Commentaries", ExtraType::Commentary),
+            ("Making Of", ExtraType::Featurette),
             ("Shorts", ExtraType::Short),
             ("Extras", ExtraType::Other),
             ("Bonus", ExtraType::Other),
@@ -190,7 +202,7 @@ mod tests {
         assert!(extra_from_path(&["Film (2001)"], "Film (2001).mkv").is_none());
         assert_eq!(ExtraType::parse("deleted-scene"), Some(ExtraType::DeletedScene));
         assert_eq!(ExtraType::parse("nope"), None);
-        assert_eq!(ExtraType::ALL.len(), 7);
+        assert_eq!(ExtraType::ALL.len(), 9);
     }
 
     #[test]

@@ -42,6 +42,7 @@ pub fn starter(portable: bool) -> String {
      # local-module-store-key = \"\"\n\
      # stem-separator = \"\"\n\
      # trusted-proxies = \"\"\n\
+     # import-folders = \"\"\n\
      # open-browser = true\n"
         .into()
 }

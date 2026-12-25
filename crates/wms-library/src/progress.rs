@@ -234,8 +234,9 @@ impl Library {
             .read(move |c| {
                 let item = items::get(c, &viewer, item)?;
                 let sql = "WITH RECURSIVE under (id) AS (
-                             SELECT id FROM items WHERE parent_id = ?2 AND missing = 0
-                             UNION ALL SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id WHERE i.missing = 0)
+                             SELECT id FROM items WHERE parent_id = ?2 AND missing = 0 AND kind != 'extra'
+                             UNION ALL SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id
+                               WHERE i.missing = 0 AND i.kind != 'extra')
                            SELECT EXISTS (SELECT 1 FROM progress p JOIN under u ON u.id = p.item_id
                                           WHERE p.account_id = ?1 AND p.watched = 1)";
                 Ok(c.query_row(sql, [viewer.account.id, item.id], |r| r.get(0))?)

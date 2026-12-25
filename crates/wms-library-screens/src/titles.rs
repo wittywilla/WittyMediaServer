@@ -96,6 +96,9 @@ impl LibrarySources {
                 .map_err(failed)?;
             let artist = found.id;
             let mut item = self.shown(ask).item(found).await.map_err(failed)?;
+            if viewer.is_admin() {
+                item.actions.extend(add_specials(ask, artist));
+            }
             self.about_artist(ask, artist, &mut item).await;
             if let Some(first) = first.items.first() {
                 item.play_id = first.id.to_string();
@@ -265,7 +268,7 @@ impl LibrarySources {
         }
     }
 
-    /// The server's own buttons on a title's page, after those of the header: the trailer and extras (CLI-307,
+    /// The server's own buttons on a title's page, after those of the header: the trailer (CLI-307,
     /// CLI-342), the way back to the show and the library (CLI-272), and for an administrator the tools for this title
     /// (CLI-267, CLI-283, CLI-287). Extras are read under the viewer's limits; nothing to play is offered once screen
     /// time is over.
@@ -276,8 +279,6 @@ impl LibrarySources {
         item: &Item,
         library: i64,
     ) -> Result<Vec<ws::ItemAction>, SourceError> {
-        /// How many extras stand as buttons, leaving room for the tools and the modules' buttons.
-        const MOST_EXTRAS: usize = 5;
         let button = |id: &str, icon: &str, label: &str, action: ws::Action| ws::ItemAction {
             id: id.into(),
             icon: icon.into(),
@@ -288,18 +289,12 @@ impl LibrarySources {
         let viewer = &ask.viewer;
         let mut out = Vec::new();
         let attached = self.library.attached_to(viewer, id, None).await.map_err(failed)?;
-        if !self.shown(ask).no_play().await {
-            let mut extras: Vec<_> = attached.iter().filter(|a| a.link == Link::Extra).collect();
-            // Trailers first, in the order they were attached.
-            extras.sort_by_key(|a| a.extra_type != "trailer");
-            for e in extras.into_iter().take(MOST_EXTRAS) {
-                let label = match (e.extra_type.as_str(), e.label.is_empty()) {
-                    (_, false) => e.label.clone(),
-                    ("trailer", true) => "Play trailer".to_owned(),
-                    _ => e.title.clone(),
-                };
-                out.push(button(&format!("extra-{}", e.id), "movie", &label, ws::Action::play(e.id.to_string())));
-            }
+        // The trailer is offered by the header; every special feature has its row further down the page.
+        if !self.shown(ask).no_play().await
+            && let Some(e) = attached.iter().find(|a| a.link == Link::Extra && a.extra_type == "trailer")
+        {
+            let label = if e.label.is_empty() { "Play trailer".to_owned() } else { e.label.clone() };
+            out.push(button(&format!("extra-{}", e.id), "movie", &label, ws::Action::play(e.id.to_string())));
         }
         if attached.iter().any(|a| a.link == Link::Version) {
             out.push(button("versions", "collection", "Versions", ws::Action::navigate(format!("/versions/{id}"))));
@@ -358,6 +353,9 @@ impl LibrarySources {
         {
             let page = ws::Action::navigate(format!("/page/discs%2F{id}"));
             out.push(button("disc", "disc", "Where the disc is", page));
+        }
+        if viewer.is_admin() && !matches!(item.kind.as_str(), "track" | "photo") && item.id == id.to_string() {
+            out.extend(add_specials(ask, id));
         }
         if viewer.is_admin() {
             let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
@@ -875,4 +873,16 @@ fn stage_words(stage: Stage) -> String {
         Stage::Describing { done, total } => format!("Finding out about what's new: {done} of {total}."),
         Stage::Paused => "The scan is paused.".to_owned(),
     }
+}
+
+/// The way an administrator adds special features to a title. A television says to do it on a phone.
+fn add_specials(ask: &Ask, id: i64) -> Option<ws::ItemAction> {
+    let to = if ask.form_factor == "tv" { format!("/page/specials%2F{id}") } else { format!("/specials/{id}") };
+    ask.viewer.is_admin().then(|| ws::ItemAction {
+        id: "specials".into(),
+        icon: "plus".into(),
+        label: "Add special features".into(),
+        action: Some(ws::Action::navigate(to)),
+        ..ws::ItemAction::default()
+    })
 }

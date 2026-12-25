@@ -9,6 +9,7 @@ use witty_screens as ws;
 use witty_screens::catalogue::{CommandSpec, PropSpec, SourceSpec};
 
 /// What a search that found nothing says.
+const SPECIALS: &str = "Special features";
 const PHOTO_PEOPLE: &str = "People";
 const THIS_WEEK_THEN: &str = "This week in past years";
 const NOTHING_FOUND: &str = "Nothing here matches that.";
@@ -292,6 +293,13 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             ),
             source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
+            source(
+                "specials",
+                SPECIALS,
+                "video",
+                "landscape",
+                &["item", "show", "season", "library", "album", "artist", "group"],
+            ),
             source("commercials", "Commercials", "video", "landscape", &["library", "filterable"]),
             source("notesForMe", LEFT_FOR_YOU, "view", "tile", &[]),
         ],
@@ -961,6 +969,38 @@ fn title_links(page: &mut ws::Page, item: &str) {
     page.sections.insert(at, section("links", "List", props, source));
 }
 
+/// The groups of a title's special features, with what each row is called.
+const SPECIAL_ROWS: [(&str, &str); 8] = [
+    ("trailers", "Special features: trailers"),
+    ("making-of", "Special features: making of"),
+    ("interviews", "Special features: interviews"),
+    ("deleted-scenes", "Special features: deleted scenes"),
+    ("commentaries", "Special features: commentaries"),
+    ("shorts", "Special features: shorts"),
+    ("galleries", "Special features: galleries"),
+    ("other", "Special features: other"),
+];
+
+/// Adds a title's special features, a row for each group, before what is like it. A group with none isn't there.
+fn special_features(page: &mut ws::Page, of: Value) {
+    if page.sections.iter().any(|s| s.id.starts_with("specials-")) {
+        return;
+    }
+    let at = page
+        .sections
+        .iter()
+        .position(|s| matches!(s.id.as_str(), "facts" | "similar" | "more"))
+        .unwrap_or(page.sections.len());
+    let rows = SPECIAL_ROWS.map(|(group, title)| {
+        let mut source = of.clone();
+        source["type"] = format!("{}.specials", crate::SERVER).into();
+        source["group"] = group.into();
+        let props = json!({"title": title, "cardStyle": "landscape", "seeAll": "never", "empty": "hide"});
+        section(&format!("specials-{group}"), "Shelf", props, source)
+    });
+    page.sections.splice(at..at, rows);
+}
+
 /// Says under a film or a show which services have it, before what is like it. Left out when none is known.
 fn where_to_watch(page: &mut ws::Page, item: &str) {
     if shows(&page.sections, "watchOptions") {
@@ -1189,10 +1229,17 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "detail" => {
             title_links(&mut page, "$item");
             where_to_watch(&mut page, "$item");
+            special_features(&mut page, json!({"item": "$item"}));
         }
         "collections" => to_house_list(&mut page),
-        "detail-artist" => artist_rows(&mut page),
-        "detail-album" => album_rows(&mut page),
+        "detail-artist" => {
+            artist_rows(&mut page);
+            special_features(&mut page, json!({"library": "$library", "artist": "$artist"}));
+        }
+        "detail-album" => {
+            album_rows(&mut page);
+            special_features(&mut page, json!({"library": "$library", "artist": "$artist", "album": "$album"}));
+        }
         "library-audiobooks" => audiobook_tabs(&mut page),
         "search" => clearing_goes_with_the_list(&mut page),
         "activity" => what_was_done(&mut page),
@@ -1204,6 +1251,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "detail-show" => {
             title_links(&mut page, "$show");
             where_to_watch(&mut page, "$show");
+            special_features(&mut page, json!({"show": "$show", "season": "$season"}));
             opens_on_the_season(&mut page);
         }
         _ => {}

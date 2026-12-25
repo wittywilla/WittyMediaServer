@@ -159,7 +159,7 @@ async fn extras_attach_to_films_and_shows_and_a_scan_found_one_keeps_its_parent(
     assert!(w.library.attached_to(&w.admin, a, Some(Link::Version)).await.unwrap().is_empty());
     w.library.attach(kite, a, Link::Extra, "nonsense", "").await.unwrap();
     assert_eq!(w.library.attached_to(&w.admin, a, None).await.unwrap()[1].extra_type, "other");
-    // An episode may be an extra but never a version; an extra never goes to an episode.
+    // An episode may be an extra but never a version; what has extras of its own is never one.
     w.library.attach(episode, a, Link::Extra, "", "").await.unwrap();
     assert!(matches!(w.library.attach(a, episode, Link::Extra, "", "").await, Err(wms_library::Error::Invalid { .. })));
 }

@@ -42,3 +42,13 @@
   .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about > b { flex: none; font-size: var(--sdui-text-pageTitle); }
   .sdui-guide[data-split] .sdui-guide-sheet { --guide-col: min(30%, calc(15rem * var(--sdui-pt, 1))); }
 }
+
+/* Satellite's own shape, as its banner has it: thin silver bars, cells cut at an angle, large logos. */
+.sdui-guide[data-look=satellite] .sdui-guide-times { border-block: 2px solid #c3c8d0; } /* design-ok: the look's silver */
+.sdui-guide[data-look=satellite] .sdui-guide-slot:not(:focus) { clip-path: polygon(.6rem 0, 100% 0, calc(100% - .6rem) 100%, 0 100%); }
+.sdui-guide[data-look=satellite] .sdui-guide-preview { border-block-end: 2px solid #c3c8d0; } /* design-ok: the look's silver */
+.sdui-guide[data-look=satellite] .sdui-guide-channel img { block-size: 80%; max-block-size: 3rem; inline-size: auto; min-inline-size: 3.5rem; object-fit: contain; }
+
+/* What a guide has to say for itself is one small line above it, not a panel. */
+[data-sdui-section=note]:has(~ .sdui-guide, ~ * .sdui-guide) { font-size: var(--sdui-text-caption, .75rem); }
+[data-sdui-section=note]:has(~ .sdui-guide, ~ * .sdui-guide) :is(li, .sdui-row) { min-block-size: 0; padding-block: 0; background: none; border: 0; }

@@ -27,6 +27,7 @@ import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
 import { why } from './words'
 import { useTvMode } from '../tvmode/mode'
+import { useTvLook } from './tvLook'
 
 const Settings = lazy(() => import('./settings/Settings'))
 // TV mode's You tab.
@@ -122,6 +123,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
   useAccountLook()
+  useTvLook(here)
   useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.

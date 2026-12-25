@@ -18,6 +18,7 @@ import * as tv from './data'
 import { IconBack, IconDown, IconFull, IconHistory, IconInfo, IconLock, IconMore, IconMute, IconPause, IconPlay, IconTv, IconUp, IconVolume } from '../../../icons'
 import './cable.css'
 import './cable-looks.css'
+import { keepTvLook } from '../../tvLook'
 import { saveModuleSettings } from '../../api/client.generated'
 
 export type CableProps = {
@@ -140,7 +141,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   const over = on.now ? on.now.end <= now : false
   useEffect(() => {
     let live = true
-    tv.rows(http, link.module, { key }).then((g) => { if (live) { setSkew(g.now - Math.floor(Date.now() / 1000)); setRow(g.channels[0]); setTheirS(g.bannerSeconds ?? 3); setTheme(g.look ?? '') } }, () => {})
+    tv.rows(http, link.module, { key }).then((g) => { if (live) { setSkew(g.now - Math.floor(Date.now() / 1000)); setRow(g.channels[0]); setTheirS(g.bannerSeconds ?? 3); setTheme(g.look ?? ''); keepTvLook(g.look ?? '') } }, () => {})
     return () => { live = false }
   }, [http, link.module, key, over, Math.floor(tick / 4)]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -424,6 +425,8 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
     return String(s.number) === String(shown?.number) ? when : `${when} (${t('channel {number}', { number: s.number })})`
   })
   const controls = bar && (panel === 'none' || panel === 'banner')
+  // One progress line: the programme's, or in its place the seek line while paused or behind live.
+  const seeking = controls && (behind || p.paused) && p.time.duration > 0
   const style = under === null && box ? { left: box.left, top: box.top, width: box.width, height: box.height } : undefined
   useEffect(() => {
     const el = video.current
@@ -453,7 +456,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                   <p className="cb-channel">{shown?.logo ? <b>{shown.number}</b> : <span className="sr-only">{shown?.number}</span>} <bdi>{name}</bdi></p>
                   {failed ? <p className="cb-failed" role="alert">{failed}</p> : <>
                     <p className="cb-title">{on.now?.locked && <IconLock aria-label={t('Locked')} />}<bdi>{on.now ? titleOf(on.now) : loading ? t('Tuning…') : ''}</bdi>{on.now?.rating && <span className="cb-badge">{on.now.rating}</span>}{on.now?.sub && <bdi className="cb-sub">{on.now.sub}</bdi>}</p>
-                    {on.now && <p className="cb-times"><span>{clockOf(on.now.start)}</span><span className="cb-line"><span style={{ inlineSize: through(on.now, now) * 100 + '%' }} /></span><span>{clockOf(on.now.end)}</span></p>}
+                    {on.now && <p className="cb-times"><span>{clockOf(on.now.start)}</span>{seeking ? <span aria-hidden="true">–</span> : <span className="cb-line"><span style={{ inlineSize: through(on.now, now) * 100 + '%' }} /></span>}<span>{clockOf(on.now.end)}</span></p>}
                     {on.next && <p className="cb-next">{t('Next {time}: {title}', { time: clockOf(on.next.start), title: on.next.title })}</p>}
                     {link.past && <p className="cb-next">{t('From the start')}</p>}
                     {shown?.notices?.map((n) => <p key={n} className="cb-next">{n}</p>)}
@@ -476,7 +479,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
                 </div>
               </div>
             )}
-            {controls && behind && p.time.duration > 0 && <input type="range" className="ap-seek cb-seek" min={0} max={Math.round(p.time.duration)} value={Math.round(p.time.now)} aria-label={t('Seek')} onChange={(e) => p.seek(Number(e.target.value))} />}
+            {seeking && <input type="range" className="ap-seek cb-seek" min={0} max={Math.round(p.time.duration)} value={Math.round(p.time.now)} aria-label={t('Seek')} onChange={(e) => p.seek(Number(e.target.value))} />}
             {controls && (
               <div className="cb-bar" role="toolbar" aria-label={t('Channel controls')}>
                 <div className="cb-side-a">
@@ -589,13 +592,13 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {LOOKS.map(([id, name]) => <button key={id} type="button" className="cb-item cb-look" data-first={id === (theme || 'modern') || undefined} aria-pressed={id === (theme || 'modern')}
                 onFocus={() => setTrying(id)} onPointerEnter={() => setTrying(id)}
                 onClick={() => {
-                  setTheme(id); setView('main')
+                  setTheme(id); keepTvLook(id); setView('main')
                   saveModuleSettings(http, link.module, { values: { guideTheme: id } }, { scope: 'person' }).catch((e) => toast(why(e), { tone: 'danger' }))
                 }}>
                 <span className="cb-swatch" data-look={id} aria-hidden="true"><i /><i /><i /></span><span>{name}</span>
               </button>)}
-              <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
+            {view === 'looks' && <div className="cb-menu cb-looks-back"><Item label={t('Back')} onClick={() => setView('main')} /></div>}
             {view === 'settings' && <div className="cb-menu">
               <Item first label={t('Channel up and down')} value={favOnly ? t('Favourites only') : t('All channels')} onClick={() => { keep('favourites', !favOnly); setFavOnly(!favOnly) }} />
               <Item label={t('Banner stays')} value={bannerS ? t('{n} seconds', { n: bannerS }) : t('Until dismissed')} onClick={() => { const v = BANNER_CHOICES[(BANNER_CHOICES.indexOf(bannerS) + 1) % BANNER_CHOICES.length]; keep('banner', v); setBannerS(v) }} />

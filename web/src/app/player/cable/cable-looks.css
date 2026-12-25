@@ -15,8 +15,13 @@
 .cb[data-look]:not([data-look="modern"]) .cb-badge { border-color: var(--tv-line); }
 .cb[data-look]:not([data-look="modern"]) .cb-title > bdi:first-of-type { color: var(--tv-accent); }
 .cb[data-look]:not([data-look="modern"]) .cb-row[aria-current] { box-shadow: inset 4px 0 0 var(--tv-accent); }
-.cb[data-look]:not([data-look="modern"]) :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) { background: var(--tv-highlight); color: var(--tv-on-highlight); outline-color: var(--tv-highlight); }
-.cb[data-look]:not([data-look="modern"]) :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) :is(*) { color: var(--tv-on-highlight); }
+/* Each theme marks what is chosen its own way, as its guide does: classic and teletext a yellow cell, newspaper ink
+   with paper words, satellite an amber ring. Never the app's own ring. */
+.cb.cb[data-look]:not([data-look="modern"]) :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) { background: var(--tv-highlight); color: var(--tv-on-highlight); outline: 3px solid var(--tv-highlight); outline-offset: 0; }
+.cb.cb[data-look]:not([data-look="modern"]) :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) * { color: var(--tv-on-highlight); }
+.cb.cb[data-look]:not([data-look="modern"]) input[type="range"]:focus-visible { outline: 3px solid var(--tv-highlight); }
+.cb.cb[data-look="satellite"] :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) { background: var(--tv-second); color: var(--tv-text); outline: 4px solid var(--tv-accent); outline-offset: -4px; }
+.cb.cb[data-look="satellite"] :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) * { color: var(--tv-text); }
 .cb[data-look]:not([data-look="modern"]) input[type="range"] { accent-color: var(--tv-accent); }
 .cb[data-look]:not([data-look="modern"]) { --focus: var(--tv-highlight); }
 .cb[data-look="newspaper"] input[type="range"] { filter: invert(1) hue-rotate(180deg); }
@@ -24,8 +29,13 @@
 /* Classic: a boxed banner on blue, ruled. */
 .cb[data-look="classic"] :is(.cb-panel, .cb-dial) { border-width: 2px; border-radius: 6px; font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif; }
 .cb[data-look="classic"] .cb-channel { background: var(--tv-head); padding-inline: var(--sp-2); }
-/* Satellite: a near black strip under an amber rule, numbers in even figures. */
-.cb[data-look="satellite"] :is(.cb-panel, .cb-dial) { border-radius: 0; border-width: 0; border-block-start: 3px solid var(--tv-accent); }
+/* Satellite: a near black slab with cut corners between two thin silver bars, a large logo, numbers in even figures. */
+.cb[data-look="satellite"] { --tv-silver: linear-gradient(90deg, #6d727c, #e4e7ec 30%, #9aa0aa 70%, #6d727c); } /* design-ok: a theme's own colours */
+.cb[data-look="satellite"] :is(.cb-panel, .cb-dial) { border: 0; border-radius: 0; clip-path: polygon(1.75rem 0, 100% 0, 100% calc(100% - 1.75rem), calc(100% - 1.75rem) 100%, 0 100%, 0 1.75rem); background: var(--tv-silver) top / 100% 3px no-repeat, var(--tv-silver) bottom / 100% 3px no-repeat, var(--tv-panel); }
+.cb[data-look="satellite"] :is(.cb-tile, .cb-pair, .ap-pill, .cb-item, .cb-row, .cb-key, .cb-badge, .cb-line) { border-radius: 0; }
+.cb[data-look="satellite"] .cb-tile { inline-size: 9rem; block-size: 5.5rem; clip-path: polygon(1rem 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+.cb[data-look="satellite"] .cb-tile b { font-size: 2.75rem; }
+.cb[data-look="satellite"] .cb-tile img { max-inline-size: 90%; max-block-size: 90%; }
 .cb[data-look="satellite"] :is(.cb-times, .cb-clock, .cb-tile b) { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 /* Teletext: square, even letters in capitals, a blue line of names. */
 .cb[data-look="teletext"] :is(.cb-panel, .cb-dial) { border: 0; border-radius: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-transform: uppercase; }
@@ -38,9 +48,9 @@
 .cb[data-look="newspaper"] :is(.cb-tile, .cb-pair, .ap-pill, .cb-item, .cb-row, .cb-key) { border-radius: 0; }
 
 /* The Look list: each theme as a small drawn picture of its banner. */
-.cb-looks { flex-wrap: wrap; }
 .cb-look { display: grid; gap: 0.3rem; justify-items: center; }
-.cb-look[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--tv-accent, var(--accent)); }
+.cb-look[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--tv-accent, var(--accent)); }
+.cb-look[aria-pressed="true"] > span:last-child::before { content: "\2713" / ""; margin-inline-end: 0.35em; font-weight: 800; }
 .cb-swatch { display: grid; grid-template-columns: 1.4rem 1fr; grid-template-rows: auto auto 1fr; gap: 3px; inline-size: 6rem; block-size: 3.4rem; padding: 5px; background: var(--tv-panel); border: 1px solid var(--tv-line); }
 .cb-swatch i { display: block; block-size: 5px; }
 .cb-swatch i:nth-child(1) { grid-row: span 2; block-size: 100%; background: var(--tv-second); }
@@ -49,3 +59,7 @@
 .cb-swatch[data-look="newspaper"] { border-block-start: 4px double var(--tv-line); }
 .cb-swatch[data-look="satellite"] { border-block-start: 3px solid var(--tv-accent); }
 .cb-swatch[data-look="classic"] { border-width: 2px; border-radius: 5px; }
+
+/* Read from three metres: no words of the mini guide or Info under 24 px (the box is drawn 1.35 times). */
+.cb-tv :is(.cb-mini, .cb-info) :is(.cb-head, .cb-head span, .cb-row, .cb-row b, .cb-row bdi, .cb-row small, .cb-channel, p, .cb-next, .ap-pill) { font-size: max(1.125rem, 1em); }
+.cb-looks-back > .cb-item { grid-column: 1 / -1; text-align: center; }

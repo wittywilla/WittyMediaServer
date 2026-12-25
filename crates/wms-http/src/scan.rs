@@ -119,6 +119,8 @@ pub(crate) struct Shared {
     offline: Arc<crate::offline::Offline>,
     /// Whether people are being served; set by the server once it knows (LIB-009).
     busy: Arc<OnceLock<Busy>>,
+    /// Whether batches run one at a time, once the server says.
+    alone: Arc<OnceLock<Busy>>,
     /// The installed modules, once the server gives them: some scan kinds of library.
     modules: Arc<OnceLock<wms_modules::Modules>>,
     /// Where people are told things, once the server gives it.
@@ -660,13 +662,13 @@ impl ScanHooks for Describing {
         }
     }
 
-    async fn pictures(&self, library: i64, _items: Vec<i64>) {
+    async fn pictures(&self, library: i64, items: Vec<i64>) {
         let Ok(sources) =
             self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
         else {
             return;
         };
-        if let Err(error) = self.0.library.make_posters(library, &sources, self.0.ffmpeg.clone()).await {
+        if let Err(error) = self.0.library.make_posters_of(library, items, &sources, self.0.ffmpeg.clone()).await {
             tracing::warn!(library, %error, "posters couldn't be made");
         }
     }
@@ -765,7 +767,7 @@ pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// What looks after the libraries' files.
 pub struct Scan {
-    /// Scans, one library at a time.
+    /// Scans: one library listed at a time, then read and described in turns.
     pub scanner: Scanner,
     /// Watches the libraries' folders, and scans what changes (LIB-008).
     pub watch: wms_library::Watch,
@@ -816,6 +818,7 @@ impl Scan {
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
+        let alone: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let modules = Arc::new(OnceLock::new());
         let scanners = crate::scan_modules::ModuleScans::new(core.clone(), Arc::clone(&modules));
         let mut online = wms_library::Online::new(Arc::clone(&fetch), images.clone());
@@ -833,6 +836,7 @@ impl Scan {
             pictures: Arc::clone(&pictures),
             offline: Arc::clone(&offline),
             busy: Arc::clone(&busy),
+            alone: Arc::clone(&alone),
             modules,
             notes: OnceLock::new(),
             work: Work::default(),
@@ -846,6 +850,7 @@ impl Scan {
         let config = ScanConfig {
             tools,
             busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+            alone: Arc::new(move || alone.get().is_some_and(|alone| alone())),
             modules: Some(Arc::new(scanners)),
             ended: Arc::new({
                 let shared = Arc::downgrade(&shared);
@@ -879,6 +884,11 @@ impl Scan {
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
     pub fn give_busy(&self, busy: Busy) {
         let _ = self.shared.busy.set(busy);
+    }
+
+    /// Says how to tell that batches are to run one at a time. The first answer stays.
+    pub fn give_alone(&self, alone: Busy) {
+        let _ = self.shared.alone.set(alone);
     }
 
     /// Says where people are told of new episodes and of scans that failed. The first one given stays.
@@ -1081,6 +1091,11 @@ impl wms_library_screens::Scanning for Scans {
 
     fn waits_for_module(&self, kind: wms_core::LibraryKind) -> wms_screens::BoxFuture<'_, bool> {
         Box::pin(self.0.scanner.waits_for_module(kind))
+    }
+
+    fn opened(&self, library: i64) -> Option<wms_library::Stage> {
+        self.0.scanner.opened(library);
+        self.0.scanner.stage(library)
     }
 }
 

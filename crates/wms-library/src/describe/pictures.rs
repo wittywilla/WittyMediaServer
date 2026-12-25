@@ -402,6 +402,17 @@ impl Library {
     /// (a title card isn't a still), as the first server did after a scan. A person's choice, a service's picture and one beside the media are never replaced.
     /// `ffmpeg` runs FFmpeg for frames; without it a frame can't be taken and the title is left for the next time.
     pub async fn make_posters(&self, library: i64, s: &Sources, ffmpeg: Option<Ffmpeg>) -> Result<PosterReport, Error> {
+        self.make_posters_of(library, Vec::new(), s, ffmpeg).await
+    }
+
+    /// The same for these titles only; none named is all of them.
+    pub async fn make_posters_of(
+        &self,
+        library: i64,
+        only: Vec<i64>,
+        s: &Sources,
+        ffmpeg: Option<Ffmpeg>,
+    ) -> Result<PosterReport, Error> {
         type Row = (i64, String, Option<i64>, Option<i64>, String, bool, String);
         let rows: Vec<Row> = self
             .db
@@ -413,12 +424,12 @@ impl Library {
                         coalesce((SELECT location FROM item_pictures b WHERE b.item_id = i.id
                                   AND b.role = 'backdrop'), '')
                      FROM items i WHERE i.library_id = ?1 AND i.kind IN ('movie', 'video', 'show', 'episode')
-                       AND i.missing = 0
+                       AND i.missing = 0 AND (?2 = '[]' OR i.id IN (SELECT value FROM json_each(?2)))
                        AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = i.id
                                        AND p.role = CASE WHEN i.kind = 'episode' THEN 'thumbnail' ELSE 'poster' END)",
                 )?;
                 let rows = stmt
-                    .query_map([library], |r| {
+                    .query_map(params![library, serde_json::json!(only).to_string()], |r| {
                         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
                     })?
                     .collect::<Result<Vec<Row>, _>>()?;

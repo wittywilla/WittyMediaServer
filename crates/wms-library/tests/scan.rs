@@ -16,7 +16,7 @@ use wms_core::{AgeLimit, Core, Feature, KindAges, LibraryDraft, LibraryKind, Lim
 use wms_db::Db;
 use wms_library::{
     Boxed, HealthQuery, ItemKind, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode,
-    ScanModules, ScanNotes, Scanner, Started, State,
+    ScanModules, ScanNotes, Scanner, Stage, Started, State,
 };
 use wms_media::{Locate, Tools};
 
@@ -3248,4 +3248,98 @@ async fn a_file_that_cant_be_read_is_listed_with_the_reason_until_it_can() {
     film(&tools, "matroska", &films.join("Bad Day.mkv"));
     scan(&s, id, ScanMode::Changes).await;
     assert_eq!(unread(&w).await.iter().map(|r| r.0.clone()).collect::<Vec<_>>(), ["Noise"]);
+}
+
+/// Describing that stays busy until it is let through.
+struct Slow(Arc<tokio::sync::Semaphore>, Arc<Mutex<Vec<i64>>>);
+
+impl ScanHooks for Slow {
+    async fn describe(&self, _library: i64, items: Vec<i64>, _full: bool) {
+        self.1.lock().unwrap().extend(items);
+        drop(self.0.acquire().await);
+    }
+}
+
+#[track_caller]
+fn here() -> u32 {
+    std::panic::Location::caller().line()
+}
+
+async fn until(at: u32, what: impl AsyncFn() -> bool) {
+    for _ in 0..1500 {
+        if what().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("line {at} never happened");
+}
+
+async fn films(w: &World, name: &str, count: usize) -> i64 {
+    let dir = w.folder(name);
+    for word in ["Kettle", "Lantern", "Meadow"].iter().take(count) {
+        big(&dir.join(format!("{name} {word} (2001).mkv")), 6 * 1024 * 1024);
+    }
+    w.add(LibraryKind::Movies, &[&dir]).await
+}
+
+async fn count(w: &World, library: i64) -> usize {
+    let q = Query { library: Some(library), ..Query::default() };
+    w.library.items(&w.admin, q).await.unwrap().items.len()
+}
+
+#[tokio::test]
+async fn every_library_shows_its_titles_before_any_is_described_and_a_waiting_one_can_be_steered() {
+    let w = world().await;
+    let (first, second) = (films(&w, "Amber", 2).await, films(&w, "Birch", 2).await);
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let cfg = ScanConfig { alone: Arc::new(|| true), ..ScanConfig::default() };
+    let s = Scanner::new(w.library.clone(), Slow(Arc::clone(&gate), Arc::default()), cfg);
+    s.start(first, ScanMode::Changes).await.unwrap();
+    until(here(), async || matches!(s.stage(first), Some(Stage::Describing { .. }))).await;
+    s.start(second, ScanMode::Changes).await.unwrap();
+    until(here(), async || count(&w, second).await == 2).await;
+    // A person whose limit hides unrated titles sees none of those still to be looked up.
+    let limits = Limits { ages: Some(AgeLimit { age: 12, unrated: false }), ..Limits::default() };
+    let child = profile(&w, "Child", limits).await;
+    let q = Query { library: Some(second), ..Query::default() };
+    assert!(w.library.items(&child, q).await.unwrap().items.is_empty());
+    assert!(s.pause(second));
+    until(here(), async || s.status(second).state == State::Paused).await;
+    assert_eq!(s.stage(second), Some(Stage::Paused));
+    assert!(s.cancel(second));
+    until(here(), async || !s.running(second)).await;
+    assert!(s.running(first), "the first is still being described");
+    assert_eq!(count(&w, second).await, 2, "what was listed is kept");
+    gate.add_permits(100);
+    wait(&s, first).await;
+}
+
+#[tokio::test]
+async fn a_restart_between_listing_and_reading_reads_and_describes_what_is_left() {
+    let Some(tools) = tools().await else { return };
+    let w = world().await;
+    let busy = films(&w, "Amber", 1).await;
+    let dir = w.folder("Birch");
+    clip(&tools, &dir.join("Orchard (2002).mkv"), 2, None).unwrap();
+    let second = w.add(LibraryKind::Videos, &[&dir]).await;
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let cfg = ScanConfig { tools: Some(tools), alone: Arc::new(|| true), ..ScanConfig::default() };
+    let s = Scanner::new(w.library.clone(), Slow(Arc::clone(&gate), Arc::default()), cfg.clone());
+    s.start(busy, ScanMode::Changes).await.unwrap();
+    until(here(), async || matches!(s.stage(busy), Some(Stage::Describing { .. }))).await;
+    s.start(second, ScanMode::Changes).await.unwrap();
+    until(here(), async || count(&w, second).await == 1).await;
+    const READ: &str = "SELECT count(*) FROM media_files WHERE read_at > 0 AND path LIKE '%Orchard%'";
+    assert_eq!(w.rows(READ).await[0][0], "0", "nothing is read while another library has the only turn");
+    s.stopping();
+    gate.add_permits(100);
+    until(here(), async || !s.running(busy) && !s.running(second)).await;
+
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let s = Scanner::new(w.library.clone(), Slow(gate, Arc::clone(&told)), cfg);
+    s.resume_unfinished().await.unwrap();
+    wait(&s, second).await;
+    assert_eq!(w.rows(READ).await[0][0], "1");
+    assert!(!told.lock().unwrap().is_empty(), "it is described after the restart");
 }

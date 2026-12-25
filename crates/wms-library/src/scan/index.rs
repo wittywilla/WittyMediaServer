@@ -225,7 +225,9 @@ impl Runner {
 
     /// Reads a window of files with ffprobe, a few at once; a probe that takes too long is given up (LIB-013).
     pub(crate) async fn probe_window(&mut self, paths: Vec<PathBuf>) -> Vec<Option<MediaInfo>> {
-        let Some(tools) = self.inner.cfg.tools.clone() else { return vec![None; paths.len()] };
+        let Some(tools) = self.inner.cfg.tools.clone().filter(|_| !self.listing) else {
+            return vec![None; paths.len()];
+        };
         let (timeout, count) = (self.inner.cfg.probe_timeout, paths.len());
         let done = read_ahead(paths, self.lookahead, move |path| {
             let tools = tools.clone();
@@ -345,10 +347,15 @@ impl Runner {
 
     /// Counts what a save added and changed, and tells those listening in one go.
     pub(crate) async fn took_in(&mut self, saved: Vec<Saved>) {
-        self.found += saved.len() as u64;
+        let second = self.second;
+        self.found += saved.iter().filter(|s| !second || s.is_new).count() as u64;
+        if self.listing {
+            self.fresh.extend(saved.iter().filter(|s| s.is_new).map(|s| s.id));
+        }
         // Counted whether anyone listens or not: people are told of new episodes by it.
         self.counted[0] += saved.iter().filter(|s| s.is_new).count() as u64;
-        self.counted[1] += saved.iter().filter(|s| !s.is_new && s.changed).count() as u64;
+        let fresh = &self.fresh;
+        self.counted[1] += saved.iter().filter(|s| !s.is_new && s.changed && !fresh.contains(&s.id)).count() as u64;
         let library = self.library;
         if self.inner.library.listened_to() {
             let lib = self.inner.library.clone();

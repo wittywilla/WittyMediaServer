@@ -8,6 +8,7 @@
 
 import { useNearCards } from './longGrid'
 import { fitted } from './pictureWidth'
+import { createPortal } from 'react-dom'
 import { createContext, Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestPlay } from '../../app/music/request'
@@ -15,7 +16,7 @@ import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconBell, IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRadio, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconBell, IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Menu, type MenuEntry } from '../../ui/Menu'
@@ -1298,17 +1299,22 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
     else void page.act(a, menu.song)
   }
+  // Like all stands in the header beside Play and Shuffle, where the page has one.
+  const [beside, setBeside] = useState<Element | null>(null)
+  useLayoutEffect(() => { setBeside(document.querySelector('.sdui-detail-more, .sdui-detail-beside')) })
+  const likeWord = allLiked ? t('Unlike all') : t('Like all')
+  const heartIcon = <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={allLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2"><path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" /></svg>
+  const heart = album && tools?.liked ? (beside
+    ? <button type="button" className="sdui-action" aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}><span className="sdui-action-icon">{heartIcon}</span><span className="sdui-action-label">{likeWord}</span></button>
+    : <IconButton size="sm" className="tl-tool" label={likeWord} aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>{heartIcon}</IconButton>) : null
   return (
     <section className="sdui-tracks" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={view.id}>
       <StateLine view={view} />
-      {(own || (album && tools)) && <div className="actions tl-tools">
+      {beside && heart && createPortal(heart, beside)}
+      {(own || (!beside && heart)) && <div className="actions tl-tools">
         {own && first && <button type="button" className="btn sm primary" onClick={() => void page.act(first.node.action, first)}>{t('Play')}</button>}
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
-        {album && music && tools?.playNext && head?.itemId && <button type="button" className="btn sm" onClick={() => tools.playNext!(head.itemId!)}>{t('Play next')}</button>}
-        {album && tools?.liked && <IconButton size="sm" className="tl-tool" label={allLiked ? t('Unlike all') : t('Like all')} aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>
-          <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={allLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2"><path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" /></svg>
-        </IconButton>}
-        {album && tools && music && <IconButton size="sm" className="tl-tool" label={t('Station')} onClick={() => tools.station(ids[0])}><IconRadio /></IconButton>}
+        {!beside && heart}
       </div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}

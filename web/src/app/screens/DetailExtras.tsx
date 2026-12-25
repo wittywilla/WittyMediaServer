@@ -90,15 +90,17 @@ function Below({ header }: { header: Props['header'] }) {
   const item = found?.item
   const above = found?.above ?? []
   const library = list?.find((l) => l.id === item?.libraryId)
+  // An album or a song keeps no line to its library: its More menu goes there.
+  const trail = item?.kind === 'album' || item?.kind === 'track' ? undefined : library
   const show = above.find((a) => a.kind === 'show')
   const season = above.find((a) => a.kind === 'season')
   const up = (i: Item) => (i.kind === 'show' ? '/show/' + encodeURIComponent(i.id) : '/item/' + encodeURIComponent(i.id))
   return (
     <div ref={here} className="screen-way">
-      {item && (library || above.length > 0) && (
+      {item && (trail || show || season) && (
         <nav className="screen-trail" aria-label={t('Where this is')}>
-          {library && <span className="screen-way-label">{t('Library')}</span>}
-          {library && <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link>}
+          {trail && <span className="screen-way-label">{t('Library')}</span>}
+          {trail && <Link to={'/library/' + encodeURIComponent(trail.id)}><bdi>{trail.name}</bdi></Link>}
           {show && <Link to={up(show)}><bdi>{show.title}</bdi></Link>}
           {season && <Link to={show ? up(show) + '?season=' + (season.index ?? 0) : up(season)}>{season.index === 0 ? t('Specials') : t('Season {number}', { number: season.index ?? 0 })}</Link>}
           {item.kind === 'episode' && item.index !== undefined && <span>{t('Episode {number}', { number: item.index })}</span>}

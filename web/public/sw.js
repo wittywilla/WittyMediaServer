@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The service worker: Web Push only. It shows the server's messages (NotificationPush, api/client/notifications.yaml) as
-// the system's notices and passes presses on to the app. It keeps and serves no files.
+// The service worker: Web Push and the no-network page. It shows the server's messages (NotificationPush,
+// api/client/notifications.yaml) as the system's notices and passes presses on to the app. The only thing it keeps or
+// serves is the page the app wrote for when the server can't be reached (src/app/offlinePage.ts).
 
 const API = '/api/v2/me/notifications'
 const LATER_MIN = 60
@@ -13,6 +14,17 @@ const call = (method, path, body) => fetch(API + path, {
 const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
 
 self.addEventListener('install', () => self.skipWaiting())
+
+// A page that can't be fetched at all says so in the app's own words instead of the browser's. Everything else goes
+// to the network untouched.
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return
+  event.respondWith(fetch(event.request).catch(async (error) => {
+    const kept = await caches.match('/offline.html', { cacheName: 'wms-offline' })
+    if (kept) return kept
+    throw error
+  }))
+})
 
 self.addEventListener('push', (event) => event.waitUntil((async () => {
   let message = null

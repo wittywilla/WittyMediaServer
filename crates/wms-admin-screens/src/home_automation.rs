@@ -64,25 +64,19 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         ));
         s.push(row("tools", buttons));
     }
-    s.push(list("told", "What your hub is told", "server.homeAutomationTold", json!({}), ""));
+    s.push(heading("told-heading", "What your hub is told"));
+    s.push(markdown(
+        "told",
+        "- **What happened:** started, paused, resumed or stopped, and when (event, at).\n\
+         - **On which device:** its name, so that only the living room's lights change (device).\n\
+         - **Picture or sound:** so that a song can leave the lights alone (media).\n\
+         - **That it came from here:** each call is signed with your secret, in the header X-WittyMediaServer-Signature.\n\n\
+         The title and the person aren't sent.",
+    ));
     document(ID, TITLE, "home", s)
 }
 
-pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Result<Listing, Fault> {
-    if kind == "server.homeAutomationTold" {
-        return Ok(vec![
-            item("event", "What happened", "Started, paused, resumed or stopped, and when (event, at)"),
-            item("device", "On which device", "Its name, so that only the living room's lights change (device)"),
-            item("media", "Picture or sound", "So that a song can leave the lights alone (media)"),
-            item(
-                "signature",
-                "That it came from here",
-                "Each call is signed with your secret, in the header X-WittyMediaServer-Signature",
-            ),
-            item("private", "Never the title or the person", "Your hub isn't told what is played or who plays it"),
-        ]
-        .into());
-    }
+pub(crate) async fn items(backend: &dyn Backend, ask: &Ask) -> Result<Listing, Fault> {
     let now: HomeAutomation = get(backend, &ask.viewer, Read::HomeAutomation).await?;
     let secret = if now.secret_set {
         "A secret is set. Type a new one to change it."

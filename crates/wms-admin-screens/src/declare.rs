@@ -319,7 +319,6 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.notifyChoices", "What an administrator hears about", &[]),
     ("server.notifyRecent", "An administrator's notifications", &[]),
     ("server.homeAutomation", "The hub in the house", &[]),
-    ("server.homeAutomationTold", "What the hub is told", &[]),
     ("server.youTasksNow", "What the server is doing, as you may see it", &[]),
     ("server.youTasksPast", "What the server did, as you may see it", &[]),
     ("server.youLookChoose", "Your look and theme", &[]),

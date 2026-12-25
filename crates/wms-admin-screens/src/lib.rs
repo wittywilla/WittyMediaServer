@@ -238,7 +238,7 @@ impl Source for Admin {
                 k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {
                     connect::items(backend, ask, k, source).await
                 }
-                k if k.starts_with("server.homeAutomation") => home_automation::items(backend, ask, k).await,
+                "server.homeAutomation" => home_automation::items(backend, ask).await,
                 k if k.starts_with("server.notify") => notifications::items(backend, ask, k, source).await,
                 _ => return Err(SourceError::NotFound),
             };

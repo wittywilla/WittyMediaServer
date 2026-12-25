@@ -211,7 +211,7 @@ impl LibrarySources {
     }
 
     /// An album for its page: as long as its songs together, and played from the first.
-    pub(crate) async fn album(&self, ask: &Ask, found: wms_library::Item) -> Result<Item, SourceError> {
+    async fn album(&self, ask: &Ask, found: wms_library::Item) -> Result<Item, SourceError> {
         let (viewer, id, found_library) = (&ask.viewer, found.id, found.library_id);
         let songs = wms_library::Browse {
             parent: Some(id),
@@ -661,13 +661,6 @@ impl LibrarySources {
         })
     }
 
-    /// Whether a music library has a song this person may play now.
-    async fn has_songs(&self, ask: &Ask, library: i64) -> bool {
-        let one = wms_library::SongQuery { library: Some(library), limit: Some(1), ..Default::default() };
-        !self.shown(ask).no_play().await
-            && self.library.songs(&ask.viewer, one).await.is_ok_and(|found| !found.rows.is_empty())
-    }
-
     /// Whether there is a music video this person can open for a music library.
     async fn has_music_videos(&self, ask: &Ask, library: i64) -> bool {
         let mut props = ws::Props::new();
@@ -836,9 +829,6 @@ impl Titles for LibrarySources {
                         _ => {}
                     },
                     Some("music") => {
-                        if self.has_songs(ask, library).await {
-                            flags.push(wms_screens::HAS_SONGS);
-                        }
                         if self.has_music_videos(ask, library).await {
                             flags.push("hasMusicVideos");
                         }

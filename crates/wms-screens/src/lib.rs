@@ -67,8 +67,6 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub const MENU_PAGE: &str = ":menu";
 /// The flag of a library that waits for a module that isn't there or is turned off.
 pub const WAITS_FOR_MODULE: &str = "waitsForModule";
-/// The flag of a music library with something this person may play now.
-pub const HAS_SONGS: &str = "hasSongs";
 /// The flag of a library's page when what is in the library is kept off the menus: commercials.
 pub const KEPT_OFF_MENUS: &str = "keptOffMenus";
 /// The flag of such a library's page when nothing has been found in its folders yet.
@@ -764,9 +762,6 @@ impl Screens {
         } else {
             Vec::new()
         };
-        if page.id == "library-music" && setup.flags.contains(&HAS_SONGS) {
-            builtin::plays_everything(&mut page);
-        }
         // Arrangements go through the API's own route.
         let url = format!("/api/v2/screens/{id}/personal");
         self.rendering(ask, setup, move |ctx, words| {

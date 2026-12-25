@@ -241,6 +241,17 @@ impl App {
             }
             "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
             "note.send" | "note.dismiss" => self.note_command(viewer, op, &said).await,
+            "disc.keep" => {
+                let item = number(&said.title()?)?;
+                let (place, to) = (said.text("place"), said.text("lentTo"));
+                let kept = self.library.keep_disc_place(viewer, item, &place, &to).await;
+                at_control(
+                    kept.map_err(super::library_problem),
+                    &[("place", "place"), ("lentTo", "lentTo")],
+                    |()| json!({"refresh": true, "message": "Saved", "tone": "success"}),
+                )
+            }
+            "morning.keep" => self.morning_command(viewer, &said).await,
             "song.like" | "song.unlike" => {
                 let value = i32::from(op == "song.like");
                 self.set_reaction(me, said.title()?, checked(Reaction { value })?).await?;
@@ -653,6 +664,48 @@ impl App {
     }
 
     /// A title left for someone, and taking one off one's own Home. The library checks who may.
+    /// Keeps what a person is woken with, as the form of the morning music page says it.
+    async fn morning_command(&self, viewer: &Viewer, said: &Said<'_>) -> Result<Value, Problem> {
+        use wms_library_screens::Players;
+        let kept = self.library.morning(viewer).await.map_err(super::library_problem)?;
+        let at = said.text("at");
+        let at = at.split_once(':').and_then(|(h, m)| {
+            let (h, m) = (h.parse::<i64>().ok()?, m.get(..2)?.parse::<i64>().ok()?);
+            ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
+        });
+        let Some(at) = at else { return Ok(json!({"errors": {"at": "Choose a time."}})) };
+        let device = said.text("device");
+        // Only a device of this person's own, or the one that was picked before.
+        let open = self.together.clone().map(super::SignedInPlayers).map(|p| p.players(viewer.account.id));
+        let name = match open.unwrap_or_default().into_iter().find(|(id, _)| *id == device) {
+            Some((_, name)) => name,
+            None if device == kept.device => kept.device_name.clone(),
+            None => return Ok(json!({"errors": {"device": "Choose a device."}})),
+        };
+        let whole =
+            |key: &str, usual: i64| said.params.get(key).and_then(Value::as_f64).map_or(usual, |n| n.round() as i64);
+        let new = wms_library::Morning {
+            on: said.params.get("on").and_then(Value::as_bool).unwrap_or(false),
+            at,
+            days: wms_library::MorningDays::named(&said.text("days")).unwrap_or(kept.days),
+            device,
+            device_name: name,
+            play: said.text("play"),
+            loud: whole("loud", kept.loud),
+            grows: whole("grows", kept.grows),
+        };
+        let on = new.on;
+        let saved = self.library.keep_morning(viewer, new, jiff::ZonedDateTime::now().datetime()).await;
+        at_control(
+            saved.map_err(super::library_problem),
+            &[("at", "at"), ("device", "device"), ("play", "play"), ("loud", "loud")],
+            |()| {
+                let message = if on { "Your music will wake you" } else { "Saved. It is off" };
+                json!({"refresh": true, "message": message, "tone": "success"})
+            },
+        )
+    }
+
     async fn note_command(&self, viewer: &Viewer, op: &str, said: &Said<'_>) -> Result<Value, Problem> {
         if op == "note.dismiss" {
             self.library.dismiss_note(viewer, number(said.item)?).await.map_err(super::library_problem)?;

@@ -129,7 +129,7 @@ fn launched(program: &Path, args: &[OsString], low: bool, memory: u64) -> std::i
                 Some(p) => serde_json::to_string(p).map_err(std::io::Error::other)?,
                 None => child_shim::NO_BOX.to_owned(),
             };
-            let exe = std::env::current_exe()?;
+            let exe = wms_sandbox::own_program()?;
             let nice = if low { LOW_NICE } else { 0 };
             let args = child_shim::shim_args(std::process::id(), nice, &policy, program, args);
             return Ok((exe.into_os_string(), args));

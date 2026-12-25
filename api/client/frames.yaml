@@ -16,6 +16,7 @@ paths:
         - { name: itemId, in: path, required: true, schema: { type: string } }
         - { name: at, in: query, required: true, schema: { type: number } }
         - { name: width, in: query, required: false, schema: { type: integer, format: int32 } }
+        - { name: w, in: query, required: false, schema: { type: integer, format: int32 }, description: 'As width: a page asks for each of its pictures by this name.' }
       responses:
         '200':
           description: The frame.

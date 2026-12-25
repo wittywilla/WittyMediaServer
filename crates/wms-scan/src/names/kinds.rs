@@ -300,10 +300,17 @@ pub fn is_sample_name(name: &str) -> bool {
 }
 
 /// Whether a video file is a sample that a library of this kind leaves out (LIB-016): in movies,
-/// discs, shows and anime libraries a name starting "sample" or a size under 5 MB. Plain video
-/// libraries and commercials keep small files.
-pub fn is_sample(kind: LibraryKind, name: &str, size: u64) -> bool {
-    kind.info().skip_samples && (is_sample_name(name) || size < SAMPLE_BYTES)
+/// discs, shows and anime libraries a name starting "sample" or a size under 5 MB. A trailer or
+/// another extra, by its folder or its name, may be that small. Plain video libraries and
+/// commercials keep small files. `dirs` are the folders above it, from the library on.
+pub fn is_sample(kind: LibraryKind, dirs: &[&str], name: &str, size: u64) -> bool {
+    kind.info().skip_samples
+        && (is_sample_name(name)
+            || (size < SAMPLE_BYTES
+                && (size == 0
+                    || dirs.iter().any(|d| is_sample_name(d))
+                    || super::extras::extra_from_path(dirs, name)
+                        .is_none_or(|e| e.owner_name.is_some() && e.kind == super::extras::ExtraType::Other))))
 }
 
 /// What a file is, from its name alone.
@@ -610,12 +617,16 @@ mod tests {
     #[test]
     fn samples_are_left_out_of_film_libraries_only() {
         for kind in [LibraryKind::Movies, LibraryKind::Discs, LibraryKind::Shows, LibraryKind::Anime] {
-            assert!(is_sample(kind, "Sample-film.mkv", 900 << 20), "{kind:?}");
-            assert!(is_sample(kind, "film.mkv", 1 << 20));
-            assert!(!is_sample(kind, "film.mkv", 5 << 20));
+            assert!(is_sample(kind, &[], "Sample-film.mkv", 900 << 20), "{kind:?}");
+            assert!(is_sample(kind, &[], "film.mkv", 1 << 20));
+            assert!(!is_sample(kind, &["Film", "Trailers"], "teaser.mkv", 1 << 20));
+            assert!(!is_sample(kind, &["Film"], "Film-trailer.mkv", 1 << 20));
+            assert!(is_sample(kind, &["Film", "Sample"], "film.mkv", 1 << 20));
+            assert!(is_sample(kind, &["Film"], "Film-sample.mkv", 1 << 20));
+            assert!(!is_sample(kind, &[], "film.mkv", 5 << 20));
         }
-        assert!(!is_sample(LibraryKind::Videos, "sample.mkv", 10), "plain videos keep small files");
-        assert!(!is_sample(LibraryKind::Commercials, "ad.mp4", 100), "a commercials library keeps small files");
+        assert!(!is_sample(LibraryKind::Videos, &[], "sample.mkv", 10), "plain videos keep small files");
+        assert!(!is_sample(LibraryKind::Commercials, &[], "ad.mp4", 100), "a commercials library keeps small files");
         assert!(!is_sample_name("Samsung.mkv") && is_sample_name("SAMPLE.mkv"));
     }
 

@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "Останнє скидання не відбулося, і нічого не змінено: {error}",
   "The last restore": "Останнє відновлення",
   "The last restore didn’t work": "Останнє відновлення не вдалося",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "Список бібліотек і все, що відомо про їхній вміст: прогрес переглядів, обране, оцінки, плейлисти, колекції й нотатки.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "Список бібліотек і все, що відомо про їхній вміст: прогрес переглядів, обране, оцінки, плейлисти, колекції й нотатки.",
   "The outside address": "Зовнішня адреса",
   "The parents’ PIN is set": "PIN батьків задано",
   "The port this server answers on at home": "Порт, на якому цей сервер відповідає вдома",

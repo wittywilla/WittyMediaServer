@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "การรีเซ็ตครั้งล่าสุดไม่ได้เกิดขึ้น และไม่มีการเปลี่ยนแปลงใดๆ: {error}",
   "The last restore": "การกู้คืนครั้งล่าสุด",
   "The last restore didn’t work": "การกู้คืนครั้งล่าสุดไม่สำเร็จ",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "รายการคลังสื่อ และทุกสิ่งที่รู้เกี่ยวกับเนื้อหาในนั้น: ความคืบหน้าการรับชม รายการโปรด คะแนน เพลย์ลิสต์ คอลเลกชัน และบันทึก",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "รายการคลังสื่อ และทุกสิ่งที่รู้เกี่ยวกับเนื้อหาในนั้น: ความคืบหน้าการรับชม รายการโปรด คะแนน เพลย์ลิสต์ คอลเลกชัน และบันทึก",
   "The outside address": "ที่อยู่ภายนอก",
   "The parents’ PIN is set": "ตั้ง PIN ของผู้ปกครองแล้ว",
   "The port this server answers on at home": "พอร์ตที่เซิร์ฟเวอร์นี้ใช้ตอบสนองภายในบ้าน",

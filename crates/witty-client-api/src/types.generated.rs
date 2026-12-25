@@ -4952,6 +4952,96 @@ impl Validate for PortCheck {
     }
 }
 
+/// `CollectionFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionFile {
+    /// `format`
+    pub format: CollectionFormat,
+    /// `name`
+    pub name: String,
+    /// `description`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// In their order. Only what tells a title is filled in, never what anybody watched.
+    pub titles: Vec<HistoryTitle>,
+}
+
+impl Validate for CollectionFile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.format;
+        v.validate(&format!("{at}/format"))?;
+
+        let v = &self.name;
+        check::length(v, None, Some(200), &format!("{at}/name"))?;
+
+        if let Some(v) = &self.description {
+            check::length(v, None, Some(4000), &format!("{at}/description"))?;
+        }
+        let v = &self.titles;
+        check::count(v.len(), None, Some(2000), &format!("{at}/titles"))?;
+        {
+            let at = &format!("{at}/titles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What the file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CollectionFormat {
+    /// `witty-list-1`
+    #[serde(rename = "witty-list-1")]
+    WittyList1,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl CollectionFormat {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WittyList1 => "witty-list-1",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for CollectionFormat {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of witty-list-1")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `CollectionRead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionRead {
+    /// `collection`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<Collection>,
+    /// `read`
+    pub read: HistoryRead,
+}
+
+impl Validate for CollectionRead {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.collection {
+            v.validate(&format!("{at}/collection"))?;
+        }
+        let v = &self.read;
+        v.validate(&format!("{at}/read"))?;
+
+        Ok(())
+    }
+}
+
 /// `CollectionKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CollectionKind {
@@ -16780,6 +16870,10 @@ pub struct MyLimits {
     /// `screenTime`
     #[serde(rename = "screenTime")]
     pub screen_time: ScreenTime,
+    /// `timeAsked`
+    #[serde(rename = "timeAsked")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_asked: Option<TimeAsked>,
     /// `stream`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<MyStreamCap>,
@@ -16811,9 +16905,32 @@ impl Validate for MyLimits {
         let v = &self.screen_time;
         v.validate(&format!("{at}/screenTime"))?;
 
+        if let Some(v) = &self.time_asked {
+            v.validate(&format!("{at}/timeAsked"))?;
+        }
         if let Some(v) = &self.stream {
             v.validate(&format!("{at}/stream"))?;
         }
+        Ok(())
+    }
+}
+
+/// A request for more screen time today.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeAsked {
+    /// How many minutes more were asked for.
+    pub minutes: i32,
+    /// `askedAt`
+    #[serde(rename = "askedAt")]
+    pub asked_at: String,
+    /// The answer: how many minutes were given, 0 for no. Left out while nobody has answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given: Option<i32>,
+}
+
+impl Validate for TimeAsked {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -20760,140 +20877,7 @@ impl Validate for MusicSongList {
     }
 }
 
-/// `MusicDetails`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MusicDetails {
-    /// song, album or artist.
-    pub kind: String,
-    /// `ids`
-    pub ids: Vec<String>,
-    /// How many songs a change reaches.
-    pub songs: i32,
-    /// Empty for several songs.
-    pub name: String,
-    /// `artist`
-    pub artist: String,
-    /// `libraryId`
-    #[serde(rename = "libraryId")]
-    pub library_id: String,
-    /// The address of the picture it has. Missing without one, and for songs whose pictures differ.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub picture: Option<String>,
-    /// An administrator chose the picture.
-    #[serde(rename = "pictureYours")]
-    pub picture_yours: bool,
-    /// `fields`
-    pub fields: Vec<MusicField>,
-}
-
-impl Validate for MusicDetails {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.fields;
-        {
-            let at = &format!("{at}/fields");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// `MusicField`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MusicField {
-    /// title, sortTitle, artist, albumArtist, album, track, disc, year, genres or composer.
-    pub name: String,
-    /// Genres have | between them. Empty when mixed.
-    pub value: String,
-    /// The songs don't all have the same.
-    pub mixed: bool,
-    /// An administrator set it.
-    pub yours: bool,
-    /// What putting it back gives, when that is one thing.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original: Option<String>,
-}
-
-impl Validate for MusicField {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// `MusicEdit`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MusicEdit {
-    /// `ids`
-    pub ids: Vec<String>,
-    /// The fields to change, by name. picture takes a web address, a picture from stageMusicPicture, or a file in a library.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub set: Option<Vec<FieldValue>>,
-    /// The fields to put back to what the files say. picture too.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revert: Option<Vec<String>>,
-}
-
-impl Validate for MusicEdit {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.ids;
-        check::count(v.len(), Some(1), Some(500), &format!("{at}/ids"))?;
-        {
-            let at = &format!("{at}/ids");
-            for (i, v) in v.iter().enumerate() {
-                check::length(v, None, Some(20), &format!("{at}/{i}"))?;
-            }
-        }
-
-        if let Some(v) = &self.set {
-            check::count(v.len(), None, Some(20), &format!("{at}/set"))?;
-            {
-                let at = &format!("{at}/set");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        if let Some(v) = &self.revert {
-            check::count(v.len(), None, Some(20), &format!("{at}/revert"))?;
-            {
-                let at = &format!("{at}/revert");
-                for (i, v) in v.iter().enumerate() {
-                    check::length(v, None, Some(60), &format!("{at}/{i}"))?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// `MusicEdited`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MusicEdited {
-    /// The name of the change, for undoMetaBatch.
-    pub batch: String,
-    /// `songs`
-    pub songs: i32,
-    /// `libraryId`
-    #[serde(rename = "libraryId")]
-    pub library_id: String,
-    /// The song, album or artist as it is now: a renamed album may have joined another.
-    pub id: String,
-    /// The artist it is under now.
-    pub artist: String,
-    /// The album; empty for an artist.
-    pub album: String,
-}
-
-impl Validate for MusicEdited {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {
     /// `titles`
@@ -20932,6 +20916,9 @@ pub enum NotificationKind {
     /// `messages`
     #[serde(rename = "messages")]
     Messages,
+    /// `weekly`
+    #[serde(rename = "weekly")]
+    Weekly,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -20953,6 +20940,7 @@ impl NotificationKind {
             Self::Modules => "modules",
             Self::Server => "server",
             Self::Messages => "messages",
+            Self::Weekly => "weekly",
             Self::Unknown => "unknown",
         }
     }
@@ -20963,7 +20951,7 @@ impl Validate for NotificationKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages",
+                "must be one of titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages, weekly",
             )),
             _ => Ok(()),
         }
@@ -25614,6 +25602,8 @@ pub struct PlaybackPace {
     pub keeping_up: bool,
     /// The fastest setting is already in use, so only a lower quality would help.
     pub fastest: bool,
+    /// The first piece from where the player is is still being made. The player should go on waiting.
+    pub preparing: bool,
 }
 
 impl Validate for PlaybackPace {
@@ -27188,7 +27178,7 @@ pub struct RemoteCommand {
     /// play and subtitle: a track's id, or off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
-    /// volume: 0 to 1.
+    /// volume: 0 to 1. play: how loud it begins, for a device that can change its volume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<f64>,
     /// mute: on or off.
@@ -36422,6 +36412,9 @@ pub struct GetItemFrameQuery {
     /// `width`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<i32>,
+    /// As width: a page asks for each of its pictures by this name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<i32>,
 }
 
 impl Validate for GetItemFrameQuery {
@@ -38011,23 +38004,6 @@ impl Validate for GetSongRadioQuery {
         if let Some(v) = &self.limit {
             check::range(i64::from(*v), Some(1), Some(1000), &format!("{at}/limit"))?;
         }
-        Ok(())
-    }
-}
-
-/// What `getMusicDetails` can be asked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GetMusicDetailsQuery {
-    /// One id, or up to 500 songs of one library with commas between them.
-    pub ids: String,
-}
-
-impl Validate for GetMusicDetailsQuery {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.ids;
-        check::length(v, None, Some(12000), &format!("{at}/ids"))?;
-
         Ok(())
     }
 }

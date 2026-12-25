@@ -7,7 +7,7 @@
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
-use crate::items::{self, COLUMNS, FROM, Item, ItemKind};
+use crate::items::{self, COLUMNS, FROM, Item, ItemKind, WITHIN};
 use crate::{Error, Library};
 
 /// The most titles weighed for one answer.
@@ -50,7 +50,7 @@ fn left(c: &Connection, viewer: &Viewer, show: i64) -> Result<(i64, i64, i64), E
     let sql = format!(
         "SELECT count(*), coalesce(sum(coalesce(pr.watched, 0) = 0), 0), coalesce(max(i.added_at), 0)
          FROM {FROM} LEFT JOIN progress pr ON pr.item_id = i.id AND pr.account_id = ?
-         WHERE i.kind = 'episode' AND (i.parent_id = ? OR p.parent_id = ?) AND i.missing = 0 AND i.hidden = 0
+         WHERE i.kind = 'episode' AND {WITHIN} AND i.missing = 0 AND i.hidden = 0
            AND ({limits_sql})"
     );
     let mut args = vec![Value::Integer(viewer.account.id), Value::Integer(show), Value::Integer(show)];
@@ -128,7 +128,7 @@ impl Library {
             .read(move |c| {
                 let (limits_sql, limit_args) = items::limits(&viewer);
                 let sql = format!(
-                    "SELECT i.id FROM {FROM} WHERE i.kind = 'episode' AND (i.parent_id = ? OR p.parent_id = ?)
+                    "SELECT i.id FROM {FROM} WHERE i.kind = 'episode' AND {WITHIN}
                        AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
                      ORDER BY coalesce(p.number, 0) = 0, p.number, i.number, i.id LIMIT 1"
                 );

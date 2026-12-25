@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "Viimeisin nollaus ei tapahtunut, eikä mitään muutettu: {error}",
   "The last restore": "Viimeisin palautus",
   "The last restore didn’t work": "Viimeisin palautus ei toiminut",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "Kirjastojen luettelo ja kaikki niiden sisällöstä tiedetty: katselun edistyminen, suosikit, arviot, soittolistat, kokoelmat ja muistiinpanot.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "Kirjastojen luettelo ja kaikki niiden sisällöstä tiedetty: katselun edistyminen, suosikit, arviot, soittolistat, kokoelmat ja muistiinpanot.",
   "The outside address": "Ulkoinen osoite",
   "The parents’ PIN is set": "Vanhempien PIN on asetettu",
   "The port this server answers on at home": "Portti, jossa tämä palvelin vastaa kotona",

@@ -20,7 +20,7 @@ const TITLES = ['movie', 'show', 'episode', 'video', 'disc']
 const MUSIC = ['album', 'artist', 'track']
 export const isMusic = (about: About | null): boolean => about?.page === 'title' && MUSIC.includes(about.kind)
 // The libraries whose titles can be edited together and have categories made from genres.
-const VIDEO_LIBRARIES = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials']
+export const VIDEO_LIBRARIES = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials']
 
 type PageFacts = { kind: string; params?: Record<string, string> }
 type HeaderFacts = { itemId?: unknown; kind?: unknown } | undefined

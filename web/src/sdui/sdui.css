@@ -990,8 +990,8 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
    rather than on a line of its own. */
 @media (min-width: 1280px) and (max-width: 2500px) {
   .sdui.ff-web:not(.bp-compact, .bp-medium):not(:has(> .dock)) > .sdui-title-row:first-child + div:has(> .sdui-search) { inline-size: min(40rem, 46%); }
-  html:not(.tv-mode) .sdui.ff-web.kind-search:not(.found-nothing, .bp-compact, .bp-medium, :has(> .dock)) > .sdui-title-row:first-child ~ .sdui-filters:has(+ .sdui-tabs) { grid-area: 2 / 1; justify-self: end; align-self: start; position: relative; z-index: 2; margin: 0; }
-  html:not(.tv-mode) .sdui.ff-web.kind-search:not(.found-nothing, .bp-compact, .bp-medium, :has(> .dock)) > .sdui-title-row:first-child ~ .sdui-filters + .sdui-tabs { grid-area: 2 / 1; margin-block-start: 0; }
+  html:not(.tv-mode) .sdui.ff-web.kind-search:not(.found-nothing, .bp-compact, .bp-medium, :has(> .dock)) > .sdui-title-row:first-child ~ .sdui-filters:has(+ .sdui-tabs) { grid-area: var(--found-row, 2) / 1; justify-self: end; align-self: start; position: relative; z-index: 2; margin: 0; }
+  html:not(.tv-mode) .sdui.ff-web.kind-search:not(.found-nothing, .bp-compact, .bp-medium, :has(> .dock)) > .sdui-title-row:first-child ~ .sdui-filters + .sdui-tabs { grid-area: var(--found-row, 2) / 1; margin-block-start: 0; }
 }
 @media (max-width: 700px) {
   html:not(.tv-mode) .sdui.kind-search > .sdui-filters { inline-size: auto; margin-inline: 0; }

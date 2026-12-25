@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Choosing many titles: the mark on a card, the box a drag draws, and the bar that stays at the foot. */
+
+[data-pick] { position: relative; -webkit-touch-callout: none; }
+[data-pick] img { -webkit-user-drag: none; }
+[data-pick-state] > :is(.card, .sdui-tile) { -webkit-user-select: none; user-select: none; }
+.pick-mark { position: absolute; inset-block-start: var(--sp-2); inset-inline-start: var(--sp-2); z-index: 3; inline-size: var(--sp-6); block-size: var(--sp-6); box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  border: 2px solid #fff; background: rgb(0 0 0 / 55%); box-shadow: 0 1px 4px rgb(0 0 0 / 50%); } /* design-ok: it lies on any picture, in every look */
+[data-pick-state="2"] > .pick-mark { background: var(--accent); border-color: var(--accent); }
+[data-pick-state="2"] > .pick-mark::after { content: ''; position: absolute; inset-block-start: 14%; inset-inline-start: 34%; inline-size: 24%; block-size: 50%; border: solid var(--accent-fg); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+/* The ring is on the picture, so nothing around it moves. */
+[data-pick-state="2"] .poster { outline: 3px solid var(--accent); outline-offset: 1px; }
+[data-pick-state] .poster > :is(.play, .sdui-badges) { display: none; }
+.pick-bar .btn[aria-disabled=true] { opacity: .5; }
+@media (prefers-reduced-motion: no-preference) { .pick-mark { transition: background-color .12s; } }
+@media (forced-colors: active) {
+  .pick-mark { border-color: CanvasText; background: Canvas; }
+  [data-pick-state="2"] > .pick-mark { background: Highlight; border-color: Highlight; }
+  [data-pick-state="2"] .poster { outline-color: Highlight; }
+}
+
+.pick-box { position: fixed; z-index: var(--z-toast); pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: var(--r-sm); }
+html.pick-dragging, html.pick-dragging * { -webkit-user-select: none !important; user-select: none !important; }
+
+.pick-bar {
+  /* Under dialogs and their backdrop. */
+  position: fixed; z-index: calc(var(--z-modal) - 1); inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: calc(100vw - 16px);
+  inset-block-end: calc(var(--sp-3) + var(--dock-space) + var(--tabbar-space) + var(--overlay-foot, 0px) + var(--pick-foot, 0px));
+  display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); box-sizing: border-box;
+  background: var(--bg-4); color: var(--fg); border: 1px solid var(--border); border-radius: var(--r-lg, var(--r-md)); box-shadow: var(--e-3);
+}
+.pick-head, .pick-actions { display: flex; align-items: center; gap: var(--sp-1); }
+.pick-head { gap: var(--sp-2); }
+/* Wide enough for a count in the thousands, so the buttons stand still while it changes. */
+.pick-count { font-size: var(--text-md); min-inline-size: 10.5rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pick-bar .btn { min-block-size: 44px; white-space: nowrap; }
+.pick-bar .icon { min-inline-size: 44px; min-block-size: 44px; }
+.pick-actions { border-inline-start: 1px solid var(--border); padding-inline-start: var(--sp-3); }
+
+html.has-pick-bar { scroll-padding-block-end: calc(140px + var(--dock-space) + var(--tabbar-space)); }
+html.has-pick-bar .sdui { padding-block-end: 160px; }
+/* With a dialog open the message goes to the head of the window, clear of the dialog's own boxes and buttons. */
+html.has-pick-bar:has(.modal-backdrop) .toast { inset-block: var(--sp-3) auto; }
+html.has-pick-bar:not(:has(.modal-backdrop)) .toast { inset-block-end: calc(var(--sp-3) + 82px + var(--dock-space) + var(--tabbar-space) + var(--overlay-foot, 0px) + var(--pick-foot, 0px)); }
+
+/* Narrower: the count over the actions, which share the width, each an icon over its word. */
+@media (max-width: 1100px) {
+  .pick-bar { flex-direction: column; align-items: stretch; gap: var(--sp-1); inline-size: min(34rem, calc(100vw - 16px)); }
+  .pick-count { flex: 1; min-inline-size: 0; white-space: normal; }
+  .pick-actions { border: 0; border-block-start: 1px solid var(--border); padding: var(--sp-1) 0 0; justify-content: space-between; }
+  .pick-actions .btn { flex: 1 1 0; min-inline-size: 0; flex-direction: column; justify-content: center; gap: 2px; padding: var(--sp-2) var(--sp-1); font-size: var(--text-xs); line-height: 1.2; white-space: normal; text-align: center; block-size: auto; }
+  html.has-pick-bar .sdui { padding-block-end: calc(var(--sp-16) * 3); }
+  /* With a dialog open the message goes to the head of the window, clear of the dialog's own boxes and buttons. */
+html.has-pick-bar:has(.modal-backdrop) .toast { inset-block: var(--sp-3) auto; }
+html.has-pick-bar:not(:has(.modal-backdrop)) .toast { inset-block-end: calc(var(--sp-3) + 140px + var(--dock-space) + var(--tabbar-space) + var(--overlay-foot, 0px) + var(--pick-foot, 0px)); }
+}
+
+.pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-block-size: 45vh; overflow: auto; }
+.pick-list .btn { inline-size: 100%; justify-content: flex-start; min-block-size: 44px; }

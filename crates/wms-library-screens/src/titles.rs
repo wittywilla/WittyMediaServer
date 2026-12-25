@@ -324,6 +324,13 @@ impl LibrarySources {
             let page = ws::Action::navigate(format!("/page/note%2F{id}"));
             out.push(button("sendTo", "users", "Send to someone here", page));
         }
+        // Administrators may always write it down; other adults see it once it is.
+        if matches!(item.kind.as_str(), "movie" | "video" | "show" | "album")
+            && (viewer.is_admin() || self.library.disc_place(viewer, id).await.map_err(failed)?.is_some())
+        {
+            let page = ws::Action::navigate(format!("/page/discs%2F{id}"));
+            out.push(button("disc", "disc", "Where the disc is", page));
+        }
         if viewer.is_admin() {
             let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
             if matches!(item.kind.as_str(), "movie" | "show" | "episode") {

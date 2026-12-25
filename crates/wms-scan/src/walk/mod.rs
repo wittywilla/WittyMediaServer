@@ -292,7 +292,7 @@ impl Walker {
                 self.out.push_back(WalkItem::File(FileEntry { path, class: FileClass::Other, stamp }));
                 continue;
             }
-            if !self.wanted(&name, class, stamp.size) {
+            if !self.wanted(&dir, &name, class, stamp.size) {
                 if self.opts.include_unwanted && !matches!(class, FileClass::Unnamed) {
                     self.out.push_back(WalkItem::File(FileEntry { path, class, stamp }));
                 }
@@ -302,7 +302,7 @@ impl Walker {
         }
     }
 
-    fn wanted(&self, name: &str, class: FileClass, size: u64) -> bool {
+    fn wanted(&self, dir: &Path, name: &str, class: FileClass, size: u64) -> bool {
         let kind = self.opts.kind;
         let info = kind.info();
         if !kind.wants(class) {
@@ -310,8 +310,11 @@ impl Walker {
         }
         match info.profile {
             ScanProfile::Video | ScanProfile::Clips => match class {
-                FileClass::Video => {
-                    !(info.skip_samples && (crate::names::kinds::is_sample_name(name) || size < SAMPLE_BYTES))
+                FileClass::Video if info.skip_samples => {
+                    let within = dir.strip_prefix(&self.opts.root).unwrap_or(Path::new(""));
+                    let dirs: Vec<_> = within.iter().map(std::ffi::OsStr::to_string_lossy).collect();
+                    let dirs: Vec<&str> = dirs.iter().map(AsRef::as_ref).collect();
+                    !crate::names::kinds::is_sample(kind, &dirs, name, size)
                 }
                 FileClass::Unnamed => worth_sniffing(name, size) && !(info.skip_samples && size < SAMPLE_BYTES),
                 _ => true,

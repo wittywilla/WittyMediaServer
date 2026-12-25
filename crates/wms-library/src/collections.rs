@@ -476,7 +476,7 @@ pub(crate) fn visible(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collec
 }
 
 /// A collection the viewer may change: their own, or any for an administrator.
-fn own(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collection, Error> {
+pub(crate) fn own(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collection, Error> {
     let found = visible(c, viewer, id)?;
     if found.owner_id != viewer.account.id && !viewer.is_admin() {
         return Err(Error::NotFound);
@@ -721,7 +721,7 @@ impl Library {
             .await
     }
 
-    /// A page of what a collection holds, as the viewer sees it: a manual one in the order they were put in, a smart
+    /// A page of what a collection holds, as the viewer sees it: a manual one in its own order, a smart
     /// one by its rule.
     pub async fn collection_items(
         &self,
@@ -890,7 +890,8 @@ pub(crate) fn page(
             Slice {
                 filter: MANUAL_FILTER,
                 filter_args: vec![Value::Integer(found.id)],
-                order: "(SELECT x.rowid FROM collection_items x WHERE x.collection_id = ? AND x.item_id = i.id), i.id",
+                order: "(SELECT coalesce(x.place, 1000000000 + x.rowid) FROM collection_items x \
+                          WHERE x.collection_id = ? AND x.item_id = i.id), i.id",
                 order_args: vec![Value::Integer(found.id)],
                 limit,
                 offset,

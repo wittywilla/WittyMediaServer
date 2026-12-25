@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "El último restablecimiento no se hizo y no se cambió nada: {error}",
   "The last restore": "La última restauración",
   "The last restore didn’t work": "La última restauración no funcionó",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "La lista de bibliotecas y todo lo que se sabe de su contenido: progreso de visualización, favoritos, valoraciones, listas de reproducción, colecciones y notas.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "La lista de bibliotecas y todo lo que se sabe de su contenido: progreso de visualización, favoritos, valoraciones, listas de reproducción, colecciones y notas.",
   "The outside address": "La dirección exterior",
   "The parents’ PIN is set": "Se ha establecido el PIN parental",
   "The port this server answers on at home": "El puerto en el que responde este servidor en casa",

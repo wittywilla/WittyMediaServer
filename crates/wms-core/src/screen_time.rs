@@ -340,7 +340,7 @@ pub(crate) struct Tracker {
 }
 
 impl Tracker {
-    fn now(&self) -> ZonedDateTime {
+    pub(crate) fn now(&self) -> ZonedDateTime {
         let turned = self.turned.load(Ordering::Relaxed);
         let now = Timestamp::now().checked_add(turned.seconds()).unwrap_or_else(|_| Timestamp::now());
         now.to_zoned_datetime(wms_settings::clock::zone())
@@ -687,7 +687,8 @@ impl Core {
             let sql = "INSERT INTO screen_time (account_id, day, extra_seconds, extra_until) VALUES (?1, ?2, ?3, ?4)
                        ON CONFLICT (account_id, day) DO UPDATE SET extra_seconds = extra_seconds + excluded.extra_seconds,
                        extra_until = MAX(extra_until, excluded.extra_until)";
-            tx.execute(sql, params![account, day, u32::from(minutes) * 60, until]).map_err(Error::from)
+            tx.execute(sql, params![account, day, u32::from(minutes) * 60, until])?;
+            crate::time_asked::answer(tx, account, day, minutes)
         });
         give.await?;
         drop(tracked);

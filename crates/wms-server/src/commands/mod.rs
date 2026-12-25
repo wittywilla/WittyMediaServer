@@ -12,8 +12,10 @@ pub mod diag;
 pub mod drives;
 pub mod features;
 mod metadata;
+pub mod morning;
 mod update;
 pub mod watch;
+pub mod weekly;
 
 use wms_config::{Config, Options};
 use wms_core::Db;

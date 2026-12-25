@@ -25,7 +25,6 @@ const TitleFile = named(() => import('../edit/TitleFile').then((m) => m.TitleFil
 const ShareDialog = named(() => import('../edit/ShareDialog').then((m) => m.ShareDialog))
 const SaveDialog = named(() => import('../edit/SaveDialog').then((m) => m.SaveDialog))
 const ScanDialog = named(() => import('../edit/ScanControl').then((m) => m.ScanDialog))
-const BulkEdit = named(() => import('../edit/BulkEdit').then((m) => m.BulkEdit))
 const MusicEdit = named(() => import('../edit/MusicEdit').then((m) => m.MusicEdit))
 const MusicSongs = named(() => import('../edit/MusicEdit').then((m) => m.MusicSongs))
 const CategoryEditor = named(() => import('../edit/CategoryEditor').then((m) => m.CategoryEditor))
@@ -48,7 +47,8 @@ export default function Dialogs({ opened: { what, id, name, kind }, close, onCha
       case 'save': return <SaveDialog {...title} />
       case 'libraryRefresh': return <LibraryRefreshDialog {...library} name={name} />
       case 'scan': return <ScanDialog libraryId={id} name={name} close={close} />
-      case 'bulk': return <BulkEdit {...library} />
+      // Not a dialog: it starts choosing in the grid itself (ScreenPage).
+      case 'bulk': return null
       case 'musicEdit': return <MusicEdit kind={musicKindOf(kind ?? '') ?? 'song'} ids={[id]} close={close} onChanged={onChanged} />
       case 'musicSongs': return <MusicSongs kind={kind === 'artist' ? 'artist' : 'album'} id={id} close={close} onChanged={onChanged} />
       case 'categories': return <CategoryEditor {...library} />

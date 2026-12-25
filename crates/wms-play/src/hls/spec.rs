@@ -59,6 +59,11 @@ impl Input {
         self.checked.as_path()
     }
 
+    /// The one file FFmpeg reads it from; None when it reads several, or the server's own answers.
+    pub fn single_file(&self) -> Option<&Path> {
+        (self.kind == InputKind::File).then(|| self.checked.as_path())
+    }
+
     /// The options that open it, ending in `-i` and the input.
     pub fn args(&self) -> Vec<OsString> {
         match self.kind {

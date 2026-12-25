@@ -46,7 +46,7 @@ fn archive(searches: Arc<Mutex<Vec<String>>>) -> Arc<FixtureFetch> {
     let docs: Vec<Value> = finds.iter().map(|f| json!({ "identifier": f.0, "title": f.1 })).collect();
     let answer = json!({ "response": { "docs": docs } }).to_string();
     let mut fetch = FixtureFetch::new().reply(None, "advancedsearch.php", move |request| {
-        searches.lock().unwrap().push(format!("{request:?}"));
+        searches.lock().unwrap().push(request.url.clone());
         Ok(Response::ok(answer.clone()))
     });
     for (id, title, free) in finds {

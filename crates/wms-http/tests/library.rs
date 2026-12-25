@@ -330,7 +330,10 @@ async fn where_you_got_to_is_kept_for_you_alone() {
     let kid = child(&server, &owner).await;
     assert_eq!(kid.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
     // A negative position is refused by the contract.
-    assert_eq!(code(owner.save_progress(&film, &ProgressInput { position_ms: -5, watched: None, paused: None }).await), "invalid");
+    assert_eq!(
+        code(owner.save_progress(&film, &ProgressInput { position_ms: -5, watched: None, paused: None }).await),
+        "invalid"
+    );
     assert_eq!(code(owner.get_progress("9999").await), "not_found");
 }
 

@@ -761,7 +761,7 @@ async fn mixes_are_made_ahead_and_held_to_the_persons_limits() {
     let w = world().await;
     let (first, _, grown) = shelf(&w).await;
     let little = w.child().await;
-    let library = w.library.album(&w.admin, first.album).await.unwrap().album.library_id;
+    let library = w.library.item(&w.admin, first.album).await.unwrap().library_id;
     assert!(w.library.daily_mixes_due(&w.admin, 20_261_225).await.unwrap().is_empty(), "nothing was played");
     // Songs enough for a mix, half of them by the artist the child may not hear.
     for (from, times) in [(first.songs[0], 12), (grown.songs[0], 12)] {

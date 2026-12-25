@@ -65,16 +65,16 @@ function Filters({ library, search, go, bar, close }: { library: string; search:
     <Field label={label}><Select value={chosen[key]} options={options} onChange={(e) => { const value = e.target.value; setChosen((c) => ({ ...c, [key]: value })) }} /></Field>
   )
   return (
-    <Dialog title={t('More filters')} size="sm" onClose={close}
+    <Dialog title={t('More filters')} onClose={close}
       actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant="primary" disabled={!found} onClick={apply}>{t('Show')}</Button></>}>
       {failed ? <LoadFailed what={t('The filters')} why={why(failed)} retry={() => setTries((n) => n + 1)} /> : !found ? <Spinner /> : (
-        <>
+        <div className="screen-filters-two">
           {bar.map((f) => <Field key={f.id} label={tx(f.label)}><Select value={rest[f.id] ?? ''} options={[{ value: '', label: t('Any') }, ...f.options.map((o) => ({ value: o.value, label: tx(o.label) }))]} onChange={(e) => { const value = e.target.value; setRest((r) => ({ ...r, [f.id]: value })) }} /></Field>)}
           {found.networks.length > 0 && pick('network', t('TV network'), choices(found.networks))}
           {found.years.length > 0 && pick('year', t('Year'), choices(found.years))}
           {pick('kind', t('On disc'), [{ value: '', label: t('Any') }, { value: 'disc', label: t('On any disc') }, { value: 'dvd', label: t('On DVD') }, { value: 'bluray', label: t('On Blu-ray') }, { value: 'video', label: t('Not on a disc') }])}
           {found.series.length > 0 && pick('series', t('Film series'), choices(found.series))}
-        </>
+        </div>
       )}
     </Dialog>
   )

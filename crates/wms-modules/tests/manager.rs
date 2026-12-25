@@ -190,7 +190,7 @@ impl Shop {
             let mut version = json!({"version": m.version, "channel": release.channel(), "api": "7", "server": m.server,
                 "status": m.status, "statusNote": "No sound yet.", "capabilities": m.asks,
                 "published": "2026-12-01T10:00:00Z", "changelog": format!("What's new in {}", m.version),
-                "packages": [{"platform": if m.here { wms_modules::platform() } else { "other-system" }, "url": format!("{}/{name}", self.base),
+                "packages": [{"platform": if m.here { wms_modules::platform() } else { "other-system".to_owned() }, "url": format!("{}/{name}", self.base),
                     "size": bytes.len(), "sha256": hex(&bytes)}]});
             // The release a build named by its date leads to, as its manifest says it.
             if let Some(line) = m.more.get("line") {
@@ -472,7 +472,8 @@ async fn risks_have_to_be_accepted() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_older_build_for_this_system_is_offered() {
     let unfinished = |version| Made { status: "incomplete", ..made("one", version) };
-    let s = Server::with(&[Made { here: false, ..unfinished("1.2.0") }, unfinished("1.1.0"), unfinished("1.0.0")]).await;
+    let s =
+        Server::with(&[Made { here: false, ..unfinished("1.2.0") }, unfinished("1.1.0"), unfinished("1.0.0")]).await;
     assert_eq!(risks(s.m.plan(want("one")).await.unwrap_err()), [Risk::Unfinished]);
     let yes = Wanted { accept: [Risk::Unfinished].into(), ..want("one") };
     assert_eq!(s.install(yes).await.unwrap().version, "1.1.0");

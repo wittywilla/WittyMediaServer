@@ -39,6 +39,7 @@ fn order(sort: Option<BrowseOrder>) -> lib::BrowseSort {
         Some(BrowseOrder::Rating) => lib::BrowseSort::Rating,
         Some(BrowseOrder::Quality) => lib::BrowseSort::Quality,
         Some(BrowseOrder::Shuffle) => lib::BrowseSort::Shuffle,
+        Some(BrowseOrder::Relevance) => lib::BrowseSort::Relevance,
         Some(BrowseOrder::Title | BrowseOrder::Unknown) | None => lib::BrowseSort::Title,
     }
 }

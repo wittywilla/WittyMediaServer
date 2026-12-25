@@ -1544,7 +1544,7 @@ impl LibrarySources {
             &all,
             Browse {
                 search: Some(term.clone()),
-                sort: BrowseSort::Title,
+                sort: BrowseSort::Relevance,
                 offset: req.offset,
                 limit: want(&req),
                 ..Browse::default()

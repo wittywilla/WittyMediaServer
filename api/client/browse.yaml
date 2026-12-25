@@ -137,8 +137,8 @@ components:
       enum: [movie, tv, music]
     BrowseOrder:
       type: string
-      description: 'title is by name. added, newest, rating and quality (the size of the picture) put the most first.'
-      enum: [title, added, newest, oldest, rating, quality, shuffle]
+      description: 'title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest.'
+      enum: [title, added, newest, oldest, rating, quality, shuffle, relevance]
     BrandKind:
       type: string
       enum: [studio, network]

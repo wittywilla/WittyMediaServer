@@ -156,6 +156,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "3", features = ["full", "visit"] }
 tar = { version = "0.4", default-features = false }
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "component"] }
+strsim = "0.11"
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"

@@ -981,6 +981,14 @@ fn opens_on_the_season(page: &mut ws::Page) {
     }
 }
 
+/// The button that clears the recent searches is there only with their list, never among what a search found.
+fn clearing_goes_with_the_list(page: &mut ws::Page) {
+    for button in page.sections.iter_mut().filter(|s| s.id == "forget") {
+        button.when =
+            serde_json::from_value(json!({"all": [{"flag": "hasRecentSearches"}, {"not": {"flag": "hasQuery"}}]})).ok();
+    }
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
@@ -1019,6 +1027,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "detail-artist" => artist_rows(&mut page),
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),
+        "search" => clearing_goes_with_the_list(&mut page),
         "library-podcasts" => {
             for shows in page.sections.iter_mut().filter(|s| s.id == "all") {
                 says_when_empty(shows, EMPTY_PODCASTS, FOLLOW_A_PODCAST);

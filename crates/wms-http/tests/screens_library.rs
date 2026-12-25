@@ -1160,6 +1160,9 @@ async fn the_search_page_finds_and_remembers() {
         "{after:#?}"
     );
     assert!(after.iter().any(|l| l.starts_with("forget Button")), "{after:#?}");
+    // Among what a search found there is neither the list nor its button.
+    let found = page(json!({"q": "kite"})).await;
+    assert!(!found.iter().any(|l| l.starts_with("forget") || l.starts_with("recent")), "{found:#?}");
 }
 
 #[tokio::test]

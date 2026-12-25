@@ -490,3 +490,45 @@ async fn a_list_in_order_of_name_can_be_started_at_a_letter() {
     // Without it nothing is said of an offset.
     assert_eq!(owner.browse_titles(&BrowseTitlesQuery::default()).await.unwrap().offset, None);
 }
+
+#[tokio::test]
+async fn a_search_puts_the_best_names_first_and_forgives_a_slip() {
+    let server = Server::start().await;
+    stock(&server).await;
+    server
+        .db
+        .write(|tx| {
+            for title in ["Paper Moon", "Moon"] {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, ?1, 0, 0)",
+                    [title],
+                )?;
+                tx.execute(
+                    "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')",
+                    wms_db::rusqlite::params![tx.last_insert_rowid(), title],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let owner = server.sign_in("owner").await;
+    let search = |words: &str| BrowseTitlesQuery {
+        search: Some(words.into()),
+        sort: Some(BrowseOrder::Relevance),
+        ..Default::default()
+    };
+    // The name itself, then names beginning with it, then a word of a name.
+    assert_eq!(titles(&owner, search("moon")).await, ["Moon", "Moon Garden", "Moon Pie", "Paper Moon"]);
+    // Two letters swapped, one missing, one too many.
+    assert_eq!(titles(&owner, search("lantren")).await, ["Paper Lantern"]);
+    assert_eq!(titles(&owner, search("nigth heron")).await, ["Night Heron"]);
+    assert_eq!(titles(&owner, search("flyer kitte")).await, ["Kite Flyers"]);
+    // Short words are taken as typed, and nothing alike is nothing.
+    assert!(titles(&owner, search("pxe")).await.is_empty());
+    assert!(titles(&owner, search("quixotic")).await.is_empty());
+    // Putting a word right shows nobody what they may not see.
+    let child = child(&server, &owner).await;
+    assert!(titles(&child, search("nigth heron")).await.is_empty());
+}

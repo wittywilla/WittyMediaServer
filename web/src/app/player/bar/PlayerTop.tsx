@@ -23,7 +23,7 @@ export function PlayerTop({ title, sub, onBack, party, onPlayOn, onNextEpisode, 
 }) {
   return (
     <div className="pb-top">
-      <button type="button" className="pb-ibtn" onClick={onBack} aria-label={t('Back')} title={t('Back (keeps playing in the mini player)')}><IconBack /></button>
+      <button type="button" className="pb-ibtn" onClick={onBack} aria-label={t('Back')} title={onMini ? t('Back (keeps playing in the mini player)') : t('Back')}><IconBack /></button>
       <div className="pb-head">
         <h1 className="pb-title"><bdi>{title}</bdi></h1>
         {sub.length > 0 && (onHow

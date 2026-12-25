@@ -32,6 +32,8 @@ const tvReady = installTvMode()
 // After the server is updated, a page that was open asks for parts that are gone. Load the new app instead, once: a second
 // failure within a minute is a real fault, and the page says so.
 window.addEventListener('vite:preloadError', (e) => {
+  // With no network there is no newer app to load, and a movie may be playing from this device.
+  if (!navigator.onLine) return
   try {
     const last = Number(sessionStorage.getItem('wms.staleReload') || 0)
     if (Date.now() - last < 60_000) return

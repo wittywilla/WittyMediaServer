@@ -5,9 +5,10 @@
 // the bar in the corner. `?mini=1` starts it there at once: the player is held, and the app goes back to the page it
 // came from.
 
-import { useEffect, useRef } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../session'
+import { keptHere } from '../kept/flag'
 import { t } from '../../i18n'
 import { serverStream } from '../../sdui/routes'
 import { LoadFailed } from '../ui/parts'
@@ -20,12 +21,23 @@ import { musicSpec } from '../music/spec'
 export default function PlayRoute() {
   const { item = '' } = useParams()
   const { search } = useLocation()
-  const { http } = useSession()
+  const { http, me } = useSession()
   const host = usePlayerHost()
+  const navigate = useNavigate()
+  // With no network, a title kept on this device plays from here.
+  const [asking, setAsking] = useState(() => !navigator.onLine && keptHere())
+  const account = me?.id
+  useEffect(() => {
+    if (!asking || !account) return
+    let on = true
+    void Promise.all([import('../kept/store.ts'), import('../kept/model.ts')]).then(async ([{ getKept }, { keyOf }]) => (await getKept(keyOf(account, item)))?.state === 'ready').catch(() => false)
+      .then((here) => { if (!on) return; if (here) void navigate('/downloads/' + encodeURIComponent(item), { replace: true }); else setAsking(false) })
+    return () => { on = false }
+  }, [asking, account, item, navigate])
   const { atMs, mini } = playFromSearch(search)
   // Registered on every render: the host keeps the same player when it is the same title.
   useEffect(() => {
-    if (!item) return
+    if (!item || asking) return
     // /play/now is the music player's own page: what is queued, as it is.
     host.register(item === 'now' ? musicSpec(http) : mediaSpec(http, item, atMs))
   })

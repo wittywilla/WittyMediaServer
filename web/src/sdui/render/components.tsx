@@ -24,7 +24,7 @@ import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
-import { menuOf, splitActions, titleBar, useTitleActions } from './detailActions'
+import { appsOwn, menuOf, splitActions, titleBar, useTitleActions } from './detailActions'
 import { DockView } from './DockView'
 import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
@@ -868,6 +868,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   type Entry = MenuEntry & { key: string }
   const menu: MenuEntry[] = !bar ? [] : menuOf<Entry>(
     split.rest.flatMap((b): Entry[] => {
+      if (appsOwn(b)) return []
       const step = plan(b.action, { externalLinks: page.layout.externalLinks })
       if (step.do === 'nothing') return []
       return step.do === 'go' && !page.inert ? [{ key: b.id, label: b.label, icon: sduiIcon(b.icon), to: step.to }] : [{ key: b.id, label: b.label, icon: sduiIcon(b.icon), onSelect: () => { if (!page.inert) page.act(b.action, view) } }]
@@ -887,6 +888,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const header = useRef<HTMLDivElement | null>(null)
   const wash = useWash(header, p.accent, !!p.ambient && (!backdrop || layout === 'compact'))
   const button = (b: (typeof buttons)[number]) => {
+    if (appsOwn(b)) return null
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
     if (step.do === 'nothing') return null
     const icon = b.glyph ? <i className={'sdui-glyph g-' + b.glyph} aria-hidden="true">{b.glyph.toUpperCase()}</i> : sduiIcon(b.icon)
@@ -954,6 +956,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
                     {(close) => (
                       <div className="mp-menu" role="menu">
                         {inMenu.map((b) => {
+                          if (appsOwn(b)) return null
                           const step = plan(b.action, { externalLinks: page.layout.externalLinks })
                           if (step.do === 'nothing') return null
                           const icon = sduiIcon(b.icon)

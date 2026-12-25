@@ -878,6 +878,12 @@ impl Screens {
         let mut libraries = self.0.core.libraries(&ask.viewer).await?;
         libraries.sort_by_key(|l| !opened_daily(l.kind.word()));
         let settings = self.0.core.settings().await?;
+        // A page made of a row for each library leaves out those that are kept off the menus, as the menu does.
+        let kept_off = match &self.0.titles {
+            Some(titles) => titles.off_the_menus(&ask).await,
+            None => Vec::new(),
+        };
+        let on_menus: Vec<_> = libraries.iter().filter(|l| !kept_off.contains(&l.id)).cloned().collect();
         let inner = self.0.clone();
         let handle = tokio::runtime::Handle::current();
         let job = tokio::task::spawn_blocking(move || {
@@ -893,7 +899,7 @@ impl Screens {
                 titles: inner.titles.as_deref(),
                 outside: inner.outside.get().map(AsRef::as_ref),
                 offers: &setup.ui.actions,
-                libraries: &libraries,
+                libraries: &on_menus,
                 own: RefCell::default(),
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);
@@ -1068,6 +1074,7 @@ impl Screens {
         let page = if source == "builtin" {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));
             builtin::on_tv_now(&mut page, &ui.set);
+            builtin::to_watch_first(&mut page);
             if ask.viewer.account.role.is_adult() {
                 builtin::what_to_watch(&mut page);
             }

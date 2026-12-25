@@ -168,10 +168,10 @@ pub enum Error {
     #[error(transparent)]
     Database(#[from] wms_db::Error),
     /// Something in the database can't be read.
-    #[error("something kept in the database can't be read: {0}")]
+    #[error("the server couldn't read some of its saved data. Check the server under Settings, Repair: {0}")]
     Kept(String),
     /// The limits kept for an account can't be read. Until someone starts them anew everything is refused for it.
-    #[error("the limits kept for this account can't be read: {0}")]
+    #[error("this profile's limits can't be read. Ask a parent or whoever runs the server to set them again: {0}")]
     LimitsUnread(String),
     /// The system gave no random numbers, or hashing failed.
     #[error("{0}")]

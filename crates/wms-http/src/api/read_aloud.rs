@@ -10,7 +10,7 @@ use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, rt::Upload, server::ReadAloudApi};
-use wms_core::{Feature, Role as CoreRole, Viewer};
+use wms_core::{Feature, Viewer};
 use wms_library as lib;
 use wms_media::{Tools, proc};
 
@@ -37,9 +37,9 @@ fn told(a: lib::ReadAloud) -> ReadAloud {
     }
 }
 
-/// Whether this person may leave something for everyone: as with comments, not a child's profile.
+/// Whether this person may leave something for everyone: as with comments, not a limited profile.
 fn may_share(viewer: &Viewer) -> bool {
-    viewer.account.role != CoreRole::Child && viewer.limits.can(Feature::Comments)
+    viewer.account.role.is_adult() && viewer.limits.can(Feature::Comments)
 }
 
 fn change(viewer: &Viewer, body: ReadAloudEdit) -> Result<lib::ReadAloudChange, Problem> {

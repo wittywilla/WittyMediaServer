@@ -29,7 +29,7 @@ async fn one_is_its_makers_until_it_is_for_everyone_and_has_its_sound() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let id = book(&server).await;
-    for (name, role) in [("Sam", Role::Adult), ("Robin", Role::Child)] {
+    for (name, role) in [("Sam", Role::Adult), ("Robin", Role::Kids)] {
         let new = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
         owner.create_account(&new).await.unwrap();
     }

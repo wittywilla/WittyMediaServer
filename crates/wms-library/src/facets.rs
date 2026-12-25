@@ -157,6 +157,8 @@ pub(crate) fn facts(c: &Connection, viewer: &Viewer, library: Option<i64>, held:
     let kinds = if library.is_some() { "i.kind != 'extra'" } else { "i.kind IN ('movie', 'show', 'video')" };
     let seen = format!("i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND {place}");
     let extra = |key: &str| format!("json_extract(i.extra, '$.{key}')");
+    // What only the filters count isn't read for the rest: each is another look into the title's details.
+    let counted = |sql: String| if held { sql } else { "NULL".to_owned() };
     let sql = format!(
         "SELECT i.id, i.kind, i.genres, i.studios, i.tags, i.year, coalesce(i.content_rating, ''), coalesce(i.rating, 0),
            coalesce({}, ''), coalesce({}, ''), coalesce({}, ''), {}, {}, {}, coalesce({}, ''), coalesce({}, ''),
@@ -164,12 +166,12 @@ pub(crate) fn facts(c: &Connection, viewer: &Viewer, library: Option<i64>, held:
          FROM {FROM} WHERE {seen} AND i.parent_id IS NULL AND i.id NOT IN (SELECT item_id FROM item_links) AND {kinds}",
         extra("network"),
         extra("series"),
-        extra("edition"),
-        size_of("i"),
-        extra("audioLangs"),
-        extra("subLangs"),
-        extra("audioFormat"),
-        title_disc("i"),
+        counted(extra("edition")),
+        counted(size_of("i")),
+        counted(extra("audioLangs")),
+        counted(extra("subLangs")),
+        counted(extra("audioFormat")),
+        counted(title_disc("i")),
     );
     let mut found: Vec<Fact> = c
         .prepare(&sql)?

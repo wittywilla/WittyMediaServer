@@ -46,7 +46,7 @@ fn keygen_gives_a_key_and_its_id() {
 fn version_says_the_protocol() {
     let (code, out) = run(&["version"], "");
     assert_eq!(code, Some(0));
-    assert!(out.starts_with("wittymediaserver-connect 3 "), "{out}");
+    assert!(out.starts_with("wittymediaserver-connect 4 "), "{out}");
 }
 
 #[test]

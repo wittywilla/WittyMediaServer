@@ -4034,6 +4034,14 @@
               "maxLength": 1
             },
             "description": "One letter, a to z, or # for what doesn't start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer's offset says where it began."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseFields"
+            },
+            "description": "ids: only the ids of what is found, in ids, for choosing all of it: up to 20,000 from offset, and limit doesn't count. items is then empty."
           }
         ],
         "responses": {
@@ -4650,6 +4658,53 @@
         "responses": {
           "204": {
             "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/holds": {
+      "post": {
+        "operationId": "listTitlesHeld",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Which of these titles are in a collection.",
+        "description": "Only titles this account may see are named; any other id is answered as one the collection lacks.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 32768,
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitlesAsked"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Those in it, in the order asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitlesHeld"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -8229,6 +8284,42 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ItemPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/watched": {
+      "post": {
+        "operationId": "markManyWatched",
+        "tags": [
+          "items"
+        ],
+        "summary": "Mark many titles watched or not watched at once. A show or an album by every title in it.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 32768,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManyWatched"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many were marked, and which ids are of no title this profile can see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManyMarked"
                 }
               }
             }
@@ -14601,6 +14692,43 @@
         }
       }
     },
+    "/me/screen-time/offline": {
+      "post": {
+        "operationId": "reportOfflineTime",
+        "tags": [
+          "me"
+        ],
+        "summary": "Tell what was watched while the server couldn't be reached, so that it counts into screen time.",
+        "description": "Counted into the day it was watched on, for the profile signed in and no other. It only ever adds: at most the seconds that fit between startedAt and endedAt, each id once, and never gives time back. Refused are stretches that began more than 30 days ago, end in the future or last more than a day.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineTime"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came of each, and your screen time now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineTimeCounted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/screen-time/request": {
       "post": {
         "operationId": "requestExtraTime",
@@ -18486,7 +18614,7 @@
           "offline"
         ],
         "summary": "Ask for a copy to keep on the device, in one of the sizes.",
-        "description": "Copies are made one at a time, in the order asked, and the server keeps what it made for a while so asking again is quick. Asking for a size that is ready answers at once. The licence on the copy lasts 30 days; renewOffline extends it. When a copy becomes ready the live event offline is sent, with the title's id.",
+        "description": "Copies are made one at a time, in the order asked, and the server keeps what it made for a while so asking again is quick. Asking for a size that is ready answers at once. The licence on the copy lasts 30 days; renewOffline extends it. When a copy becomes ready, or can't be made, the live event offline is sent, with the title's id. Asking again after one failed starts it again.",
         "x-witty-auth": "user",
         "x-witty-max-body": 4096,
         "parameters": [
@@ -18616,6 +18744,85 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelOfflineCopy",
+        "tags": [
+          "offline"
+        ],
+        "summary": "Give up a copy that waits or is being made.",
+        "description": "For whoever asked for it, or an administrator. When nobody else waits for it, it stops and what was made so far is deleted. When someone else asked for the same copy, it goes on for them. An administrator stops it for everyone. 404 when no copy of yours is waiting or being made; one that is ready stays.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Given up."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/offline/items/{itemId}/copies/{quality}/status": {
+      "get": {
+        "operationId": "getOfflineCopy",
+        "tags": [
+          "offline"
+        ],
+        "summary": "How far a copy is, without asking for it.",
+        "description": "queued or making while it is prepared (progress says how far), ready with its url, or failed with the reason. Ask for it again with keepOffline to try once more. 404 when nobody has asked for that size since the server started and no copy of it is kept.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the copy is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineCopy"
                 }
               }
             }
@@ -20775,6 +20982,133 @@
             "description": "Nothing but zeros.",
             "content": {
               "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/tracks": {
+      "get": {
+        "operationId": "getTitleTracks",
+        "tags": [
+          "playback"
+        ],
+        "summary": "A title's sound tracks, subtitles and chapters, without starting a playback.",
+        "description": "For keeping a title on a device. The same numbers as a playback gives. A subtitle track with a url is text, fetched from getTitleSubtitles; one without is a picture, which only a playback can draw. Empty for a disc and a MIDI song. 404 for a title the profile may not see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the title has.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleTracks"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/subtitles/{file}": {
+      "get": {
+        "operationId": "getTitleSubtitles",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The text of one subtitle track of a title as WebVTT (N.vtt), without a playback.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subtitles.",
+            "content": {
+              "text/vtt": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/original-playable": {
+      "post": {
+        "operationId": "checkOriginalPlayable",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Whether this device can play the title's file as it is. Nothing is started.",
+        "description": "Decided as startPlayback decides it, from what the device says it can play alone: no limit of a connection or of the owner counts, and subtitles are left out. false also for a disc. reasons says in plain words what stands in the way.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 65536,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OriginalPlayableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OriginalPlayable"
+                }
+              }
             }
           },
           "default": {
@@ -31873,6 +32207,12 @@
           "show"
         ]
       },
+      "BrowseFields": {
+        "type": "string",
+        "enum": [
+          "ids"
+        ]
+      },
       "BrowseDisc": {
         "type": "string",
         "enum": [
@@ -31923,6 +32263,14 @@
             "type": "integer",
             "format": "int64",
             "description": "Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset."
+          },
+          "ids": {
+            "type": "array",
+            "maxItems": 20000,
+            "items": {
+              "type": "string"
+            },
+            "description": "Only when fields is ids."
           }
         }
       },
@@ -32311,6 +32659,39 @@
               "type": "string"
             },
             "description": "Worth knowing, though it would work."
+          }
+        }
+      },
+      "TitlesAsked": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Ids of titles."
+          }
+        }
+      },
+      "TitlesHeld": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -36903,6 +37284,49 @@
           }
         }
       },
+      "ManyWatched": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "watched"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Ids of titles."
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ManyMarked": {
+        "type": "object",
+        "required": [
+          "marked",
+          "notFound"
+        ],
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notFound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids there is nothing to mark for."
+          }
+        }
+      },
       "Reading": {
         "type": "object",
         "required": [
@@ -37100,6 +37524,11 @@
           "paused": {
             "type": "boolean",
             "description": "Whether the player is paused. It isn't kept: home automation is told."
+          },
+          "madeAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this was made, for one kept while away and sent later. One older than what is kept changes nothing; a time still to come is taken as now. Left out, it is now."
           }
         }
       },
@@ -42426,6 +42855,108 @@
           }
         }
       },
+      "OfflineSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "startedAt",
+          "endedAt",
+          "seconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The app's own id for this stretch of watching, the same each time it is sent."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "How long was watched between them, without pauses."
+          }
+        }
+      },
+      "OfflineTime": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/OfflineSession"
+            }
+          }
+        }
+      },
+      "OfflineTimeResult": {
+        "type": "string",
+        "description": "counted: added. already: this id was counted before. refused: not counted; reason says why. Don't send any of them again.",
+        "enum": [
+          "counted",
+          "already",
+          "refused"
+        ]
+      },
+      "OfflineSessionCounted": {
+        "type": "object",
+        "required": [
+          "id",
+          "result",
+          "seconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/OfflineTimeResult"
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The seconds added."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it was refused, in plain words."
+          }
+        }
+      },
+      "OfflineTimeCounted": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "screenTime"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineSessionCounted"
+            }
+          },
+          "screenTime": {
+            "$ref": "#/components/schemas/ScreenTime"
+          }
+        }
+      },
       "MyLimits": {
         "type": "object",
         "required": [
@@ -46280,7 +46811,7 @@
           },
           "urgent": {
             "type": "boolean",
-            "description": "Whether it may come over a film: an invitation, or a sign-in that may not be yours."
+            "description": "How pressing it is. True is urgent: a TV or a player shows it over what plays. False is normal: it waits in the bell until nothing plays. Urgent are a recording that failed, a drive nearly full, a child asking for more time, a device asking to come in and a new sign-in. show says whether it makes a sound."
           },
           "actions": {
             "type": "array",
@@ -46550,7 +47081,7 @@
           },
           "letUrgent": {
             "type": "boolean",
-            "description": "Whether invitations and new sign-ins still make a sound. Off when left out."
+            "description": "Whether the urgent ones still make a sound (see Notification.urgent). Off when left out."
           }
         }
       },
@@ -46896,11 +47427,12 @@
       },
       "OfflineState": {
         "type": "string",
-        "description": "ready: the file can be fetched. making: it is being made now. queued: it waits for its turn.",
+        "description": "ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. failed: it couldn't be made; reason says why.",
         "enum": [
           "ready",
           "making",
-          "queued"
+          "queued",
+          "failed"
         ]
       },
       "OfflineCopy": {
@@ -46936,6 +47468,10 @@
             "type": "string",
             "format": "date-time",
             "description": "When the copy stops being valid unless renewed. Given when ready."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it couldn't be made, in plain words. Given when failed."
           }
         }
       },
@@ -48794,6 +49330,65 @@
           },
           "next": {
             "$ref": "#/components/schemas/Item"
+          }
+        }
+      },
+      "TitleTracks": {
+        "type": "object",
+        "required": [
+          "audioTracks",
+          "subtitleTracks",
+          "chapters"
+        ],
+        "properties": {
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "subtitleTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackChapter"
+            }
+          }
+        }
+      },
+      "OriginalPlayableRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/PlaybackDevice"
+          }
+        }
+      },
+      "OriginalPlayable": {
+        "type": "object",
+        "required": [
+          "canPlay",
+          "reasons"
+        ],
+        "properties": {
+          "canPlay": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackReason"
+            },
+            "description": "Why not. Empty when it can."
           }
         }
       },

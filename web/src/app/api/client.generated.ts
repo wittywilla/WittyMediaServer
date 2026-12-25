@@ -1266,6 +1266,8 @@ export interface BookmarkName {
 /** video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series. */
 export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (string & {})
 
+export type BrowseFields = 'ids' | (string & {})
+
 export type BrowseDisc = 'movie' | 'tv' | 'music' | (string & {})
 
 /** title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest. */
@@ -1278,6 +1280,8 @@ export interface BrowsePage {
   total: number
   /** Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset. */
   offset?: number
+  /** Only when fields is ids. */
+  ids?: string[]
 }
 
 export interface BrowseValue {
@@ -1382,6 +1386,15 @@ export interface PortCheck {
   problems: string[]
   /** Worth knowing, though it would work. */
   warnings: string[]
+}
+
+export interface TitlesAsked {
+  /** Ids of titles. */
+  items: string[]
+}
+
+export interface TitlesHeld {
+  items: string[]
 }
 
 export interface CollectionFile {
@@ -2861,6 +2874,18 @@ export interface HouseCleared {
   removed: number
 }
 
+export interface ManyWatched {
+  /** Ids of titles. */
+  items: string[]
+  watched: boolean
+}
+
+export interface ManyMarked {
+  marked: number
+  /** The ids there is nothing to mark for. */
+  notFound: string[]
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -2922,6 +2947,8 @@ export interface ProgressInput {
   watched?: boolean
   /** Whether the player is paused. It isn't kept: home automation is told. */
   paused?: boolean
+  /** When this was made, for one kept while away and sent later. One older than what is kept changes nothing; a time still to come is taken as now. Left out, it is now. */
+  madeAt?: string
 }
 
 export interface DiscTitle {
@@ -4617,6 +4644,36 @@ export interface LeaveProfile {
   parentsPin: string
 }
 
+export interface OfflineSession {
+  /** The app's own id for this stretch of watching, the same each time it is sent. */
+  id: string
+  startedAt: string
+  endedAt: string
+  /** How long was watched between them, without pauses. */
+  seconds: number
+}
+
+export interface OfflineTime {
+  sessions: OfflineSession[]
+}
+
+/** counted: added. already: this id was counted before. refused: not counted; reason says why. Don't send any of them again. */
+export type OfflineTimeResult = 'counted' | 'already' | 'refused' | (string & {})
+
+export interface OfflineSessionCounted {
+  id: string
+  result: OfflineTimeResult
+  /** The seconds added. */
+  seconds: number
+  /** Why it was refused, in plain words. */
+  reason?: string
+}
+
+export interface OfflineTimeCounted {
+  sessions: OfflineSessionCounted[]
+  screenTime: ScreenTime
+}
+
 export interface MyLimits {
   /** Whether there is any limit at all. */
   limited: boolean
@@ -5816,7 +5873,7 @@ export interface Notification {
   /** How many things it stands for. A second one about the same is joined to the first, under the same id, while it is unread. */
   count: number
   show: NotificationShow
-  /** Whether it may come over a film: an invitation, or a sign-in that may not be yours. */
+  /** How pressing it is. True is urgent: a TV or a player shows it over what plays. False is normal: it waits in the bell until nothing plays. Urgent are a recording that failed, a drive nearly full, a child asking for more time, a device asking to come in and a new sign-in. show says whether it makes a sound. */
   urgent: boolean
   /** What can be done from the notification, the main one first. */
   actions: NotificationAction[]
@@ -5904,7 +5961,7 @@ export interface QuietHours {
   timeZone: string
   /** The days they begin on, 1 for Monday. Every day when left out. */
   days?: number[]
-  /** Whether invitations and new sign-ins still make a sound. Off when left out. */
+  /** Whether the urgent ones still make a sound (see Notification.urgent). Off when left out. */
   letUrgent?: boolean
 }
 
@@ -6021,8 +6078,8 @@ export interface KeepOffline {
   quality: string
 }
 
-/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. */
-export type OfflineState = 'ready' | 'making' | 'queued' | (string & {})
+/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. failed: it couldn't be made; reason says why. */
+export type OfflineState = 'ready' | 'making' | 'queued' | 'failed' | (string & {})
 
 export interface OfflineCopy {
   state: OfflineState
@@ -6036,6 +6093,8 @@ export interface OfflineCopy {
   bytes?: number
   /** When the copy stops being valid unless renewed. Given when ready. */
   licenceEndsAt?: string
+  /** Why it couldn't be made, in plain words. Given when failed. */
+  reason?: string
 }
 
 export interface RenewOffline {
@@ -6642,6 +6701,22 @@ export type NeighbourSort = 'title' | 'added' | 'released' | 'rating' | 'runtime
 export interface ItemNeighbours {
   previous?: Item
   next?: Item
+}
+
+export interface TitleTracks {
+  audioTracks: Track[]
+  subtitleTracks: Track[]
+  chapters: PlaybackChapter[]
+}
+
+export interface OriginalPlayableRequest {
+  device: PlaybackDevice
+}
+
+export interface OriginalPlayable {
+  canPlay: boolean
+  /** Why not. Empty when it can. */
+  reasons: PlaybackReason[]
 }
 
 export interface PlaybackRequest {
@@ -9872,6 +9947,9 @@ export const LIMITS = {
   BookmarkName: {
     name: { minLength: 1, maxLength: 200 },
   },
+  BrowsePage: {
+    ids: { maxItems: 20000 },
+  },
   CategoryChange: {
     key: { minLength: 1, maxLength: 120 },
     name: { maxLength: 60 },
@@ -9880,6 +9958,9 @@ export const LIMITS = {
   CategoryArrangement: {
     changes: { maxItems: 500 },
     order: { maxItems: 1000 },
+  },
+  TitlesAsked: {
+    items: { minItems: 1, maxItems: 500 },
   },
   CollectionFile: {
     name: { maxLength: 200 },
@@ -10008,6 +10089,9 @@ export const LIMITS = {
   HomeAutomationSave: {
     url: { maxLength: 500 },
     secret: { maxLength: 200 },
+  },
+  ManyWatched: {
+    items: { minItems: 1, maxItems: 500 },
   },
   Reading: {
     pages: { minimum: 0 },
@@ -10160,6 +10244,13 @@ export const LIMITS = {
   },
   LeaveProfile: {
     parentsPin: { minLength: 4, maxLength: 12 },
+  },
+  OfflineSession: {
+    id: { minLength: 1, maxLength: 64 },
+    seconds: { minimum: 0, maximum: 86400 },
+  },
+  OfflineTime: {
+    sessions: { minItems: 1, maxItems: 100 },
   },
   TitleAsk: {
     words: { minLength: 1, maxLength: 200 },
@@ -10911,6 +11002,8 @@ export interface BrowseTitlesQuery {
   offset?: number
   /** One letter, a to z, or # for what doesn't start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer's offset says where it began. */
   startsAt?: string
+  /** ids: only the ids of what is found, in ids, for choosing all of it: up to 20,000 from offset, and limit doesn't count. items is then empty. */
+  fields?: BrowseFields
 }
 
 /** What `getBrowseFilters` can be asked. */
@@ -12422,6 +12515,9 @@ export const updateCollection = (http: Http, collectionId: string, body: Collect
 /** Delete a collection. What it held stays. Watch later can't be deleted. */
 export const deleteCollection = (http: Http, collectionId: string, options?: Options): Promise<void> => http.none('DELETE', `/collections/${segment(collectionId)}`, undefined, options)
 
+/** Which of these titles are in a collection. */
+export const listTitlesHeld = (http: Http, collectionId: string, body: TitlesAsked, options?: Options): Promise<TitlesHeld> => http.json('POST', `/collections/${segment(collectionId)}/holds`, body, options)
+
 /** The title that follows another when a collection is played through. */
 export const getNextInCollection = (http: Http, collectionId: string, query: GetNextInCollectionQuery, options?: Options): Promise<NextInCollection> => http.json('GET', `/collections/${segment(collectionId)}/next${search(query)}`, undefined, options)
 
@@ -12784,6 +12880,9 @@ export const voteOnHouseList = (http: Http, itemId: string, body: HouseVote, opt
 
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
+
+/** Mark many titles watched or not watched at once. A show or an album by every title in it. */
+export const markManyWatched = (http: Http, body: ManyWatched, options?: Options): Promise<ManyMarked> => http.json('POST', '/items/watched', body, options)
 
 /**
  * The short clip of a live photo, for a page to play muted.
@@ -13395,6 +13494,9 @@ export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Optio
 /** Get more screen time today, on your own device, with a parent's consent. */
 export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
 
+/** Tell what was watched while the server couldn't be reached, so that it counts into screen time. */
+export const reportOfflineTime = (http: Http, body: OfflineTime, options?: Options): Promise<OfflineTimeCounted> => http.json('POST', '/me/screen-time/offline', body, options)
+
 /** Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device. */
 export const requestExtraTime = (http: Http, body: ExtraTime, options?: Options): Promise<TimeAsked> => http.json('POST', '/me/screen-time/request', body, options)
 
@@ -13736,6 +13838,12 @@ export const getOfflineFilePath = (itemId: string, quality: string): string => `
 /** The file of a copy that is ready. Range requests are answered, so a download can carry on. */
 export const getOfflineFile = (http: Http, itemId: string, quality: string, options?: Options): Promise<Response> => http.raw('GET', getOfflineFilePath(itemId, quality), undefined, options)
 
+/** Give up a copy that waits or is being made. */
+export const cancelOfflineCopy = (http: Http, itemId: string, quality: string, options?: Options): Promise<void> => http.none('DELETE', `/offline/items/${segment(itemId)}/copies/${segment(quality)}`, undefined, options)
+
+/** How far a copy is, without asking for it. */
+export const getOfflineCopy = (http: Http, itemId: string, quality: string, options?: Options): Promise<OfflineCopy> => http.json('GET', `/offline/items/${segment(itemId)}/copies/${segment(quality)}/status`, undefined, options)
+
 /** Extend the licence of the copies a device holds. */
 export const renewOffline = (http: Http, body: RenewOffline, options?: Options): Promise<OfflineRenewals> => http.json('POST', '/offline/renew', body, options)
 
@@ -13968,6 +14076,22 @@ export const getSpeedTestPath = (query?: GetSpeedTestQuery): string => `/playbac
 
 /** Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps. */
 export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', getSpeedTestPath(query), undefined, options)
+
+/** A title's sound tracks, subtitles and chapters, without starting a playback. */
+export const getTitleTracks = (http: Http, itemId: string, options?: Options): Promise<TitleTracks> => http.json('GET', `/items/${segment(itemId)}/tracks`, undefined, options)
+
+/**
+ * The text of one subtitle track of a title as WebVTT (N.vtt), without a playback.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getTitleSubtitlesPath = (itemId: string, file: string): string => `/items/${segment(itemId)}/subtitles/${segment(file)}`
+
+/** The text of one subtitle track of a title as WebVTT (N.vtt), without a playback. */
+export const getTitleSubtitles = (http: Http, itemId: string, file: string, options?: Options): Promise<Response> => http.raw('GET', getTitleSubtitlesPath(itemId, file), undefined, options)
+
+/** Whether this device can play the title's file as it is. Nothing is started. */
+export const checkOriginalPlayable = (http: Http, itemId: string, body: OriginalPlayableRequest, options?: Options): Promise<OriginalPlayable> => http.json('POST', `/items/${segment(itemId)}/original-playable`, body, options)
 
 /**
  * This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.

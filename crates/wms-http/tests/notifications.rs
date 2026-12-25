@@ -174,9 +174,10 @@ async fn kinds_for_administrators_are_theirs_alone() {
     let kinds = |list: &NotificationChoices| list.choices.iter().map(|c| c.kind).collect::<Vec<_>>();
     let mine = adult.get_notification_choices().await.unwrap();
     let hidden = [NotificationKind::Scans, NotificationKind::Modules, NotificationKind::Server];
-    assert!(kinds(&mine).len() == 9 && kinds(&mine).iter().all(|k| !hidden.contains(k)));
-    assert!(mine.choices.iter().all(|c| c.on), "every kind is on until it is turned off");
-    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 12);
+    assert!(kinds(&mine).len() == 10 && kinds(&mine).iter().all(|k| !hidden.contains(k)));
+    let weekly = NotificationKind::Weekly;
+    assert!(mine.choices.iter().all(|c| c.on == (c.kind != weekly)), "all are on at first, but for the weekly letter");
+    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 13);
 
     let one = |kind| NotificationChoices {
         choices: vec![NotificationChoice { kind, on: false }],

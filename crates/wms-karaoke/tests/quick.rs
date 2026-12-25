@@ -59,7 +59,7 @@ async fn the_centre_goes_the_side_stays_and_the_length_is_the_songs() {
     assert!(status.approximate && status.songs == 1 && status.used_bytes > 0);
     assert_eq!(
         status.ways.iter().map(|w| (w.id, w.available)).collect::<Vec<_>>(),
-        [("quick", true), ("quick-strong", true), ("own", true), ("ai", false)]
+        [("quick", true), ("quick-strong", true), ("own", true)]
     );
 }
 

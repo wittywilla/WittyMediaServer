@@ -35,7 +35,7 @@ impl FramesApi for App {
             return Err(none());
         }
         let at = moment(query.at, of.runtime_sec).ok_or_else(|| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                 .detail("`at` is a number of seconds from the start.")
                 .field("/at")
         })?;

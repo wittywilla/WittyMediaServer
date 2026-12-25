@@ -26829,6 +26829,126 @@ impl Validate for QueueList {
     }
 }
 
+/// `PageTurn`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageTurn {
+    /// When in the sound.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// Where the book is from then on, counted as saveProgress counts it: the reader's own number.
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+}
+
+impl Validate for PageTurn {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.at_ms;
+        check::range(*v, Some(0), None, &format!("{at}/atMs"))?;
+
+        let v = &self.position_ms;
+        check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `ReadAloud`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadAloud {
+    /// `id`
+    pub id: String,
+    /// What it is called, such as who reads.
+    pub name: String,
+    /// Whether this profile made it.
+    pub mine: bool,
+    /// Whether everyone who may open the book hears it.
+    #[serde(rename = "forEveryone")]
+    pub for_everyone: bool,
+    /// How long it is. Left out until its sound was sent.
+    #[serde(rename = "durationMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
+    /// When the pages turn, in order.
+    pub turns: Vec<PageTurn>,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+}
+
+impl Validate for ReadAloud {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.turns;
+        {
+            let at = &format!("{at}/turns");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ReadAloudList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadAloudList {
+    /// `readAlouds`
+    #[serde(rename = "readAlouds")]
+    pub read_alouds: Vec<ReadAloud>,
+    /// Whether this profile may make one for everyone.
+    #[serde(rename = "mayShare")]
+    pub may_share: bool,
+}
+
+impl Validate for ReadAloudList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.read_alouds;
+        {
+            let at = &format!("{at}/readAlouds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ReadAloudEdit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ReadAloudEdit {
+    /// The profile's name when a new one has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Off for a new one.
+    #[serde(rename = "forEveryone")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_everyone: Option<bool>,
+    /// `turns`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<Vec<PageTurn>>,
+}
+
+impl Validate for ReadAloudEdit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.name {
+            check::length(v, Some(1), Some(100), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.turns {
+            check::count(v.len(), None, Some(5000), &format!("{at}/turns"))?;
+            {
+                let at = &format!("{at}/turns");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `RemoteControlInfo`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteControlInfo {

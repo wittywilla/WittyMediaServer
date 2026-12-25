@@ -108,6 +108,7 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<P
         reached: None,
         server: wms_screens::ServerCan::default(),
         clock: wms_screens::PersonClock::default(),
+        kept: wms_screens::Kept::default(),
     };
     let backend = Arc::new(app.clone());
     let pages = if id.starts_with("you/") { PeoplePages::you(backend) } else { PeoplePages::profiles(backend) };

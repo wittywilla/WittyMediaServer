@@ -51,7 +51,12 @@ pub(crate) fn problem(e: wms_core::Error) -> ModuleProblem {
         wms_core::Error::NotFound => ModuleProblem::new(404, "WM4001", "It isn't there", "there is no such person"),
         other => {
             tracing::error!(error = %other, "the server couldn't answer a module");
-            ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the server couldn't read it")
+            ModuleProblem::new(
+                500,
+                "WM3004",
+                "The server couldn't do that. Try again, or check Settings, Logs.",
+                "the server couldn't read it",
+            )
         }
     }
 }
@@ -63,7 +68,12 @@ fn now() -> i64 {
 /// The library couldn't be read.
 pub(crate) fn unread(error: wms_library::Error) -> ModuleProblem {
     tracing::error!(%error, "the library couldn't answer a module");
-    ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the library couldn't be read")
+    ModuleProblem::new(
+        500,
+        "WM3004",
+        "The server couldn't do that. Try again, or check Settings, Logs.",
+        "the library couldn't be read",
+    )
 }
 
 /// A play of a module's, as the core counts it.
@@ -87,7 +97,12 @@ fn refused(code: &str, title: &str, why: &str) -> ModuleProblem {
 fn same<T: DeserializeOwned>(view: impl Serialize) -> Result<T, ModuleProblem> {
     serde_json::to_value(view).and_then(serde_json::from_value).map_err(|error| {
         tracing::error!(%error, "the statistics don't fit what modules are told");
-        ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the statistics couldn't be written")
+        ModuleProblem::new(
+            500,
+            "WM3004",
+            "The server couldn't do that. Try again, or check Settings, Logs.",
+            "the statistics couldn't be written",
+        )
     })
 }
 
@@ -291,7 +306,12 @@ impl Server for ForModules {
                 diag::Error::Invalid { .. } => ModuleProblem::mismatch(e.to_string()),
                 other => {
                     tracing::error!(error = %other, "the statistics' history couldn't be read");
-                    ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the history couldn't be read")
+                    ModuleProblem::new(
+                        500,
+                        "WM3004",
+                        "The server couldn't do that. Try again, or check Settings, Logs.",
+                        "the history couldn't be read",
+                    )
                 }
             })?;
             let mut out =

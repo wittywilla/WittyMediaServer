@@ -115,7 +115,7 @@ fn index() -> Page {
         go(
             "home-automation",
             "Home automation",
-            "Lights down when a film starts, through a hub in your house",
+            "Lights down when a movie starts, through a hub in your house",
             "admin/home-automation",
             "home",
         ),
@@ -148,8 +148,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                 with_control(
                     item(
                         "nameColouring",
-                        "Name colours",
-                        "auto, one, or pick: followed by the colours. The name keeps the colours it has in the menu.",
+                        "Name colors",
+                        "auto, one, or pick: followed by the colors. The name keeps the colors it has in the menu.",
                     ),
                     field("nameColouring", &s.name_colouring, "text", "auto"),
                 ),

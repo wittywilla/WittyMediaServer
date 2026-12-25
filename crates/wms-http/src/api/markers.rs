@@ -14,7 +14,7 @@ use crate::{App, Caller};
 /// A marker as someone set it. A kind or an action this server doesn't know is refused, not guessed at.
 fn marker(edit: MarkerEdit, at: usize) -> Result<Marker, Problem> {
     let unknown = |part: &str| {
-        Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
             .detail("This server doesn't know that word.")
             .field(format!("/segments/{at}/{part}"))
     };

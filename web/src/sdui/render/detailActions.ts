@@ -32,6 +32,10 @@ const SAME: Record<string, string> = {
 // What only an administrator has, about the title's upkeep: under a line of its own, last.
 const UPKEEP = ['collection-delete', 'manage-edit', 'manage-match', 'manage-refresh', 'manage-artwork', 'manage-canvas', 'manage-markers', 'manage-intros', 'edit', 'fixMatch', 'markers', 'canvas', 'findIntros', 'scan']
 
+/** The server's Download names a screen of the app's own. The app offers it itself where it can (src/app/kept); anywhere
+ *  else it would lead nowhere, so it isn't drawn. */
+export const appsOwn = (b: Pick<ActionButton, 'action'>): boolean => b.action?.type === 'native' && b.action.to === 'download'
+
 /** One "…" menu of the server's entries (`rest`) and the app's (`own`): each thing once, in three groups. `beside` are
  *  the ids of the buttons that stand beside Play, which the menu doesn't repeat. */
 export function menuOf<T extends { key: string }>(rest: T[], own: T[], beside: string[]): T[][] {

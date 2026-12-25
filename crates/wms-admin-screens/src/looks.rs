@@ -64,8 +64,8 @@ pub(crate) async fn mine(backend: &dyn Backend, ask: &Ask) -> Page {
     ));
     s.push(button("reset", "Use what everyone has", "you.look.reset", json!({}), "", "secondary"));
     let own = ask.viewer.is_admin() || policy.profile_themes == Some(true);
-    s.push(heading("colours-heading", "Your colours"));
-    s.push(text("colours-about", "body", "Each is a colour such as #e8a33a. Leave one empty to keep the theme's."));
+    s.push(heading("colours-heading", "Your colors"));
+    s.push(text("colours-about", "body", "Each is a color such as #e8a33a. Leave one empty to keep the theme's."));
     s.push(form(
         "colours",
         "",
@@ -74,7 +74,7 @@ pub(crate) async fn mine(backend: &dyn Backend, ask: &Ask) -> Page {
         "Save",
         vec![list("colours-rows", "", "server.youColours", json!({}), "")],
     ));
-    s.push(button("colours-reset", "Use the theme's colours", "you.look.resetColours", json!({}), "", "secondary"));
+    s.push(button("colours-reset", "Use the theme's colors", "you.look.resetColours", json!({}), "", "secondary"));
     s.push(heading("themes-heading", "Themes"));
     s.push(list("themes", "", "server.youThemes", json!({}), "Only the built-in themes are here."));
     if own {
@@ -145,7 +145,7 @@ fn choice_rows(looks: &LookList, themes: &ThemeList, whose: PersonalFor) -> Vec<
     let now_theme = now.and_then(|c| c.theme.as_deref()).unwrap_or("");
     vec![
         with_control(item("look", "Look", "How the menus and pages are laid out"), select("look", now_look, &look)),
-        with_control(item("theme", "Theme", "The colours and shapes"), select("theme", now_theme, &theme)),
+        with_control(item("theme", "Theme", "The colors and shapes"), select("theme", now_theme, &theme)),
     ]
 }
 

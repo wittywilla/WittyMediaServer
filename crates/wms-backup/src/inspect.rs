@@ -506,9 +506,9 @@ fn describe_database(c: &Connection, inn: &mut Inspection) -> Result<(), Error> 
     );
     inn.notes.push("Modules, game cores and BIOS files aren't in a backup. Modules install again from the Modules page, and game PCs need pairing again.".into());
     if inn.man.protected {
-        inn.notes.push("API keys, two-factor sign-in and share links come back as they were.".into());
+        inn.notes.push("API keys, two-step sign-in and share links come back as they were.".into());
     } else {
-        inn.notes.push("This backup has no password, so it holds no API keys or two-factor secrets, and share links stop working. Add the keys again in Settings, and set two-factor up again.".into());
+        inn.notes.push("This backup has no password, so it holds no API keys or two-step sign-in secrets, and share links stop working. Add the keys again in Settings, and set up two-step sign-in again.".into());
     }
     Ok(())
 }

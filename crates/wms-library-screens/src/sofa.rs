@@ -224,7 +224,7 @@ impl LibrarySources {
             chip(format!("length-{minutes}"), (*label).to_owned(), looking.minutes == *minutes, to)
         });
         groups.push(side_by_side("sofa-lengths", lengths.collect()));
-        let kinds = [("", "Anything"), ("film", "A film"), ("show", "A show to start")];
+        let kinds = [("", "Anything"), ("film", "A movie"), ("show", "A show to start")];
         let kinds = kinds.iter().map(|(value, label)| {
             let to = Looking { kind: (*value).to_owned(), ..from.clone() };
             chip(format!("kind-{value}"), (*label).to_owned(), looking.kind == *value, to)

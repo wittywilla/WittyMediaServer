@@ -875,7 +875,7 @@ fn rekind(tx: &Connection, id: i64, kind: &str, by_hand: bool, now: i64) -> Resu
         return Ok(false);
     }
     if by_hand && !["movie", "show"].contains(&was.as_str()) {
-        return Err(Error::invalid("kind", "Only a film or a series changes its kind."));
+        return Err(Error::invalid("kind", "Only a movie or a series changes its kind."));
     }
     if holds || inside {
         return Err(Error::invalid("kind", "A title that holds others, or is part of one, keeps its kind."));
@@ -1206,7 +1206,7 @@ impl Library {
                 let found = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
                 let (library, was) = found.ok_or(Error::NotFound)?;
                 if !["movie", "show"].contains(&was.as_str()) {
-                    return Err(Error::invalid("kind", "Only a film or a series has its kind set."));
+                    return Err(Error::invalid("kind", "Only a movie or a series has its kind set."));
                 }
                 let changed = rekind(tx, id, &kind, true, now)?;
                 tx.execute(

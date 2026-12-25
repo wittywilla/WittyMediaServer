@@ -400,7 +400,8 @@ impl App {
         let mut params = params.unwrap_or_default();
         self.about_library(caller, op, &mut params).await?;
         let refused = |why: &str| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(why.to_owned())
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(why.to_owned())
         };
         if params.get("upload").is_some_and(|u| !u.is_null()) {
             return Err(refused("This command takes no file."));

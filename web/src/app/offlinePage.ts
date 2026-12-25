@@ -7,6 +7,7 @@ import { partStyle } from '../brandStyle.ts'
 import { elsewhere } from '../elsewhere'
 import { t } from '../i18n'
 import type { ServerInfo } from './api/client.generated'
+import { keptHere } from './kept/flag'
 import { styled } from './ui/parts'
 
 export const OFFLINE_CACHE = 'wms-offline'
@@ -16,8 +17,9 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** The server's name in its parts, each in the color it has in the theme that is worn. */
 async function brand(): Promise<string> {
-  const server = await fetch('/api/v2/server', { credentials: 'same-origin' }).then((r) => r.json() as Promise<ServerInfo>).catch(() => null)
-  if (!server?.nameParts?.length) return esc(server?.name || document.title)
+  // Without an answer this fails, and what was kept before stays as it is.
+  const server = await fetch('/api/v2/server', { credentials: 'same-origin' }).then((r) => r.json() as Promise<ServerInfo>)
+  if (!server.nameParts?.length) return esc(server.name || document.title)
   // Drawn once out of sight, so the theme's colors are read as the browser works them out.
   const probe = document.body.appendChild(document.createElement('span'))
   probe.hidden = true
@@ -44,10 +46,14 @@ h1{margin:0;font-size:1.5rem}p{margin:0;max-width:28rem}a{display:inline-flex;al
 <script>addEventListener('online',function(){location.reload()});setInterval(function(){fetch('/offline-check',{method:'HEAD',cache:'no-store'}).then(function(){location.reload()},function(){})},10000)</script></html>`
 }
 
-/** Puts the service worker in and gives it the page. Needs a secure address; without one nothing happens. */
-export async function keepOfflinePage(): Promise<void> {
+/**
+ * Puts the service worker in and gives it the page. Needs a secure address; without one nothing happens. Where something
+ * is kept on this device (or is about to be: `watching`), the app itself comes along, to play it (kept/shell.ts).
+ */
+export async function keepOfflinePage(watching = keptHere()): Promise<void> {
   if (elsewhere() || !window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) return
   await navigator.serviceWorker.register('/sw.js')
   const cache = await caches.open(OFFLINE_CACHE)
   await cache.put(OFFLINE_PAGE, new Response(page(await brand()), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+  if (watching) await (await import('./kept/shell')).keepShell()
 }

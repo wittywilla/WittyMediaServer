@@ -85,7 +85,7 @@ export type Preset = { id: string; label: string; cells: (name: string) => Brand
 export const PRESETS: Preset[] = [
   { id: 'auto', label: tk('Accent on every other word'), cells: (n) => cellsFromColouring(n, 'auto') },
   { id: 'two', label: tk('Two-tone'), cells: (n) => { const w = words(n); const cut = w.length > 1 ? w[1][0] : Math.ceil(nameLength(n) / 2); return Array.from(n).map((_, i) => (i < cut ? FG : ACCENT)) } },
-  { id: 'one', label: tk('One colour'), cells: (n) => Array.from(n).map(() => ACCENT) },
+  { id: 'one', label: tk('One color'), cells: (n) => Array.from(n).map(() => ACCENT) },
   { id: 'plain', label: tk('Plain'), cells: (n) => Array.from(n).map(() => FG) },
   { id: 'rainbow', label: tk('Rainbow letters'), cells: (n) => { let k = 0; return Array.from(n).map((c) => (/\s/u.test(c) ? FG : fixed(RAINBOW[k++ % RAINBOW.length]))) } },
   { id: 'gradient', label: tk('Gradient'), cells: (n) => Array.from(n).map(() => GRADIENT_SWATCHES[0]) },

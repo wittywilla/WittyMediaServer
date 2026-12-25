@@ -102,8 +102,12 @@ impl QueueApi for App {
                 lib::QueueStart::Session(number(&from)?)
             }
             _ => {
-                return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                    .detail("Give items, or from (and nothing else), not both."));
+                return Err(Problem::new(
+                    StatusCode::BAD_REQUEST,
+                    "invalid",
+                    "That didn't work. Reload the page and try again.",
+                )
+                .detail("Give items, or from (and nothing else), not both."));
             }
         };
         self.queue_answer(viewer, self.library.queue_start(viewer, wanted, start).await)

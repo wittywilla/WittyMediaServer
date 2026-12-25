@@ -25,7 +25,7 @@ export function ColoursCard({ modules, palette, admin }: { modules: string[]; pa
   const [who, setWho] = useState<'me' | 'everyone'>('me')
   const [module, setModule] = useState('')
   return (
-    <Section id="colours" title={t('Colours over the theme')} desc={t('Change single colours of whatever theme is worn.')}>
+    <Section id="colours" title={t('Colors over the theme')} desc={t('Change single colors of whatever theme is worn.')}>
       {admin && (
         <Row label={t('For')}>
           <Segmented label={t('For')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} />
@@ -51,7 +51,7 @@ function Editor({ who, module, palette }: { who: 'me' | 'everyone'; module: stri
   const [draft, setDraft] = useState<Palette | null>(null)
   const [warnings, setWarnings] = useState<ColoursSet['warnings']>([])
   const [busy, setBusy] = useState(false)
-  if (failed && !value) return <LoadFailed what={t('Your colours')} why={why(failed)} retry={reload} />
+  if (failed && !value) return <LoadFailed what={t('Your colors')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
   const saved = paletteOf(value.colours)
   const now = draft ?? saved
@@ -69,7 +69,7 @@ function Editor({ who, module, palette }: { who: 'me' | 'everyone'; module: stri
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
   const clear = async () => {
-    if (!await ask({ title: t('Take these colours away?'), body: t('The theme’s own colours are used again.'), confirm: t('Take away'), danger: true })) return
+    if (!await ask({ title: t('Take these colors away?'), body: t('The theme’s own colors are used again.'), confirm: t('Take away'), danger: true })) return
     try { await resetColours(http, query); setDraft(null); setWarnings([]); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
@@ -80,7 +80,7 @@ function Editor({ who, module, palette }: { who: 'me' | 'everyone'; module: stri
           return (
             <li key={token}>
               <label><input type="checkbox" checked={on} onChange={(e) => set(token, e.target.checked ? (palette[token] ?? '#808080').slice(0, 7) : null)} /> {colourName(token)}</label>
-              {on && <Input type="color" className="theme-colour" aria-label={t('{name}: colour', { name: colourName(token) })} value={now[token].slice(0, 7)} onChange={(e) => set(token, e.target.value)} />}
+              {on && <Input type="color" className="theme-colour" aria-label={t('{name}: color', { name: colourName(token) })} value={now[token].slice(0, 7)} onChange={(e) => set(token, e.target.value)} />}
             </li>
           )
         })}
@@ -91,7 +91,7 @@ function Editor({ who, module, palette }: { who: 'me' | 'everyone'; module: stri
         </Notice>
       )}
       <div className="panel-actions">
-        <Button variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>{t('Save colours')}</Button>
+        <Button variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>{t('Save colors')}</Button>
         <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(null)}>{t('Discard')}</Button>
         <Button variant="ghost" disabled={!Object.keys(saved).length} onClick={() => void clear()}>{t('Take all away')}</Button>
       </div>

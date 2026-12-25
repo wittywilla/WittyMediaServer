@@ -173,7 +173,7 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
         .ok_or(Error::NotFound)?;
     let item_kind = ItemKind::from_word(&row.3).unwrap_or(ItemKind::Video);
     let kind = title_kind(item_kind)
-        .ok_or_else(|| Error::invalid("item", "Only films, shows and episodes have details to look up."))?;
+        .ok_or_else(|| Error::invalid("item", "Only movies, shows and episodes have details to look up."))?;
     let extra: Map<String, Value> = serde_json::from_str(&row.23).unwrap_or_default();
     let mut st = TitleState::new(kind, &[]);
     let mut put = |f: &str, v: String| {

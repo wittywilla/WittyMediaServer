@@ -91,7 +91,7 @@ export function PicturePicker({ value, onChange, own }: { value?: Picture; onCha
         })}
       </div>
       {value && (
-        <div className="pc-avatar-grid" role="radiogroup" aria-label={t('Colour')}>
+        <div className="pc-avatar-grid" role="radiogroup" aria-label={t('Color')}>
           {AVATAR_COLOUR_NAMES.map((c) => (
             <button key={c} type="button" role="radio" aria-checked={colour === c} aria-label={avatarLabel(c)} className={'pc-colour' + (colour === c ? ' on' : '')} onClick={() => onChange({ shape: value.shape, colour: c as PictureColour })}>
               <span style={{ background: avatarColourOf(c) }} />

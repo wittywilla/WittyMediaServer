@@ -506,7 +506,7 @@
   "Settings tour": "Tham quan cài đặt",
   "Where to change what, page by page.": "Đổi cái gì ở đâu, từng trang một.",
   "Pages and the menu": "Các trang và menu",
-  "Customise a page for yourself, and change Home, the libraries and the menu for everyone.": "Tùy chỉnh trang cho riêng bạn, và thay đổi Trang chủ, thư viện và menu cho mọi người.",
+  "Customize a page for yourself, and change Home, the libraries and the menu for everyone.": "Tùy chỉnh trang cho riêng bạn, và thay đổi Trang chủ, thư viện và menu cho mọi người.",
   "Troubleshooting": "Khắc phục sự cố",
   "Something’s wrong: find it by what you’re seeing.": "Có gì đó không ổn: tìm theo những gì bạn đang thấy.",
   "Your media": "Nội dung của bạn",
@@ -617,7 +617,7 @@
   "Server-driven screens": "Màn hình do máy chủ điều khiển",
   "Screens the server describes and every app draws, and how to change them.": "Màn hình do máy chủ mô tả và mọi ứng dụng vẽ ra, và cách thay đổi chúng.",
   "A module's screens": "Màn hình của mô-đun",
-  "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Những gì mô-đun thêm vào mọi ứng dụng dưới dạng dữ liệu: trang, hàng, mục menu, cài đặt và màu sắc.",
+  "What a module adds to every app as data: its pages, rows, menu entries, settings and colors.": "Những gì mô-đun thêm vào mọi ứng dụng dưới dạng dữ liệu: trang, hàng, mục menu, cài đặt và màu sắc.",
   "A module that owns its feature": "Mô-đun sở hữu tính năng của nó",
   "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: tuyến, màn hình, dữ liệu và thiết lập riêng của mô-đun, được hợp nhất vào máy chủ để cập nhật từ cửa hàng.",
   "Who may call what": "Ai được gọi gì",
@@ -635,5 +635,5 @@
   "Design standards": "Tiêu chuẩn thiết kế",
   "The interface’s rules and shared parts.": "Quy tắc và thành phần dùng chung của giao diện.",
   "Translation": "Bản dịch",
-  "The app in the server’s language, and how to add words, catalogues and a module’s own.": "Ứng dụng bằng ngôn ngữ của máy chủ, và cách thêm chữ, danh mục và chữ riêng của một mô-đun."
+  "The app in the server’s language, and how to add words, catalogs and a module’s own.": "Ứng dụng bằng ngôn ngữ của máy chủ, và cách thêm chữ, danh mục và chữ riêng của một mô-đun."
 }

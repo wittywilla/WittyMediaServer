@@ -491,7 +491,8 @@ impl LibrarySources {
         let Some(kind) = kinds.get(&id) else {
             return Ok(Vec::new());
         };
-        let found = self.library.facets(&ask.viewer, Some(id)).await.map_err(failed)?;
+        let work = self.library.facets(&ask.viewer, Some(id));
+        let found = ask.kept.once(format!("filters {id}"), work).await.map_err(failed)?;
         let list = |values: &[wms_library::Facet], most: usize| -> Vec<ws::EnumOption> {
             values.iter().take(most).map(|v| option(&v.value, &v.label)).collect()
         };
@@ -518,7 +519,7 @@ impl LibrarySources {
                 "subtitle" => out.push(facet("Subtitles", list(&found.subtitles, 60))),
                 "audioFormat" => out.push(facet("Sound", list(&found.audio_formats, 30))),
                 "edition" => out.push(facet("Edition", list(&found.editions, 60))),
-                "series" => out.push(facet("Film series", list(&found.series, 60))),
+                "series" => out.push(facet("Movie series", list(&found.series, 60))),
                 // One kind is no choice.
                 "kind" if found.kinds.len() > 1 => out.push(facet("Type", list(&found.kinds, 8))),
                 "reading" if kind.word() == "books" => out.push(facet(
@@ -558,8 +559,8 @@ impl LibrarySources {
                 let Some(library) = ask.params.get("library").and_then(|l| l.parse().ok()) else {
                     return Ok(Vec::new());
                 };
-                let found = match self.library.categories(viewer, library, false).await {
-                    Ok(found) => found,
+                let found = match self.page_of(ask, library).await {
+                    Ok(shelves) => shelves.categories.clone(),
                     Err(wms_library::Error::NotFound) => Vec::new(),
                     Err(e) => return Err(failed(e)),
                 };
@@ -615,9 +616,18 @@ impl LibrarySources {
         Ok(out)
     }
 
+    /// A library's shelves, looked up once for the whole page.
+    pub(crate) async fn page_of(
+        &self,
+        ask: &Ask,
+        library: i64,
+    ) -> Result<std::sync::Arc<wms_library::Shelves>, wms_library::Error> {
+        ask.kept.once(format!("library {library}"), self.library.shelves(&ask.viewer, Some(library), false)).await
+    }
+
     /// Whether a library has categories, studios, networks or services this person can open something of.
     async fn has_shelves(&self, ask: &Ask, library: i64) -> bool {
-        self.library.shelves(&ask.viewer, Some(library), false).await.is_ok_and(|s| {
+        self.page_of(ask, library).await.is_ok_and(|s| {
             s.categories.iter().any(|c| c.count > 0)
                 || !s.studios.is_empty()
                 || !s.networks.is_empty()

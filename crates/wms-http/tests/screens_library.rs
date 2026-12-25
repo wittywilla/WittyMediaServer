@@ -250,6 +250,7 @@ fn ask_for(viewer: wms_core::Viewer, params: &[(&str, &str)]) -> Ask {
         reached: None,
         server: wms_screens::ServerCan::default(),
         clock: wms_screens::PersonClock::default(),
+        kept: wms_screens::Kept::default(),
     }
 }
 
@@ -1136,7 +1137,7 @@ async fn the_search_page_finds_and_remembers() {
     assert_eq!(
         shelves,
         [
-            "found-films Shelf \"Films\" poster: Kite Flyers",
+            "found-films Shelf \"Movies\" poster: Kite Flyers",
             "found-songs Shelf \"Songs\" album: Slow Kites",
             "found-comics Shelf \"Comics\" poster: Kite Squad",
         ]

@@ -246,7 +246,7 @@ impl Shared {
             let (n, place) = (u64::try_from(n).unwrap_or_default(), isolate(&name));
             let title = match kind {
                 Some(ItemKind::Movie) => {
-                    counted(&format!("{{count}} new film in {place}"), &format!("{{count}} new films in {place}"), n)
+                    counted(&format!("{{count}} new movie in {place}"), &format!("{{count}} new movies in {place}"), n)
                 }
                 Some(ItemKind::Album) => {
                     counted(&format!("{{count}} new album in {place}"), &format!("{{count}} new albums in {place}"), n)

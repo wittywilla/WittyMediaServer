@@ -67,6 +67,7 @@ When it's finished, it lists what it removed and what it couldn't. On Windows an
 | `certs` | HTTPS certificates |
 | `branding` | Your server's logo |
 | `channel-logos`, `clone-guides`, `bumpers` | TV channel logos, guides and bumpers |
+| `read-aloud` | Books read aloud |
 | `separator` | The karaoke voice separator |
 | `modules`, `module-data` | Downloaded modules, and what they keep |
 | `themes` | Themes |

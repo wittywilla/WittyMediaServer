@@ -180,18 +180,19 @@ impl LibrarySources {
         let Some((library, _)) = self.library_of(ask, &req.source).await else {
             return Ok(ws::SourceResult::default());
         };
-        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
+        let shelves = self.page_of(ask, library).await.map_err(failed)?;
         let (by, found) = match req.source.text_or("kind", "studio") {
-            "network" => ("network", shelves.networks),
-            "service" => ("service", shelves.services),
-            _ => ("studio", shelves.studios),
+            "network" => ("network", &shelves.networks),
+            "service" => ("service", &shelves.services),
+            _ => ("studio", &shelves.studios),
         };
         let mut logos = match &self.art {
             Some(art) => art.logos(by, found.iter().map(|f| f.value.clone()).collect()).await,
             None => Default::default(),
         };
         let all = found
-            .into_iter()
+            .iter()
+            .cloned()
             .enumerate()
             .map(|(n, f)| ws::Item {
                 id: format!("{by}-{n}"),

@@ -70,7 +70,7 @@ export function DataFolder() {
   if (!view) return <>{head}{failed ? <LoadFailed what={title} why={why(failed)} retry={reload} /> : <Spinner />}</>
 
   const cancel = async () => {
-    try { await cancelDataMove(http); toast(t('The move was cancelled')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
+    try { await cancelDataMove(http); toast(t('The move was canceled')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   const removeOld = async () => {
     const yes = await ask({

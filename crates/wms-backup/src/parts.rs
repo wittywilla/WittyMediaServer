@@ -73,7 +73,7 @@ const ALL: [Part; 10] = [
     Part {
         id: HISTORY,
         label: "Watch history and personal data",
-        desc: "Progress, what's been watched, favourites, ratings, playlists, collections, the house's list, notes and share links.",
+        desc: "Progress, what's been watched, favorites, ratings, playlists, collections, the house's list, notes and share links.",
         default: true,
         needs: &[LIBRARY, USERS],
         has_tables: true,
@@ -274,6 +274,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("title_notes", HISTORY),
     // The music each account is woken by.
     ("morning_music", HISTORY),
+    // The books each account read aloud. Their sound is in the read-aloud folder.
+    ("read_alouds", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
@@ -438,13 +440,14 @@ impl Source {
 
 /// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules'
 /// programs, keys or certificates.
-pub(crate) fn sources() -> [Source; 9] {
+pub(crate) fn sources() -> [Source; 10] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
             "media-extras" => |f| f.data.join("media-extras"),
             "channel-logos" => |f| f.data.join("channel-logos"),
             "bumpers" => |f| f.data.join("bumpers"),
+            "read-aloud" => |f| f.data.join("read-aloud"),
             "metadata" => |f| f.data.join("metadata"),
             "recordings" => |f| f.data.join("recordings"),
             _ => |f| f.data.join("themes"),
@@ -474,6 +477,14 @@ pub(crate) fn sources() -> [Source; 9] {
             root: data("media-extras"),
             check: uploaded_stem,
             skip: Some(|rel| !is_uploaded_stem(rel)),
+        },
+        // Nobody can read it to a child the same way twice.
+        Source {
+            part: HISTORY,
+            prefix: "read-aloud/",
+            root: data("read-aloud"),
+            check: read_aloud,
+            skip: Some(|rel| !rel.ends_with(".m4a")),
         },
         Source { part: CHANNELS, prefix: "bumpers/", root: data("bumpers"), check: not_a_program, skip: None },
         Source { part: META_FILES, prefix: "metadata/", root: data("metadata"), check: metadata_file, skip: None },
@@ -508,6 +519,13 @@ fn uploaded_stem(rel: &str, head: &[u8]) -> Result<(), &'static str> {
     let sound = matches!(ext(rel).as_str(), "flac" | "wav" | "m4a" | "mp3" | "ogg" | "opus" | "aac" | "webm" | "mp4");
     if !sound && !rel.ends_with("/for.txt") {
         return Err("only sound files belong with a song's stems");
+    }
+    not_a_program(rel, head)
+}
+
+fn read_aloud(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    if rel.contains('/') || ext(rel) != "m4a" {
+        return Err("only sound files belong with the books read aloud");
     }
     not_a_program(rel, head)
 }

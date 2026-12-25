@@ -140,23 +140,24 @@ fn tell(last: &mut String, why: String) {
     }
 }
 
-/// How much of a start QUIC gets at a relay before TLS and TCP are tried beside it: a straight connection is made far
-/// more often from the address a relay saw over UDP.
+/// How much of a start QUIC gets before TLS and TCP are tried beside it. A film over TCP crawls on a line that loses a
+/// packet now and then, as mobile ones do, and a straight connection is made far more often from the address a relay saw
+/// over UDP.
 const QUIC_FIRST: Duration = Duration::from_millis(250);
 
-/// Connects to a relay at whichever of its addresses answers.
-pub async fn dial_relay(handle: &Handle, relay: PeerId, at: &[Multiaddr], wait: Duration) -> Result<(), String> {
+/// Connects to a relay or a server at whichever of its addresses answers.
+pub async fn quic_first(handle: &Handle, peer: PeerId, at: &[Multiaddr], wait: Duration) -> Result<(), String> {
     let (quic, rest): (Vec<_>, Vec<_>) =
         at.iter().cloned().partition(|a| a.iter().any(|p| matches!(p, Protocol::QuicV1)));
     if quic.is_empty() || rest.is_empty() {
-        return handle.dial_any(at.to_vec(), relay, wait).await;
+        return handle.dial_any(at.to_vec(), peer, wait).await;
     }
-    let mut first = std::pin::pin!(handle.dial_any(quic, relay, wait));
+    let mut first = std::pin::pin!(handle.dial_any(quic, peer, wait));
     let head = timeout(QUIC_FIRST, &mut first).await;
     if let Ok(Ok(())) = head {
         return Ok(());
     }
-    let mut second = std::pin::pin!(handle.dial_any(rest, relay, wait));
+    let mut second = std::pin::pin!(handle.dial_any(rest, peer, wait));
     if head.is_ok() {
         // UDP is refused here: there is nothing to wait for on it.
         return second.await;
@@ -172,6 +173,10 @@ pub async fn dial_relay(handle: &Handle, relay: PeerId, at: &[Multiaddr], wait: 
         },
     }
 }
+
+/// How long a relay that says no, or nothing, is asked again within one round. When a relay or the server's network has
+/// just started again, the device is often there a moment before the server.
+const AGAIN_FOR: Duration = Duration::from_secs(5);
 
 /// Tries every way in the list at once and keeps the first that gets through. A relay is connected to first, at
 /// whichever of its addresses answers, and the server is then asked for through it: libp2p keeps only one such asking
@@ -203,14 +208,25 @@ async fn dial_ways(handle: &Handle, server: PeerId, list: &[Multiaddr], wait: Du
         .into_iter()
         .map(|(relay, at)| {
             async move {
-                dial_relay(handle, relay, &at, wait).await?;
-                handle.dial(with_peer(&at[0].clone().with(Protocol::P2pCircuit), server), server, wait).await
+                let (from, mut pause) = (tokio::time::Instant::now(), Duration::from_millis(300));
+                loop {
+                    let through = async {
+                        quic_first(handle, relay, &at, wait).await?;
+                        handle.dial(with_peer(&at[0].clone().with(Protocol::P2pCircuit), server), server, wait).await
+                    };
+                    match through.await {
+                        Err(_) if from.elapsed() + pause < AGAIN_FOR => sleep(pause).await,
+                        done => return done,
+                    }
+                    pause *= 2;
+                }
             }
             .boxed()
         })
         .collect();
     if !straight.is_empty() {
-        ways.push(handle.dial_any(straight, server, wait).boxed());
+        let straight = async move { quic_first(handle, server, &straight, wait).await };
+        ways.push(straight.boxed());
     }
     let mut last = String::new();
     while let Some(way) = ways.next().await {

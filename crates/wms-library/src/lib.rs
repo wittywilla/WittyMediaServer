@@ -61,6 +61,7 @@ mod photos;
 mod playing;
 mod progress;
 mod queue;
+mod read_aloud;
 mod repair;
 mod room;
 mod rules;
@@ -152,6 +153,7 @@ pub use queue::{
     Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
+pub use read_aloud::{ReadAloud, ReadAloudChange, Turn};
 pub use repair::Repair;
 pub use room::{HELD_FOR, HeldTitle, Moved, RoomTitle, RoomView};
 pub use rules::TRY_FILES;
@@ -346,6 +348,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0043_morning_music.sql"),
     include_str!("../migrations/0044_large_libraries.sql"),
     include_str!("../migrations/0045_music_names.sql"),
+    include_str!("../migrations/0046_read_aloud.sql"),
 ];
 
 /// Seconds since 1970.

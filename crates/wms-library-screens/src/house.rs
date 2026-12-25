@@ -35,9 +35,9 @@ impl Pages for HousePages {
             }
             let guest = ask.viewer.account.role == Role::Guest;
             let about = if guest {
-                "Films and shows the people here want to watch."
+                "Movies and shows the people here want to watch."
             } else {
-                "Films and shows the people here want to watch. Open one and choose Add to the house's list, then vote \
+                "Movies and shows the people here want to watch. Open one and choose Add to the house's list, then vote \
                  for the ones you want most. One vote each for each title, and you can take it back."
             };
             let words = section("about", "Text", json!({"text": about, "role": "body", "format": "plain"}));
@@ -140,7 +140,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             ..SourceSpec::default()
         }],
         commands: vec![
-            command("house.add", "Add to the house's list", "Puts a film or a show on the house's list (item)."),
+            command("house.add", "Add to the house's list", "Puts a movie or a show on the house's list (item)."),
             command("house.remove", "Take it off the list", "Takes a title off the house's list (item)."),
             command("house.vote", "Vote for it", "Votes for a title on the house's list (item)."),
             command("house.unvote", "Take my vote back", "Takes a vote back (item)."),

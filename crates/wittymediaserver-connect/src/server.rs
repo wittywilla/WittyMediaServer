@@ -27,6 +27,7 @@ use crate::{
     builtin, introducers,
     node::{Handle, Node, NodeConfig},
     pinholes::{PinholeReport, Pinholes},
+    portmap::PortMap,
     registrar::{PUBLIC_AT_ONCE, keep_public, keep_registered, parse_relay_addr, read_code},
     selftest,
     shared::{Ctx, Shared, now},
@@ -66,6 +67,7 @@ struct Running {
     sig: String,
     tasks: Vec<AbortHandle>,
     pinholes: Option<Pinholes>,
+    portmap: Option<PortMap>,
     /// The codes of the owner's relays, and the tasks that keep this server registered with them.
     own: (Vec<String>, Vec<String>),
     own_tasks: Vec<AbortHandle>,
@@ -78,11 +80,23 @@ impl Drop for Running {
         for task in self.tasks.iter().chain(&self.own_tasks) {
             task.abort();
         }
-        // The router's IPv6 firewall is closed again, behind: nothing waits for it.
-        if let Some(pinholes) = self.pinholes.take()
-            && let Ok(runtime) = tokio::runtime::Handle::try_current()
-        {
-            runtime.spawn(async move { pinholes.close().await });
+        // The router is closed again, behind: nothing waits for it.
+        let (pinholes, portmap) = (self.pinholes.take(), self.portmap.take());
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                tokio::join!(
+                    async {
+                        if let Some(p) = &pinholes {
+                            p.close().await
+                        }
+                    },
+                    async {
+                        if let Some(p) = &portmap {
+                            p.close().await
+                        }
+                    },
+                );
+            });
         }
     }
 }
@@ -274,6 +288,12 @@ impl Server {
             tasks.push(task.abort_handle());
             pinholes
         });
+        let portmap = (s.layers.port_map && port != 0 && !self.opts.local).then(|| {
+            let portmap = PortMap::default();
+            let (opener, node_of) = (portmap.clone(), handle.clone());
+            tasks.push(tokio::spawn(async move { opener.keep_open(&node_of, port).await }).abort_handle());
+            portmap
+        });
         let called = handle
             .control
             .clone()
@@ -291,7 +311,7 @@ impl Server {
             protocol: PROTOCOL,
             version: self.opts.version.clone(),
         }));
-        Ok(Running { node, sig, tasks, pinholes, own: Default::default(), own_tasks: Vec::new(), desk })
+        Ok(Running { node, sig, tasks, pinholes, portmap, own: Default::default(), own_tasks: Vec::new(), desk })
     }
 }
 

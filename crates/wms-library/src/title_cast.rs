@@ -94,7 +94,7 @@ fn editable(c: &Connection, viewer: &Viewer, item: i64) -> Result<Title, Error> 
     items::get(c, viewer, item)?;
     store::load(c, item).map_err(|e| match e {
         Error::Invalid { .. } => {
-            Error::invalid("credits", "Only films, videos, shows and episodes have a cast to edit.")
+            Error::invalid("credits", "Only movies, videos, shows and episodes have a cast to edit.")
         }
         e => e,
     })

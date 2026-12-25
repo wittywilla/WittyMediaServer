@@ -173,7 +173,7 @@ impl HistoryApi for App {
             );
             if let Some(service) = &notify {
                 let mut note = wms_notify::Note::new(wms_notify::Kind::People, words.clone());
-                note.body = "From the NFO files beside your films and episodes.".into();
+                note.body = "From the NFO files beside your movies and episodes.".into();
                 let again = wms_notify::Join::again("watched-nfo");
                 if let Err(error) = service.notes().send_joined(&[account], note, "", Some(again)).await {
                     tracing::warn!(%error, "nobody was told what the NFO files said");

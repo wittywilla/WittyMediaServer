@@ -634,8 +634,8 @@ async fn pause_stops_at_the_next_file_and_cancel_ends_it() {
     assert!(s.cancel(id));
     wait(&s, id).await;
     let st = s.status(id);
-    assert!(st.result.unwrap().contains("cancelled"));
-    assert!(w.rows("SELECT * FROM library_scans").await.is_empty(), "a cancelled scan is over");
+    assert!(st.result.unwrap().contains("canceled"));
+    assert!(w.rows("SELECT * FROM library_scans").await.is_empty(), "a canceled scan is over");
 }
 
 #[tokio::test]

@@ -154,7 +154,7 @@ impl Kit {
                 for (id, cat) in modules {
                     let Some(img) = self.module_icon(id, cat, 128) else {
                         return Err(format!(
-                            "catalog: {id} ({cat}) has no mark or no category colour: add it to crates/witty-icons/src/modules.rs"
+                            "catalog: {id} ({cat}) has no mark or no category color: add it to crates/witty-icons/src/modules.rs"
                         ));
                     };
                     f.insert(format!("icons/{id}.png"), encode_png(&img));
@@ -169,7 +169,7 @@ impl Kit {
                         Product::Server,
                         1200.0,
                         630.0,
-                        "Your films, shows, music, books and games, served from home.",
+                        "Your movies, shows, music, books and games, served from home.",
                     )
                     .png(1200, 630),
                 );
@@ -190,7 +190,7 @@ impl Kit {
         for (id, cat) in modules {
             let Some(art) = self.module_art(id, cat) else {
                 return Err(format!(
-                    "{id} ({cat}) has no mark or no category colour: add it to crates/witty-icons/src/modules.rs"
+                    "{id} ({cat}) has no mark or no category color: add it to crates/witty-icons/src/modules.rs"
                 ));
             };
             f.insert(format!("{id}.svg"), art.svg());

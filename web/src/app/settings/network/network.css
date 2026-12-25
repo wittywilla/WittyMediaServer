@@ -75,7 +75,7 @@ html.tv-mode .inv-waiting { grid-template-columns: minmax(0, 1fr) auto; }
 .away-spent .app-actions { justify-content: flex-start; }
 .away-spent p { margin-block: var(--sp-1) var(--sp-3); }
 /* Two columns of cards where the page has the room; the settings beside these pages keep their width. */
-@media (min-width: 1360px) { .app-settings:has(.away-cols) { max-width: 1600px; grid-template-columns: var(--set-nav-w) minmax(0, 1240px); } }
+@media (min-width: 1360px) { .app-settings:has(.away-cols, .away-journey) { max-width: 1600px; grid-template-columns: var(--set-nav-w) minmax(0, 1240px); } }
 @media (min-width: 1360px) { .away-cols:not(:has(> div:empty)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); align-items: start; } }
 .away-hints { display: grid; gap: var(--sp-1); }
 .away-hints p { margin: 0 auto; font-size: var(--text-sm); }
@@ -116,15 +116,15 @@ html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .su-ti
 html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .field-hint { font-size: 1.25rem; line-height: 1.45; }
 html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) h2 { font-size: 1.9rem; }
 .away-starts { inline-size: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: var(--sp-3); margin-block-start: var(--sp-3); }
-.away-starts .net-choice { padding: var(--sp-4) var(--sp-5); }
+.away-starts .net-choice { display: grid; align-content: start; padding: var(--sp-4) var(--sp-5); }
 .away-starts .net-choice b { font-size: var(--text-md); }
 .net-choice.main { background: var(--accent); border-color: transparent; color: var(--accent-fg, #fff); }
 .net-choice.main .muted { color: inherit; }
 .net-choice.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
-.away-journey { list-style: none; inline-size: 100%; margin: var(--sp-4) 0 0; padding: var(--sp-5) 0 0; border-block-start: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
+.away-journey { --mark: 3.5rem; list-style: none; inline-size: 100%; margin: var(--sp-4) 0 0; padding: var(--sp-5) 0 0; border-block-start: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
 .away-journey li { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--sp-1); }
-.away-journey li > span { display: grid; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; margin-block-end: var(--sp-2); border-radius: var(--r-full); background: var(--bg-3); color: var(--accent-text, var(--fg)); }
-.away-journey li + li::before { content: ''; position: absolute; inset-block-start: 1.75rem; inset-inline: calc(-50% + 2.4rem) calc(50% + 2.4rem); border-block-start: 2px dashed color-mix(in srgb, var(--fg) 42%, transparent); }
+.away-journey li > span { display: grid; place-items: center; inline-size: var(--mark); block-size: var(--mark); margin-block-end: var(--sp-2); border-radius: var(--r-full); background: var(--bg-3); color: var(--accent-text, var(--fg)); }
+.away-journey li + li::before { content: ''; position: absolute; inset-block-start: calc(var(--mark) / 2); inset-inline: calc(-50% - var(--sp-4) + var(--mark) / 2 + var(--sp-3)) calc(50% + var(--mark) / 2 + var(--sp-3)); border-block-start: 2px dashed color-mix(in srgb, var(--fg) 42%, transparent); }
 .away-journey small { color: var(--fg-2); max-inline-size: 26ch; line-height: 1.45; font-size: var(--text-sm); }
 @media (max-width: 40rem) {
   .away-journey { grid-template-columns: 1fr; }
@@ -136,3 +136,18 @@ html.tv-mode .away-journey small, html.tv-mode .away-starts .muted { font-size: 
 .ui-dialog .away-turn .muted { color: var(--fg-2); }
 @media (min-width: 60rem) { .away-starts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 html.tv-mode .ui-dialog:has(.away-turn) { inline-size: min(92vw, 60rem); max-inline-size: none; }
+/* The first page on a wide window: the choices and the drawing fill the card, and the drawing is as large as it is meant. */
+@media (min-width: 1360px) {
+  .away-state.off { padding: var(--sp-12); gap: var(--sp-5); }
+  .away-state.off h2 { font-size: var(--text-2xl); }
+  .away-state.off p { font-size: var(--text-md); }
+  .away-starts { gap: var(--sp-5); }
+  .away-starts .net-choice { padding: var(--sp-6); }
+  .away-starts .net-choice b { font-size: var(--text-lg); }
+  .away-starts .net-choice .muted { margin-block-start: var(--sp-1); font-size: var(--text-md); }
+  .away-journey { margin-block-start: var(--sp-6); padding-block-start: var(--sp-12); --mark: 7.5rem; }
+  .away-journey li > span { margin-block-end: var(--sp-4); }
+  .away-journey li > span svg { inline-size: 3.5rem; block-size: 3.5rem; }
+  .away-journey b { font-size: var(--text-lg); }
+  .away-journey small { max-inline-size: 32ch; font-size: var(--text-md); }
+}

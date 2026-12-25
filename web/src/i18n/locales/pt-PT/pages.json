@@ -542,7 +542,7 @@
   "Settings tour": "Visita às definições",
   "Where to change what, page by page.": "Onde alterar o quê, página a página.",
   "Pages and the menu": "Páginas e o menu",
-  "Customise a page for yourself, and change Home, the libraries and the menu for everyone.": "Personalize uma página só para si e altere o Início, as bibliotecas e o menu para todos.",
+  "Customize a page for yourself, and change Home, the libraries and the menu for everyone.": "Personalize uma página só para si e altere o Início, as bibliotecas e o menu para todos.",
   "Troubleshooting": "Resolução de problemas",
   "Something’s wrong: find it by what you’re seeing.": "Algo está errado: encontre a solução pelo que está a ver.",
   "Your media": "O seu conteúdo",
@@ -653,7 +653,7 @@
   "Server-driven screens": "Ecrãs definidos pelo servidor",
   "Screens the server describes and every app draws, and how to change them.": "Ecrãs que o servidor descreve e que todas as aplicações desenham, e como alterá-los.",
   "A module's screens": "Os ecrãs de um módulo",
-  "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "O que um módulo acrescenta a todas as aplicações como dados: páginas, linhas, entradas de menu, definições e cores.",
+  "What a module adds to every app as data: its pages, rows, menu entries, settings and colors.": "O que um módulo acrescenta a todas as aplicações como dados: páginas, linhas, entradas de menu, definições e cores.",
   "A module that owns its feature": "Um módulo responsável pela sua funcionalidade",
   "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: as rotas, ecrãs, dados e configuração próprios de um módulo, integrados no servidor para que se atualize a partir da loja.",
   "Who may call what": "Quem pode chamar o quê",
@@ -671,5 +671,5 @@
   "Design standards": "Normas de design",
   "The interface’s rules and shared parts.": "As regras e as partes comuns da interface.",
   "Translation": "Tradução",
-  "The app in the server’s language, and how to add words, catalogues and a module’s own.": "A aplicação no idioma do servidor, e como adicionar textos, catálogos e os de um módulo."
+  "The app in the server’s language, and how to add words, catalogs and a module’s own.": "A aplicação no idioma do servidor, e como adicionar textos, catálogos e os de um módulo."
 }

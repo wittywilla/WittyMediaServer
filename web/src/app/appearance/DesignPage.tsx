@@ -23,7 +23,7 @@ import { SEEDS, WORKED } from './model.ts'
 import { colourName } from './shared'
 import './appearance.css'
 
-const PARTS = [['colour', tk('Colour')], ['type', tk('Type')], ['buttons', tk('Buttons')], ['fields', tk('Fields')], ['choices', tk('Choices')], ['overlays', tk('Overlays')], ['messages', tk('Messages')], ['cards', tk('Cards')], ['states', tk('States')], ['progress', tk('Progress')], ['tables', tk('Tables')]]
+const PARTS = [['colour', tk('Color')], ['type', tk('Type')], ['buttons', tk('Buttons')], ['fields', tk('Fields')], ['choices', tk('Choices')], ['overlays', tk('Overlays')], ['messages', tk('Messages')], ['cards', tk('Cards')], ['states', tk('States')], ['progress', tk('Progress')], ['tables', tk('Tables')]]
 const SIZES = ['2xs', 'xs', 'sm', 'md', 'base', 'lg', 'xl', '2xl', '3xl']
 const cssVar = (k: string) => (k === 'accentHover' ? '--accent-2' : '--' + k.replace(/([a-z])([A-Z0-9])/g, '$1-$2').toLowerCase())
 

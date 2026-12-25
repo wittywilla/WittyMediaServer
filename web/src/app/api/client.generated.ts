@@ -7148,6 +7148,42 @@ export interface QueueList {
   queues: QueueSummary[]
 }
 
+export interface PageTurn {
+  /** When in the sound. */
+  atMs: number
+  /** Where the book is from then on, counted as saveProgress counts it: the reader's own number. */
+  positionMs: number
+}
+
+export interface ReadAloud {
+  id: string
+  /** What it is called, such as who reads. */
+  name: string
+  /** Whether this profile made it. */
+  mine: boolean
+  /** Whether everyone who may open the book hears it. */
+  forEveryone: boolean
+  /** How long it is. Left out until its sound was sent. */
+  durationMs?: number
+  /** When the pages turn, in order. */
+  turns: PageTurn[]
+  createdAt: string
+}
+
+export interface ReadAloudList {
+  readAlouds: ReadAloud[]
+  /** Whether this profile may make one for everyone. */
+  mayShare: boolean
+}
+
+export interface ReadAloudEdit {
+  /** The profile's name when a new one has none. */
+  name?: string
+  /** Off for a new one. */
+  forEveryone?: boolean
+  turns?: PageTurn[]
+}
+
 export interface RemoteControlInfo {
   /** Whether the server has remote control on. */
   enabled: boolean
@@ -10301,6 +10337,14 @@ export const LIMITS = {
   },
   QueueAdvanceInput: {
     maxBitrateKbps: { minimum: 64 },
+  },
+  PageTurn: {
+    atMs: { minimum: 0 },
+    positionMs: { minimum: 0 },
+  },
+  ReadAloudEdit: {
+    name: { minLength: 1, maxLength: 100 },
+    turns: { maxItems: 5000 },
   },
   RemoteCommand: {
     text: { maxLength: 500 },
@@ -13789,6 +13833,31 @@ export const setQueueCurrent = (http: Http, body: QueueCurrentInput, query?: Set
 
 /** Go to the next or the previous entry, and start playing it. */
 export const advanceQueue = (http: Http, body: QueueAdvanceInput, query?: AdvanceQueueQuery, options?: Options): Promise<QueueAdvance> => http.json('POST', `/queue/advance${search(query)}`, body, options)
+
+/** What this profile can hear of a book or comic, its own first. */
+export const listReadAlouds = (http: Http, itemId: string, options?: Options): Promise<ReadAloudList> => http.json('GET', `/items/${segment(itemId)}/read-aloud`, undefined, options)
+
+/** Begin a book read aloud. Its sound is sent next, with sendReadAloudSound. */
+export const beginReadAloud = (http: Http, itemId: string, body: ReadAloudEdit, options?: Options): Promise<ReadAloud> => http.json('POST', `/items/${segment(itemId)}/read-aloud`, body, options)
+
+/** Change one of this profile's own. What isn't given stays. */
+export const changeReadAloud = (http: Http, itemId: string, readAloudId: string, body: ReadAloudEdit, options?: Options): Promise<ReadAloud> => http.json('PUT', `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}`, body, options)
+
+/** Delete one with its sound. */
+export const deleteReadAloud = (http: Http, itemId: string, readAloudId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}`, undefined, options)
+
+/**
+ * The sound, in pieces when a Range header asks for them.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReadAloudSoundPath = (itemId: string, readAloudId: string): string => `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}/sound`
+
+/** The sound, in pieces when a Range header asks for them. */
+export const getReadAloudSound = (http: Http, itemId: string, readAloudId: string, options?: Options): Promise<Response> => http.raw('GET', getReadAloudSoundPath(itemId, readAloudId), undefined, options)
+
+/** Send the sound of one of this profile's own, once. */
+export const sendReadAloudSound = (http: Http, itemId: string, readAloudId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<ReadAloud> => http.upload('PUT', `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}/sound`, body, contentType, options).then(async (r) => (await r.json()) as ReadAloud)
 
 /** What remote control offers this profile: the protocol's versions, its limits and what the profile may do. */
 export const getRemoteControl = (http: Http, options?: Options): Promise<RemoteControlInfo> => http.json('GET', '/remote-control', undefined, options)

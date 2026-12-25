@@ -172,7 +172,7 @@ impl Core {
                 TwoFactorRules { admins: change.admins.unwrap_or(was.admins), away: change.away.unwrap_or(was.away) };
             let stricter = (now.admins && !was.admins) || (now.away && !was.away);
             if stricter && !two_factor::is_on(tx, by)? {
-                return Err(Error::Conflict("Turn on two-factor sign-in for your own account first."));
+                return Err(Error::Conflict("Turn on two-step sign-in for your own account first."));
             }
             keep(tx, ADMINS, now.admins)?;
             keep(tx, AWAY, now.away)?;
@@ -181,7 +181,7 @@ impl Core {
             Ok((now, without))
         });
         let (now, without) = write.await?;
-        tracing::warn!(audit = true, by, admins = now.admins, away = now.away, "who needs two-factor sign-in changed");
+        tracing::warn!(audit = true, by, admins = now.admins, away = now.away, "who needs two-step sign-in changed");
         // What they have open is looked at again now, not at its next turn.
         for account in without {
             self.account_changed(account);

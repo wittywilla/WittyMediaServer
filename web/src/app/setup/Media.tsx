@@ -70,7 +70,7 @@ export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'>
         )}
       {settings.value && (
         <Section>
-          <Row label={t('Save posters and details beside your media')} desc={t('So they stay with the files if you move them.')}>
+          <Row label={t('Save posters and details beside your media')} desc={t('Writes pictures and .nfo files into your media folders. Files already there are kept. Turn this off if another server still uses these folders.')}>
             <Switch label={t('Save posters and details beside your media')} checked={settings.value.saveMetadata} onChange={(saveMetadata) => void save({ saveMetadata })} />
           </Row>
           {(advanced || !!libraries?.length) && <Row label={t('Adding a folder of a kind you have')}>

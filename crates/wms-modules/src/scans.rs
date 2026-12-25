@@ -86,7 +86,7 @@ impl Inner {
         if !self.scans()?.cancel(library) {
             return Err(Problem::new(404, "WM4001", "It isn't there", "the library isn't being scanned"));
         }
-        tracing::info!(module = c.module, library, "a module cancelled a scan");
+        tracing::info!(module = c.module, library, "a module canceled a scan");
         Ok(())
     }
 }

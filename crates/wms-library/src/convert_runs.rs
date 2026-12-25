@@ -728,7 +728,7 @@ impl Library {
 
     /// What an automatic run did to a file, so that it isn't taken up again until it changes (LIB2-109).
     async fn convert_memo(&self, run: &RunRecord, o: &FileOutcome) -> Result<(), Error> {
-        let cancelled = o.state == FileState::Failed && o.message.contains("cancelled");
+        let cancelled = o.state == FileState::Failed && o.message.contains("canceled");
         if let Some((size, mtime)) = o.seen
             && let Some(word) = auto::outcome_to_remember(&[(o.state, o.no_room)], cancelled)
         {
@@ -1129,7 +1129,7 @@ impl Library {
                     // A scan may have seen the new file already.
                     self.convert_follow(&record.made, &record.was).await?;
                 }
-                tracing::info!(run = run.id, parts = records.len(), "a split film that was half swapped is as it was");
+                tracing::info!(run = run.id, parts = records.len(), "a split movie that was half swapped is as it was");
             }
         }
         Ok(())

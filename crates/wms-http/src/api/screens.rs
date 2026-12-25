@@ -218,6 +218,7 @@ impl ScreensApi for App {
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
             clock: caller.person_clock.clone(),
+            kept: wms_screens::Kept::default(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
@@ -233,9 +234,13 @@ impl ScreensApi for App {
     async fn get_top_shelf(&self, caller: Caller, query: GetTopShelfQuery) -> Outcome<Response> {
         let class = query.device_class.unwrap_or_default();
         if !matches!(class.as_str(), "" | "hd" | "4k") {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                .detail("`deviceClass` is hd or 4k.")
-                .field("/deviceClass"));
+            return Err(Problem::new(
+                StatusCode::BAD_REQUEST,
+                "invalid",
+                "That didn't work. Reload the page and try again.",
+            )
+            .detail("`deviceClass` is hd or 4k.")
+            .field("/deviceClass"));
         }
         let viewer = caller.viewer()?.clone();
         let mut shelf = self.screens.top_shelf(viewer, &class).await.map_err(screen_problem)?;
@@ -824,7 +829,7 @@ impl App {
 }
 
 fn no_such_session() -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
         .detail("`session` is the number of one of your sessions.")
         .field("/params/session")
 }
@@ -878,6 +883,7 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest, server: ServerCan) -> Re
         reached: caller.road.reached.clone(),
         server,
         clock: caller.person_clock.clone(),
+        kept: wms_screens::Kept::default(),
     })
 }
 
@@ -1035,6 +1041,7 @@ impl App {
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
             clock: caller.person_clock.clone(),
+            kept: wms_screens::Kept::default(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

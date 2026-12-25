@@ -90,7 +90,7 @@ impl App {
             return Ok(());
         }
         let wrong = |why: &str| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                 .detail(why.to_owned())
                 .field("/params/library")
         };

@@ -158,7 +158,7 @@ impl Library {
             .write(move |tx| {
                 let item = seen(tx, &viewer, id)?;
                 if !matches!(item.kind, ItemKind::Movie | ItemKind::Show) {
-                    return Err(Error::invalid("item", "Only films and shows go on the house's list."));
+                    return Err(Error::invalid("item", "Only movies and shows go on the house's list."));
                 }
                 let account = viewer.account.id;
                 let new = adder(tx, id)?.is_none();

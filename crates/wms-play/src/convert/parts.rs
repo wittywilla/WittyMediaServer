@@ -179,7 +179,7 @@ mod tests {
         assert!(plans.iter().all(|p| p.verdict == Verdict::Convert));
         let (a, b) = (picture(&plans[0]), picture(&plans[1]));
         assert_eq!((&a.encoder, &a.args, &a.filters, a.cfr), (&b.encoder, &b.args, &b.filters, b.cfr));
-        assert!(b.why.contains("split film"), "{}", b.why);
+        assert!(b.why.contains("split movie"), "{}", b.why);
     }
 
     #[test]

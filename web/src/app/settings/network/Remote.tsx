@@ -366,7 +366,7 @@ function PlainAway({ view, save, busy, set }: Props & { set: (v: RemoteView) => 
     } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
-    <Section title={t('Unencrypted connections away from home')} desc={t('This server refuses unencrypted connections from the internet, so passwords can’t be read on the way. Leave this off unless you reach it through a tunnel of your own that it can’t recognise.')}>
+    <Section title={t('Unencrypted connections away from home')} desc={t('This server refuses unencrypted connections from the internet, so passwords can’t be read on the way. Leave this off unless you reach it through a tunnel of your own that it can’t recognize.')}>
       <Row label={t('Allow unencrypted connections away from home')} desc={on ? t('On. Sign-ins made this way last a day at most.') : t('Off. Connections from the internet must use HTTPS.')}>
         <Switch label={t('Allow unencrypted connections away from home')} checked={on} disabled={busy} onChange={(v) => void turn(v)} />
       </Row>

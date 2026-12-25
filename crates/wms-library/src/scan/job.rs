@@ -956,7 +956,7 @@ impl Runner {
         status.files = files;
         match &ending {
             Ending::Done => {}
-            Ending::Cancelled => status.result = Some("The scan was cancelled. What it had done is kept.".into()),
+            Ending::Cancelled => status.result = Some("The scan was canceled. What it had done is kept.".into()),
             Ending::Stuck(m) => status.result = Some(m.clone()),
             Ending::Stopped => {
                 status.result = Some(

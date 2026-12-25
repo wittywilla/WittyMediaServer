@@ -2791,7 +2791,7 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     })
     .await;
     assert_eq!((told[0]["id"].as_str(), &told[0]["unit"]), (Some(&*id), &json!("pieces")));
-    assert_eq!(told[0]["total"], 5, "20 seconds in pieces of 4: {told:?}");
+    assert_eq!(told[0]["total"], 10, "20 seconds in pieces of 2: {told:?}");
     let ready = conversions_when(&server, viewer.expose(), |t| t[0]["detail"] == "Converted to the end").await;
     assert_eq!(ready[0]["percent"], 100);
     let me = server.raw("GET", "/api/v2/me", Some(viewer.expose()), None).await.2;

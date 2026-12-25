@@ -8,7 +8,7 @@ import { Button } from '../../../ui/Button'
 import { Input, Select, Switch } from '../../../ui/Field'
 import { toast } from '../../../ui/Toast'
 import {
-  getNotificationChannels, getNotificationChoices, getNotificationDevice, saveNotificationChannels, setNotificationChoices, setNotificationDevice,
+  getNotificationChannels, getMyLimits, getNotificationChoices, getNotificationDevice, saveNotificationChannels, setNotificationChoices, setNotificationDevice,
   testNotificationChannels, testNotificationDevice,
   type NotificationChannels, type NotificationChoices, type NotificationDevice, type NotificationKind, type NotificationLockScreen,
   type QuietHours,
@@ -16,6 +16,7 @@ import {
 import { useReload } from '../../forms'
 import { allow, setDeviceOn, syncDevice, systemPermission } from '../../notify/push'
 import { useMe, useSession } from '../../session'
+import { useChanges } from '../../events'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
 
@@ -54,15 +55,21 @@ function Mine() {
   const { http } = useSession()
   const me = useMe()
   const { value, failed, reload, set } = useReload(() => getNotificationChoices(http))
+  // What this account is kept from doing can never tell it anything, so it isn't offered.
+  const limits = useReload(() => getMyLimits(http))
+  useChanges(['me', 'accounts'], limits.reload)
   if (failed && !value) return <LoadFailed what={t('Your choices')} why={why(failed)} retry={reload} />
-  if (!value) return <Spinner />
+  if (!value || (!limits.value && limits.failed == null)) return <Spinner />
+  const may = limits.value?.features
+  const never: Partial<Record<NotificationKind, boolean>> = { recordings: may?.recordings === false, downloads: may?.downloads === false, invites: may?.watchParties === false }
+  const choices = value.choices.filter((c) => !never[c.kind])
   const change = async (more: Partial<NotificationChoices>) => {
     try { set(await setNotificationChoices(http, { choices: [], ...more })) } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
   }
   return (
     <>
       <Section title={t('What you’re told about')} desc={t('Only changes your own profile. Turned off, nothing of that kind is kept for you.')}>
-        {value.choices.map((c) => {
+        {choices.map((c) => {
           const [name, about] = words(c.kind, me.role)
           return (
             <Row key={c.kind} label={name} desc={about || undefined}>
@@ -78,7 +85,7 @@ function Mine() {
             options={[{ value: 'all', label: t('Everything') }, { value: 'kind', label: t('Only what it is about') }, { value: 'nothing', label: t('Nothing') }]} />
         </Row>
       </Section>
-      <ThisDevice kinds={value.choices.filter((c) => c.on).map((c) => c.kind)} />
+      <ThisDevice kinds={choices.filter((c) => c.on).map((c) => c.kind)} />
     </>
   )
 }

@@ -46,13 +46,20 @@ pub fn resume_at(saved: Option<Progress>, runtime_ms: Option<i64>) -> i64 {
 }
 
 pub(crate) fn read(c: &Connection, account: i64, item: i64) -> Result<Option<Progress>, Error> {
-    let sql =
-        "SELECT position_ms, watched, play_count, updated_at FROM progress WHERE account_id = ?1 AND item_id = ?2";
+    // The copies of one title share the main one's.
+    let sql = "SELECT position_ms, watched, play_count, updated_at FROM progress WHERE account_id = ?1
+               AND item_id = coalesce((SELECT main_id FROM item_links WHERE item_id = ?2 AND link = 'version'), ?2)";
     Ok(c.prepare_cached(sql)?
         .query_row([account, item], |r| {
             Ok(Progress { position_ms: r.get(0)?, watched: r.get(1)?, play_count: r.get(2)?, updated_at: r.get(3)? })
         })
         .optional()?)
+}
+
+/// The title a copy's place and watched mark are kept on: its main one, else itself.
+pub(crate) fn main_of(c: &Connection, item: i64) -> Result<i64, Error> {
+    let sql = "SELECT coalesce((SELECT main_id FROM item_links WHERE item_id = ?1 AND link = 'version'), ?1)";
+    Ok(c.prepare_cached(sql)?.query_row([item], |r| r.get(0))?)
 }
 
 /// What a device says when it saves progress.
@@ -112,6 +119,9 @@ fn write(
             params![viewer.account.id, item.id, mark],
         )?;
     }
+    // Kept on the main title when this is a copy of it. The place and the length are those of what is playing.
+    let kept = main_of(tx, item.id)?;
+    let before = read(tx, viewer.account.id, kept)?;
     let position = input.position_ms.max(0).min(item.runtime_ms.unwrap_or(i64::MAX));
     let watched = input.watched.unwrap_or_else(|| counts_as_watched(position, item.runtime_ms));
     let was_watched = before.is_some_and(|b| b.watched);
@@ -121,7 +131,7 @@ fn write(
     if let (None, Some(b)) = (input.watched, before.filter(|b| !b.watched && item.kind.playable())) {
         let moved = position - b.position_ms;
         if moved > 0 && moved <= MOST_BETWEEN_MS {
-            crate::activity::log_play(tx, viewer.account.id, item.id, moved as f64 / 1000.0)?;
+            crate::activity::log_play(tx, viewer.account.id, kept, moved as f64 / 1000.0)?;
         }
     }
     // Watched titles keep no place: the next play starts at the beginning.
@@ -132,7 +142,7 @@ fn write(
          ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = excluded.position_ms,
            runtime_ms = excluded.runtime_ms, watched = excluded.watched, play_count = excluded.play_count,
            updated_at = excluded.updated_at",
-        params![viewer.account.id, item.id, position, item.runtime_ms, watched, play_count, made],
+        params![viewer.account.id, kept, position, item.runtime_ms, watched, play_count, made],
     )?;
     // Playing on from the last place is time watched. A jump, or a mark made by hand, isn't.
     if input.watched.is_none() {

@@ -212,6 +212,8 @@ struct Job {
     encoder: String,
     /// Ended on purpose: how it exits says nothing.
     stopped: AtomicBool,
+    /// Where in the code it was ended on purpose, for the log.
+    stopped_by: OnceLock<&'static std::panic::Location<'static>>,
     /// The newest finished segment, kept current by the run's own task.
     last_seg: AtomicI64,
     /// Told whenever `last_seg` moves.
@@ -238,6 +240,7 @@ impl Job {
             hw,
             encoder,
             stopped: AtomicBool::new(false),
+            stopped_by: OnceLock::new(),
             last_seg: AtomicI64::new(i64::from(start_seg) - 1),
             progress: watch::channel(i64::from(start_seg) - 1).0,
             done: watch::channel(false).0,
@@ -264,7 +267,9 @@ impl Job {
     }
 
     /// Asks FFmpeg to end now; how it exits then says nothing.
+    #[track_caller]
     fn stop(&self) {
+        let _ = self.stopped_by.set(std::panic::Location::caller());
         if !self.finished() {
             self.stopped.store(true, Ordering::Relaxed);
             self.kill.notify_one();
@@ -546,11 +551,11 @@ impl Session {
     }
 
     fn wake_ahead(&self) -> u32 {
-        pace::wake_ahead(self.rate())
+        pace::pieces(pace::wake_ahead(self.rate()), self.seg_sec())
     }
 
     fn rest_ahead(&self) -> u32 {
-        pace::rest_ahead(self.rate())
+        pace::pieces(pace::rest_ahead(self.rate()), self.seg_sec())
     }
 
     /// The faster setting this stream's jobs use: the steps it took itself, or, on a small machine, the first one from the
@@ -897,12 +902,18 @@ impl Session {
     fn wants_start(&self, st: &State, n: u32) -> bool {
         match &st.job {
             None => true,
-            Some(j) => j.finished() || n < j.start_seg || (!self.spec.hold_last_frame && i64::from(n) > j.last() + 6),
+            Some(j) => {
+                j.finished()
+                    || n < j.start_seg
+                    || (!self.spec.hold_last_frame
+                        && i64::from(n) > j.last() + i64::from(pace::pieces(6, self.seg_sec())))
+            }
         }
     }
 
     /// Ends the running FFmpeg, if any, and returns its job so the caller can wait for it to be gone (it doesn't wait
     /// itself: the caller holds the session's lock).
+    #[track_caller]
     fn stop_locked(st: &mut State) -> Option<Arc<Job>> {
         let j = st.job.take()?;
         j.stop();
@@ -910,6 +921,7 @@ impl Session {
     }
 
     /// Stops the running FFmpeg (the limit on transcodes, a rest).
+    #[track_caller]
     pub fn stop_run(&self) {
         Self::stop_locked(&mut self.st());
     }
@@ -1019,7 +1031,7 @@ impl Session {
                 return;
             }
             st.last_prune = Some(Instant::now());
-            let to = n.saturating_sub(KEEP_BEHIND_SEGS);
+            let to = n.saturating_sub(pace::pieces(KEEP_BEHIND_SEGS, self.seg_sec()));
             let from = st.pruned_to;
             st.pruned_to = st.pruned_to.max(to);
             (from, to)
@@ -1492,6 +1504,7 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
                     st.job = None;
                 }
             }
+            let _ = job.stopped_by.set(std::panic::Location::caller());
             job.stopped.store(true, Ordering::Relaxed);
             let _ = child.kill().await;
             break child.wait().await.ok();
@@ -1535,7 +1548,14 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
         status.as_ref().map_or_else(|| "could not be waited for".to_string(), wms_media::proc::describe_status);
     let id = s.log_session();
     let ran = started.elapsed();
-    if stopped {
+    // A run that ends before it made its first piece leaves a request without an answer: that is always said.
+    let nothing = job.last() < i64::from(job.start_seg);
+    if nothing && stopped {
+        let by = job.stopped_by.get().map_or_else(|| "the graphics chip gave nothing".to_string(), ToString::to_string);
+        tracing::info!(target: "transcode", session = %id, process = "ffmpeg", reason = %reason, segment = from, ran_ms = ran.as_millis() as u64, stopped_by = %by, stderr = %said, "a conversion was stopped before its first piece");
+    } else if nothing && ok {
+        tracing::warn!(target: "transcode", session = %id, process = "ffmpeg", reason = %reason, segment = from, ran_ms = ran.as_millis() as u64, stderr = %said, args = %cmdline, "a conversion ended without making anything");
+    } else if stopped {
         tracing::debug!(target: "transcode", session = %id, process = "ffmpeg", reason = %reason, segment = from, ran_ms = ran.as_millis() as u64, stderr = %said, "process ended");
     } else if !ok {
         tracing::warn!(target: "transcode", session = %id, process = "ffmpeg", reason = %reason, segment = from, ran_ms = ran.as_millis() as u64, stderr = %said, args = %cmdline, "process ended");

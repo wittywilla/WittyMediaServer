@@ -21,6 +21,7 @@ mod resume;
 mod source;
 mod streaming;
 mod tracks;
+mod versions;
 
 #[cfg(test)]
 mod tests;
@@ -47,3 +48,4 @@ pub use streaming::{
     choose_stream_mode, explain_streaming, fits_robust, hints, robust_ladder, valid_stream_mode,
 };
 pub use tracks::{AudioCandidate, ChosenTracks, SubtitleCandidate, choose_tracks};
+pub use versions::{Candidate, Reach, best};

@@ -1298,9 +1298,11 @@ impl Library {
     /// asked.
     pub async fn watched(&self, titles: Vec<i64>, people: Vec<i64>) -> Result<Vec<Vec<Watched>>, Error> {
         let read = move |c: &Connection| -> Result<_, Error> {
-            let sql = "SELECT item_id, account_id, watched, position_ms, updated_at FROM progress
-                       WHERE item_id IN (SELECT value FROM json_each(?1))
-                         AND account_id IN (SELECT value FROM json_each(?2))";
+            // A copy of a title answers with its main one's.
+            let sql = "SELECT t.value, p.account_id, p.watched, p.position_ms, p.updated_at
+                       FROM json_each(?1) t JOIN progress p ON p.item_id = coalesce(
+                           (SELECT main_id FROM item_links WHERE item_id = t.value AND link = 'version'), t.value)
+                       WHERE p.account_id IN (SELECT value FROM json_each(?2))";
             let lists = [serde_json::json!(titles).to_string(), serde_json::json!(people).to_string()];
             let row = |r: &Row<'_>| {
                 let w = Watched { done: r.get(2)?, position_ms: r.get(3)?, at: Some(r.get(4)?) };
@@ -1324,6 +1326,8 @@ impl Library {
     ) -> Result<(), Error> {
         let now = crate::now();
         let write = move |tx: &Connection| -> Result<(), Error> {
+            // Kept on the main title when this is a copy of it.
+            let item = crate::progress::main_of(tx, item)?;
             let sql =
                 "INSERT INTO progress (account_id, item_id, position_ms, runtime_ms, watched, play_count, updated_at)
                        SELECT ?1, id, coalesce(?3, 0), runtime_ms, coalesce(?4, 0), coalesce(?4, 0), ?5 FROM items

@@ -394,14 +394,24 @@ pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
     if clause.sql == "1=1" {
         return (clause.sql, args);
     }
-    // What is attached to a title, a trailer or another copy, is only for whoever may see that title. The inner names
-    // are the title's own.
+    // What is attached to a title, a trailer or another copy, is only for whoever may see that title, and the copies
+    // of one title are one title: whoever may not see the main one or any copy of it gets none of them, nor the extras.
+    // The inner names are each title's own.
+    let seen = |id: &str| format!("EXISTS (SELECT 1 FROM {FROM} WHERE i.id = {id} AND ({}))", clause.sql);
     let held = format!(
-        "({0}) AND NOT EXISTS (SELECT 1 FROM item_links attached WHERE attached.item_id = i.id
-           AND NOT EXISTS (SELECT 1 FROM {FROM} WHERE i.id = attached.main_id AND ({0})))",
-        clause.sql
+        "({}) AND NOT EXISTS (SELECT 1 FROM item_links attached WHERE attached.item_id = i.id AND (NOT {}
+           OR EXISTS (SELECT 1 FROM item_links other WHERE other.main_id = attached.main_id AND other.link = 'version'
+             AND NOT {})))
+         AND NOT EXISTS (SELECT 1 FROM item_links copy WHERE copy.main_id = i.id AND copy.link = 'version' AND NOT {})",
+        clause.sql,
+        seen("attached.main_id"),
+        seen("other.item_id"),
+        seen("copy.item_id")
     );
-    args.extend(args.clone());
+    let one = args.clone();
+    for _ in 0..3 {
+        args.extend(one.clone());
+    }
     (held, args)
 }
 

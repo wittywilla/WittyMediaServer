@@ -1,0 +1,2 @@
+Added
+- **One movie, several versions.** The same movie held in two qualities can be listed once. Each device plays the file that suits its screen and connection, a person can still pick one under **Versions**, and everyone's place and watched mark are shared. **Settings, Versions** proposes likely duplicates and joins nothing without your yes. A person who may not see one of the files gets none of them.

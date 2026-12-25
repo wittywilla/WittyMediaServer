@@ -661,6 +661,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["network", "check"])?, Some(body)).await
     }
 
+    /// Collections the server suggests, from movie series, directors and season tags.
+    pub async fn list_collection_proposals(&self) -> Result<CollectionProposals, Error> {
+        self.send(Method::GET, path(&["admin", "collection-proposals"])?, None::<&()>).await
+    }
+
+    /// Make a suggested collection, shared with everyone.
+    pub async fn make_proposed_collection(&self, body: &CollectionProposalAnswer) -> Result<Collection, Error> {
+        self.send(Method::POST, path(&["admin", "collection-proposals"])?, Some(body)).await
+    }
+
+    /// Turn a suggestion down. It isn't suggested again.
+    pub async fn dismiss_collection_proposal(&self, body: &CollectionProposalAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["admin", "collection-proposals", "dismiss"])?, Some(body)).await
+    }
+
     /// The collections this account can see, its own and the shared ones, Watch later first.
     pub async fn list_collections(&self) -> Result<CollectionList, Error> {
         self.send(Method::GET, path(&["collections"])?, None::<&()>).await
@@ -1281,6 +1296,16 @@ impl<T: Transport> Client<T> {
     /// Make an attached title a title of its own again.
     pub async fn detach_item(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "link"])?, None::<&()>).await
+    }
+
+    /// The titles that have other copies joined to them, and the titles that look like two copies of one movie.
+    pub async fn get_versions(&self) -> Result<VersionsOverview, Error> {
+        self.send(Method::GET, path(&["admin", "versions"])?, None::<&()>).await
+    }
+
+    /// Join titles as copies of one. The first stays as the main one, which lists show.
+    pub async fn join_versions(&self, body: &VersionsJoin) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["admin", "versions"])?, Some(body)).await
     }
 
     /// Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.

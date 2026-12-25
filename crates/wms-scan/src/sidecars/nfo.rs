@@ -60,7 +60,8 @@ pub struct NfoOwn {
     pub rating: Option<f64>,
     /// `<resume><position>`, in seconds.
     pub position_s: f64,
-    /// `<set>`, or its `<name>`: the collection a film is in.
+    /// `<set>`, or its `<name>`: the collection a film is in. It says something of the movie, not of a person, so
+    /// [`Nfo::movie_facts`] takes it too.
     pub set: String,
     /// `<showtitle>`: the show an episode is from.
     pub show: String,
@@ -290,6 +291,8 @@ pub struct Facts {
     pub content_rating: Option<String>,
     /// Studio (a show's network).
     pub studio: Option<String>,
+    /// The movie series a `<set>` names (movies).
+    pub series: Option<String>,
     /// Status (shows).
     pub status: Option<String>,
     /// Runtime in seconds; the caller takes it only when it has none of its own.
@@ -349,6 +352,7 @@ impl Nfo {
         f.rating = self.rating;
         f.content_rating = some(&self.mpaa);
         f.studio = some(&self.studio);
+        f.series = some(&self.own.set);
         f.runtime_sec = self.runtime_min.filter(|m| *m > 0).map(|m| f64::from(m) * 60.0);
         if let Some(id) = self.id_of("tmdb") {
             f.provider = Some(("tmdb".into(), id.to_owned()));

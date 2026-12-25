@@ -81,7 +81,7 @@ export function clock(seconds: number): string {
 }
 
 /** Where playing starts: where the person got to (resume), the start, or a time in seconds. */
-export type PlayFrom = { resume?: boolean; at?: number }
+export type PlayFrom = { resume?: boolean; at?: number; version?: string }
 
 /** The player's own page for an item, without what the address says about where to start. */
 export const playRoute = (item: string) => `/play/${encodeURIComponent(item)}`
@@ -95,17 +95,29 @@ export function playPath(item: string, from: PlayFrom = {}, mini = false): strin
   const at = from.at !== undefined && Number.isFinite(from.at) && from.at > 0 ? Math.round(from.at * 1000) / 1000 : undefined
   if (at !== undefined) q.set('at', String(at))
   else if (from.resume === false || from.at === 0) q.set('from', 'start')
+  if (from.version) q.set('version', from.version)
   if (mini) q.set('mini', '1')
   const s = q.toString()
   return playRoute(item) + (s ? `?${s}` : '')
 }
 
-/** What the player's address asks for: the place to start in milliseconds (undefined: where the person got to), and the corner. */
-export function playFromSearch(search: string): { atMs: number | undefined; mini: boolean } {
+/** The short side of the screen in real pixels, which the server chooses among a title's copies by. */
+export function screenLines(): number | undefined {
+  if (typeof screen === 'undefined') return undefined
+  const lines = Math.round(Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1))
+  return lines > 0 ? lines : undefined
+}
+
+/**
+ * What the player's address asks for: the place to start in milliseconds (undefined: where the person got to), which
+ * copy of a title with several (left out: the server chooses), and the corner.
+ */
+export function playFromSearch(search: string): { atMs: number | undefined; mini: boolean; version?: string } {
   const q = new URLSearchParams(search)
   const at = Number(q.get('at'))
   const atMs = q.get('at') !== null && Number.isFinite(at) && at >= 0 ? Math.round(at * 1000) : q.get('from') === 'start' ? 0 : undefined
-  return { atMs, mini: q.get('mini') === '1' }
+  const version = q.get('version')
+  return { atMs, mini: q.get('mini') === '1', ...(version ? { version } : {}) }
 }
 
 /** A stream's own page: its address (a path of this server, serverStream) in the route, so each stream is a page. */

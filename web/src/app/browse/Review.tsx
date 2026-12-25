@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { num, t, tn } from '../../i18n'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
@@ -79,6 +79,7 @@ export function Review() {
         <Select aria-label={t('Year')} value={String(data.year)} onChange={(e) => setParams({ year: e.target.value })}
           options={(data.years.includes(data.year) ? data.years : [data.year, ...data.years]).map((y) => ({ value: String(y), label: String(y) }))} />
       )} />
+      <div className="br-tools"><LinkButton to={'/page/' + encodeURIComponent('timeline/' + data.year)}>{t('Month by month with pictures')}</LinkButton></div>
       {data.items === 0
         ? <EmptyState title={t('Nothing yet for {year}', { year: data.year })} text={t('What you watch and listen to shows up here.')} />
         : <>

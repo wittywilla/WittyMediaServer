@@ -5636,6 +5636,12 @@ pub struct CollectionRule {
     /// Any of these tags.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
+    /// Only the movies of this movie series.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
+    /// Only the movies this person directed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub director: Option<String>,
     /// Words in the title, the original title or the overview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
@@ -5718,6 +5724,12 @@ impl Validate for CollectionRule {
                 }
             }
         }
+        if let Some(v) = &self.series {
+            check::length(v, None, Some(200), &format!("{at}/series"))?;
+        }
+        if let Some(v) = &self.director {
+            check::length(v, None, Some(200), &format!("{at}/director"))?;
+        }
         if let Some(v) = &self.search {
             check::length(v, None, Some(200), &format!("{at}/search"))?;
         }
@@ -5791,6 +5803,136 @@ impl Validate for Collection {
         if let Some(v) = &self.rule {
             v.validate(&format!("{at}/rule"))?;
         }
+        Ok(())
+    }
+}
+
+/// `CollectionProposalKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CollectionProposalKind {
+    /// `series`
+    #[serde(rename = "series")]
+    Series,
+    /// `director`
+    #[serde(rename = "director")]
+    Director,
+    /// `season`
+    #[serde(rename = "season")]
+    Season,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl CollectionProposalKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Series => "series",
+            Self::Director => "director",
+            Self::Season => "season",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for CollectionProposalKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of series, director, season")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ProposedMovie`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProposedMovie {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// Its poster, when it has one.
+    #[serde(rename = "posterId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_id: Option<String>,
+}
+
+impl Validate for ProposedMovie {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `CollectionProposal`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionProposal {
+    /// What to answer with.
+    pub key: String,
+    /// `kind`
+    pub kind: CollectionProposalKind,
+    /// The name the collection gets.
+    pub name: String,
+    /// How many movies it holds now.
+    pub count: i64,
+    /// The first eight of them.
+    pub movies: Vec<ProposedMovie>,
+}
+
+impl Validate for CollectionProposal {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.movies;
+        {
+            let at = &format!("{at}/movies");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `CollectionProposals`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionProposals {
+    /// `proposals`
+    pub proposals: Vec<CollectionProposal>,
+}
+
+impl Validate for CollectionProposals {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.proposals;
+        {
+            let at = &format!("{at}/proposals");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `CollectionProposalAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollectionProposalAnswer {
+    /// `key`
+    pub key: String,
+}
+
+impl Validate for CollectionProposalAnswer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.key;
+        check::length(v, Some(1), Some(300), &format!("{at}/key"))?;
+
         Ok(())
     }
 }
@@ -11297,6 +11439,112 @@ impl Validate for AttachedTo {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.link;
         v.validate(&format!("{at}/link"))?;
+
+        Ok(())
+    }
+}
+
+/// `VersionCopy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VersionCopy {
+    /// `id`
+    pub id: String,
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// What tells it from the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+}
+
+impl Validate for VersionCopy {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `VersionGroup`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VersionGroup {
+    /// The main one first.
+    pub copies: Vec<VersionCopy>,
+}
+
+impl Validate for VersionGroup {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.copies;
+        {
+            let at = &format!("{at}/copies");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `VersionsOverview`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VersionsOverview {
+    /// `joined`
+    pub joined: Vec<VersionGroup>,
+    /// Not joined: they only look alike.
+    pub likely: Vec<VersionGroup>,
+}
+
+impl Validate for VersionsOverview {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.joined;
+        {
+            let at = &format!("{at}/joined");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.likely;
+        {
+            let at = &format!("{at}/likely");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `VersionsJoin`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VersionsJoin {
+    /// The one to keep as the main one first.
+    pub ids: Vec<String>,
+}
+
+impl Validate for VersionsJoin {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.ids;
+        check::count(v.len(), Some(2), Some(20), &format!("{at}/ids"))?;
 
         Ok(())
     }
@@ -25621,6 +25869,13 @@ pub struct PlaybackRequest {
     #[serde(rename = "positionMs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position_ms: Option<i64>,
+    /// Which copy to play, when the title has more than one: the title's own id or a copy's. Left out, the server chooses the one that suits the device. Asking for a copy by its own id in the address plays that one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// The short side of the screen in real pixels, to choose among copies. It changes nothing about how the chosen one is sent.
+    #[serde(rename = "screenHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_height: Option<i32>,
     /// The most the connection can carry. Left out means no limit.
     #[serde(rename = "maxBitrateKbps")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25682,6 +25937,9 @@ impl Validate for PlaybackRequest {
 
         if let Some(v) = &self.position_ms {
             check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+        }
+        if let Some(v) = &self.screen_height {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/screenHeight"))?;
         }
         if let Some(v) = &self.max_bitrate_kbps {
             check::range(i64::from(*v), Some(64), None, &format!("{at}/maxBitrateKbps"))?;
@@ -26343,6 +26601,9 @@ pub struct Playback {
     pub id: String,
     /// `kind`
     pub kind: PlaybackKind,
+    /// For a title with more than one copy: the copy that plays. Save progress under this id, and ask for it again to stay on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// False for sound alone, such as a song: show a visualiser, or the cover.
     #[serde(rename = "hasVideo")]
     pub has_video: bool,

@@ -217,18 +217,26 @@ fn review(c: &Connection, viewer: &Viewer, year: i64) -> Result<YearReview, Erro
         top_artists: vec![],
         top_creators: vec![],
         top_genres: vec![],
-        years: c
-            .prepare("SELECT DISTINCT day / 10000 FROM play_log WHERE account_id = ?1 ORDER BY 1 DESC")?
-            .query_map([account], |r| r.get(0))?
-            .collect::<Result<_, _>>()?,
+        years: vec![],
     };
+    // Every number here keeps to what the account may see now: a title since hidden or taken from it counts nowhere.
+    let (limits_sql, limit_args) = items::limits(viewer);
+    let seen = format!("pl.account_id = ? AND i.hidden = 0 AND ({limits_sql})");
+    let mut own = vec![Value::Integer(account)];
+    own.extend(limit_args.iter().cloned());
+    r.years = c
+        .prepare(&format!("SELECT DISTINCT pl.day / 10000 FROM {LOGGED} WHERE {seen} ORDER BY 1 DESC"))?
+        .query_map(params_from_iter(&own), |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
     let (from, to) = (year * 10_000, (year + 1) * 10_000);
     let days: Vec<(i64, f64)> = c
-        .prepare(
-            "SELECT day, sum(seconds) FROM play_log WHERE account_id = ?1 AND day >= ?2 AND day < ?3
-             GROUP BY day ORDER BY day",
-        )?
-        .query_map(params![account, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .prepare(&format!(
+            "SELECT pl.day, sum(pl.seconds) FROM {LOGGED} WHERE {seen} AND pl.day >= ? AND pl.day < ?
+             GROUP BY pl.day ORDER BY pl.day"
+        ))?
+        .query_map(params_from_iter(own.iter().chain(&[Value::Integer(from), Value::Integer(to)])), |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
         .collect::<Result<_, _>>()?;
     let (mut run, mut previous) = (0, None::<Date>);
     for (day, seconds) in days {
@@ -251,7 +259,6 @@ fn review(c: &Connection, viewer: &Viewer, year: i64) -> Result<YearReview, Erro
     if r.days == 0 {
         return Ok(r);
     }
-    let (limits_sql, limit_args) = items::limits(viewer);
     let mut args = vec![Value::Integer(account), Value::Integer(from), Value::Integer(to)];
     args.extend(limit_args);
     let sql = format!(
@@ -304,10 +311,8 @@ fn review(c: &Connection, viewer: &Viewer, year: i64) -> Result<YearReview, Erro
     r.top_genres = by_seconds(genres, 5);
     let mut top_shows = Vec::new();
     for (id, seconds) in shows {
-        let name: Option<String> =
-            c.query_row("SELECT title FROM items WHERE id = ?1", [id], |r| r.get(0)).optional()?;
-        if let Some(name) = name {
-            top_shows.push(ReviewEntry { id: Some(id), name, sub: None, seconds });
+        if let Some(show) = crate::timeline::shown(c, viewer, id)? {
+            top_shows.push(ReviewEntry { id: Some(id), name: show.title, sub: None, seconds });
         }
     }
     sort_entries(&mut top_shows);

@@ -64,6 +64,7 @@ mod photos;
 mod playing;
 mod podcasts;
 mod progress;
+mod proposals;
 mod queue;
 mod read_aloud;
 mod repair;
@@ -74,10 +75,12 @@ mod search;
 mod sofa;
 mod songs;
 mod stock;
+mod timeline;
 mod title_cast;
 mod title_reactions;
 mod told;
 mod upload;
+mod versions;
 mod videos;
 mod watch;
 mod wishes;
@@ -161,6 +164,7 @@ pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
 pub use podcasts::{EpisodeSource, FeedEpisode, MOST_KEPT, Podcast, PodcastEpisode, PodcastFeed, read_feed};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use proposals::{CollectionProposal, ProposalKind, ProposedMovie};
 pub use queue::{
     Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
@@ -178,10 +182,12 @@ pub use scan::{
 pub use search::fts_query;
 pub use sofa::SofaWish;
 pub use stock::TitleExtras;
+pub use timeline::{TimelineCard, TimelinePart};
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
+pub use versions::{VersionCopy, VersionsOverview};
 pub use videos::{CreatorMark, Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wishes::{NewWish, Wish, Wished};
@@ -367,7 +373,9 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0050_karaoke_ahead.sql"),
     include_str!("../migrations/0051_photo_people.sql"),
     include_str!("../migrations/0052_names_in_order.sql"),
-    include_str!("../migrations/0053_podcasts.sql"),
+    include_str!("../migrations/0053_versions.sql"),
+    include_str!("../migrations/0054_collection_proposals.sql"),
+    include_str!("../migrations/0055_podcasts.sql"),
 ];
 
 /// Seconds since 1970.

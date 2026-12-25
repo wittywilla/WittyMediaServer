@@ -1529,6 +1529,10 @@ export interface CollectionRule {
   genres?: string[]
   /** Any of these tags. */
   tags?: string[]
+  /** Only the movies of this movie series. */
+  series?: string
+  /** Only the movies this person directed. */
+  director?: string
   /** Words in the title, the original title or the overview. */
   search?: string
   /** An artist, album artist or studio. */
@@ -1572,6 +1576,36 @@ export interface Collection {
   /** A title to take its picture from. */
   coverId?: string
   updatedAt: string
+}
+
+export type CollectionProposalKind = 'series' | 'director' | 'season' | (string & {})
+
+export interface ProposedMovie {
+  id: string
+  title: string
+  year?: number
+  /** Its poster, when it has one. */
+  posterId?: string
+}
+
+export interface CollectionProposal {
+  /** What to answer with. */
+  key: string
+  kind: CollectionProposalKind
+  /** The name the collection gets. */
+  name: string
+  /** How many movies it holds now. */
+  count: number
+  /** The first eight of them. */
+  movies: ProposedMovie[]
+}
+
+export interface CollectionProposals {
+  proposals: CollectionProposal[]
+}
+
+export interface CollectionProposalAnswer {
+  key: string
 }
 
 export interface CollectionList {
@@ -3185,6 +3219,35 @@ export interface AttachedTo {
   link: LinkKind
   extraType?: string
   label?: string
+}
+
+export interface VersionCopy {
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  /** What tells it from the main one. */
+  label?: string
+  runtimeMs?: number
+  width?: number
+  height?: number
+  sizeBytes: number
+}
+
+export interface VersionGroup {
+  /** The main one first. */
+  copies: VersionCopy[]
+}
+
+export interface VersionsOverview {
+  joined: VersionGroup[]
+  /** Not joined: they only look alike. */
+  likely: VersionGroup[]
+}
+
+export interface VersionsJoin {
+  /** The one to keep as the main one first. */
+  ids: string[]
 }
 
 export interface LinkInput {
@@ -6914,6 +6977,10 @@ export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
   positionMs?: number
+  /** Which copy to play, when the title has more than one: the title's own id or a copy's. Left out, the server chooses the one that suits the device. Asking for a copy by its own id in the address plays that one. */
+  version?: string
+  /** The short side of the screen in real pixels, to choose among copies. It changes nothing about how the chosen one is sent. */
+  screenHeight?: number
   /** The most the connection can carry. Left out means no limit. */
   maxBitrateKbps?: number
   /** The index of the sound track wanted. */
@@ -7070,6 +7137,8 @@ export interface NextUp {
 export interface Playback {
   id: string
   kind: PlaybackKind
+  /** For a title with more than one copy: the copy that plays. Save progress under this id, and ask for it again to stay on it. */
+  version?: string
   /** False for sound alone, such as a song: show a visualiser, or the cover. */
   hasVideo: boolean
   method: PlaybackMethod
@@ -10209,6 +10278,8 @@ export const LIMITS = {
     libraryTypes: { maxItems: 30 },
     genres: { maxItems: 50 },
     tags: { maxItems: 50 },
+    series: { maxLength: 200 },
+    director: { maxLength: 200 },
     search: { maxLength: 200 },
     artist: { maxLength: 200 },
     yearFrom: { minimum: 0 },
@@ -10217,6 +10288,9 @@ export const LIMITS = {
     addedWithinDays: { minimum: 0 },
     sort: { maxLength: 20 },
     limit: { minimum: 0, maximum: 500 },
+  },
+  CollectionProposalAnswer: {
+    key: { minLength: 1, maxLength: 300 },
   },
   CollectionInput: {
     name: { minLength: 1, maxLength: 200 },
@@ -10352,6 +10426,9 @@ export const LIMITS = {
   },
   Item: {
     reaction: { minimum: -1, maximum: 1 },
+  },
+  VersionsJoin: {
+    ids: { minItems: 2, maxItems: 20 },
   },
   LinkInput: {
     label: { maxLength: 80 },
@@ -10730,6 +10807,7 @@ export const LIMITS = {
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
+    screenHeight: { minimum: 1 },
     maxBitrateKbps: { minimum: 64 },
     audioTrack: { minimum: 0 },
     subtitleTrack: { minimum: -1 },
@@ -12760,6 +12838,15 @@ export const getCanvasReady = (http: Http, itemId: string, query?: GetCanvasRead
 /** Whether the server could answer on a port. Nothing is saved. */
 export const checkPort = (http: Http, body: PortCheckRequest, options?: Options): Promise<PortCheck> => http.json('POST', '/network/check', body, options)
 
+/** Collections the server suggests, from movie series, directors and season tags. */
+export const listCollectionProposals = (http: Http, options?: Options): Promise<CollectionProposals> => http.json('GET', '/admin/collection-proposals', undefined, options)
+
+/** Make a suggested collection, shared with everyone. */
+export const makeProposedCollection = (http: Http, body: CollectionProposalAnswer, options?: Options): Promise<Collection> => http.json('POST', '/admin/collection-proposals', body, options)
+
+/** Turn a suggestion down. It isn't suggested again. */
+export const dismissCollectionProposal = (http: Http, body: CollectionProposalAnswer, options?: Options): Promise<void> => http.none('POST', '/admin/collection-proposals/dismiss', body, options)
+
 /** The collections this account can see, its own and the shared ones, Watch later first. */
 export const listCollections = (http: Http, options?: Options): Promise<CollectionList> => http.json('GET', '/collections', undefined, options)
 
@@ -13196,6 +13283,12 @@ export const attachItem = (http: Http, itemId: string, body: LinkInput, options?
 
 /** Make an attached title a title of its own again. */
 export const detachItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/link`, undefined, options)
+
+/** The titles that have other copies joined to them, and the titles that look like two copies of one movie. */
+export const getVersions = (http: Http, options?: Options): Promise<VersionsOverview> => http.json('GET', '/admin/versions', undefined, options)
+
+/** Join titles as copies of one. The first stays as the main one, which lists show. */
+export const joinVersions = (http: Http, body: VersionsJoin, options?: Options): Promise<void> => http.none('POST', '/admin/versions', body, options)
 
 /** Mark a title watched by hand. For a show, a season, an artist or an album, every title in it. */
 export const setWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('POST', `/items/${segment(itemId)}/watched`, undefined, options)

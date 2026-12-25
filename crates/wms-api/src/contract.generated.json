@@ -4525,6 +4525,94 @@
         }
       }
     },
+    "/admin/collection-proposals": {
+      "get": {
+        "operationId": "listCollectionProposals",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Collections the server suggests, from movie series, directors and season tags.",
+        "description": "Nothing is made until makeProposedCollection asks for it. A suggestion that was answered isn't listed again.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The suggestions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionProposals"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "makeProposedCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Make a suggested collection, shared with everyone.",
+        "description": "It is a smart playlist, so movies added later join it. Each person sees only what their limits allow.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionProposalAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/collection-proposals/dismiss": {
+      "post": {
+        "operationId": "dismissCollectionProposal",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Turn a suggestion down. It isn't suggested again.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionProposalAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Turned down."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections": {
       "get": {
         "operationId": "listCollections",
@@ -8857,6 +8945,59 @@
         "responses": {
           "204": {
             "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/versions": {
+      "get": {
+        "operationId": "getVersions",
+        "tags": [
+          "items"
+        ],
+        "summary": "The titles that have other copies joined to them, and the titles that look like two copies of one movie.",
+        "description": "Up to 100 of each. Nothing is joined until joinVersions asks for it.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Both lists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionsOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "joinVersions",
+        "tags": [
+          "items"
+        ],
+        "summary": "Join titles as copies of one. The first stays as the main one, which lists show.",
+        "description": "Two to twenty movies or videos of one library. None of the others may have extras or copies of its own. No file is changed.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionsJoin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Joined."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -33777,6 +33918,16 @@
             },
             "description": "Any of these tags."
           },
+          "series": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only the movies of this movie series."
+          },
+          "director": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only the movies this person directed."
+          },
           "search": {
             "type": "string",
             "maxLength": 200,
@@ -33902,6 +34053,100 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CollectionProposalKind": {
+        "type": "string",
+        "enum": [
+          "series",
+          "director",
+          "season"
+        ]
+      },
+      "ProposedMovie": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "posterId": {
+            "type": "string",
+            "description": "Its poster, when it has one."
+          }
+        }
+      },
+      "CollectionProposal": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "count",
+          "movies"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "What to answer with."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CollectionProposalKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the collection gets."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many movies it holds now."
+          },
+          "movies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposedMovie"
+            },
+            "description": "The first eight of them."
+          }
+        }
+      },
+      "CollectionProposals": {
+        "type": "object",
+        "required": [
+          "proposals"
+        ],
+        "properties": {
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionProposal"
+            }
+          }
+        }
+      },
+      "CollectionProposalAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         }
       },
@@ -38903,6 +39148,105 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "VersionCopy": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "title",
+          "sizeBytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string",
+            "description": "What tells it from the main one."
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VersionGroup": {
+        "type": "object",
+        "required": [
+          "copies"
+        ],
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionCopy"
+            },
+            "description": "The main one first."
+          }
+        }
+      },
+      "VersionsOverview": {
+        "type": "object",
+        "required": [
+          "joined",
+          "likely"
+        ],
+        "properties": {
+          "joined": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionGroup"
+            }
+          },
+          "likely": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionGroup"
+            },
+            "description": "Not joined: they only look alike."
+          }
+        }
+      },
+      "VersionsJoin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "The one to keep as the main one first."
           }
         }
       },
@@ -50647,6 +50991,16 @@
             "minimum": 0,
             "description": "Where to start. Left out, where this account got to."
           },
+          "version": {
+            "type": "string",
+            "description": "Which copy to play, when the title has more than one: the title's own id or a copy's. Left out, the server chooses the one that suits the device. Asking for a copy by its own id in the address plays that one."
+          },
+          "screenHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "The short side of the screen in real pixels, to choose among copies. It changes nothing about how the chosen one is sent."
+          },
           "maxBitrateKbps": {
             "type": "integer",
             "format": "int32",
@@ -51143,6 +51497,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/PlaybackKind"
+          },
+          "version": {
+            "type": "string",
+            "description": "For a title with more than one copy: the copy that plays. Save progress under this id, and ask for it again to stay on it."
           },
           "hasVideo": {
             "type": "boolean",

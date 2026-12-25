@@ -31,6 +31,8 @@
 .sdui-stack.row-dir { flex-direction: row; }
 .sdui-stack > * { min-width: 0; }
 .sdui-split { display: grid; align-items: start; }
+/* A row of cards stays in its own column: on a page it reaches the edges, here that would be into the next one. */
+.sdui-split .row { margin-inline: -4px; padding-inline: 4px; scroll-padding-inline: 4px; }
 .sdui-divider { width: 100%; height: 1px; margin: 0; border: 0; background: var(--border); }
 .sdui-divider.inset { margin-inline: var(--sdui-m); width: auto; }
 .sdui-spacer { flex: none; }

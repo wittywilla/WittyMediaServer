@@ -310,6 +310,7 @@ impl LibrarySources {
             kind if kind.starts_with("server.sofa") => self.sofa(ask, req),
             kind if crate::room::TYPES.contains(&kind) => self.room_rows(ask, req),
             kind if crate::coming::TYPES.contains(&kind) => self.coming_up(ask, req),
+            kind if crate::timeline::TYPES.contains(&kind) => self.timeline_rows(ask, req),
             kind if crate::wishes::TYPES.contains(&kind) => self.wishes(ask, req),
             kind if crate::podcasts::TYPES.contains(&kind) => self.podcast_rows(ask, req),
             kind if crate::house::TYPES.contains(&kind) => self.house_rows(ask, req),
@@ -485,11 +486,17 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         };
         let shelves = self.page_of(ask, library).await.map_err(failed)?;
+        let lists = self.library.collections_of(&ask.viewer, library).await.map_err(failed)?;
+        // A series someone made a collection of is listed once, as that collection.
+        let made = |name: &str| {
+            let name = name.to_lowercase();
+            lists.iter().any(|l| l.rule.as_ref().is_some_and(|r| r.series.to_lowercase() == name))
+        };
         let mut all: Vec<ws::Item> = shelves
             .collections
             .iter()
+            .filter(|c| c.collection.is_none() && !made(&c.name))
             .cloned()
-            .filter(|c| c.collection.is_none())
             .enumerate()
             .map(|(n, c)| ws::Item {
                 id: format!("series-{n}"),
@@ -506,7 +513,6 @@ impl LibrarySources {
                 ..ws::Item::default()
             })
             .collect();
-        let lists = self.library.collections_of(&ask.viewer, library).await.map_err(failed)?;
         all.extend(lists.iter().map(collection_card));
         Ok(cut(all, &req))
     }
@@ -1350,39 +1356,50 @@ impl LibrarySources {
         let line = |parts: &[Option<String>]| {
             parts.iter().flatten().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join(" \u{b7} ")
         };
+        // Every row plays the title, and says which of its files; the title's page and its place stay the main one's.
+        let play = |copy: Option<i64>| match copy {
+            Some(copy) => ws::Action::play(id.to_string()).with("version", copy.to_string()),
+            None => ws::Action::play(id.to_string()),
+        };
         let mut all = Vec::new();
-        let mut row = |id: i64, title: String, subtitle: String, first: bool| {
-            let mut r = ws::Item {
-                id: id.to_string(),
-                kind: "video".into(),
-                title,
-                subtitle,
-                icon: "play".into(),
-                ..ws::Item::default()
-            };
+        let mut row = |key: String, title: String, subtitle: String, copy: Option<i64>, first: bool| {
+            let mut r =
+                ws::Item { id: key, kind: "video".into(), title, subtitle, icon: "play".into(), ..ws::Item::default() };
             if first {
                 r.badges.push("Default".into());
             }
             if !no_play {
-                r.action = Some(ws::Action::play(id.to_string()));
+                r.action = Some(play(copy));
             }
             all.push(r);
+        };
+        let quality = |width: Option<i64>, height: Option<i64>| match (width, height) {
+            (Some(w), Some(h)) if w >= 3800 || h >= 2100 => Some("4K".to_owned()),
+            (Some(w), Some(h)) if w >= 1900 || h >= 1000 => Some("1080p".to_owned()),
+            (Some(w), Some(h)) if w >= 1200 || h >= 700 => Some("720p".to_owned()),
+            _ => None,
         };
         let own = line(&[
             item.runtime_ms.and_then(|ms| runtime_words(ms / 1000)),
             item.format.clone().map(|f| f.to_uppercase()),
         ]);
-        row(item.id, item.title.clone(), own, true);
+        if others.is_empty() {
+            row(item.id.to_string(), item.title.clone(), own, None, true);
+        } else {
+            let about = "The server picks the file that suits this screen and connection.";
+            row("auto".into(), "Best for this device".into(), about.into(), None, true);
+            let picture = self.library.picture_size(item.id).await.map_err(failed)?;
+            let own = line(&[quality(picture.0, picture.1), Some(own)]);
+            row(item.id.to_string(), item.title.clone(), own, Some(item.id), false);
+        }
         for v in others {
             let title = if v.label.is_empty() { item.title.clone() } else { v.label.clone() };
-            let quality = match (v.width, v.height) {
-                (Some(w), Some(h)) if w >= 3800 || h >= 2100 => Some("4K".to_owned()),
-                (Some(w), Some(h)) if w >= 1900 || h >= 1000 => Some("1080p".to_owned()),
-                (Some(w), Some(h)) if w >= 1200 || h >= 700 => Some("720p".to_owned()),
-                _ => None,
-            };
-            let sub = line(&[quality, v.runtime_ms.and_then(|ms| runtime_words(ms / 1000)), size_words(v.size)]);
-            row(v.id, title, sub, false);
+            let sub = line(&[
+                quality(v.width, v.height),
+                v.runtime_ms.and_then(|ms| runtime_words(ms / 1000)),
+                size_words(v.size),
+            ]);
+            row(v.id.to_string(), title, sub, Some(v.id), false);
         }
         Ok(cut(all, &req))
     }
@@ -1521,6 +1538,8 @@ impl LibrarySources {
                     id: format!("month-{}", m + 1),
                     kind: "view".into(),
                     title: MONTHS[m].into(),
+                    // What was watched, listened to and added that month, with pictures.
+                    route: crate::timeline::month_address(year, m + 1),
                     trailing: hours(*s),
                     icon: "calendar".into(),
                     ..ws::Item::default()
@@ -1737,7 +1756,7 @@ impl LibrarySources {
     }
 }
 
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",
@@ -1910,7 +1929,7 @@ pub(crate) fn collection_card(c: &wms_library::Collection) -> ws::Item {
 }
 
 /// Time watched as the pages write it.
-fn hours(seconds: f64) -> String {
+pub(crate) fn hours(seconds: f64) -> String {
     if seconds >= 36_000.0 { format!("{:.0} hr", seconds / 3600.0) } else { ws::format_runtime(seconds) }
 }
 

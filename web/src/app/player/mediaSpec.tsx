@@ -12,13 +12,14 @@ import { MediaPlayer } from './ready'
 
 /**
  * The player of one item. `atMs` is where to start: undefined for where the person got to, 0 for the start. `to` is
- * where Expand goes: the player's own page, starting as this one did.
+ * where Expand goes: the player's own page, starting as this one did. `version` is the copy asked for, of a title
+ * with several.
  */
-export function mediaSpec(http: Http, item: string, atMs: number | undefined, to?: string): PlayerSpec {
+export function mediaSpec(http: Http, item: string, atMs: number | undefined, to?: string, version?: string): PlayerSpec {
   return {
     kind: 'media', id: item, route: playRoute(item),
-    to: to ?? playPath(item, atMs === undefined ? {} : { at: atMs / 1000 }),
-    render: (view) => <Suspense fallback={view.docked ? null : <Spinner />}><MediaPlayer http={http} source={{ item, atMs }} view={view} /></Suspense>,
+    to: to ?? playPath(item, { ...(atMs === undefined ? {} : { at: atMs / 1000 }), ...(version ? { version } : {}) }),
+    render: (view) => <Suspense fallback={view.docked ? null : <Spinner />}><MediaPlayer http={http} source={{ item, atMs, ...(version ? { version } : {}) }} view={view} /></Suspense>,
   }
 }
 

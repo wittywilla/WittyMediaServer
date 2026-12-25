@@ -20,3 +20,5 @@
 .legal-public { max-width: 880px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) var(--section-gap); }
 .legal-public-head { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .legal-public-head h1 { margin: 0; }
+/* A finger's size, without moving the words apart for a mouse. */
+@media (pointer: coarse) { .legal-toc a { min-block-size: 44px; align-content: center; } .legal-toc ul { gap: 0 var(--sp-4); } }

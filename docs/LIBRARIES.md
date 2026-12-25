@@ -84,6 +84,16 @@ Movies/
 
 If a film keeps matching the wrong title, put its id in the name, and it wins over any search: `The Long Harbour (2001) [tmdbid-123].mkv`. Other forms work too, such as `{imdb-tt0000123}`. A second copy of a film, such as a DVD and a 4K file, can be joined to it with **This is another version of…** in its **Edit** dialog.
 
+### One movie, several versions
+
+A movie you hold twice, say in 1080p and in 4K, can be listed once. An administrator opens **Settings, Versions**, which proposes titles of one library that share a name and year or were matched to the same movie. Nothing is joined until you press **Join** and say yes. The same page parts them again. No media file is changed.
+
+- **Which file plays** is chosen for each device: one it can play without converting the picture, no sharper than its screen calls for, within what its connection and your limits allow. A version with a different running time, such as a longer cut, plays only when someone picks it.
+- **Picking one** by hand is under **Versions** on the title's page.
+- **Place and watched mark** are one for all the versions. Parted again, they stay with the main title, and the other file starts fresh.
+- **Who sees it:** a person whose limits keep them from any one version, or from the main title, gets none of them. If only one file should be hidden from someone, don't join it.
+- **Downloads** keep the main file.
+
 ### TV shows
 
 One folder per show. Season folders are optional, and these all work: `S02E01`, `s2.e1`, `2x01`, several episodes in a file (`S01E01E02`, `S01E01-E02`), and `05 - Title.mkv` inside a season folder.
@@ -259,6 +269,16 @@ It can also be set with `--allow-network-paths` or `WITTY_ALLOW_NETWORK_PATHS=1`
 **As a Windows service,** the server can't see mapped drive letters. Use `\\server\share` on a share that lets the `LOCAL SERVICE` account in, added on the server itself. See [Installing](INSTALL.md#windows).
 
 **Keep the server's own data folder on a drive inside the computer.** Only the media should be on the share, because the database can slow down or be damaged on a network drive. **Settings → WittyDiagnoser → Storage** checks for this and other trouble: see [WittyDiagnoser](DIAGNOSER.md).
+
+## Suggested collections
+
+**Settings, Suggested collections** (administrators) lists collections the server could make from what is here:
+
+- **A movie series** with two or more movies, as matched online or named by `<set>` in an NFO file. NFO sets are read when a title's details are next read.
+- **A director** with three or more movies, from their credits.
+- **A season** (Christmas, Halloween, Thanksgiving, Valentine's Day, New Year's) when two or more movies are tagged with it. Tags come from your edits and naming rules.
+
+Nothing is made until you press **Make it**, and **No thanks** is remembered. What you make is a shared smart playlist, so movies added later join it, and each person sees only what their limits allow. Media folders are never written to.
 
 ## Hiding things, and who sees what
 

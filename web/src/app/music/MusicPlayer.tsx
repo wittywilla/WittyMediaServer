@@ -41,7 +41,7 @@ import { LookPanel } from './LookPanel'
 import { ReadPanel } from './ReadPanel'
 import { useLike } from './useLike'
 import { AddToPlaylist } from './Playlist'
-import { collapsedKept, keepCollapsed } from './prefs'
+import { collapsedKept, keepCollapsed, SLEEP_MINUTES } from './prefs'
 import { SoundPanel } from './SoundPanel'
 import { useVisualizer, useVisualizerWithPlayer, VisualizerSlot, type VizShows } from './VisualizerSlot'
 import { QueuePanel } from './QueuePanel'
@@ -381,7 +381,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   )
   const speeds = SPEEDS.filter((x) => x <= 1 || x <= engine.maxSpeed)
   const sleeps: [string, string][] = [
-    ['off', t('Off')], ...[15, 30, 45, 60, 90].map((n): [string, string] => [String(n), t('{n} minutes', { n })]),
+    ['off', t('Off')], ...SLEEP_MINUTES.map((n): [string, string] => [String(n), t('{n} minutes', { n })]),
     ['track', song ? t('End of this song') : t('End of this episode')],
     ...(!song && engine.chapters.length > 1 ? [['chapter', t('End of this chapter')] as [string, string]] : []),
   ]

@@ -121,8 +121,10 @@ function Connect({ root }: { root: Root }) {
   return (
     <main className="cn" onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <div className="cn-card">
+        <p className="cn-brand"><img src="/icon.svg" alt="" width="40" height="40" /><span>Witty<b>Media</b>Server</span></p>
         <h1>{t('Connect to your server')}</h1>
         <p className="cn-promise">{t('Your file stays on this device. Nothing is uploaded to us.')}</p>
+        {!found && kept.length === 0 && <p className="muted">{t('Make the file on your server: Settings, Remote access, then “Connect a device”.')}</p>}
 
         {kept.length > 0 && !found && (
           <ul className="cn-kept" aria-label={t('Remembered servers')}>
@@ -137,8 +139,9 @@ function Connect({ root }: { root: Root }) {
 
         {!found && (
           <label className="cn-drop" data-over={over || undefined}>
-            <span>{file ? file.name : t('Drop your server’s file here, or choose it')}</span>
-            <input type="file" accept=".wittyrelay" disabled={!!busy} onChange={(e) => void choose(e.target.files?.[0])} />
+            {file ? <span>{file.name}</span> : <span className="cn-drop-words">{t('Drop your server’s file here, or choose it')}</span>}
+            <span className="btn primary cn-choose" aria-hidden="true">{t('Choose your server’s file')}</span>
+            <input type="file" className="sr-only" accept=".wittyrelay" disabled={!!busy} aria-label={t('Choose your server’s file')} onChange={(e) => void choose(e.target.files?.[0])} />
           </label>
         )}
 

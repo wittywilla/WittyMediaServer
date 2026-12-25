@@ -9,8 +9,7 @@ import { useReload } from '../forms'
 import { CopyByHand } from '../screens/CopyByHand'
 import { copyText } from '../screens/files'
 import { useSession } from '../session'
-import { LoadFailed, Spinner } from '../ui/parts'
-import { why } from '../words'
+import { Spinner } from '../ui/parts'
 
 /** The addresses other devices at home open this server by. */
 export function Addresses() {
@@ -18,7 +17,8 @@ export function Addresses() {
   const system = useReload(() => getSystem(http))
   const [byHand, setByHand] = useState('')
   const s = system.value
-  if (system.failed) return <LoadFailed what={t('The server’s address')} why={why(system.failed)} retry={system.reload} />
+  // One line, not a page's error: it is a part of a page that otherwise worked.
+  if (system.failed) return <p className="muted su-gap">{t('The server’s address couldn’t be loaded')} <Button size="sm" variant="ghost" onClick={system.reload}>{t('Try again')}</Button></p>
   if (!s) return <Spinner />
   if (s.localOnly || !s.lanUrls.length) return <p className="muted su-gap">{t('Right now it answers only on this computer.')}</p>
   const copy = async (address: string) => { if (await copyText(address)) toast(t('Copied')); else setByHand(address) }

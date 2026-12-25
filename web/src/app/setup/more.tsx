@@ -18,7 +18,7 @@ import { Addresses } from '../settings/Addresses'
 import { AddDialog } from '../settings/People'
 import { Port } from '../settings/Port'
 import { TwoStep } from '../settings/YourAccount'
-import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
+import { Brand, LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import '../appearance/appearance.css'
 import '../shared/settings/settings.css'
@@ -29,12 +29,19 @@ export type StepProps = { head: ReactNode; actions: ReactNode }
 
 /** The server's name and its colours. */
 export function NameStep({ head, actions }: StepProps) {
+  const { server } = useSession()
   const device = useDevice()
   const looks = useLooks(device.formFactor)
   return (
     <section className="su-narrow">
       {head}
-      {looks.value ? <NameSection themes={looks.value.themes} /> : looks.failed ? <LoadFailed what={t('The name')} why={why(looks.failed)} retry={looks.reload} /> : <Spinner />}
+      <p className="su-name-now"><Brand server={server} /></p>
+      {looks.value ? (
+        <details className="su-more">
+          <summary>{t('Change the name, colours and logo')}</summary>
+          <NameSection themes={looks.value.themes} />
+        </details>
+      ) : looks.failed ? <LoadFailed what={t('The name')} why={why(looks.failed)} retry={looks.reload} /> : <Spinner />}
       {actions}
     </section>
   )
@@ -59,8 +66,13 @@ export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: 
           <Button onClick={() => setAdding(true)}>{t('Add a person')}</Button>
         </>
       )}
-      {looks.value && <RequiredCard setup looks={looks.value.looks.looks} themes={looks.value.themes} />}
-      {advanced && looks.value && <PolicyCard looks={looks.value.looks.looks} />}
+      {looks.value && (
+        <details className="su-more">
+          <summary>{t('Set looks by age')}</summary>
+          <RequiredCard setup looks={looks.value.looks.looks} themes={looks.value.themes} />
+          {advanced && <PolicyCard looks={looks.value.looks.looks} />}
+        </details>
+      )}
       {adding && <AddDialog close={() => setAdding(false)} done={people.reload} />}
       {actions}
     </section>

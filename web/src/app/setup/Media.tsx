@@ -40,7 +40,7 @@ export function MediaStep({ head, actions, advanced }: StepProps & { advanced: b
           <>
             {libraries.length > 0 && (
               <>
-                <ul className="app-setup-libs" aria-label={t('Libraries')}>
+                <ul className="app-setup-libs su-two" aria-label={t('Libraries')}>
                   {libraries.map((l) => (
                     <li key={l.id}>
                       <div><b>{l.name}</b> {l.name !== kindName(l.kind) && <span className="muted">{kindName(l.kind)}</span>}<Folders library={l} /></div>

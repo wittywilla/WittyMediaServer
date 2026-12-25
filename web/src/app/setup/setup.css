@@ -33,3 +33,13 @@ html.tv-mode .oobe-form { max-inline-size: calc(var(--tvu) * 760); }
 .su-names > bdi:not(:last-child)::after { content: "\00b7"; margin-inline-start: var(--sp-2); }
 .su-card-main .mod-channels [role="radiogroup"], .su-card-main .mod-channels [role="tablist"] { flex-wrap: wrap; block-size: auto; }
 html.tv-mode .su-card-main .app-setup-libs { font-size: var(--text-lg); }
+/* The way on is always in reach, however long the step is. */
+.su-card-main .su-actions { position: sticky; inset-block-end: 0; z-index: 2; background: var(--bg-2); padding-block: var(--sp-3); margin-block-end: calc(-1 * var(--sp-3)); }
+.su-more { margin-block: var(--sp-4); }
+.su-more > summary { cursor: pointer; min-block-size: 44px; display: flex; align-items: center; gap: var(--sp-2); font-weight: 600; }
+.su-more > summary::before { content: "+"; inline-size: 1.25rem; text-align: center; color: var(--accent-text); }
+.su-more[open] > summary::before { content: "\2212"; }
+.su-name-now { text-align: center; font-size: var(--text-xl); margin-block: var(--sp-4); }
+@media (min-width: 900px) { .su-card-main ul.su-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+html.tv-mode .su-card-main .app-setup-libs li { min-block-size: calc(var(--tvu) * 64); align-items: center; }
+html.tv-mode .su-card-main :is(.muted, p, label, .btn) { font-size: var(--text-lg); }

@@ -2964,14 +2964,8 @@ async fn commercials_are_listed_to_whoever_looks_after_the_server_and_to_nobody_
 
     // Someone else is told why there is nothing, and gets no title, from the page or from its source.
     let auth = w.server.sign_in("owner").await;
-    let input = NewAccount {
-        name: "Sam".into(),
-        password: Some(PASSWORD.to_owned().into_secret()),
-        role: Role::User,
-        email: None,
-        color: None,
-        picture: None,
-    };
+    let input =
+        NewAccount { name: "Sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     auth.create_account(&input).await.unwrap();
     let theirs = page("Sam").await;
     assert!(theirs.contains("Nothing to watch here") && !theirs.contains("Lantern Fair"), "{theirs}");

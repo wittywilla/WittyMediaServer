@@ -35,6 +35,7 @@ mod for_modules;
 mod genres;
 mod history;
 mod history_file;
+mod house;
 mod items;
 mod links;
 mod logos;
@@ -121,6 +122,7 @@ pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldExtra, ToldF
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use history_file::{Kept, TakenIn};
+pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -330,6 +332,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0036_title_notes.sql"),
     include_str!("../migrations/0037_skipped_seasons.sql"),
     include_str!("../migrations/0038_unread.sql"),
+    include_str!("../migrations/0039_house_list.sql"),
 ];
 
 /// Seconds since 1970.

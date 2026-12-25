@@ -128,7 +128,7 @@ The player calls chapters **scenes**. They show as small marks on the timeline, 
 
 ### Naming moments in a home video
 
-For administrators. On a home video's page choose **⋯ → Chapters**, move to the moment, choose **Add a chapter**, give it a name and **Save**. The names are kept in the video's [`.wittyinfo`](formats/wittyinfo-2.md) (beside the video where saving there is on, otherwise by the server) and show in the player the next time it plays. One chapter is enough for **Chapters** to appear. A film or an episode has the same under **⋯ → Edit scenes and skips**, among its skips and content marks.
+For administrators. On a home video's page choose **⋯ → Chapters, subtitles and languages**, move to the moment, choose **Add a chapter**, give it a name and **Save**. The names are kept in the video's [`.wittyinfo`](formats/wittyinfo-2.md) (beside the video where saving there is on, otherwise by the server) and show in the player the next time it plays. One chapter is enough for **Chapters** to appear. A film or an episode has the same under **⋯ → Scenes, subtitles and languages**, among its skips and content marks.
 
 ## Quiet hours
 
@@ -142,7 +142,7 @@ It works in the web player for video. It does not change music, discs, sound sen
 
 **Skip intro** appears while the intro is playing. Press it to jump to where the intro ends.
 
-The server works out where the intro is from the file's chapters. If it can't, an administrator can set it by hand: choose **⋯ → Edit scenes and skips** on its page and mark it on the timeline. On a show, **⋯ → Skip times** covers every episode with no intro of its own. See [Fixing metadata](FIXING-METADATA.md#skipping).
+The server works out where the intro is from the file's chapters. If it can't, an administrator can set it by hand: choose **⋯ → Scenes, subtitles and languages** on its page and mark it on the timeline. On a show, **⋯ → Skip times** covers every episode with no intro of its own. See [Fixing metadata](FIXING-METADATA.md#skipping).
 
 **Discs.** A DVD or Blu-ray played as a disc (**Insert**, its menus, its titles) never shows these buttons and is never skipped by itself: the disc's own program decides what plays and where its chapters are, each title has its own clock, and **Next** and **Previous** on the remote already step through its chapters. A film *copied* from a disc into a file is an ordinary video: it gets the skip buttons like any other, beside the disc remote.
 
@@ -177,9 +177,9 @@ Each kind is taken from the most trusted source that has it, so an EDL's advert 
  "credits": {"start": 1290}, "commercials": [{"start": 600, "end": 780}]}
 ```
 
-A range that doesn't make sense (one that ends before it starts, or a file that can't be read) is ignored. The web player shows **Skip recap**, **Skip intro**, **Skip adverts** and **Skip credits** from the same list (credits that run to the very end are left to **Next episode**). An administrator sets them under **⋯ → Edit scenes and skips** (see [Fixing metadata](FIXING-METADATA.md#scenes-and-skips)).
+A range that doesn't make sense (one that ends before it starts, or a file that can't be read) is ignored. The web player shows **Skip recap**, **Skip intro**, **Skip adverts** and **Skip credits** from the same list (credits that run to the very end are left to **Next episode**). An administrator sets them under **⋯ → Scenes, subtitles and languages** (see [Fixing metadata](FIXING-METADATA.md#scenes-and-skips)).
 
-**A `.wittyinfo`** beside the video (or for a whole season or show) says all of this and more: a preview of the next episode, a scene after the credits (skipping the credits then stops there), any other part someone named ("Skip dream sequence"), scenes in place of the chapters, and content filters. It wins over everything above, and a season's or show's file wins over chapters and what was found by itself. Each part says whether to offer a button, skip by itself, or only mark where it is. Edit it from a title's ⋯ menu, **Edit scenes and skips**, or from the player's ⋯ menu while watching, on a computer: TV mode and the TV apps play what a file says but don't edit it. See [the .wittyinfo format](formats/wittyinfo-2.md).
+**A `.wittyinfo`** beside the video (or for a whole season or show) says all of this and more: a preview of the next episode, a scene after the credits (skipping the credits then stops there), any other part someone named ("Skip dream sequence"), scenes in place of the chapters, and content filters. It wins over everything above, and a season's or show's file wins over chapters and what was found by itself. Each part says whether to offer a button, skip by itself, or only mark where it is. Edit it from a title's ⋯ menu, **Scenes, subtitles and languages**, on a computer: TV mode and the TV apps play what a file says but don't edit it. See [the .wittyinfo format](formats/wittyinfo-2.md).
 
 ### Skipping without pressing anything
 

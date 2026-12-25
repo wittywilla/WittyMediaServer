@@ -1113,6 +1113,36 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["home-automation", "test"])?, None::<&()>).await
     }
 
+    /// The house's list, the most voted first.
+    pub async fn get_house_list(&self) -> Result<HouseList, Error> {
+        self.send(Method::GET, path(&["house-list"])?, None::<&()>).await
+    }
+
+    /// Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't.
+    pub async fn clear_watched_from_house_list(&self) -> Result<HouseCleared, Error> {
+        self.send(Method::DELETE, path(&["house-list", "watched"])?, None::<&()>).await
+    }
+
+    /// Where a title stands on the house's list.
+    pub async fn get_house_list_title(&self, item_id: &str) -> Result<HouseState, Error> {
+        self.send(Method::GET, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Put a film or a show on the house's list, with this account's vote. Guests can't.
+    pub async fn add_to_house_list(&self, item_id: &str) -> Result<HouseState, Error> {
+        self.send(Method::PUT, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Take a title off the house's list, for whoever added it or an administrator.
+    pub async fn remove_from_house_list(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Give or take back this account's vote for a title on the list. Guests can't.
+    pub async fn vote_on_house_list(&self, item_id: &str, body: &HouseVote) -> Result<HouseState, Error> {
+        self.send(Method::PUT, path(&["house-list", "items", item_id, "vote"])?, Some(body)).await
+    }
+
     /// Titles, filtered and sorted by the server.
     pub async fn list_items(&self, query: &ListItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await

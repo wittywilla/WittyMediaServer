@@ -102,9 +102,15 @@ Pictures from sources are fetched by your server, so no browser or app contacts 
 
 With **Save information and artwork next to your media** on, the chosen poster and backdrop are also copied to the standard names beside the file, and the NFO is rewritten. A hand-written one is kept as `.nfo.bak`.
 
+## The title's editor
+
+For administrators: **⋯ → Scenes, subtitles and languages** on a film's, an episode's or a show's page (**Chapters, subtitles and languages** on a home video's). One editor with its parts at the side: **Intro and scenes**, **Subtitles**, **Languages**, **Details**, **Pictures** and **File**. A show has no scenes or subtitles of its own. Each part saves with its own **Save**, and closing loses nothing: the next time, you can go on where you left off.
+
+**Details** and **Pictures** lead to **Edit details** and **Artwork**, and show what the title's file itself says. **File** says in plain words what the `.wittyinfo` holds and where it lies, lets you **Download a copy**, and **Import a file…** shows what would change before anything does; a damaged file is named as such and not imported. **Remove this file** asks first, and keeps a file beside the video with `.bak` on the end.
+
 ## Translations
 
-For administrators: **⋯ → Translations** on the page of a film, an episode, a show or a disc. It writes into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
+For administrators: the **Languages** part of the title's editor. It writes into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
 
 1. Say what language the original is written in, if it isn't said already.
 2. Choose a language under **Add a language** (or **Another language…** and its code, such as `ca`).
@@ -117,7 +123,7 @@ For administrators: **⋯ → Translations** on the page of a film, an episode, 
 
 ## Skipping
 
-For administrators. **On a film or an episode,** **⋯ → Edit scenes and skips** sets its skips, scenes and content marks: see **Scenes and skips** below.
+For administrators. **On a film or an episode,** the editor's **Intro and scenes** part sets its skips, scenes and content marks: see **Scenes and skips** below.
 
 **On a show,** **⋯ → Skip times** sets one usual intro, its start and end, for every episode with none of its own. Leave them empty to go by the files. To have the server find each episode's intro and credits by ear, use **Find intros and credits** on the show's page: see [Finding intros nothing marks](PLAYING.md#finding-intros-nothing-marks).
 
@@ -125,7 +131,7 @@ Discs have their own menus, so none of this is offered for them.
 
 ### Subtitles
 
-For administrators: **⋯ → Subtitles** on a film's or an episode's page lists every subtitle the title has and where each comes from: inside the video file, a file beside it, or added to its `.wittyinfo`. Only the last kind can be changed here.
+For administrators: the editor's **Subtitles** part lists every subtitle the title has and where each comes from: inside the video file, a file beside it, or added to its `.wittyinfo`. Only the last kind can be changed here.
 
 - **Add a subtitle file**: an SRT, VTT or ASS file of up to 4 MB, saved as UTF-8. The language and kind are guessed from a name such as `name.en.forced.srt`, and can be changed.
 - **Kind**: **Normal**, **Forced** (only the parts in another language) or **For the deaf and hard of hearing**.
@@ -135,7 +141,7 @@ Each change is saved at once. The file is kept in the title's `.wittyinfo` besid
 
 ### Scenes and skips
 
-For administrators: **⋯ → Edit scenes and skips** on a film's or an episode's page. It saves into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
+For administrators: the editor's **Intro and scenes** part (a disc's page has **⋯ → Edit scenes and skips**). It saves into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
 
 **The timeline** has a lane each for **Skips**, **Scenes** and **Content**. Drag a block to move it, or either end to make it longer or shorter. **All**, **10 minutes** and **2 minutes** zoom in, and **Earlier** and **Later** move along. **Undo** (or Ctrl+Z, ⌘Z on a Mac) takes back the last change.
 
@@ -151,7 +157,7 @@ For administrators: **⋯ → Edit scenes and skips** on a film's or an episode'
 
 **Saving** writes the `.wittyinfo` beside the video. If it can't be written there (the library is read-only, writing beside media is turned off, or the folder can't be written to), the server keeps it, says which, and it works the same. If the file was made for another cut of the video it isn't used until you press **Use it anyway**. Closing without saving loses nothing: the next time, you can go on where you left off.
 
-**Not in the web app:** editing a season's or a show's skips and scenes (a show has only its usual intro, above), opening the editor from the player, and a title's details, pictures and file in this editor. `wittyinfo edit` changes a file's details and pictures.
+**Not in the web app:** editing a season's or a show's skips and scenes (a show has only its usual intro, above), opening the editor from the player, and changing the details and pictures written in the file itself. `wittyinfo edit` does that last.
 
 ### Songs and albums
 
@@ -167,14 +173,9 @@ For administrators: a song's **⋯ → Lyrics**, on a list of songs or in the pl
 
 A song's lyrics come from the first of these that has them: a correction made under **Fix lyrics**, the `.wittyaudio`, an `.lrc` or `.txt` beside the song, the song's own tags, then online if you have turned that on.
 
-#### Music details, pictures and languages
+#### A song's file
 
-> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's details and pictures on a much smaller page. **Translations** are not offered for songs and albums.
-
-A song's **⋯** menu and an album's **⋯ → Album details and cover** edit the rest of its `.wittyaudio`, for administrators:
-
-- **Music**: artists, album, track and disc, composers, label, ISRC, tempo and key, moods, and loudness: a gain, where to start and stop playing, and a fade at the end.
-- **Pictures**, **Languages** and **File** work as they do for a film. An album's file holds what every song on it shares; a song's own file wins over it. The song files themselves are never changed.
+A song's lyrics editor has a **File** part too, showing what its `.wittyaudio` holds, with the same download and preview. **Not in the web app:** changing a song's or an album's music details, pictures and languages; `wittyinfo edit` changes a file's details and pictures on a small page.
 
 ### Converting a whole library
 

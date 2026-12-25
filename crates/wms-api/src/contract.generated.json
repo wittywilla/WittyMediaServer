@@ -7626,6 +7626,197 @@
         }
       }
     },
+    "/house-list": {
+      "get": {
+        "operationId": "getHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "The house's list, the most voted first.",
+        "description": "One list of films and shows for everyone here. A person is given only the titles their limits allow.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The list, as this account sees it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list/watched": {
+      "delete": {
+        "operationId": "clearWatchedFromHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "How many were taken off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseCleared"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list/items/{itemId}": {
+      "get": {
+        "operationId": "getHouseListTitle",
+        "tags": [
+          "house"
+        ],
+        "summary": "Where a title stands on the house's list.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A film or a show, \"show-5\" too."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether it is on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "addToHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Put a film or a show on the house's list, with this account's vote. Guests can't.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It is on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Take a title off the house's list, for whoever added it or an administrator.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken off."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list/items/{itemId}/vote": {
+      "put": {
+        "operationId": "voteOnHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Give or take back this account's vote for a title on the list. Guests can't.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseVote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where it stands now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -35434,6 +35625,103 @@
           },
           "music": {
             "type": "boolean"
+          }
+        }
+      },
+      "HouseList": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HouseEntry"
+            }
+          }
+        }
+      },
+      "HouseEntry": {
+        "type": "object",
+        "required": [
+          "item",
+          "votes",
+          "voted",
+          "mayRemove",
+          "watched"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "addedBy": {
+            "type": "string",
+            "description": "Who put it there; left out when their account is gone."
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voted": {
+            "type": "boolean",
+            "description": "Whether this account voted for it."
+          },
+          "mayRemove": {
+            "type": "boolean",
+            "description": "Whether this account may take it off."
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Whether this account has watched it: for a show, every episode it may see."
+          }
+        }
+      },
+      "HouseState": {
+        "type": "object",
+        "required": [
+          "listed",
+          "votes",
+          "voted",
+          "mayRemove"
+        ],
+        "properties": {
+          "listed": {
+            "type": "boolean"
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voted": {
+            "type": "boolean"
+          },
+          "mayRemove": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HouseVote": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HouseCleared": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

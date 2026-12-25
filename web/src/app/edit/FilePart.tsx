@@ -25,6 +25,13 @@ const names: Record<Part, () => string> = {
   people: () => t('People'), extras: () => t('Extras and clips'), notes: () => t('Notes and commentary'), other: () => t('Other information'),
 }
 
+const Damage = ({ problems }: { problems: NonNullable<WittyInfo['problems']> }) => (
+  <details className="tf-damage">
+    <summary>{t('Details')}</summary>
+    <ul className="tf-problems">{problems.map((p, i) => <li key={i}><bdi>{p.where}</bdi>: {p.what}</li>)}</ul>
+  </details>
+)
+
 export function FilePart({ target, id }: { target: 'item' | 'show'; id: string }) {
   const { http } = useSession()
   const file = useReload(() => getWittyinfo(http, target, id))
@@ -52,7 +59,7 @@ export function FilePart({ target, id }: { target: 'item' | 'show'; id: string }
     if (!incoming) return
     const answer = await importWittyinfo(http, target, id, incoming.bytes, 'application/octet-stream')
     setIncoming(null)
-    setNotice(keptWords(answer.keptBecause, 'video') ?? t('Taken in.'))
+    setNotice(keptWords(answer.keptBecause, 'video') ?? t('Imported.'))
   })
   const forget = async () => {
     if (!await ask({ title: t('Remove this file?'), body: t('What it holds stops being used. A file beside the video is kept with .bak on the end of its name.'), confirm: t('Remove'), cancel: t('Keep it'), danger: true })) return
@@ -71,23 +78,23 @@ export function FilePart({ target, id }: { target: 'item' | 'show'; id: string }
       {now.fileError && <Notice tone="warn">{t('The file beside the media can’t be read, so it is not used: {why}', { why: now.fileError })}</Notice>}
       {now.newer && <Notice tone="info">{t('This file was made by a newer version. What this server doesn’t know of it is kept as it is.')}</Notice>}
       {now.match && !now.match.usable && <Notice tone="warn" action={<Button size="sm" disabled={busy} onClick={() => void run(async () => { await forceWittyinfo(http, target, id, { use: true }) })}>{t('Use it anyway')}</Button>}>{t('This file was made for another copy of the video.')}</Notice>}
-      {!!now.problems?.length && <ul className="tf-problems">{now.problems.map((p, i) => <li key={i}><bdi>{p.where}</bdi>: {p.what}</li>)}</ul>}
+      {!!now.problems?.length && <Notice tone="warn">{t('Parts of this file are damaged, so they aren’t used.')}<Damage problems={now.problems} /></Notice>}
       {!incoming && has.length > 0 && <ul className="tf-holds">{has.map((c) => <li key={c.key}><span>{names[c.key]()}</span><b>{num(c.n)}</b></li>)}</ul>}
       {incoming && (
-        <section className="te-section" aria-label={t('What taking it in would change')}>
-          <h3>{t('What taking in {name} would change', { name: incoming.name })}</h3>
+        <section className="te-section" aria-label={t('What importing it would change')}>
+          <h3>{t('What importing {name} would change', { name: incoming.name })}</h3>
           <ul className="tf-holds">{shown.map((c) => <li key={c.key}><span>{names[c.key]()}</span><span>{c.changed ? t('{before} now, {after} after', { before: num(c.before), after: num(c.after) }) : t('No change')}</span></li>)}</ul>
-          {!!incoming.holds.problems?.length && <Notice tone="warn">{t('Parts of this file are damaged, so it can’t be taken in: {why}', { why: incoming.holds.problems.map((p) => p.where + ': ' + p.what).join('; ') })}</Notice>}
+          {!!incoming.holds.problems?.length && <Notice tone="warn">{t('Parts of this file are damaged, so it can’t be imported.')}<Damage problems={incoming.holds.problems} /></Notice>}
           <div className="te-row">
-            <Button variant="primary" busy={busy} disabled={!!incoming.holds.problems?.length} onClick={() => void takeIn()}>{t('Take it in')}</Button>
+            <Button variant="primary" busy={busy} disabled={!!incoming.holds.problems?.length} onClick={() => void takeIn()}>{t('Import')}</Button>
             <Button variant="ghost" onClick={() => setIncoming(null)}>{t('Cancel')}</Button>
           </div>
         </section>
       )}
       {!incoming && <div className="te-row">
         <Button disabled={!now.info} onClick={() => saveFile(BASE + exportWittyinfoPath(target, id))}>{t('Download a copy')}</Button>
-        <Button busy={busy} onClick={() => picker.current?.click()}>{t('Take in a file…')}</Button>
-        <Button variant="ghost" disabled={busy || !now.info} onClick={() => void forget()}>{t('Remove this file')}</Button>
+        <Button busy={busy} onClick={() => picker.current?.click()}>{t('Import a file…')}</Button>
+        <Button variant="danger" className="tf-remove" disabled={busy || !now.info} onClick={() => void forget()}>{t('Remove this file')}</Button>
       </div>}
       <input ref={picker} type="file" accept=".wittyinfo,.wittyaudio,.json" hidden onChange={picked} />
     </div>

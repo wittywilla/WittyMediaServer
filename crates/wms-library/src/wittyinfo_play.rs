@@ -240,6 +240,20 @@ impl Library {
         }
     }
 
+    /// A title's name, overview and tagline as they are kept, in no other language: what a translator works from.
+    /// For an administrator's editor only; it looks at nobody's limits.
+    pub async fn own_words(&self, item: i64) -> Result<(String, Option<String>, Option<String>), Error> {
+        self.db
+            .read(move |c| {
+                c.query_row("SELECT title, overview, tagline FROM items WHERE id = ?1", [item], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .optional()?
+                .ok_or(Error::NotFound)
+            })
+            .await
+    }
+
     /// The chapters in the video file itself, from what the probe found.
     pub async fn info_chapters(&self, item: i64) -> Result<Vec<FileChapter>, Error> {
         let probe: Option<String> = self

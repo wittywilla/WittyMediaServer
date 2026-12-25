@@ -189,7 +189,7 @@ async fn written_out(inside: Vec<lib::InfoSubtitle>) -> (Vec<Beside>, Option<tem
                 path,
                 language: s.language.clone(),
                 // Called what someone named it; else by its language, like a file beside the video.
-                title: s.label.clone().or_else(|| s.language.is_empty().then(|| s.name.clone())),
+                title: s.label.clone().or_else(|| s.language.as_deref().unwrap_or("").is_empty().then(|| s.name.clone())),
                 forced: s.kind == "forced",
                 default: false,
                 sdh: s.kind == "sdh",

@@ -34,11 +34,13 @@ async fn world() -> World {
         .write(|tx| {
             tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
             let mut ids = Vec::new();
-            for (title, age) in [("Lantern", 0), ("Kite", 0), ("Grown", 18)] {
+            // Each with the rating its age comes from, which saving a title reads again.
+            for (title, rating, age) in [("Lantern", "G", 0), ("Kite", "G", 0), ("Grown", "NC-17", 18)] {
                 tx.execute(
-                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, added_at, updated_at)
-                     VALUES (1, 'movie', ?1, ?1, lower(?1), ?2, 0, 0)",
-                    wms_db::rusqlite::params![title, age],
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, content_rating, min_age, added_at,
+                       updated_at)
+                     VALUES (1, 'movie', ?1, ?1, lower(?1), ?2, ?3, 0, 0)",
+                    wms_db::rusqlite::params![title, rating, age],
                 )?;
                 ids.push(tx.last_insert_rowid().to_string());
             }

@@ -269,7 +269,7 @@ async fn an_address_opens_one_part_of_one_book_without_a_session() {
     let (_, headers, _) = fetch(&s.server, &files).await;
     let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
     let connect = rules.split(';').find(|r| r.trim().starts_with("connect-src")).unwrap();
-    assert!(connect.ends_with("/api/v2/modules/texts/views/~book/"), "{connect}");
+    assert!(connect.split_whitespace().any(|a| a.ends_with("/api/v2/modules/texts/views/~book/")), "{connect}");
     s.server.modules.stop().await;
 }
 

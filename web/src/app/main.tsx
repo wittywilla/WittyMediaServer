@@ -17,6 +17,7 @@ import './shared/settings/parental.css'
 import './app.css'
 import '../tvmode/tvmode.css'
 import './tv/tv.css'
+import { startRegion } from './language/kept'
 import { serverSpeaks, setLanguage, startingLanguage, useLanguage } from '../i18n'
 import { installTVInput } from '../tv'
 import { installTvMode, useTvMode } from '../tvmode/mode'
@@ -55,6 +56,7 @@ function InLanguage({ children }: { children: ReactNode }) {
 serverSpeaks()
 
 // The words come before the first page, and in TV mode its stylesheet.
+startRegion()
 void Promise.all([setLanguage(startingLanguage()).catch(() => undefined), tvReady]).finally(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><InLanguage><App /></InLanguage></StrictMode>)
 })

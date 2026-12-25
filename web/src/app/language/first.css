@@ -12,14 +12,17 @@
 /* One goes before the next comes: two on top of each other can't be read. */
 .lang-turning > span { grid-area: 1 / 1; align-self: center; text-align: center; opacity: 0; transition: opacity .35s ease; }
 .lang-turning > span.on { opacity: 1; transition-delay: .35s; }
-.lang-first-go { position: sticky; inset-block-end: 0; display: flex; justify-content: center; padding-block: var(--sp-3) max(var(--sp-4), env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 75%, transparent); }
-.lang-first-go .btn { inline-size: min(100%, 22rem); justify-content: center; }
-.lang-first .lang-choice, .lang-first .lang-search input { scroll-margin-block-end: 6rem; }
+.lang-first-go { position: sticky; inset-block-end: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding-block: var(--sp-3) max(var(--sp-4), env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 88%, transparent); }
+.lang-first-go > .btn { inline-size: min(100%, 22rem); justify-content: center; }
+.lang-first .lang-choice, .lang-first .lang-search input { scroll-margin-block-end: 11rem; }
 @media (prefers-reduced-motion: reduce) { .lang-turning > span { transition: none; } }
-html.tv-mode .lang-first { inline-size: calc(var(--tvu) * 1760); max-inline-size: 100%; gap: calc(var(--tvu) * 14); padding-block-start: calc(var(--tvu) * 36); }
+html.tv-mode .lang-first { justify-content: flex-start; block-size: 100vh; block-size: 100dvh; inline-size: calc(var(--tvu) * 1760); max-inline-size: 100%; gap: calc(var(--tvu) * 14); padding-block-start: calc(var(--tvu) * 36); }
 html.tv-mode .lang-first header { flex-direction: row; justify-content: center; }
 html.tv-mode .lang-first header h1 { inline-size: auto; min-inline-size: 50%; }
-html.tv-mode .lang-first .lang-chooser { gap: calc(var(--tvu) * 14); }
-html.tv-mode .lang-first-go { padding-block: calc(var(--tvu) * 14) calc(var(--tvu) * 24); }
+/* On a television the languages scroll in a room of their own, above the foot and never under it, so the one the remote
+   is on is always seen. */
+html.tv-mode .lang-first .lang-chooser { flex: 1; min-block-size: 0; overflow-y: auto; gap: calc(var(--tvu) * 14); padding: calc(var(--tvu) * 8); }
+html.tv-mode .lang-first header { flex: none; }
+html.tv-mode .lang-first-go { position: static; flex: none; background: none; padding-block: calc(var(--tvu) * 14) calc(var(--tvu) * 24); }
 html.tv-mode .lang-first h1 { font-size: var(--tvm-headline); }
-html.tv-mode .lang-first .lang-choice { scroll-margin-block-end: calc(var(--tvu) * 160); }
+html.tv-mode .lang-first .lang-choice { scroll-margin-block: calc(var(--tvu) * 16); }

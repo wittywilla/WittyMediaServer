@@ -8,6 +8,8 @@
 // in English. A catalogue maps the English to the translation; a message with a count may give each plural form of
 // the language (Intl.PluralRules' names: zero, one, two, few, many, other).
 
+import { number } from './formats.ts'
+
 export type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>>
 export type Message = string | PluralForms
 export type Catalogue = Record<string, Message>
@@ -123,16 +125,7 @@ export function lookup(cat: Catalogue, english: string): string {
   return english
 }
 
-const numberCache = new Map<string, Intl.NumberFormat>()
-export function formatNumber(n: number, locale: string, opts?: Intl.NumberFormatOptions): string {
-  const key = opts ? `${locale}|${JSON.stringify(opts)}` : locale
-  let f = numberCache.get(key)
-  if (!f) {
-    try { f = new Intl.NumberFormat(locale, opts) } catch { f = new Intl.NumberFormat('en', opts) }
-    numberCache.set(key, f)
-  }
-  return f.format(n)
-}
+export const formatNumber = (n: number, locale: string, opts?: Intl.NumberFormatOptions): string => number(n, locale, opts)
 
 /**
  * Translates text the server has already filled in ("Welcome, Ana"), from catalogue keys that still have their

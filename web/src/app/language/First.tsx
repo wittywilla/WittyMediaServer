@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import LANGS from 'virtual:languages'
 import { chooseLanguage, t, useLanguage } from '../../i18n'
 import { IconGlobe } from '../../icons'
@@ -9,6 +9,9 @@ import { Button } from '../../ui/Button'
 import { useTitle } from '../ui/a11y'
 import { Chooser } from './Chooser'
 import './first.css'
+
+// Under the languages, in its own part: a page that can't have it still has its languages.
+const RegionLine = lazy(() => import('./RegionLine').catch(() => ({ default: () => <></> })))
 
 const EVERY_MS = 2600
 // The heading says it in these besides the present one and the device's: the most spoken, in several scripts.
@@ -44,7 +47,7 @@ export default function FirstLanguage({ done }: { done: () => void }) {
   useTitle(t('Choose your language'))
   // The likely language is chosen already, and Continue has the focus: one press and on. Choosing another draws the
   // page again, and Continue has the focus again, in that language.
-  const toContinue = () => go.current?.querySelector('button')?.focus({ preventScroll: true })
+  const toContinue = () => go.current?.querySelector<HTMLButtonElement>(':scope > .btn')?.focus({ preventScroll: true })
   useEffect(() => { const timer = window.setTimeout(toContinue, 0); return () => window.clearTimeout(timer) }, [])
   // Not id="main": setup puts the focus on a step's heading, which must not take it from Continue.
   return (
@@ -55,6 +58,7 @@ export default function FirstLanguage({ done }: { done: () => void }) {
       </header>
       <Chooser choose={(code) => { if (code === now) toContinue(); else void chooseLanguage(code) }} />
       <div className="lang-first-go" ref={go}>
+        <Suspense fallback={null}><RegionLine /></Suspense>
         <Button variant="primary" size="big" aria-describedby={heading} onClick={() => { void chooseLanguage(now); done() }}>{t('Continue')}</Button>
       </div>
     </main>

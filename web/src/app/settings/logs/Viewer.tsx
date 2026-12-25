@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { announce } from '../../../announce'
-import { date, list, num, t, tn, tx } from '../../../i18n'
+import { date, list, num, t, tn, tx, sameDay } from '../../../i18n'
 import { IconClose, IconFile } from '../../../icons'
 import { Button } from '../../../ui/Button'
 import { Chip, Chips } from '../../../ui/Choice'
@@ -34,10 +34,10 @@ const lines = (entries: LogEntry[]): Line[] => entries.map((e) => ({ ...e, key: 
 const watchVisible = (changed: () => void) => { document.addEventListener('visibilitychange', changed); return () => document.removeEventListener('visibilitychange', changed) }
 const useVisible = () => useSyncExternalStore(watchVisible, () => !document.hidden)
 
-const clock = (when: string) => {
+const stamp = (when: string) => {
   const at = new Date(when)
   const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit' }
-  return date(at, at.toDateString() === new Date().toDateString() ? time : { day: 'numeric', month: 'short', ...time })
+  return date(at, sameDay(at, new Date()) ? time : { day: 'numeric', month: 'short', ...time })
 }
 
 // Up and Down go line by line, and through the blocks and buttons of an open one. A block that still has text out of
@@ -291,7 +291,7 @@ const Entry = memo(function Entry({ e, area, goSession, goRequest, copy }: { e: 
   return (
     <li className={'lg-row lv-' + e.level + (open ? ' open' : '')}>
       <button type="button" className="lg-head" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
-        <time className="lg-time" dateTime={e.time}>{clock(e.time)}</time>
+        <time className="lg-time" dateTime={e.time}>{stamp(e.time)}</time>
         <span className="lg-level">{levelName(e.level)}</span>
         <span className="lg-cat">{area}</span>
         <span className="lg-msg">{e.module && <span className="lg-tag">{e.module}</span>}<bdi>{e.msg}</bdi>{times > 1 && <span className="lg-times"> ×{num(times)}</span>}</span>

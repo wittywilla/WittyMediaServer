@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useRef, useState, type FormEvent } from 'react'
-import { date, t, tn, tx } from '../../i18n'
+import { date, t, tn, tx, calendar, weekdayName, weekOrder } from '../../i18n'
 import { fileSizeText } from '../../sizeText'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
@@ -210,8 +210,8 @@ function Folder({ view, saved }: { view: BackupView; saved: (view: BackupView) =
 // ---------------------------------------------------------------- the schedule
 
 // 1 January 2023 was a Sunday, which is day 0.
-const weekday = (day: number) => date(new Date(2023, 0, 1 + day), { weekday: 'long' })
-const hourText = (hour: number) => date(new Date(2023, 0, 1, hour), { hour: 'numeric', minute: '2-digit' })
+const weekday = (day: number) => weekdayName(day || 7)
+const hourText = (hour: number) => calendar(new Date(2023, 0, 1, hour), { hour: 'numeric', minute: '2-digit' })
 const count = (n: number) => Array.from({ length: n }, (_, i) => i)
 
 function Schedule({ view, changed }: { view: BackupView; changed: () => void }) {
@@ -250,7 +250,7 @@ function Schedule({ view, changed }: { view: BackupView; changed: () => void }) 
             options={[{ value: 'off', label: t('Never') }, { value: 'daily', label: t('Every day') }, { value: 'weekly', label: t('Every week') }]} />
         </Field>
         {draft.frequency === 'weekly' && <Field label={t('Day')}>
-          <Select value={draft.weekday} onChange={(e) => setDraft({ ...draft, weekday: Number(e.target.value) })} options={count(7).map((d) => ({ value: String(d), label: weekday(d) }))} />
+          <Select value={draft.weekday} onChange={(e) => setDraft({ ...draft, weekday: Number(e.target.value) })} options={weekOrder().map((d) => ({ value: String(d % 7), label: weekday(d % 7) }))} />
         </Field>}
         {on && <>
           <Field label={t('Time')} hint={t('By the clock of the server’s computer.')}>

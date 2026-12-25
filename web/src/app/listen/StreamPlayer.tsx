@@ -3,7 +3,7 @@
 // The player for a radio station (live: nothing to seek, what it plays now beside it, tried again when it drops) and
 // for a podcast episode that streams (its place kept on this device, speed, skips). One audio element, a bar or a view.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { t } from '../../i18n'
+import { t, clock as timeOfDay } from '../../i18n'
 import { IconBack15, IconClose, IconDevices, IconDown, IconExpand, IconForward30, IconMic, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconRadio, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { getAppChoices, getModulePlayNow } from '../api/client.generated'
@@ -332,7 +332,7 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
                 {!live && <Button size="sm" variant="ghost" onClick={() => seek(0)}>{t('Start again')}</Button>}
                 {item && remote.allowed && <Button size="sm" variant="ghost" onClick={() => remote.open({ item, title: name, kind: 'audio' })}><IconDevices /> {t('Play on…')}</Button>}
               </div>
-              {sleep && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
+              {sleep && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: timeOfDay(sleep.until) })}</p>}
             </div>
           </div>
         </>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { languageLabel, t, tk } from '../../i18n'
+import { languageLabel, t, tk, language } from '../../i18n'
 import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
@@ -16,6 +16,7 @@ import { useTvPart } from '../tv/OnAComputer'
 import { NameDialog } from './NameDialog'
 import { why } from '../words'
 import { sentenceLink } from '../../ui/sentenceLink'
+import { regionName } from '../edit/regions'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
 const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry', 'uiLanguage'] as const
@@ -113,7 +114,8 @@ export function General() {
 
 // A country in the language the page is in, or as the server names it.
 function countryName(c: { code: string; name: string }): string {
-  try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'region' }).of(c.code) ?? c.name } catch { return c.name }
+  const here = regionName(c.code, language())
+  return here === c.code ? c.name : here
 }
 
 // The parents' PIN: it lets a child's account that's kept on its device be left. It's never shown, only set or taken away.

@@ -13,7 +13,7 @@ import { readerAt } from '../read/readPlace'
 import { paramsNow, useViewAddress } from '../modules/viewAddress'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { language, t } from '../../i18n'
+import { t } from '../../i18n'
 import { ROUTES } from '../../sdui/routes'
 import { useDevice } from '../../sdui/useDevice'
 import { ask } from '../../ui/Overlay'
@@ -37,6 +37,7 @@ import { useChanges } from '../events'
 import { openViewDialog } from './open'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
+import { timeHeaders, viewLocale } from '../../i18n/formats'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, moduleStreamPath, pagePath, platformOf,
   themeFrom, viewPath, wholeAddress, isArrowName, isBackKeyName, readerInfo, readerOf, sizeFromRange, type Bridge, type ControlParams, type Handlers,
@@ -308,7 +309,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
           // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.
           params: again ? await paramsNow(http, live.current.module, name(), opened) : opened,
           person: { id: who.id, name: shownName(who), admin: who.role === 'admin' },
-          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: themeNow(), locale: language(), server,
+          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: themeNow(), locale: viewLocale(), server,
         })
       },
       theme: themeNow,
@@ -316,7 +317,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
       // bytes, an answer may be bytes, and a failure goes to the view as the whole problem the module gave.
       call: async (p) => {
         const op = findOperation(live.current.module, p.operation, 'call')
-        const headers: Record<string, string> = { Accept: 'application/json' }
+        const headers: Record<string, string> = { Accept: 'application/json', ...timeHeaders() }
         let body: BodyInit | undefined
         if (p.body !== undefined) {
           if (op.bytesBody) {

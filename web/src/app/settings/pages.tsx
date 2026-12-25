@@ -43,7 +43,7 @@ const drawn = (id: string): ComponentType => function Drawn() { return <ScreenPa
 export const PAGES: Page[] = [
   // Yours
   { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in change password log in') },
-  { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe', words: () => Object.values(LANGS).map((l) => l.word).join(' ') },
+  { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe', words: () => [...Object.values(LANGS).map((l) => l.word), t('Region'), t('Time zone'), t('Date style'), t('Numbers')].join(' ') },
   { slug: 'tv-mode', title: () => t('TV mode'), shown: all, page: TvModePage, group: 'device', icon: 'Tv', words: () => t('remote control big screen across the room') },
   { slug: 'quality', title: () => t('Video quality'), shown: all, page: Quality, words: () => t('streaming data bitrate resolution') },
   { slug: 'sharing', title: () => t('Share links'), shown: adult, page: named(() => import('./Sharing'), 'Sharing') },

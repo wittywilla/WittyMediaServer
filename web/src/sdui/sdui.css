@@ -953,6 +953,9 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
 .sdui [data-sdui-section="sofa-who"] .sdui-person-art { flex: 0 0 auto; }
 .sdui.sdui [data-sdui-section="sofa-who"] .sdui-person .sdui-clamp { display: block; overflow: visible; white-space: nowrap; }
 .sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) { opacity: 1; }
+/* Chosen is told by a ring, a tick and the word, never by colour alone. */
+.sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) .sdui-person-art { position: relative; overflow: visible; }
+.sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) .sdui-person-art::after { content: "\2713" / ""; position: absolute; inset-block-end: -2px; inset-inline-end: -2px; display: grid; place-items: center; inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; background: var(--accent); color: var(--accent-fg, #fff); font-size: .8rem; font-weight: 700; }
 .sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) .sdui-person-art { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
 .sdui [data-sdui-section="sofa-chips"] .row-dir:has(> .btn) { gap: 2px !important; /* the page writes its gap inline */ }
 .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn { border-radius: 0; }

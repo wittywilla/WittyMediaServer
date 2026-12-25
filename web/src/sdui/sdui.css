@@ -1038,3 +1038,14 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
 .sdui.sdui .sdui-item-actions.is-song .btn.on svg { fill: currentColor; }
 .sdui.sdui .sdui-item-actions.is-song .btn.heart:not(.on) svg { fill: none; stroke: currentColor; stroke-width: 2; }
 .sdui.sdui .sdui-list > li:has(> .sdui-item-actions.is-song) .sdui-row-go { display: none; }
+
+/* A person with no photograph: their initials in a small round, not a poster-sized empty box. */
+html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) { justify-self: start; align-self: start; inline-size: min(100%, 9rem); aspect-ratio: 1; border-radius: 50%; overflow: hidden; }
+html:not(.tv-mode) .sdui.sdui .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) > .art-ph { justify-content: center; align-items: center; text-align: center; padding: var(--sp-2); font-size: var(--text-xl); }
+html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) { position: relative; }
+
+/* The playlist view of a season, where there is room: pictures large enough to tell episodes apart, words across. */
+@media (min-width: 900px) {
+  html:not(.tv-mode) .sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * clamp(112px, 13vw, 208px)) minmax(0, 1fr); gap: var(--sp-4); }
+  html:not(.tv-mode) .sdui-episode-list .episode.compact p { max-width: 100ch; }
+}

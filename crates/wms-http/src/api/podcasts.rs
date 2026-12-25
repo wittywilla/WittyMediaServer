@@ -82,7 +82,7 @@ impl App {
             }
             "episode.keep" => {
                 // A page's switch says which way it went.
-                if text("kept") == "false" {
+                if text(&format!("kept-{item}")) == "false" {
                     self.drop_one(viewer, number(item)?).await?;
                     return Ok(done("Taken off the server's disk".to_owned()));
                 }

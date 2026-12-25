@@ -221,7 +221,8 @@ fn episode(e: &PodcastEpisode) -> ws::Item {
     let facts: Vec<String> = [e.released.as_deref().map(day), minutes, kept].into_iter().flatten().collect();
     let control = ws::Control {
         kind: "switch".into(),
-        name: "kept".into(),
+        // Its own name: switches of one name on a page go together.
+        name: format!("kept-{id}"),
         value: Some(e.kept.into()),
         save: Some(ws::Action::command("episode.keep", id.clone())),
         ..ws::Control::default()
@@ -245,7 +246,8 @@ impl LibrarySources {
                     match &self.podcasts {
                         Some(finder) if typed.chars().count() >= 2 => {
                             let known = self.library.podcasts(&ask.viewer, item).await.map_err(failed)?;
-                            let all = finder.find(ask.viewer.account.id, typed).await.into_iter().enumerate();
+                            let all = finder.find(ask.viewer.account.id, typed).await.map_err(SourceError::Said)?;
+                            let all = all.into_iter().enumerate();
                             all.map(|(n, f)| found(n, &item.to_string(), &known, f)).collect()
                         }
                         _ => Vec::new(),
@@ -328,7 +330,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             command(
                 "episode.keep",
                 "Keep on the server's disk",
-                "Fetches an episode to the server's disk (item), or takes it off (item, kept: false).",
+                "Fetches an episode to the server's disk (item), or takes it off (item, kept-<item>: false).",
             ),
             command("episode.drop", "Take off the server's disk", "Removes an episode's file from the disk (item)."),
         ],

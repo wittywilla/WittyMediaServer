@@ -94,7 +94,7 @@ pub struct FoundPodcast {
 /// Finds podcasts by name, which only the server can ask of the internet.
 pub trait PodcastFinder: std::fmt::Debug + Send + Sync {
     /// Those the words may mean, best first; nothing when they can't be looked up, or `account` has asked too often.
-    fn find<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Vec<FoundPodcast>>;
+    fn find<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Result<Vec<FoundPodcast>, String>>;
 }
 
 /// Whether a library is being scanned, which only the server's scan knows.

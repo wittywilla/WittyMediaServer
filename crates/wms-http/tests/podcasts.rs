@@ -143,7 +143,7 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
     // The switch of an episode on the podcast's page has the other one there too, and takes it off again.
     let bearer = format!("Bearer {}", server.token("owner").await.expose());
     for (on, there) in [(true, 2), (false, 1)] {
-        let press = serde_json::json!({"item": one, "params": {"value": on, "values": {"kept": on}}}).to_string();
+        let press = serde_json::json!({"screen": "podcasts", "item": one, "params": {"value": on, "values": {"kept": on}}}).to_string();
         let to = "/api/v2/commands/episode.keep";
         let (code, _, said) = server.json(to, &[("authorization", bearer.as_str())], &press).await;
         assert_eq!(code, StatusCode::OK, "{said}");

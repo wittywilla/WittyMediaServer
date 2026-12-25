@@ -325,7 +325,11 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             command("podcast.refresh", "Look for new episodes", "Looks at a podcast's feed now (item)."),
             command("podcast.keep", "Save", "Says how many of its newest episodes are kept on the disk (item, keep)."),
             command("podcast.unfollow", "Stop following", "Stops following a podcast (item)."),
-            command("episode.keep", "Keep on the server's disk", "Fetches an episode to the server's disk (item), or takes it off (item, kept: false)."),
+            command(
+                "episode.keep",
+                "Keep on the server's disk",
+                "Fetches an episode to the server's disk (item), or takes it off (item, kept: false).",
+            ),
             command("episode.drop", "Take off the server's disk", "Removes an episode's file from the disk (item)."),
         ],
         ..ws::ModuleUi::default()

@@ -957,3 +957,68 @@ async fn a_place_is_taken_at_once_and_given_back_when_nobody_comes() {
     tokio::time::sleep(claim * 2).await;
     assert!(rig.sessions.hold(&second));
 }
+
+/// A chip whose encoder is always offered until the stream is the processor's.
+struct Chip;
+
+impl EncoderSelector for Chip {
+    fn choose(&self, req: &ChoiceRequest<'_>) -> HwChoice {
+        let mut encoder = EncoderChoice::software("h264", req.quality, None, false);
+        if req.level != Level::Software {
+            encoder.codec = "h264_nvenc".to_string();
+        }
+        HwChoice { level: req.level, ..HwChoice::software(encoder) }
+    }
+}
+
+/// An FFmpeg that never begins on the chip, and at once on the processor.
+#[cfg(unix)]
+fn stuck_chip(rig: &Rig, streams: &[&Session]) {
+    use std::os::unix::fs::PermissionsExt;
+    let make: String = streams.iter().map(|s| format!("echo piece > '{}'\n", s.seg_path(0).display())).collect();
+    let script = format!("#!/bin/sh\ncase \"$*\" in *h264_nvenc*) exec sleep 30;; esac\n{make}exec sleep 30\n");
+    let p = rig.media.path().join("ffmpeg");
+    std::fs::write(&p, script).unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_chip_that_never_begins_gives_way_to_a_processor_with_room() {
+    let tools = tempfile::tempdir().unwrap();
+    let ffmpeg = tools.path().join("link");
+    let path = ffmpeg.clone();
+    let rig = Rig::with(4, move |c| {
+        c.selector = Arc::new(Chip);
+        c.ffmpeg = path;
+        c.cpus = 8;
+    });
+    std::os::unix::fs::symlink(rig.media.path().join("ffmpeg"), &ffmpeg).unwrap();
+    let (a, b) = (rig.ensure("v-stuck-a", 60.0).await, rig.ensure("v-stuck-b", 60.0).await);
+    stuck_chip(&rig, &[&a, &b]);
+    let begun = std::time::Instant::now();
+    let me = a.clone();
+    let asked = tokio::spawn(async move { me.segment(0).await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(a.pace().preparing, "the player is told that it is being made");
+    asked.await.unwrap().unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
+    assert_eq!(a.work().encoder, "libx264");
+    assert!(!a.pace().preparing);
+    // The next stream isn't kept waiting by the same chip.
+    let begun = std::time::Instant::now();
+    b.segment(0).await.unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_small_computer_goes_on_waiting_for_its_chip() {
+    let rig = Rig::with(4, |c| c.small_machine = Arc::new(|| true));
+    let s = rig.ensure("v-small", 60.0).await;
+    let mut hw = HwChoice::software(EncoderChoice::software("h264", &Quality::default(), None, false));
+    hw.encoder.codec = "h264_nvenc".to_string();
+    let job = Job::new(0, hw, "h264_nvenc".to_string());
+    assert!(!s.chip_is_stuck(&s.mgr().unwrap(), &job, Duration::from_secs(9)));
+    assert_eq!(s.fallback.load(Ordering::Relaxed), 0);
+}

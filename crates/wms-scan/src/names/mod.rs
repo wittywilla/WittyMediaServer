@@ -109,7 +109,14 @@ pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts
         Some(Skipped::ConvertedCopy)
     } else if dirs.iter().any(|d| skip_dir(kind, d)) {
         Some(Skipped::Folder)
-    } else if !opts.disc && classify(&file) == FileClass::Video && is_sample(kind, &file, opts.size.unwrap_or(u64::MAX))
+    } else if !opts.disc
+        && classify(&file) == FileClass::Video
+        && is_sample(
+            kind,
+            &dirs.iter().map(String::as_str).collect::<Vec<_>>(),
+            &file,
+            opts.size.unwrap_or(u64::MAX),
+        )
     {
         Some(Skipped::Sample)
     } else {

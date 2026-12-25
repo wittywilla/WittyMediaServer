@@ -246,8 +246,8 @@ img.mu-behind { object-fit: cover; opacity: .25; }
   .mu-fades { transition: opacity var(--dur-3) var(--ease-standard); }
   .mu-pulse .mu-cover-in { transition: scale var(--dur-2) linear; }
   /* One song gives way to the next softly. */
-  .mu-full .mu-cover .mu-art, .mu-under > h1, .mu-under > .mu-sub, .mu-wash img { animation: mu-in var(--dur-4) var(--ease-standard); }
-  .mu-full .mu-cover-drift .mu-art { animation: mu-in var(--dur-4) var(--ease-standard), mu-drift 30s ease-in-out infinite alternate; animation-play-state: running, paused; }
+  .mu-full .mu-cover .mu-art, .mu-under > h1, .mu-under > .mu-sub, .mu-wash img { animation: mu-in var(--dur-3) var(--ease-standard); }
+  .mu-full .mu-cover-drift .mu-art { animation: mu-in var(--dur-3) var(--ease-standard), mu-drift 30s ease-in-out infinite alternate; animation-play-state: running, paused; }
   .mu-full .mu-cover-drift.mu-turning .mu-art { animation-play-state: running, running; }
 }
 @keyframes mu-in { from { opacity: 0; } }

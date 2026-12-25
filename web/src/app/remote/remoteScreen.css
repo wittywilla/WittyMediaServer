@@ -31,7 +31,7 @@
   border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg);
   font: inherit; font-weight: 650; line-height: 1; cursor: pointer;
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  transition: transform var(--dur-1) ease-out, background-color var(--dur-1) ease-out;
+  transition: transform var(--dur-2) ease-out, background-color var(--dur-2) ease-out;
 }
 @media (hover: hover) { .rm-key:hover { background: var(--bg-4); } }
 .rm-key:active { transform: scale(.94); background: var(--bg-4); border-color: var(--rm-light); }

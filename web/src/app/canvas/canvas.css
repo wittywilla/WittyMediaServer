@@ -3,7 +3,7 @@
 .cv-loop { overflow: hidden; pointer-events: none; }
 .cv-loop video { inline-size: 100%; block-size: 100%; object-fit: cover; opacity: 0; }
 .cv-loop.on video { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) { .cv-loop video { transition: opacity var(--dur-4) var(--ease-standard); } }
+@media (prefers-reduced-motion: no-preference) { .cv-loop video { transition: opacity var(--dur-backdrop) var(--ease-standard); } }
 .cv-behind { position: absolute; inset: 0; }
 .cv-studio { display: grid; gap: var(--sp-3); text-align: start; }
 .cv-pick, .cv-check { display: flex; align-items: center; gap: var(--sp-2); }

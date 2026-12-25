@@ -450,7 +450,7 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 /* A person in the credits is a tile: the round portrait the card's width, the name and the part or job centred under it.
    (The same card style in a lobby is a row with a presence dot: play.css.) */
 :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
-:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-2) ease; }
 :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
 :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-dot { display: none; }
 :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
@@ -1001,7 +1001,7 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
 }
 
 /* A page still on its way: the shape of what comes, faintly, after a moment. */
-.sdui-skeleton { display: grid; gap: var(--section-gap); max-inline-size: var(--page-max); margin-inline: auto; animation: sdui-skeleton-in var(--dur-4) var(--ease-standard) .25s both; }
+.sdui-skeleton { display: grid; gap: var(--section-gap); max-inline-size: var(--page-max); margin-inline: auto; animation: sdui-skeleton-in var(--dur-3) var(--ease-standard) .25s both; }
 .sdui-skeleton .skel { display: block; block-size: auto; margin: 0; border-radius: var(--r-md); }
 .sdui-skeleton .sdui-skeleton-hero { block-size: clamp(12rem, 40vh, 28rem); }
 .sdui-skeleton-row { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(7rem, 30vw, 11rem); gap: var(--sp-4); overflow: hidden; }

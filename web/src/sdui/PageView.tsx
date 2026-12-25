@@ -7,12 +7,13 @@
 import { HeadingEnd, setOver, useOver } from './overHead'
 import { foundNothing } from './playModel'
 import { bringCard } from './render/longGrid'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { slot } from './host'
 import { IconInfo } from '../icons'
 import { type Device } from './device'
 import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
+import { LookContext, uprightCards } from './uprightCards'
 import { buildPage, buttonsOf, cardGap, moreOf, sectionGap, withoutLaunch } from './model'
 import { Ctx, GreetingButtons, PressContext, px, stop, type PageCtx, type PressCtx } from './render/context'
 import { ActionButtons, scopeStyle, Sections } from './render/components'
@@ -113,6 +114,7 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
   // What a browser can't do is left out before anything is drawn or given focus.
   // A library page's ways to its modules (the server's way-… buttons) are not a row of their own: they are in Manage,
   // or where there is none, among the title row's buttons.
+  const look = useContext(LookContext)
   const { doc, ways, ask } = useMemo(() => {
     let root = withoutLaunch(sent.root)
     const way = (c: Node) => sent.page.kind === 'library' && c.type === 'Button' && c.id.startsWith('way-') && !!c.action
@@ -122,8 +124,8 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     if (sent.page.kind === 'detail' && sent.layout?.formFactor === 'tv') root = seasonsFirst(root)
     let ask: { at: string; buttons: ActionButton[] } | null = null
     if (sent.page.kind === 'home' && sent.layout?.formFactor === 'tv') { const h = withoutGreeting(root); root = h.root; ask = h.buttons.length ? { at: h.at, buttons: buttonsOf(h.buttons) } : null }
-    return { doc: root === sent.root ? sent : { ...sent, root }, ways: found, ask }
-  }, [sent])
+    return { doc: uprightCards(root === sent.root ? sent : { ...sent, root }, look), ways: found, ask }
+  }, [sent, look])
   const model = useMemo(() => buildPage(doc), [doc])
   const l = model.layout
   const tv = l.formFactor === 'tv'

@@ -1142,3 +1142,8 @@ html.tv-mode .sdui-subline { display: flex; min-width: 0; gap: .4em; white-space
 html.tv-mode .sdui-subline > [data-part='subtitle'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html.tv-mode .sdui-subline > [data-part='subtitle'] + .sdui-remaining::before { content: '\00b7'; margin-inline-end: .4em; }
 html.tv-mode .sdui-subline > .sdui-remaining { flex: none; }
+
+/* A phone's tab bar stands on the page's own colour, whole down to the screen's edge, so no picture or word shows beside
+   or under it; and a page ends well clear of it. */
+html:not(.tv-mode) .app-framed[data-nav-style="bottomTabs"]::before { content: ''; position: fixed; inset-inline: 0; inset-block-end: 0; z-index: calc(var(--z-dock) - 1); block-size: calc(var(--frame-bottom, 0px) + env(safe-area-inset-bottom)); background: var(--bg); border-block-start: 1px solid var(--border); pointer-events: none; }
+html:not(.tv-mode) .app-framed[data-nav-style="bottomTabs"] > .main > .content { padding-block-end: calc(6rem + var(--dock-space, 0px)); }

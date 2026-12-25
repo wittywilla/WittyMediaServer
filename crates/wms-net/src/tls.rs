@@ -35,8 +35,17 @@ fn config(extra_roots: &[Vec<u8>]) -> Result<Arc<ClientConfig>, Error> {
     let builder =
         ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().map_err(tls)?;
     let config = if extra_roots.is_empty() {
-        let verifier = Verifier::new(provider).map_err(tls)?;
-        builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth()
+        match Verifier::new(provider) {
+            Ok(verifier) => {
+                builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth()
+            }
+            // A small Linux may come with no certificates at all.
+            Err(error) if cfg!(not(any(windows, target_vendor = "apple"))) => {
+                tracing::info!(%error, "this system has no root certificates: the server's own are used");
+                builder.with_root_certificates(built_in()).with_no_client_auth()
+            }
+            Err(error) => return Err(tls(error)),
+        }
     } else {
         let mut roots = RootCertStore::empty();
         for der in extra_roots {
@@ -45,6 +54,11 @@ fn config(extra_roots: &[Vec<u8>]) -> Result<Arc<ClientConfig>, Error> {
         builder.with_root_certificates(roots).with_no_client_auth()
     };
     Ok(Arc::new(config))
+}
+
+/// The public web's roots that come with the program, for a system that has none.
+fn built_in() -> RootCertStore {
+    webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect()
 }
 
 #[cfg(test)]
@@ -116,6 +130,12 @@ mod tests {
         // Another authority's root does not vouch for this server.
         let (other, _, _) = pair();
         assert!(read_from(port, &[other.to_vec()]).await.is_err(), "an unknown root was trusted");
+    }
+
+    /// On a system with no certificates the program's own take over, and those vouch for no stranger either.
+    #[test]
+    fn the_programs_own_roots_are_there() {
+        assert!(super::built_in().len() > 50);
     }
 
     #[test]

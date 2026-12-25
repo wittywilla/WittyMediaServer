@@ -167,14 +167,15 @@ pub(super) fn port_owner(port: u16) -> String {
 }
 
 /// Asks whatever is on the port on this machine whether it's a server of ours. It only ever looks at this machine,
-/// and sends nothing but the request. Answers the server's version if it is.
+/// and sends nothing but the request. Answers which run of a server it is, if it is one: `instance.json` in that
+/// server's data folder has the same.
 pub(super) fn who_answers(port: u16) -> Option<String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
     s.set_write_timeout(Some(Duration::from_secs(3))).ok()?;
     s.write_all(
-        format!("GET /api/capabilities HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes(),
+        format!("GET /api/v2/health HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes(),
     )
     .ok()?;
     let mut body = Vec::new();
@@ -182,6 +183,6 @@ pub(super) fn who_answers(port: u16) -> Option<String> {
     let text = String::from_utf8_lossy(&body);
     let json = text.split_once("\r\n\r\n")?.1;
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
-    (v.get("server")?.as_str()? == "WittyMediaServer")
-        .then(|| v.get("version").and_then(|x| x.as_str()).unwrap_or("").to_string())
+    v.get("ok")?.as_bool()?;
+    Some(v.get("instance")?.as_str()?.to_owned())
 }

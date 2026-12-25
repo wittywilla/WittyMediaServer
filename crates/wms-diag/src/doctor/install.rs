@@ -390,12 +390,14 @@ fn check_port(env: &DoctorEnv) -> Vec<Issue> {
         }
         return vec![];
     }
-    match proc::who_answers(port) {
-        Some(ver) if ver != env.version => vec![
+    let own = env.server_up().then(|| running_here(&env.data)).flatten();
+    match (proc::who_answers(port), own) {
+        (Some(run), Some(own)) if run == own.instance && own.version == env.version => vec![],
+        (Some(run), Some(own)) if run == own.instance => vec![
             Issue::new("port:version", Severity::Warn, Safety::Manual, "A server of a different version is already running")
                 .what(format!(
-                    "WittyMediaServer {ver} answers on port {port}, and this program is {}. Running a command from one install against another's folder can change its files.",
-                    env.version
+                    "WittyMediaServer {} answers on port {port}, and this program is {}. Running a command from one install against another's folder can change its files.",
+                    own.version, env.version
                 ))
                 .fix("Stop the other server, or point this command at its folder.")
                 .steps([
@@ -403,15 +405,25 @@ fn check_port(env: &DoctorEnv) -> Vec<Issue> {
                     "If that's the install you meant, use its own program: run wittymediaserver config path beside it to see where it is.",
                 ]),
         ],
-        Some(_) if env.server_up() => vec![],
-        Some(_) => vec![
+        (Some(_), _) => vec![
             Issue::new("port:other", Severity::Warn, Safety::Manual, "Another copy of this server is using the port")
                 .what(format!("A WittyMediaServer on a different data folder answers on port {port}, so a server on this folder can't start there."))
                 .fix("Stop the other copy, or give this one another port.")
                 .steps(["Stop the other copy, from its tray icon or service.", "Or start this one with: --listen [::]:9798"]),
         ],
-        None => port_busy(port, ""),
+        (None, _) => port_busy(port, ""),
     }
+}
+
+/// What the server running on a data folder says of itself there.
+#[derive(serde::Deserialize)]
+struct RunningHere {
+    instance: String,
+    version: String,
+}
+
+fn running_here(data: &Path) -> Option<RunningHere> {
+    serde_json::from_slice(&std::fs::read(data.join("instance.json")).ok()?).ok()
 }
 
 fn port_busy(port: u16, extra: &str) -> Vec<Issue> {

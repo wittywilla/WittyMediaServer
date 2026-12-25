@@ -23,6 +23,8 @@ rustls-platform-verifier.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "time"] }
 tokio-rustls.workspace = true
+tracing.workspace = true
+webpki-roots.workspace = true
 wms-log.workspace = true
 
 [dev-dependencies]

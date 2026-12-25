@@ -290,7 +290,7 @@ fn most_songs(c: &Connection, viewer: &Viewer, library: Option<i64>, limit: usiz
     let albums = libraries(c, viewer, library, "al")?;
     let mut filter = artist_seen(viewer);
     filter.push(libraries(c, viewer, library, "ar")?, []);
-    filter.push(names_somebody("ar"), []);
+    filter.push(super::names_somebody("ar"), []);
     // Counted along the indexes alone; who may be seen is asked of the artists, not of every song.
     let with = Sql {
         text: format!(

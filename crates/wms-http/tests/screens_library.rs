@@ -3030,7 +3030,9 @@ async fn the_music_librarys_home_is_its_first_tab_and_full_without_a_history() {
                 )?;
                 Ok::<_, wms_db::Error>(tx.last_insert_rowid())
             };
-            let by = if n == 1 { add(None, "artist", "Various Artists")? } else {
+            let by = if n == 1 {
+                add(None, "artist", "Various Artists")?
+            } else {
                 tx.query_row("SELECT id FROM items WHERE title = 'Various Artists'", [], |r| r.get(0))?
             };
             let held = add(Some(by), "album", &format!("Sampler {n}"))?;
@@ -3050,10 +3052,7 @@ async fn the_music_librarys_home_is_its_first_tab_and_full_without_a_history() {
         let names = cards(page, row);
         assert!(!names.is_empty() && !names.iter().any(|n| n == "Various Artists"), "{row}: {names:?}");
     }
-    assert_eq!(
-        back,
-        cards(&music_page(&w, "owner", json!({"library": "3"})).await, "rediscover")
-    );
+    assert_eq!(back, cards(&music_page(&w, "owner", json!({"library": "3"})).await, "rediscover"));
     // One tab's grid and none of the rows.
     let albums = music_page(&w, "owner", json!({"library": "3", "tab": "albums", "query": {"sort": "added"}})).await;
     assert!(node(&albums, "albums-grid").is_some() && node(&albums, "quick").is_none(), "{albums}");

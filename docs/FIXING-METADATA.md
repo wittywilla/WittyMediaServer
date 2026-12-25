@@ -9,6 +9,7 @@ All of this is for administrators. To see where details come from in the first p
 - [Choosing the right match](#choosing-the-right-match)
 - [Locks, sources and Revert](#locks-sources-and-revert)
 - [Artwork](#artwork)
+- [Translations](#translations)
 - [Skipping](#skipping)
 - [Bonus features, versions and moving](#bonus-features-versions-and-moving)
 - [Logos](#logos)
@@ -27,6 +28,7 @@ All of this is for administrators. To see where details come from in the first p
 | Fix one title: its name, poster, plot or rating | [**Edit**](#the-edit-dialog) on its page |
 | Say it's really a different film or show | [**Edit**, then Search and match](#choosing-the-right-match) |
 | Go through everything that looks wrong | [**Fix matches**](#the-fix-matches-page) |
+| Write a title's words in another language | [**Translations**](#translations) on its page |
 | Fix a show whose episodes have the wrong numbers | [**Renumber episodes**](#fixing-episode-numbers) |
 | Change a genre or tag on many titles at once | [**Edit together**](#editing-several-titles-together) |
 | Teach the server how a folder is named | [**Naming rules**](#naming-rules) |
@@ -100,6 +102,19 @@ Pictures from sources are fetched by your server, so no browser or app contacts 
 
 With **Save information and artwork next to your media** on, the chosen poster and backdrop are also copied to the standard names beside the file, and the NFO is rewritten. A hand-written one is kept as `.nfo.bak`.
 
+## Translations
+
+For administrators: **⋯ → Translations** on the page of a film, an episode, a show or a disc. It writes into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
+
+1. Say what language the original is written in, if it isn't said already.
+2. Choose a language under **Add a language** (or **Another language…** and its code, such as `ca`).
+3. Write each text beside the original: side by side on a wide screen, the original above on a phone. The title, tagline and summary come first. Scenes, parts to skip, content marks and the rest are in groups you can open, each saying how many are written. **Show only what is still empty** lists what is left.
+4. Press **Save**. Closing without saving loses nothing: the next time, you can go on where you left off.
+
+**Remove this language** takes one out, and asks first.
+
+**Who sees it:** someone whose device is in that language sees the title, tagline and summary on the title's page, and the names of scenes, skip buttons, content marks and added subtitles while playing. What is left empty stays as the original. If the server is set to one language for everyone (**Settings → Language**), that language is used. Lists and grids of titles still show the original names, as do notes, picture descriptions, disc titles and the other texts kept in the file but not shown yet.
+
 ## Skipping
 
 For administrators. **On a film or an episode,** **⋯ → Edit scenes and skips** sets its skips, scenes and content marks: see **Scenes and skips** below.
@@ -136,7 +151,7 @@ For administrators: **⋯ → Edit scenes and skips** on a film's or an episode'
 
 **Saving** writes the `.wittyinfo` beside the video. If it can't be written there (the library is read-only, writing beside media is turned off, or the folder can't be written to), the server keeps it, says which, and it works the same. If the file was made for another cut of the video it isn't used until you press **Use it anyway**. Closing without saving loses nothing: the next time, you can go on where you left off.
 
-**Not in the web app:** editing a season's or a show's `.wittyinfo` (a show has only its usual intro, above), opening the editor from the player, translations of the names, and a title's details, pictures and file in this editor. `wittyinfo edit` changes a file's details and pictures.
+**Not in the web app:** editing a season's or a show's skips and scenes (a show has only its usual intro, above), opening the editor from the player, and a title's details, pictures and file in this editor. `wittyinfo edit` changes a file's details and pictures.
 
 ### Songs and albums
 
@@ -154,7 +169,7 @@ A song's lyrics come from the first of these that has them: a correction made un
 
 #### Music details, pictures and languages
 
-> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's details and pictures on a much smaller page, with no translations.
+> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's details and pictures on a much smaller page. **Translations** are not offered for songs and albums.
 
 A song's **⋯** menu and an album's **⋯ → Album details and cover** edit the rest of its `.wittyaudio`, for administrators:
 

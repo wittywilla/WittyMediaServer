@@ -13418,6 +13418,9 @@ pub struct WittyInfo {
     /// The video file's own chapters, to copy into the file's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chapters: Option<Vec<WittyInfoChapter>>,
+    /// For an item or a show: title, overview and tagline as the server has them in the title's own language, with no translation, to translate from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Validate for WittyInfo {

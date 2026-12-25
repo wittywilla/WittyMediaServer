@@ -164,7 +164,22 @@ impl App {
             found.into_iter().map(|p| api::WittyInfoProblem { r#where: p.place, what: p.what }).collect::<Vec<_>>(),
         )
         .filter(|l| !l.is_empty());
+        let own = match t {
+            lib::InfoTarget::Item(id) | lib::InfoTarget::Show(id) => {
+                let (title, overview, tagline) = self.library.own_words(id).await.map_err(library_problem)?;
+                let mut map = Map::new();
+                map.insert("title".into(), title.into());
+                for (key, value) in [("overview", overview), ("tagline", tagline)] {
+                    if let Some(v) = value.filter(|v| !v.is_empty()) {
+                        map.insert(key.into(), v.into());
+                    }
+                }
+                Some(map)
+            }
+            _ => None,
+        };
         Ok(api::WittyInfo {
+            own,
             r#match: fit,
             problems,
             defaults,

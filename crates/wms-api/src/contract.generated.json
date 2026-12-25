@@ -38179,6 +38179,10 @@
               "$ref": "#/components/schemas/WittyInfoChapter"
             },
             "description": "The video file's own chapters, to copy into the file's."
+          },
+          "own": {
+            "type": "object",
+            "description": "For an item or a show: title, overview and tagline as the server has them in the title's own language, with no translation, to translate from."
           }
         }
       },

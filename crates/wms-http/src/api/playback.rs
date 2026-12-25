@@ -820,7 +820,8 @@ impl PlaybackApi for App {
         let viewer = caller.viewer()?.clone();
         let item = number(&item_id)?;
         // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
-        let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
+        let reads = caller.reads(&self.core);
+        let info = self.library.wittyinfo_playback_in(item, &reads).await.map_err(library_problem)?;
         let mut playback = self
             .start_one(
                 caller.clone(),

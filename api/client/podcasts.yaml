@@ -123,9 +123,9 @@ components:
         author: { type: string }
         description: { type: string }
         url: { type: string, format: password, description: The address of its feed. Some are a password in themselves. }
-        keep: { type: integer, description: How many of its newest episodes are kept on the server's disk. }
-        episodes: { type: integer }
-        kept: { type: integer, description: How many episodes are on the disk now. }
+        keep: { type: integer, format: int64, description: How many of its newest episodes are kept on the server's disk. }
+        episodes: { type: integer, format: int64 }
+        kept: { type: integer, format: int64, description: How many episodes are on the disk now. }
         checkedAt: { type: string, format: date-time, description: When its feed was last looked at. }
         failed: { type: string, description: Why the last look didn't work. Not there when it did. }
     PodcastFollow:
@@ -134,10 +134,10 @@ components:
       required: [url]
       properties:
         url: { type: string, format: password, minLength: 1, maxLength: 4000 }
-        keep: { type: integer, minimum: 0, maximum: 50, description: How many of its newest episodes to keep on the server's disk. None without it. }
+        keep: { type: integer, format: int64, minimum: 0, maximum: 50, description: How many of its newest episodes to keep on the server's disk. None without it. }
     PodcastChange:
       type: object
       additionalProperties: false
       required: [keep]
       properties:
-        keep: { type: integer, minimum: 0, maximum: 50 }
+        keep: { type: integer, format: int64, minimum: 0, maximum: 50 }

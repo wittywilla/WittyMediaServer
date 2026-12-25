@@ -16,7 +16,8 @@ use std::{
 use http::{StatusCode, Uri};
 use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
-use wms_api::{Invalid, Problem};
+use witty_client_api::Invalid;
+use wms_api::Problem;
 use wms_core::Viewer;
 use wms_library::{EpisodeSource, Podcast, PodcastFeed};
 use wms_net::{AddressFilter, Client, Error as NetError, Options, Redirects, Request, Response};

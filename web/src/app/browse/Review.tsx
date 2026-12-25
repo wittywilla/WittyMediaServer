@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { num, t, tn } from '../../i18n'
+import { num, t, tn, calendar } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
@@ -23,10 +23,10 @@ const spent = (seconds: number): string => {
   return m < 60 ? tn('{count} minute', '{count} minutes', m) : tn('{count} hour', '{count} hours', Math.round(m / 60))
 }
 // Over a bar there is room for "12h" or "40m".
-const short = (seconds: number) => { const m = Math.round(seconds / 60); return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'unit', unit: m < 60 ? 'minute' : 'hour', unitDisplay: 'narrow' }).format(m < 60 ? m : Math.round(m / 60)) }
-const month = (i: number) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'short' }).format(new Date(2001, i, 1))
+const short = (seconds: number) => { const m = Math.round(seconds / 60); return num(m < 60 ? m : Math.round(m / 60), { style: 'unit', unit: m < 60 ? 'minute' : 'hour', unitDisplay: 'narrow' }) }
+const month = (i: number) => calendar(new Date(2001, i, 1), { month: 'short' })
 // The busiest day comes as YYYYMMDD.
-const day = (n: number) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: 'long' }).format(new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100))
+const day = (n: number) => calendar(new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100), { dateStyle: 'long' })
 
 // One list, longest first: a place, a name, how long, and a bar as long as its share of the first.
 function Top({ title, list, to, name = (e) => e.name }: { title: string; list: ReviewEntry[]; to?: (id: string) => string; name?: (e: ReviewEntry) => string }) {

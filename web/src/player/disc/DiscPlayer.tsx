@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Failed, type Http } from '../../app/api/http'
-import { t, tk, tn } from '../../i18n'
+import { t, tk, tn, languageNameHere } from '../../i18n'
 import { IconBack, IconDevices, IconFull, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
 import { useRemote, useSteered } from '../../app/remote/RemoteProvider'
 import { stateOf, steer } from '../../app/remote/steer'
@@ -80,7 +80,8 @@ type Source = { url: string; token: string }
 
 const langName = (code?: string) => {
   if (!code) return t('Unknown')
-  try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || code.toUpperCase() } catch { return code.toUpperCase() }
+  const name = languageNameHere(code)
+  return name === code ? code.toUpperCase() : name
 }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const channelsText = (n?: number) => (!n ? '' : n > 2 ? `${n - 1}.1` : n === 2 ? t('Stereo') : t('Mono'))

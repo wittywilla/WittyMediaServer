@@ -10,7 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { IconCalendar, IconLeft, IconMore, IconMute, IconRight, IconVolume } from '../../icons'
 import { usePlayerRunning } from '../../app/player/PlayerHost'
 import { useSession } from '../../app/session'
-import { t, tx } from '../../i18n'
+import { t, tx, date, sameDay, useRegion } from '../../i18n'
 import { Select } from '../../ui/Field'
 import { useInput } from '../../ui/useInput'
 import { frameCode, loadedCode, type Pkg } from '../frame/code'
@@ -30,6 +30,7 @@ import '../guide.css'
 import '../guide-looks.css'
 import { GuideLooks } from '../../app/tv/GuideLooks'
 import { guideShown, keepTvLook } from '../../app/tvLook'
+import { clock as clockText } from '../../i18n/formats'
 
 type Draw = (image: PictureRef | undefined, title?: string, contain?: boolean) => ReactNode
 
@@ -139,7 +140,8 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const id = 'sdui-h-' + view.id
   // Twelve hours or twenty-four, as the server wrote the ruler's times.
   const twelve = /[ap]\.?m/i.test(p.ticks?.[0]?.label || '')
-  const clock = useMemo(() => new Intl.DateTimeFormat(page.device.locale || undefined, { hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: twelve ? 'h12' : 'h23' }), [page.device.locale, twelve])
+  const written = useRegion()
+  const clock = useMemo(() => ({ format: (d: Date | number) => clockText(d, { hour: twelve ? 'numeric' : '2-digit' }, { ...written, hour12: twelve }) }), [written, twelve])
   const title = tx(p.title)
   const waiting = view.state === 'deferred' || (page.busy(view.id) && !view.children.length)
   const rows = view.children.filter((c): c is ViewOf<'TimeRow'> => c.type === 'TimeRow')
@@ -415,7 +417,7 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
   const [menu, setMenu] = useState<{ x: number; y: number; entries: { key: string; label: string; action: Action }[] } | null>(null)
   const day = 86_400
   // Short enough for the tools' column: nine days never hold two with the same weekday and date.
-  const name = new Intl.DateTimeFormat(page.device.locale || undefined, { weekday: 'short', day: 'numeric' })
+  const name = { format: (d: Date | number) => date(d, { weekday: 'short', day: 'numeric' }) }
   const dayOf = (at: number) => new Date(at * 1000).toDateString()
   const days = Array.from({ length: 9 }, (_, i) => i - 1).map((k) => ({ value: String(k), label: k === 0 ? t('Today') : name.format(new Date((now + k * day) * 1000)) }))
   const shown = days.find((d) => dayOf(now + Number(d.value) * day) === dayOf(w.start))?.value ?? ''
@@ -710,7 +712,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const cast = more?.credits?.cast?.slice(0, 5).map((c) => c.name).join(', ')
   const again = (more?.schedule ?? []).filter((x) => !x.this && x.start > (slot_?.start ?? 0)).slice(0, 3)
     // The day is named only where it isn't today.
-    .map((x) => { const d = new Date(x.start * 1000); return new Intl.DateTimeFormat(undefined, { weekday: d.toDateString() === new Date().toDateString() ? undefined : 'short', hour: 'numeric', minute: '2-digit' }).format(d) }).join(', ')
+    .map((x) => { const d = new Date(x.start * 1000); return clockText(d, sameDay(d, new Date()) ? {} : { weekday: 'short' }) }).join(', ')
   const known = [more?.programme?.year || '', more?.programme?.genre || ''].filter(Boolean).join(', ')
   const long = slot_?.kind !== 'gap' && slot_?.start && slot_.end ? t('{count} min', { count: Math.round((slot_.end - slot_.start) / 60) }) : ''
   const facts = [said ? said[1] : cur?.text.details || known, long, p.rating].filter(Boolean).join(' · ')
@@ -752,7 +754,6 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
 
 // The time and the date beside the preview, in a look that has them there. It reads the device's clock.
 function Clock({ side, figures }: { side: string; figures: string }) {
-  const page = usePage()
   const [now, set] = useState(() => new Date())
   useEffect(() => {
     const look = () => { if (!document.hidden) set(new Date()) }
@@ -760,11 +761,10 @@ function Clock({ side, figures }: { side: string; figures: string }) {
     document.addEventListener('visibilitychange', look)
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', look) }
   }, [])
-  const locale = page.device.locale || undefined
   return (
     <p className="sdui-guide-clock" data-side={side} data-figures={figures} aria-hidden="true">
-      <b>{new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(now)}</b>
-      <span>{new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}</span>
+      <b>{clockText(now)}</b>
+      <span>{date(now, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
     </p>
   )
 }

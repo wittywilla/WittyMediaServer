@@ -3,6 +3,7 @@
 // The player's rules, apart from the page: what an answer of startPlayback is, and what to keep of where someone got to.
 
 import type { ItemKind, Playback, Track } from '../api/client.generated'
+import { languageName } from '../../i18n/formats.ts'
 
 /** HLS needs hls.js where the browser doesn't play it itself. */
 export const isHls = (p: Pick<Playback, 'mimeType'>) => /mpegurl/i.test(p.mimeType)
@@ -47,10 +48,6 @@ export const plainAudio = (tracks: Track[]): number | undefined =>
   (tracks.find((x) => x.default && !x.commentary) ?? tracks.find((x) => !x.commentary) ?? tracks[0])?.index
 /** The subtitles to show by themselves where the server chose none: the file's default, unless it is a commentary. */
 export const plainSubtitle = (tracks: Track[]): number | undefined => tracks.find((s) => s.default && s.url && !s.commentary)?.index
-function languageName(tag: string): string {
-  try { return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(tag) || tag } catch { return tag }
-}
-
 /** Where to keep someone's place: every so often while playing, on pause, and when it ends (then as watched). */
 export const SAVE_EVERY_MS = 15000
 export function progressOf(seconds: number, duration: number): { positionMs: number; watched?: boolean } {

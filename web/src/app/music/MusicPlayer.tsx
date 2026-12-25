@@ -4,7 +4,7 @@
 // own route and as a bar along the bottom everywhere else, as the same element, so the sound never breaks.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { t, tk } from '../../i18n'
+import { t, tk, clock as timeOfDay } from '../../i18n'
 import { takeSinging } from './request'
 import { IconBack15, IconClose, IconDevices, IconDown, IconExpand, IconFf, IconForward30, IconFull, IconMenu, IconMic, IconMute, IconNext, IconPalette, IconPause, IconPlay, IconPrev, IconRew, IconStack, IconVisualizer, IconVolume } from '../../icons'
 import { IconButton } from '../../ui/Button'
@@ -593,7 +593,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
                   </div>
                 </div>
               </div>
-              {engine.sleep.kind === 'time' && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(engine.sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
+              {engine.sleep.kind === 'time' && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: timeOfDay(engine.sleep.until) })}</p>}
               {entry && !song && engine.speed !== 1 && <p className="mu-chip">{engine.speed + '×'}</p>}
               {/* Side by side, the words stand under the controls, in their column. */}
               {layout.id === 'side' && lyricsHere}

@@ -6,6 +6,7 @@ import { LANGUAGES } from '../../languages'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import { LanguageGlobe } from '../language/corner'
+import { RegionForm } from '../language/RegionForm'
 import { changeSettings, getSettings, type SettingsChange } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -62,6 +63,9 @@ export function Language() {
         </Row>
       </Section>
       {language() !== 'en' && <p className="muted">{t('Translated by machine, help improve it')}</p>}
+      <Section title={t('Dates, times and numbers')} desc={t('Yours, on every device. “Match this device” follows each device by itself.')}>
+        <div className="app-pad"><RegionForm /></div>
+      </Section>
       {me?.role === 'admin' && <ForEveryone />}
     </>
   )

@@ -3,7 +3,7 @@
 // What this account watched in a year, added up by the server from its own record. Nothing leaves the server.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { date, num, t, tn } from '../../i18n'
+import { date, num, t, tn, calendar } from '../../i18n'
 import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
@@ -18,7 +18,7 @@ const spent = (seconds: number) => {
   const minutes = Math.round(seconds / 60)
   return minutes < 60 ? tn('{count} minute', '{count} minutes', minutes) : tn('{count} hour', '{count} hours', Math.round(seconds / 360) / 10)
 }
-const monthName = (m: number) => new Intl.DateTimeFormat(document.documentElement.lang || 'en', { month: 'long' }).format(new Date(2000, m, 1))
+const monthName = (m: number) => calendar(new Date(2000, m, 1), { month: 'long' })
 // YYYYMMDD, as the server counts days.
 const dayOf = (n: number) => new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100)
 

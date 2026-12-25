@@ -4,7 +4,7 @@
 // over the last seconds, then it pauses.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { t } from '../../../i18n'
+import { t, clock } from '../../../i18n'
 import { SLEEP_MINUTES, volumeKept } from '../../music/prefs'
 
 const FADE_S = 10
@@ -65,7 +65,7 @@ export function useSleepTimer(playing: string, video: RefObject<HTMLVideoElement
   // Worked out from the clock while that is all it takes; the end of this one follows the title's own time.
   const minutes = !sleep ? null : sleep === 'end' ? (left === null ? minutesLeft : Math.max(1, Math.ceil(left / 60))) : Math.max(1, Math.ceil((sleep.until - Date.now()) / 60_000))
   const remaining = minutes === null ? '' : t('{n} min left', { n: minutes })
-  const stopsAt = sleep && sleep !== 'end' ? t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) : ''
+  const stopsAt = sleep && sleep !== 'end' ? t('Playback stops at {time}', { time: clock(sleep.until) }) : ''
   return {
     /** Whether it stops at the end of this one: autoplay doesn't go on then. */
     atEnd: sleep === 'end',

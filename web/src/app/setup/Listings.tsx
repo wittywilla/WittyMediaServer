@@ -16,6 +16,7 @@ import { LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { allTicked } from './statements.ts'
 import type { StepProps } from './more'
+import { region } from '../../i18n/formats'
 
 // The server names each statement it wants accepted; these are their words.
 const WORDS: Record<string, string> = {
@@ -43,7 +44,8 @@ export function ListingsStep({ head, actions }: StepProps) {
 }
 
 const guess = () => {
-  try { const r = new Intl.Locale(navigator.language).region; return r && REGIONS.includes(r) ? r : 'US' } catch { return 'US' }
+  const r = region().region
+  return REGIONS.includes(r) ? r : 'US'
 }
 
 function Question({ status, hasKey, changed }: { status: ListingStatus; hasKey: boolean; changed: (s: ListingStatus, hasKey: boolean) => void }) {

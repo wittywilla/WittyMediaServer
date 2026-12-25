@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
+import { timeHeaders } from '../../i18n/formats.ts'
+
 // Carries the generated calls (client.generated.ts) to the server. The sign-in is a cookie no script can read, so
 // nothing here knows it; only the moment after signing in has a token, to hand it in for that cookie.
 
@@ -97,19 +99,14 @@ type Settings = {
   confirm?: () => Promise<boolean>
 }
 
-// The device's own time zone and 12 or 24 hour clock, so times the server writes read as they do here. Asked each
-// time: a device can be carried into another zone.
-export function deviceTime(): Record<string, string> {
-  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions()
-  const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
-  const clock = hourCycle === 'h11' || hourCycle === 'h12' ? 'h12' : 'h24'
-  return { ...(timeZone ? { 'X-Witty-Time-Zone': timeZone } : {}), 'X-Witty-Clock': clock }
-}
+// The time zone and 12 or 24 hour clock chosen here (the device's own unless changed), so times the server writes read
+// as the app's do.
+export { timeHeaders as deviceTime }
 
 /** The server this page came from. */
 export function connect(settings: Settings = {}): Http {
   const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false, contentType?: string): Promise<Response> => {
-    const headers: Record<string, string> = { Accept: 'application/json', ...deviceTime(), ...options?.headers }
+    const headers: Record<string, string> = { Accept: 'application/json', ...timeHeaders(), ...options?.headers }
     if (body !== undefined) headers['Content-Type'] = contentType ?? 'application/json'
     if (settings.language) headers['Accept-Language'] = settings.language()
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token

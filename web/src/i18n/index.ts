@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { deviceLanguages, UI_LANGUAGES, uiLanguageFor } from '../languages'
 import { fill, formatNumber, found, heard, isolate, isRtl, jumps, lookup, say, templateMatcher, together, type Catalogue, type Vars } from './core'
 import completeness from './completeness.json'
+import { onRegion, region, setFormatLanguage, type Resolved } from './formats'
 
 // The app's words in the language the server is set to (the uiLanguage setting, chosen on setup's first screen).
 //
@@ -170,6 +171,7 @@ export async function setLanguage(code: string): Promise<void> {
   memo.missed.clear()
   memo.hits.clear()
   current = next
+  setFormatLanguage(next)
   loadedFor = next
   try { localStorage.setItem(KEY, next) } catch { /* storage off: the server's status says it again next time */ }
   applyDocument(next)
@@ -221,11 +223,12 @@ export function onLanguage(f: (code: string) => void): () => void {
 /** A number, written the language's way. */
 export const num = (n: number, opts?: Intl.NumberFormatOptions) => formatNumber(n, current, opts)
 
-/** A date and/or time, written the language's way. */
-export function date(d: Date | number | string, opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }): string {
-  const v = d instanceof Date ? d : new Date(d)
-  if (Number.isNaN(v.getTime())) return ''
-  try { return new Intl.DateTimeFormat(current, opts).format(v) } catch { return v.toLocaleString() }
+/** Dates, times and the rest follow the region: see formats.ts. */
+export { calendar, clock, date, sameDay, weekdayName, weekOrder } from './formats'
+
+/** How things are written here, redrawing the component when that changes. */
+export function useRegion(): Resolved {
+  return useSyncExternalStore(onRegion, region, region)
 }
 
 /** "3 days ago", "in 2 hours" in the language. */

@@ -6,7 +6,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { t } from '../../../i18n'
+import { t, clock, sameDay } from '../../../i18n'
 import { isBackKey } from '../../../ui/spatial'
 import { toast } from '../../../ui/Toast'
 import type { Http } from '../../api/http'
@@ -72,7 +72,7 @@ const BANNER_CHOICES = [3, 5, 8, 0]
 const kept = <T,>(name: string, or: T): T => { try { const v = localStorage.getItem('wms.cable.' + name); return v === null ? or : JSON.parse(v) as T } catch { return or } }
 const keep = (name: string, value: unknown) => { try { localStorage.setItem('wms.cable.' + name, JSON.stringify(value)) } catch { /* a private window keeps nothing */ } }
 
-const clockOf = (at: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(at * 1000))
+const clockOf = (at: number) => clock(at * 1000)
 const span = (p: Programme) => `${clockOf(p.start)} – ${clockOf(p.end)}`
 
 /** A control under the banner: its picture with its word. */
@@ -463,7 +463,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
   // Today needs no day, and the same channel no number.
   const again = (info?.schedule ?? []).filter((s) => !s.this && s.start > now).slice(0, 3).map((s) => {
     const at = new Date(s.start * 1000)
-    const when = at.toDateString() === new Date(now * 1000).toDateString() ? clockOf(s.start) : new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(at)
+    const when = sameDay(at, new Date(now * 1000)) ? clockOf(s.start) : clock(at, { weekday: 'short' })
     return String(s.number) === String(shown?.number) ? when : `${when} (${t('channel {number}', { number: s.number })})`
   })
   const controls = bar && (panel === 'none' || panel === 'banner')

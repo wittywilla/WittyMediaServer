@@ -2,8 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // What you are told about and when it may make a sound, what this device does with it, and for an administrator, where
 // else their notifications may go.
+import { region } from '../../../i18n/formats'
 import { useEffect, useState, type FormEvent } from 'react'
-import { language, t } from '../../../i18n'
+import { t, weekdayName, weekOrder } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { Input, Select, Switch } from '../../../ui/Field'
 import { toast } from '../../../ui/Toast'
@@ -91,12 +92,10 @@ function Mine() {
 }
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7]
-// 1 January 2024 was a Monday.
-const dayName = (day: number, long = false) => new Intl.DateTimeFormat(language(), { weekday: long ? 'long' : 'short' }).format(new Date(2024, 0, day))
 
 function Quiet({ saved, save }: { saved?: QuietHours; save: (q: QuietHours) => void }) {
   // Times are this device's own.
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timeZone = region().zoneName
   const now: QuietHours = saved ?? { on: false, from: '22:00', to: '07:00', timeZone }
   const [from, setFrom] = useState(now.from)
   const [to, setTo] = useState(now.to)
@@ -113,12 +112,12 @@ function Quiet({ saved, save }: { saved?: QuietHours; save: (q: QuietHours) => v
         <Row label={t('Until')} desc={t('An earlier time than the start lasts past midnight.')}><Input type="time" value={to} onChange={(e) => setTo(e.target.value)} onBlur={left} /></Row>
         <Row label={t('Starting on')}>
           <div className="app-actions">
-            {WEEK.map((day) => {
+            {weekOrder().map((day) => {
               const on = days.includes(day)
               return (
-                <Button key={day} size="sm" variant={on ? 'primary' : undefined} aria-pressed={on} aria-label={dayName(day, true)}
+                <Button key={day} size="sm" variant={on ? 'primary' : undefined} aria-pressed={on} aria-label={weekdayName(day)}
                   // At least one day stays: none at all would mean every day.
-                  onClick={() => { if (!on || days.length > 1) change({ days: on ? days.filter((d) => d !== day) : [...days, day].sort() }) }}>{dayName(day)}</Button>
+                  onClick={() => { if (!on || days.length > 1) change({ days: on ? days.filter((d) => d !== day) : [...days, day].sort() }) }}>{weekdayName(day, 'short')}</Button>
               )
             })}
           </div>

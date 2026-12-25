@@ -34,7 +34,7 @@ impl App {
     /// The same about something a module plays, when it began and each time its player says how it goes on.
     pub(super) fn module_play_goes(&self, session: i64, id: &str) {
         let Some(modules) = self.modules.as_ref() else { return };
-        use witty_api::host::PlayStartKind;
+        use wms_modules::host_api::PlayStartKind;
         let Some(now) = modules.now_playing().into_iter().find(|p| p.session == id) else { return };
         // A game isn't watched, and a book isn't played.
         let sound = match now.kind {

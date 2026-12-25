@@ -97,6 +97,7 @@ const EMPTY_MUSIC: &str = "No music yet.";
 const EMPTY_BOOKS: &str = "No audiobooks yet.";
 const EMPTY_PODCASTS: &str = "Your podcasts will live here.";
 const FILL_AND_SCAN: &str = "Add files to this library's folders. They appear after a scan.";
+const JUST_FINISHED: &str = "Just finished";
 const FILL_PODCASTS: &str = "Whoever looks after this server can follow podcasts here.";
 const FOLLOW_OR_ADD: &str = "Follow one by its name, or add episodes to this library's folders and scan it.";
 const FOLLOW_A_PODCAST: &str = "Follow a podcast";
@@ -185,6 +186,7 @@ pub(crate) const WORDS: &[&str] = &[
     EMPTY_BOOKS,
     EMPTY_PODCASTS,
     FILL_AND_SCAN,
+    JUST_FINISHED,
     FILL_PODCASTS,
     FOLLOW_OR_ADD,
     FOLLOW_A_PODCAST,
@@ -1031,6 +1033,15 @@ fn opens_on_the_season(page: &mut ws::Page) {
     }
 }
 
+/// Under what is running stands what was done last, so that a quiet server's page isn't an empty one.
+fn what_was_done(page: &mut ws::Page) {
+    let tabs = page.sections.iter_mut().filter(|s| s.component == "Tabs").flat_map(|s| &mut s.children);
+    for now in tabs.filter(|t| t.id == "now" && t.children.iter().all(|s| s.id != "lately")) {
+        let source = json!({"type": "activity", "part": "history", "limit": 8});
+        now.children.push(section("lately", "List", json!({"title": JUST_FINISHED, "empty": "hide"}), source));
+    }
+}
+
 /// Gives whoever looks after the server the way to the podcasts this library follows, from its page and from where it is
 /// empty.
 pub(crate) fn to_podcasts(page: &mut ws::Page, library: i64) {
@@ -1090,6 +1101,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),
         "search" => clearing_goes_with_the_list(&mut page),
+        "activity" => what_was_done(&mut page),
         "library-podcasts" => {
             for shows in page.sections.iter_mut().filter(|s| s.id == "all") {
                 says_when_empty(shows, EMPTY_PODCASTS, FILL_PODCASTS);

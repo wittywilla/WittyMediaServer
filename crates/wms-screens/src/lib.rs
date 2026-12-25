@@ -1100,6 +1100,8 @@ impl Screens {
             if id == "search"
                 && ask.viewer.account.role != wms_core::Role::Guest
                 && self.0.core.settings().await?.wishes
+                // Whoever may ask a parent for a title is offered that by the app, beside what was found.
+                && !self.0.core.limits(&ask.viewer, ask.viewer.account.id).await?.keeps_titles()
             {
                 builtin::ask_for_it(&mut page, vars.get("query").map(String::as_str).unwrap_or_default());
             }

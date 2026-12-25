@@ -134,9 +134,7 @@ impl PodcastPages {
             json!({"item": number}),
             "Its feed has no episodes yet.",
         ));
-        let mut page = page(id, &isolate(&p.title), "podcast", s);
-        page.back = format!("/page/podcasts%2F{}", p.library);
-        Some(page)
+        Some(page(id, &isolate(&p.title), "podcast", s))
     }
 }
 

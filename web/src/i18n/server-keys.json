@@ -3877,6 +3877,7 @@
   "Themes for everyone",
   "Then run: wittymediaserver reset-password <username>",
   "Then scan the library. The guide in Help, Where details come from, has examples.",
+  "Then {clock}",
   "There are 50 codes already. Take back one that isn't used.",
   "There are accounts here, but none is an administrator with a password, so nobody can change this server's settings.",
   "There are already backups waiting here. Restore one, or remove them from the backups folder.",

@@ -55,9 +55,8 @@ impl Library {
         }
         let sql = "SELECT place, lent_to, lent_at FROM disc_places WHERE item_id = ?1";
         let found = self.db.read(move |c| {
-            let read = c.query_row(sql, [item], |r| {
-                Ok(DiscPlace { place: r.get(0)?, lent_to: r.get(1)?, lent_at: r.get(2)? })
-            });
+            let read = c
+                .query_row(sql, [item], |r| Ok(DiscPlace { place: r.get(0)?, lent_to: r.get(1)?, lent_at: r.get(2)? }));
             Ok::<_, Error>(read.optional()?)
         });
         Ok(found.await?.map(|d| d.seen_by(viewer)))

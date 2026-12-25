@@ -501,9 +501,8 @@ impl LibrarySources {
 
     async fn recently_added(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let mut query = Browse { sort: BrowseSort::Added, offset: req.offset, limit: want(&req), ..Browse::default() };
-        query.added_since = number(&req.source, "days").map(|days| {
-            jiff::Timestamp::now().as_second() - days.clamp(1, 366) * 24 * 60 * 60
-        });
+        query.added_since = number(&req.source, "days")
+            .map(|days| jiff::Timestamp::now().as_second() - days.clamp(1, 366) * 24 * 60 * 60);
         let kinds = self.shown(ask).library_kinds().await;
         // A games library holds whatever its module says a game is: everything at its top is one.
         let mut games = false;

@@ -4512,10 +4512,20 @@ export interface MyLimits {
   time?: TimeRules
   features: MyFeatures
   screenTime: ScreenTime
+  timeAsked?: TimeAsked
   stream?: MyStreamCap
   parentsPinSet: boolean
   /** Whether leaving this profile on a device takes the parents' PIN. */
   pinToLeave: boolean
+}
+
+/** A request for more screen time today. */
+export interface TimeAsked {
+  /** How many minutes more were asked for. */
+  minutes: number
+  askedAt: string
+  /** The answer: how many minutes were given, 0 for no. Left out while nobody has answered. */
+  given?: number
 }
 
 /** The most this account may be sent: the server's limit for everyone and the account's own, the smaller of each. Left out altogether when there is none. */
@@ -5537,8 +5547,8 @@ export interface MusicSongList {
   items: MusicSong[]
 }
 
-/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
-export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen. */
+export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | 'weekly' | (string & {})
 
 /** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
 export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
@@ -11807,6 +11817,12 @@ export const getScreenTime = (http: Http, accountId: string, options?: Options):
 /** Give an account more time today, and as long past its hours from now. */
 export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
 
+/** The extra time an account asked for today. 404 when it asked for none. */
+export const getTimeRequest = (http: Http, accountId: string, options?: Options): Promise<TimeAsked> => http.json('GET', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
+
+/** Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer. */
+export const refuseExtraTime = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
+
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
 
@@ -12378,6 +12394,9 @@ export const exportMyHistory = (http: Http, options?: Options): Promise<HistoryF
 
 /** Read in a file that exportMyHistory gave, here or on another server. */
 export const importMyHistory = (http: Http, body: HistoryFile, options?: Options): Promise<HistoryRead> => http.json('POST', '/me/history/file', body, options)
+
+/** Mark as watched, for you, the films and episodes whose NFO files say they were watched. */
+export const readWatchedFromNfo = (http: Http, options?: Options): Promise<void> => http.none('POST', '/me/history/nfo', undefined, options)
 
 /** What a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)
@@ -12997,6 +13016,9 @@ export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Optio
 
 /** Get more screen time today, on your own device, with a parent's consent. */
 export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
+
+/** Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device. */
+export const requestExtraTime = (http: Http, body: ExtraTime, options?: Options): Promise<TimeAsked> => http.json('POST', '/me/screen-time/request', body, options)
 
 /** Your streaming quality choices, and what applies where you are now. */
 export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)

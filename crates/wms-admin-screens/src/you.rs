@@ -132,7 +132,10 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     }
     if adult {
         let last = places.len() - 1;
-        places.insert(last, go("discs", "Your discs", "Which shelf a disc is on, and who borrowed it", "discs/all", "disc"));
+        places.insert(
+            last,
+            go("discs", "Your discs", "Which shelf a disc is on, and who borrowed it", "discs/all", "disc"),
+        );
     }
     // Administrators have the page of tasks. Nobody else is told of it unless the settings let them see it.
     if !ask.viewer.is_admin() && backend.read(&ask.viewer, Read::Tasks).await.is_ok() {

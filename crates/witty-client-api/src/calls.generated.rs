@@ -259,6 +259,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// The extra time an account asked for today. 404 when it asked for none.
+    pub async fn get_time_request(&self, account_id: &str) -> Result<TimeAsked, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
+    /// Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.
+    pub async fn refuse_extra_time(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
     pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
         self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await
@@ -1077,6 +1087,11 @@ impl<T: Transport> Client<T> {
     /// Read in a file that exportMyHistory gave, here or on another server.
     pub async fn import_my_history(&self, body: &HistoryFile) -> Result<HistoryRead, Error> {
         self.send(Method::POST, path(&["me", "history", "file"])?, Some(body)).await
+    }
+
+    /// Mark as watched, for you, the films and episodes whose NFO files say they were watched.
+    pub async fn read_watched_from_nfo(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["me", "history", "nfo"])?, None::<&()>).await
     }
 
     /// What a kids' or guest profile watched and listened to, for whoever looks after it.
@@ -2070,6 +2085,11 @@ impl<T: Transport> Client<T> {
     /// Get more screen time today, on your own device, with a parent's consent.
     pub async fn ask_for_extra_time(&self, body: &ExtraTimeRequest) -> Result<ScreenTime, Error> {
         self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
+    }
+
+    /// Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
+    pub async fn request_extra_time(&self, body: &ExtraTime) -> Result<TimeAsked, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
     }
 
     /// Your streaming quality choices, and what applies where you are now.

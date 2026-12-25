@@ -558,6 +558,9 @@ mod tests {
         let both = "<watched>true</watched><playcount>2</playcount><lastplayed>2024-05-17 21:03:00</lastplayed>";
         assert_eq!(read(both), (true, 2, Some((2024, 5, 17))));
         assert_eq!(read("<playcount>1</playcount>"), (true, 1, None));
-        assert_eq!(read("<watched>false</watched><playcount>0</playcount><lastplayed>never</lastplayed>"), (false, 0, None));
+        assert_eq!(
+            read("<watched>false</watched><playcount>0</playcount><lastplayed>never</lastplayed>"),
+            (false, 0, None)
+        );
     }
 }

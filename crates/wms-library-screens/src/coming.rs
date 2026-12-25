@@ -113,7 +113,8 @@ impl ComingPages {
                 s.push(list(part, title, "server.comingUp", json!({"part": part, "followed": true}), ""));
             }
         }
-        let choose = json!({"label": "What you're told about", "to": "/settings/notifications", "variant": "secondary"});
+        let choose =
+            json!({"label": "What you're told about", "to": "/settings/notifications", "variant": "secondary"});
         s.push(button("choose", choose));
         page(id, "Your week", "calendar", s)
     }

@@ -1505,6 +1505,67 @@
         }
       }
     },
+    "/accounts/{accountId}/screen-time/request": {
+      "get": {
+        "operationId": "getTimeRequest",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The extra time an account asked for today. 404 when it asked for none.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked, and the answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAsked"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "refuseExtraTime",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is told."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/activity": {
       "get": {
         "operationId": "getActivity",
@@ -7432,6 +7493,25 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/history/nfo": {
+      "post": {
+        "operationId": "readWatchedFromNfo",
+        "tags": [
+          "history"
+        ],
+        "summary": "Mark as watched, for you, the films and episodes whose NFO files say they were watched.",
+        "description": "Another media server may have written that beside the files. The server looks in the background, for the titles your limits let you see, and sends a notification with how many it marked. What was watched here stays. 409 while it is looking for you already. Sends the event progress.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "It is looking."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -13981,6 +14061,42 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScreenTime"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/screen-time/request": {
+      "post": {
+        "operationId": "requestExtraTime",
+        "tags": [
+          "me"
+        ],
+        "summary": "Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.",
+        "description": "Nothing is given by asking. The request and its answer are in timeAsked of getMyLimits. 409 without time rules, when nobody else here can answer, and for half an hour after a no.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtraTime"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAsked"
                 }
               }
             }
@@ -40888,6 +41004,9 @@
           "screenTime": {
             "$ref": "#/components/schemas/ScreenTime"
           },
+          "timeAsked": {
+            "$ref": "#/components/schemas/TimeAsked"
+          },
           "stream": {
             "$ref": "#/components/schemas/MyStreamCap"
           },
@@ -40897,6 +41016,31 @@
           "pinToLeave": {
             "type": "boolean",
             "description": "Whether leaving this profile on a device takes the parents' PIN."
+          }
+        }
+      },
+      "TimeAsked": {
+        "type": "object",
+        "description": "A request for more screen time today.",
+        "additionalProperties": false,
+        "required": [
+          "minutes",
+          "askedAt"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many minutes more were asked for."
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "given": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The answer: how many minutes were given, 0 for no. Left out while nobody has answered."
           }
         }
       },
@@ -44203,7 +44347,7 @@
       },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
+        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen.",
         "enum": [
           "titles",
           "episodes",
@@ -44216,7 +44360,8 @@
           "scans",
           "modules",
           "server",
-          "messages"
+          "messages",
+          "weekly"
         ]
       },
       "NotificationShow": {

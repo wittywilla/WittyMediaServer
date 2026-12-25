@@ -340,7 +340,7 @@ pub(crate) struct Tracker {
 }
 
 impl Tracker {
-    fn now(&self) -> ZonedDateTime {
+    pub(crate) fn now(&self) -> ZonedDateTime {
         let turned = self.turned.load(Ordering::Relaxed);
         let now = Timestamp::now().checked_add(turned.seconds()).unwrap_or_else(|_| Timestamp::now());
         now.to_zoned_datetime(wms_settings::clock::zone())

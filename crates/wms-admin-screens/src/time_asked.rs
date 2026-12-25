@@ -56,12 +56,20 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
         Some(TimeAsked { given: Some(m), .. }) => {
             s.push(notice("answered", "success", "Answered", &format!("{name} got {} more today.", allowance(m))));
         }
-        None => s.push(notice("none", "info", "Nothing to answer", &format!("{name} hasn't asked for more time today."))),
+        None => {
+            s.push(notice("none", "info", "Nothing to answer", &format!("{name} hasn't asked for more time today.")))
+        }
     }
     s.push(links(
         "more",
         "",
-        vec![go("profile", "Limits and screen time", "Everything this profile may do", &format!("profiles/{id}"), "user")],
+        vec![go(
+            "profile",
+            "Limits and screen time",
+            "Everything this profile may do",
+            &format!("profiles/{id}"),
+            "user",
+        )],
     ));
     Some(document("profile-time", TITLE, "user", s))
 }

@@ -632,7 +632,10 @@ impl Notifications {
     /// Whether a profile gets a kind: every kind is on until the profile turns it off, but for those that are off at
     /// first.
     pub async fn wants(&self, uid: i64, kind: Kind) -> bool {
-        self.db.read(move |c| -> Result<bool, Error> { Ok(!muted(c, uid, kind)?) }).await.unwrap_or(!kind.off_at_first())
+        self.db
+            .read(move |c| -> Result<bool, Error> { Ok(!muted(c, uid, kind)?) })
+            .await
+            .unwrap_or(!kind.off_at_first())
     }
 
     /// A profile's kinds and whether each is on. Administrators' kinds are only for administrators.

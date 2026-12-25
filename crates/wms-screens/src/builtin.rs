@@ -511,7 +511,8 @@ fn photos_then(page: &mut ws::Page) {
         for all in sections.iter_mut().filter(|s| !home && s.id == "all" && s.source_type() == "recentlyAdded") {
             all.source = section("all", "Grid", json!({}), json!({"type": kind.clone(), "library": library})).source;
         }
-        let at = if home { sections.iter().position(|s| s.id == "recent").map_or(sections.len(), |n| n + 1) } else { 0 };
+        let at =
+            if home { sections.iter().position(|s| s.id == "recent").map_or(sections.len(), |n| n + 1) } else { 0 };
         sections.insert(at, row.clone());
     }
 }

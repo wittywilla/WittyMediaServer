@@ -16680,6 +16680,10 @@ pub struct MyLimits {
     /// `screenTime`
     #[serde(rename = "screenTime")]
     pub screen_time: ScreenTime,
+    /// `timeAsked`
+    #[serde(rename = "timeAsked")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_asked: Option<TimeAsked>,
     /// `stream`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<MyStreamCap>,
@@ -16711,9 +16715,32 @@ impl Validate for MyLimits {
         let v = &self.screen_time;
         v.validate(&format!("{at}/screenTime"))?;
 
+        if let Some(v) = &self.time_asked {
+            v.validate(&format!("{at}/timeAsked"))?;
+        }
         if let Some(v) = &self.stream {
             v.validate(&format!("{at}/stream"))?;
         }
+        Ok(())
+    }
+}
+
+/// A request for more screen time today.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeAsked {
+    /// How many minutes more were asked for.
+    pub minutes: i32,
+    /// `askedAt`
+    #[serde(rename = "askedAt")]
+    pub asked_at: String,
+    /// The answer: how many minutes were given, 0 for no. Left out while nobody has answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given: Option<i32>,
+}
+
+impl Validate for TimeAsked {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -20660,7 +20687,7 @@ impl Validate for MusicSongList {
     }
 }
 
-/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+/// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {
     /// `titles`
@@ -20699,6 +20726,9 @@ pub enum NotificationKind {
     /// `messages`
     #[serde(rename = "messages")]
     Messages,
+    /// `weekly`
+    #[serde(rename = "weekly")]
+    Weekly,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -20720,6 +20750,7 @@ impl NotificationKind {
             Self::Modules => "modules",
             Self::Server => "server",
             Self::Messages => "messages",
+            Self::Weekly => "weekly",
             Self::Unknown => "unknown",
         }
     }
@@ -20730,7 +20761,7 @@ impl Validate for NotificationKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages",
+                "must be one of titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages, weekly",
             )),
             _ => Ok(()),
         }

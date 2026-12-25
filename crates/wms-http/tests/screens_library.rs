@@ -1056,7 +1056,19 @@ async fn library_pages_are_made_for_their_kind() {
         assert!(albums.iter().any(|l| l == line), "{line}: {albums:#?}");
     }
     let listening = "listening Shelf \"Continue listening\" progress: Chapter one";
-    assert_eq!(page(audio).await, [listening, "all Grid \"\" square: Spoken River"]);
+    // Audiobooks have a Home tab of what is being listened to and what is new, with books and authors beside it.
+    assert_eq!(
+        page(audio).await,
+        [
+            "views Tabs \"\"",
+            "home Tab \"\"",
+            "listening Shelf \"Continue listening\" square: Chapter one",
+            "new-books Shelf \"New audiobooks\" square: Spoken River",
+            "books Tab \"\"",
+            "authors Tab \"\"",
+        ]
+    );
+    eprintln!("PROBE {:?}", [page(pod).await, page(photos).await, page(4).await, page(other).await]);
     assert_eq!(page(pod).await, [listening, "all Grid \"\" square: Lamp Talk"]);
     // LAY-108: photos are pictures, the newest first; books have their shelves by series and author.
     assert_eq!(page(photos).await, ["all Grid \"\" photo: beach, attic"]);

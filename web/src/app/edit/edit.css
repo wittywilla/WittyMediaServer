@@ -31,8 +31,14 @@
 .te-sub-name { grid-column: 1 / -1; }
 
 /* The title's one editor: its parts at the side, or along the top on a narrow screen. */
+.modal.ui-dialog.wide.tf { max-width: 64rem; }
+/* The title and Close stay while a long list scrolls under them. */
+.modal.tf .ui-dialog-head { position: sticky; z-index: 2; inset-block-start: calc(-1 * var(--sp-6)); margin-block-start: calc(-1 * var(--sp-6)); padding-block: var(--sp-6) var(--sp-2); background: inherit; }
+@media (max-width: 600px) { .modal.tf .ui-dialog-head { inset-block-start: calc(-1 * var(--sp-5)); margin-block-start: calc(-1 * var(--sp-5)); padding-block-start: var(--sp-5); } }
+.tf-remove { margin-inline-start: auto; }
+.tf-damage summary { cursor: pointer; min-block-size: 44px; display: flex; align-items: center; }
 .tf-layout { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
-.tf-parts { display: flex; flex-direction: column; gap: var(--sp-1); position: sticky; inset-block-start: 0; }
+.tf-parts { display: flex; flex-direction: column; gap: var(--sp-1); position: sticky; inset-block-start: 4.5rem; }
 .tf-parts .btn { justify-content: flex-start; }
 .tf-part, .tf-body { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; }
 .tf-body > * { flex: none; min-inline-size: 0; }
@@ -47,5 +53,6 @@
 .tf-pictures img { max-inline-size: 9rem; max-block-size: 9rem; border-radius: var(--r-md); }
 @media (max-width: 640px) {
   .tf-layout { grid-template-columns: minmax(0, 1fr); }
-  .tf-parts { flex-direction: row; flex-wrap: wrap; position: static; }
+  .tf-parts { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; position: static; padding-block: 2px; }
+  .tf-parts .btn { flex: none; }
 }

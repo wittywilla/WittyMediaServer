@@ -3,6 +3,7 @@
 Gather things from any library into lists, listen to internet radio stations, and see what you watched and listened to this year. All of it is worked out on your server from what's on it.
 
 - [Collections and smart playlists](#collections-and-smart-playlists)
+- [The house's list](#the-houses-list)
 - [Internet radio](#internet-radio)
 - [Your year](#your-year)
 - [Recommended for you](#recommended-for-you)
@@ -51,6 +52,20 @@ For example: unwatched comedies from the 90s rated 7 or more, most recently adde
 A list is yours unless you tick **Share with the other profiles**. A shared one is visible to every profile, and each sees only what its own limits allow, so a rule can't get round them.
 
 **Edit** changes a list, and **Delete** removes it. What's in it stays in its library. Kids can use **Watch later**, and making collections is for adults.
+
+## The house's list
+
+One list of films and shows for everyone here: what the house wants to watch next.
+
+1. Open a film or a show, press **⋯** and choose **Add to the house's list**. Your vote comes with it.
+2. To see the list, open **Collections** and press **The house's list**. The most voted is first, and each one says who added it.
+3. Press **Vote for it** on the ones you want. It's one vote per person for each title, and **Take my vote back** undoes it.
+
+Whoever added a title, or an administrator, can **Take it off the list**. Once you've watched something (for a show, every episode you can see), **Clear the watched ones** takes off those you added; an administrator clears any they have watched.
+
+Each person sees only the titles their own library access, age limits and content rules allow, and nothing about the rest. Kids can add and vote. Guests can look, but not add or vote, just as they can't keep a Watch later list.
+
+The list holds up to 500 titles and is part of a backup. Deleting an account removes its votes, and what it added stays with no name on it.
 
 ## Internet radio
 

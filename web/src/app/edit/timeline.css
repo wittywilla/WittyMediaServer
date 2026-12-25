@@ -3,6 +3,11 @@
 /* "Edit scenes and skips" (TimelineEditor.tsx, TimelineBar.tsx). Nothing here is wider than a 375 px phone. */
 .tl > div, .tl .te-stack { min-inline-size: 0; }
 .tl-stage { display: grid; justify-items: center; gap: var(--sp-2); }
+.tl-poster { position: relative; display: grid; place-items: center; inline-size: min(100%, 62vh); aspect-ratio: 16 / 9; background: #000; border-radius: var(--r-md); overflow: hidden; }
+.tl-poster img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.tl-poster .btn { position: relative; }
+.tl-warn { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.tl-warn svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; color: var(--danger); }
 .tl-video { inline-size: 100%; max-block-size: 35vh; object-fit: contain; background: #000; border-radius: var(--r-md); }
 .tl .seg { flex-wrap: wrap; max-inline-size: 100%; }
 

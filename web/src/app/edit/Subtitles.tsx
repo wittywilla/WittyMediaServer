@@ -114,7 +114,7 @@ function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
   }
 
   const languages = (now: string) => [
-    { value: '', label: t('Not said') },
+    { value: '', label: t('Not set') },
     ...LANGUAGES.map(([code]) => ({ value: code, label: languageNameHere(code) })),
     ...(now && !LANGUAGES.some(([c]) => c === now) ? [{ value: now, label: languageNameHere(now) }] : []),
   ]

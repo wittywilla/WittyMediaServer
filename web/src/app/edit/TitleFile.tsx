@@ -37,7 +37,7 @@ function Editor({ heading, name, parts, close }: { heading: string; name: string
     <Dialog title={heading} description={<bdi>{name}</bdi>} size="wide" className="tf" onClose={() => (leave.current ?? close)()}>
       <div className="tf-layout">
         <nav className="tf-parts" aria-label={t('Parts of the editor')}>
-          {parts.map((p) => <Button key={p.id} variant={p.id === part.id ? 'primary' : 'ghost'} aria-current={p.id === part.id ? 'page' : undefined} onClick={() => setAt(p.id)}>{p.label}</Button>)}
+          {parts.map((p) => <Button key={p.id} variant={p.id === part.id ? 'primary' : 'ghost'} aria-current={p.id === part.id ? 'page' : undefined} onClick={(e) => { setAt(p.id); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }}>{p.label}</Button>)}
         </nav>
         <section className="tf-part" aria-label={part.label} key={part.id}>
           <InEditor.Provider value={leave}><Suspense fallback={<Spinner />}>{part.body()}</Suspense></InEditor.Provider>

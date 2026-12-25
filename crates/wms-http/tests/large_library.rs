@@ -512,7 +512,7 @@ async fn a_large_library() {
         asker.by_cursor("albums", "/api/v2/music/albums?sort=title").await;
         asker.by_cursor("artists", "/api/v2/music/artists?limit=100").await;
         asker.timed("season episodes", "GET", &format!("/api/v2/items?parent={season}"), None).await;
-        asker.page("show", "show", json!({"show": show.to_string()})).await;
+        asker.page("show", "detail", json!({"show": show.to_string()})).await;
         asker.page("film", "detail", json!({"item": film.to_string()})).await;
         for (what, library) in [("films", "1"), ("shows", "2"), ("music", "3")] {
             asker.page(&format!("library {what}"), "library", json!({"library": library})).await;

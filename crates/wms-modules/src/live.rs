@@ -38,9 +38,10 @@ use witty_api::{
     module::RequestContextClock,
 };
 use wms_live::{
-    Bytestream, End, Fut, Limits, NotYet, Open, Origin, Over, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
+    Beside, Bytestream, End, Fut, Limits, NotYet, Open, Origin, Over, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
 };
 use wms_play::hls::Input;
+use wms_scan::subtitles::{self, RealFs, find_subtitles};
 
 /// The most entries of a playout.
 const MOST_PLAYOUT: usize = 2000;
@@ -328,7 +329,7 @@ impl Inner {
             s.also.clear();
             return Err(e);
         }
-        let over = Over { subtitle: s.disc.subtitle, second: s.second };
+        let over = Over { subtitle: s.disc.subtitle, second: s.second, ..Over::default() };
         let what = What::File {
             input: s.input,
             start: s.start,
@@ -770,7 +771,7 @@ impl Inner {
             let made = s.playlist().await;
             // With a choice of sound the picture has none of its own: whoever asks here is given the list of both.
             if made.is_ok() && s.sound_apart() {
-                return listed(s.master().await);
+                return listed(s.master(None).await);
             }
             return listed(made);
         }
@@ -778,9 +779,13 @@ impl Inner {
         if name == "v.m3u8" {
             return listed(s.playlist().await);
         }
-        // The same stream with its sound tracks and subtitles named, for a player that lets a person choose.
+        // The same stream with its sound tracks and subtitles named, for a player that lets a person choose;
+        // `master-<language>.m3u8` also offers that language before anything has had it.
         if name == MASTER {
-            return listed(s.master().await);
+            return listed(s.master(None).await);
+        }
+        if let Some(wanted) = name.strip_prefix("master-").and_then(|n| n.strip_suffix(".m3u8")) {
+            return listed(s.master(Some(wanted)).await);
         }
         if let Some(made) = s.track(name).await {
             return listed(made);
@@ -790,6 +795,33 @@ impl Inner {
         }
         s.file(name).map(crate::Served::File).ok_or_else(|| none("the file"))
     }
+}
+
+/// The most subtitle files read for one programme, and the largest.
+const MOST_BESIDE: usize = 8;
+const LARGEST_BESIDE: u64 = 4 << 20;
+
+/// The subtitle files beside an item's file, as words to lay out on a channel's clock. Ones for foreign parts alone
+/// come last, and one that can't be read is left out: the programme plays without it.
+async fn beside(library: &dyn crate::Library, item: &str, file: Option<i64>) -> Vec<Beside> {
+    let Ok(Some(found)) = library.item(item, None).await else { return Vec::new() };
+    let file = file.and_then(|f| usize::try_from(f).ok()).unwrap_or(0);
+    let Some(place) = found.places.get(file).filter(|p| p.offset == 0).cloned() else { return Vec::new() };
+    let read = move || {
+        let mut files = find_subtitles(&RealFs, &place.path);
+        files.retain(|f| subtitles::reads_itself(f.format));
+        files.sort_by_key(|f| f.forced);
+        files
+            .into_iter()
+            .filter(|f| std::fs::metadata(&f.path).is_ok_and(|m| m.is_file() && m.len() <= LARGEST_BESIDE))
+            .take(MOST_BESIDE)
+            .filter_map(|f| {
+                let vtt = subtitles::convert(f.format, &std::fs::read(&f.path).ok()?).ok()?;
+                Some(Beside { language: f.language, vtt })
+            })
+            .collect()
+    };
+    tokio::task::spawn_blocking(read).await.unwrap_or_default()
 }
 
 fn height(h: Option<i64>) -> Result<Option<u32>, Problem> {
@@ -958,12 +990,17 @@ impl Playing {
         self.made.lock().unwrap_or_else(PoisonError::into_inner).extend(s.lists);
         // As long as its place, even where the file turns out shorter: the schedule goes by the clock.
         let length = e.to.map_or(s.length, |t| t - e.from.unwrap_or(0.0));
+        // Subtitle files lie beside a title's own file, not beside one inside a disc.
+        let beside = match (&e.item, e.title, inner.library.get()) {
+            (Some(item), None, Some(library)) => beside(library.as_ref(), item, e.file).await,
+            _ => Vec::new(),
+        };
         let what = What::File {
             input: s.input,
             start: s.start,
             deinterlace: s.deinterlace || self.deinterlace,
             aspect: s.disc.aspect,
-            over: Over::default(),
+            over: Over { beside, ..Over::default() },
         };
         let squeeze = match squeezed_for(e) {
             Some(next) => {

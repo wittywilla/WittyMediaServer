@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Finding special features on the free sources an administrator turned on. Nothing is searched until asked, and
-// nothing is downloaded here.
+// Finding special features on the free sources an administrator turned on, and downloading the free ones. Nothing is
+// searched or downloaded until asked.
 
 import { useState } from 'react'
 import { t } from '../../i18n'
@@ -9,12 +9,13 @@ import { fileSizeText } from '../../sizeText'
 import { Button } from '../../ui/Button'
 import { Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeSettings, findSpecials, getSettings, type SpecialFinds, type SpecialHit } from '../api/client.generated'
+import { changeSettings, downloadSpecial, findSpecials, getSettings, listSpecialDownloads, type SpecialFinds, type SpecialHit } from '../api/client.generated'
 import { BASE } from '../api/http.ts'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { LoadFailed, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
+import { Downloads } from './Downloads'
 
 const SOURCES = [
   { setting: 'specialsArchive', source: 'internet-archive', name: 'Internet Archive' },
@@ -37,11 +38,23 @@ const licenseWords = (license: string) => {
   }
 }
 
-export function FindSpecials({ itemId, kindName }: { itemId: string; kindName: (kind: string) => string }) {
+export function FindSpecials({ itemId, kindName, done }: { itemId: string; kindName: (kind: string) => string; done: () => void }) {
   const { http } = useSession()
   const settings = useReload(() => getSettings(http))
   const [busy, setBusy] = useState(false)
   const [found, setFound] = useState<SpecialFinds | null>(null)
+  const queue = useReload(() => listSpecialDownloads(http))
+  const download = async (hit: SpecialHit) => {
+    try {
+      await downloadSpecial(http, itemId, { source: hit.source, ref: hit.ref, file: hit.file ?? '' })
+      toast(t('Added to the downloads'))
+    } catch (e) {
+      toast(why(e), { tone: 'danger' })
+    } finally {
+      queue.reload()
+    }
+  }
+  const queued = (hit: SpecialHit) => !!queue.value?.downloads.some((d) => d.onId === itemId && d.source === hit.source && d.ref === hit.ref)
   const on = (setting: string) => settings.value?.values[setting] === true
   const turn = async (setting: string, value: boolean) => {
     try {
@@ -65,8 +78,9 @@ export function FindSpecials({ itemId, kindName }: { itemId: string; kindName: (
     }
   }
   return (
+    <>
     <Section id="specials-find" title={t('Find special features')}>
-      <p>{t('Only the title you search for is sent, and only to the places you turn on. Nothing is downloaded.')}</p>
+      <p>{t('Only the title you search for is sent, and only to the places you turn on. Nothing is downloaded unless you ask.')}</p>
       {!settings.value ? (settings.failed ? <LoadFailed what={t('Find special features')} why={why(settings.failed)} retry={settings.reload} /> : <Spinner />) : (
         <>
           <ul className="sp-sources">
@@ -88,12 +102,15 @@ export function FindSpecials({ itemId, kindName }: { itemId: string; kindName: (
         {found?.failed.map((source) => <p key={source}>{t('{source} didn’t answer.', { source: sourceName(source) })}</p>)}
         {found && !found.hits.length && <p className="muted">{t('Nothing found.')}</p>}
       </div>
-      {!!found?.hits.length && <ul className="sp-rows">{found.hits.map((h) => <HitRow key={h.source + ' ' + h.ref} hit={h} kind={kindName(h.extraType)} />)}</ul>}
+      {!!found?.hits.length && <ul className="sp-rows">{found.hits.map((h) => <HitRow key={h.source + ' ' + h.ref} hit={h} kind={kindName(h.extraType)} queued={queued(h)} download={download} />)}</ul>}
     </Section>
+    <Downloads queue={queue.value} reload={queue.reload} done={done} />
+    </>
   )
 }
 
-function HitRow({ hit, kind }: { hit: SpecialHit; kind: string }) {
+function HitRow({ hit, kind, queued, download }: { hit: SpecialHit; kind: string; queued: boolean; download: (hit: SpecialHit) => Promise<void> }) {
+  const [asking, setAsking] = useState(false)
   const facts = [
     kind,
     hit.runtimeMs ? t('{count} min', { count: Math.max(1, Math.round(hit.runtimeMs / 60000)) }) : '',
@@ -112,6 +129,14 @@ function HitRow({ hit, kind }: { hit: SpecialHit; kind: string }) {
           {hit.licenseUrl && <> (<a href={hit.licenseUrl} target="_blank" rel="noopener noreferrer">{t('the license')}</a>)</>}
         </span>
         <span><b>{hit.downloadable ? t('Free to download') : t('Link only')}</b></span>
+        {hit.downloadable && (
+          <div className="sp-get">
+            <Button busy={asking} disabled={queued} aria-label={t('{action}: {title}', { action: queued ? t('In the downloads') : t('Download'), title: hit.title })}
+              onClick={() => { setAsking(true); void download(hit).finally(() => setAsking(false)) }}>
+              {queued ? t('In the downloads') : t('Download')}
+            </Button>
+          </div>
+        )}
         <a className="sp-link" href={hit.pageUrl} target="_blank" rel="noopener noreferrer" aria-label={t('{action}: {title}', { action: t('Open on {source}', { source: sourceName(hit.source) }), title: hit.title })}>{t('Open on {source}', { source: sourceName(hit.source) })}</a>
       </div>
     </li>

@@ -387,6 +387,23 @@ impl Server {
         Server::start_opts(Opts { finding: Some(finding), ..Opts::default() }).await
     }
 
+    /// The server's data folder.
+    #[allow(dead_code, reason = "not every test program looks there")]
+    pub fn data_folder(&self) -> &std::path::Path {
+        self._folder.path()
+    }
+
+    /// The same, with downloads taken through `pull` and FFmpeg to check them with, where there is one.
+    #[allow(dead_code, reason = "not every test program downloads")]
+    pub async fn start_downloading(
+        finding: Arc<dyn wms_metadata::Fetch>,
+        pull: Arc<dyn wms_metadata::pull::Pull>,
+        tools: Option<wms_media::Tools>,
+    ) -> Server {
+        let opts = Opts { finding: Some(finding), pull: Some(pull), tools, ..Opts::default() };
+        Server::start_opts(opts).await
+    }
+
     async fn start_opts(opts: Opts) -> Server {
         Server::start_with_app(opts, |app| app).await
     }
@@ -395,6 +412,7 @@ impl Server {
         let Opts {
             setup_from_home,
             finding,
+            pull,
             network_paths,
             fake,
             scanning,
@@ -438,6 +456,7 @@ impl Server {
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        library.keep_specials_in(folder.path());
         // The folder the scan keeps its artwork in, below.
         let images = folder.path().join("artwork");
         let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images).await.unwrap();
@@ -499,6 +518,9 @@ impl Server {
                 // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
                 .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default())
                 .find_specials_with(finding.unwrap_or_else(|| Arc::new(wms_metadata::FixtureFetch::new())));
+        if let Some(pull) = pull {
+            app = app.download_specials_with(pull);
+        }
         // Online sources answer from fixtures, like everything else here.
         let lyrics_sources = std::sync::Arc::new(lyrics_sources.unwrap_or_default());
         let online = wms_lyrics::online::Online::new(lyrics_sources.clone(), lyrics_sources);
@@ -980,6 +1002,8 @@ struct Opts {
     sources: Vec<Arc<dyn wms_screens::Source>>,
     /// What the search for special features is answered with.
     finding: Option<Arc<dyn wms_metadata::Fetch>>,
+    /// Where downloads of special features come from.
+    pull: Option<Arc<dyn wms_metadata::pull::Pull>>,
     /// What the pages are about, with `sources`.
     titles: Option<Arc<dyn wms_screens::Titles>>,
 }

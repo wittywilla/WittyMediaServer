@@ -18,3 +18,4 @@
 .sp-rows > li.sp-hit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-4); }
 .sp-hit > img { inline-size: min(100%, 160px); aspect-ratio: 16 / 9; object-fit: contain; border-radius: var(--r-lg); }
 .sp-link { display: inline-flex; align-items: center; min-block-size: 44px; }
+.sp-get { margin-block-start: var(--sp-3); }

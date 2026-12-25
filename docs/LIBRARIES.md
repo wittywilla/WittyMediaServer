@@ -319,10 +319,19 @@ Check what each is and what it belongs to before adding. **Change** corrects it 
 
 ### Find special features
 
-On the same page an administrator can search the free sources. Turn on the ones you want (both start off), then choose **Find special features**. Nothing is searched until you do, and nothing is downloaded.
+On the same page an administrator can search the free sources. Turn on the ones you want (both start off), then choose **Find special features**. Nothing is searched until you do, and nothing is downloaded unless you press **Download**.
 
 - **Sources:** the Internet Archive and Wikimedia Commons, through their public APIs. Only the words of the title are sent (of a season or an episode, the series' title). The server asks one thing at a time of each, with a pause between, and names itself only as WittyMediaServer and its version.
 - **What you see:** picture, kind, length, size, license, source, a link to its own page, and **Sure match** (title and year both fit) or **Maybe**. Videos only, at most eight from each source.
 - **License:** only public domain and Creative Commons, as the source's license field states it, is **Free to download**. No license, or one not recognized, is **Link only**.
+
+### Download
+
+A find that is **Free to download** has a **Download** button (administrators only). The server asks the source again what the file is and which license it states, then and when its turn comes; anything else than public domain or Creative Commons is not downloaded. Only the source's own hosts are asked, and never an address on your network.
+
+- One file is downloaded at a time. **Downloads**, on the same page, shows how far each is, with **Pause**, **Resume**, **Cancel** and **Retry**. A restart of the server, a pause or a lost connection keeps what arrived, and it carries on from there.
+- The upload size in Settings is the largest taken, and 2 GB stays free on the disk.
+- The file is shown only once it has the size and length the source states and FFmpeg has read it as a video. The server names it and keeps it like a file added by hand: beside the title, or in its own data folder when the library is read-only.
+- Its source, license, credit and source page stay with it, on this page and in the title's rows. Keep to what the license asks when you pass it on.
 
 Files in the server's data folder aren't part of a backup of its settings and records: keep your own copy of what you upload.

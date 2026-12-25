@@ -9149,9 +9149,18 @@ export interface Special {
   /** The title it belongs to. */
   onId: string
   onTitle: string
-  /** leave, copy, move, upload, linked (a title of the library) or folder (found in the title's own folder). */
+  /** leave, copy, move, upload, download, linked (a title of the library) or folder (found in the title's own folder). */
   how: string
   runtimeMs?: number
+  /** Where a downloaded one came from. */
+  source?: string
+  /** A downloaded one's license, as SpecialHit says it. */
+  license?: string
+  licenseUrl?: string
+  /** Who made it, as the source says. */
+  credit?: string
+  /** Its own page at the source. */
+  pageUrl?: string
 }
 
 export interface SpecialList {
@@ -9206,6 +9215,37 @@ export interface SpecialsAdded {
 
 export interface SpecialMade {
   id: string
+}
+
+export interface SpecialWanted {
+  source: string
+  ref: string
+  file: string
+}
+
+export interface QueuedDownload {
+  id: string
+  onId: string
+  onTitle: string
+  source: string
+  ref: string
+  title: string
+  extraType: string
+  /** waiting, running, paused, failed or done. */
+  state: string
+  gotBytes: number
+  sizeBytes?: number
+  /** Why it failed. */
+  error?: string
+}
+
+export interface DownloadQueue {
+  downloads: QueuedDownload[]
+}
+
+export interface DownloadSteer {
+  /** pause, resume or retry. */
+  action: string
 }
 
 export interface SpecialChange {
@@ -11231,6 +11271,14 @@ export const LIMITS = {
   },
   SpecialAdditions: {
     files: { maxItems: 200 },
+  },
+  SpecialWanted: {
+    source: { maxLength: 40 },
+    ref: { maxLength: 300 },
+    file: { maxLength: 300 },
+  },
+  DownloadSteer: {
+    action: { maxLength: 10 },
   },
   SpecialChange: {
     extraType: { maxLength: 40 },
@@ -15131,6 +15179,18 @@ export const addSpecials = (http: Http, itemId: string, body: SpecialAdditions, 
 
 /** Search the sources that are turned on for special features of a title. Nothing is downloaded. */
 export const findSpecials = (http: Http, itemId: string, options?: Options): Promise<SpecialFinds> => http.json('POST', `/items/${segment(itemId)}/specials/find`, undefined, options)
+
+/** Put a find in the queue of downloads, as a special feature of a title. */
+export const downloadSpecial = (http: Http, itemId: string, body: SpecialWanted, options?: Options): Promise<SpecialMade> => http.json('POST', `/items/${segment(itemId)}/specials/downloads`, body, options)
+
+/** The queue of downloads, oldest first, finished ones included. */
+export const listSpecialDownloads = (http: Http, options?: Options): Promise<DownloadQueue> => http.json('GET', '/specials/downloads', undefined, options)
+
+/** Pause, resume or retry a download. What had arrived is kept. */
+export const steerSpecialDownload = (http: Http, downloadId: string, body: DownloadSteer, options?: Options): Promise<void> => http.none('PUT', `/specials/downloads/${segment(downloadId)}`, body, options)
+
+/** Cancel a download, or take a finished or failed one out of the list. A finished special feature stays. */
+export const removeSpecialDownload = (http: Http, downloadId: string, options?: Options): Promise<void> => http.none('DELETE', `/specials/downloads/${segment(downloadId)}`, undefined, options)
 
 /**
  * The picture of something a search found, fetched by the server, so a browser never talks to the source.

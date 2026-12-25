@@ -47,6 +47,16 @@ fn about(special: &Special, on: Option<(i64, i64)>) -> String {
     if let Some(ms) = special.item.runtime_ms.filter(|ms| *ms > 0) {
         parts.push(counted("{count} min", "{count} min", u64::try_from((ms + 30_000) / 60_000).unwrap_or(1).max(1)));
     }
+    // A downloaded one says who made it and under which license.
+    if let Some(from) = &special.from {
+        if !from.credit.is_empty() {
+            parts.push(wms_words::isolate(&from.credit));
+        }
+        parts.push(match from.license.as_str() {
+            "public-domain" => "Public domain".to_owned(),
+            code => code.to_uppercase().replacen("CC-", "CC ", 1),
+        });
+    }
     parts.join(" \u{b7} ")
 }
 

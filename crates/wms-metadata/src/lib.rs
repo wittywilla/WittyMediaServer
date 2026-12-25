@@ -30,6 +30,7 @@ pub mod matching;
 pub mod merge;
 pub mod model;
 pub mod musicbrainz;
+pub mod pull;
 pub mod sources;
 pub mod text;
 pub mod tmdb;

@@ -52,7 +52,7 @@ fn client(guarded: bool, user_agent: &str) -> Result<Client, FetchError> {
 }
 
 /// Says why a request failed, in the words of [`FetchError`]. The text never holds the address.
-fn map_err(e: wms_net::Error) -> FetchError {
+pub(crate) fn map_err(e: wms_net::Error) -> FetchError {
     use wms_net::Error as E;
     match e {
         E::Timeout => FetchError::Timeout,
@@ -66,6 +66,11 @@ impl HttpFetch {
     /// Builds the clients. `user_agent` is sent unless a request sets its own.
     pub fn new(user_agent: &str) -> Result<Self, FetchError> {
         Ok(HttpFetch { strict: client(true, user_agent)?, trusted: client(false, user_agent)? })
+    }
+
+    /// The client that reaches internet addresses only.
+    pub(crate) fn strict(&self) -> &Client {
+        &self.strict
     }
 
     /// For an address the owner typed for a service of their own, often on the home network: it may reach private

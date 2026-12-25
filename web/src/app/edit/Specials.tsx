@@ -53,7 +53,7 @@ export function SpecialsPage() {
     return (
       <div className="sp-page">
         <PageHead title={t('Add special features')} desc={t('Do this on your phone or computer: open this title there.')} />
-        <FindSpecials key={item} itemId={item} kindName={kindName} />
+        <FindSpecials key={item} itemId={item} kindName={kindName} done={() => {}} />
       </div>
     )
   }
@@ -84,7 +84,7 @@ function Specials({ itemId }: { itemId: string }) {
     <div className="sp-page">
       <PageHead title={t('Special features')} desc={back?.title} actions={<Link className="btn" to={back?.kind === 'show' ? '/show/' + encodeURIComponent(itemId) : '/item/' + encodeURIComponent(itemId)}>{t('Back to the title')}</Link>} />
       <Add itemId={itemId} targets={targets} done={list.reload} />
-      <FindSpecials itemId={itemId} kindName={kindName} />
+      <FindSpecials itemId={itemId} kindName={kindName} done={list.reload} />
       <Section id="specials-here" title={t('On this title')}>
         {!list.value ? (list.failed ? <LoadFailed what={t('Special features')} why={why(list.failed)} retry={list.reload} /> : <Spinner />)
           : list.value.specials.length === 0 ? <p className="muted">{t('No special features yet.')}</p>
@@ -127,6 +127,7 @@ function Row({ special, targets, changed }: { special: Special; targets: Target[
           <b><bdi>{special.title}</bdi></b>
           <span className="muted">{[kindName(special.extraType), special.onTitle, special.runtimeMs ? t('{count} min', { count: Math.max(1, Math.round(special.runtimeMs / 60000)) }) : ''].filter(Boolean).join(' · ')}</span>
           {found && <span className="muted">{t('Found in the title’s own folder. Move or rename the file to change it.')}</span>}
+          {special.source && <From special={special} />}
         </div>
         {!found && (
           <div className="sp-actions">
@@ -144,6 +145,20 @@ function Row({ special, targets, changed }: { special: Special; targets: Target[
         </form>
       )}
     </li>
+  )
+}
+
+/** Where a downloaded one came from, its license and who made it. */
+function From({ special }: { special: Special }) {
+  const source = special.source === 'internet-archive' ? 'Internet Archive' : special.source === 'wikimedia-commons' ? 'Wikimedia Commons' : special.source
+  const license = special.license === 'public-domain' ? t('Public domain') : (special.license ?? '').toUpperCase().replace('CC-', 'CC ')
+  return (
+    <span className="muted">
+      {special.credit && <><bdi>{special.credit}</bdi>{' · '}</>}
+      {special.licenseUrl ? <a href={special.licenseUrl} target="_blank" rel="noopener noreferrer">{license}</a> : license}
+      {' · '}
+      {special.pageUrl ? <a href={special.pageUrl} target="_blank" rel="noopener noreferrer">{source}</a> : source}
+    </span>
   )
 }
 

@@ -482,11 +482,17 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         };
         let shelves = self.page_of(ask, library).await.map_err(failed)?;
+        let lists = self.library.collections_of(&ask.viewer, library).await.map_err(failed)?;
+        // A series someone made a collection of is listed once, as that collection.
+        let made = |name: &str| {
+            let name = name.to_lowercase();
+            lists.iter().any(|l| l.rule.as_ref().is_some_and(|r| r.series.to_lowercase() == name))
+        };
         let mut all: Vec<ws::Item> = shelves
             .collections
             .iter()
+            .filter(|c| c.collection.is_none() && !made(&c.name))
             .cloned()
-            .filter(|c| c.collection.is_none())
             .enumerate()
             .map(|(n, c)| ws::Item {
                 id: format!("series-{n}"),
@@ -503,7 +509,6 @@ impl LibrarySources {
                 ..ws::Item::default()
             })
             .collect();
-        let lists = self.library.collections_of(&ask.viewer, library).await.map_err(failed)?;
         all.extend(lists.iter().map(collection_card));
         Ok(cut(all, &req))
     }

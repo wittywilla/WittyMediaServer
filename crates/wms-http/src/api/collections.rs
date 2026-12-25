@@ -46,6 +46,8 @@ fn rule_in(r: CollectionRule) -> lib::CollectionRule {
         library_types: r.library_types.unwrap_or_default(),
         genres: r.genres.unwrap_or_default(),
         tags: r.tags.unwrap_or_default(),
+        series: r.series.unwrap_or_default(),
+        director: r.director.unwrap_or_default(),
         search: r.search.unwrap_or_default(),
         artist: r.artist.unwrap_or_default(),
         year_from: r.year_from.map_or(0, i64::from),
@@ -75,6 +77,8 @@ fn rule_out(r: lib::CollectionRule) -> CollectionRule {
         library_types: list(r.library_types),
         genres: list(r.genres),
         tags: list(r.tags),
+        series: text(r.series),
+        director: text(r.director),
         search: text(r.search),
         artist: text(r.artist),
         year_from: number(r.year_from),
@@ -113,7 +117,46 @@ fn collection(mine: i64, c: lib::Collection) -> Collection {
     }
 }
 
+fn proposal(p: lib::CollectionProposal) -> CollectionProposal {
+    CollectionProposal {
+        key: p.key,
+        kind: match p.kind {
+            lib::ProposalKind::Series => CollectionProposalKind::Series,
+            lib::ProposalKind::Director => CollectionProposalKind::Director,
+            lib::ProposalKind::Season => CollectionProposalKind::Season,
+        },
+        name: p.name,
+        count: p.count,
+        movies: p
+            .movies
+            .into_iter()
+            .map(|m| ProposedMovie {
+                id: m.id.to_string(),
+                title: m.title,
+                year: m.year.and_then(|y| i32::try_from(y).ok()),
+                poster_id: m.poster.then(|| format!("{}-poster", m.id)),
+            })
+            .collect(),
+    }
+}
+
 impl CollectionsApi for App {
+    async fn list_collection_proposals(&self, caller: Caller) -> Outcome<CollectionProposals> {
+        let found = self.library.collection_proposals(caller.viewer()?).await.map_err(library_problem)?;
+        Ok(CollectionProposals { proposals: found.into_iter().map(proposal).collect() }.into())
+    }
+
+    async fn make_proposed_collection(&self, caller: Caller, body: CollectionProposalAnswer) -> Outcome<Collection> {
+        let viewer = caller.viewer()?;
+        let made = self.library.make_proposed_collection(viewer, &body.key).await.map_err(library_problem)?;
+        Ok(collection(viewer.account.id, made).into())
+    }
+
+    async fn dismiss_collection_proposal(&self, caller: Caller, body: CollectionProposalAnswer) -> Outcome<()> {
+        self.library.dismiss_collection_proposal(caller.viewer()?, &body.key).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
     async fn list_collections(&self, caller: Caller) -> Outcome<CollectionList> {
         let viewer = caller.viewer()?;
         let found = self.library.collections(viewer).await.map_err(library_problem)?;

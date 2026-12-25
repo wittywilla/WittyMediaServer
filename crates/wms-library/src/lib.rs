@@ -63,6 +63,7 @@ mod people;
 mod photos;
 mod playing;
 mod progress;
+mod proposals;
 mod queue;
 mod read_aloud;
 mod repair;
@@ -160,6 +161,7 @@ pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
+pub use proposals::{CollectionProposal, ProposalKind, ProposedMovie};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
     Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
@@ -370,6 +372,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0051_photo_people.sql"),
     include_str!("../migrations/0052_names_in_order.sql"),
     include_str!("../migrations/0053_versions.sql"),
+    include_str!("../migrations/0054_collection_proposals.sql"),
 ];
 
 /// Seconds since 1970.

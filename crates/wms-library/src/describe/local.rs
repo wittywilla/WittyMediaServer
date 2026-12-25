@@ -273,6 +273,9 @@ pub(crate) fn apply_layer(t: &mut TitleState, layer: &Layer, runtime_ms: &mut Op
             set(t, "studios", v);
         }
     }
+    if let Some(v) = &f.series {
+        set(t, "series", v);
+    }
     if let Some(v) = &f.status {
         set(t, "status", v);
     }

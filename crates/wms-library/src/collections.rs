@@ -32,6 +32,10 @@ pub struct CollectionRule {
     pub genres: Vec<String>,
     /// Titles with any of these tags.
     pub tags: Vec<String>,
+    /// Only the movies of this movie series.
+    pub series: String,
+    /// Only the movies this person directed.
+    pub director: String,
     /// Words in the title, the original title or the overview.
     pub search: String,
     /// An artist, album artist or studio.
@@ -67,12 +71,16 @@ impl CollectionRule {
     pub fn clean(&mut self) -> Result<(), Error> {
         self.search = self.search.trim().to_owned();
         self.artist = self.artist.trim().to_owned();
+        self.series = self.series.trim().to_owned();
+        self.director = self.director.trim().to_owned();
         if self.libraries.len() > 100
             || self.library_types.len() > 30
             || self.genres.len() > 50
             || self.tags.len() > 50
             || self.search.chars().count() > 200
             || self.artist.chars().count() > 200
+            || self.series.chars().count() > 200
+            || self.director.chars().count() > 200
         {
             return Err(Error::invalid("rule", "That rule is too long."));
         }
@@ -121,6 +129,18 @@ impl CollectionRule {
             let each = format!("EXISTS (SELECT 1 FROM json_each({column}) j WHERE lower(j.value) = lower(?))");
             w.push(format!("({})", vec![each; words.len()].join(" OR ")));
             args.extend(words.iter().map(|g| Value::Text(g.clone())));
+        }
+        if !self.series.is_empty() {
+            w.push("i.kind = 'movie' AND json_extract(i.extra, '$.series') = ? COLLATE NOCASE".into());
+            args.push(Value::Text(self.series.clone()));
+        }
+        if !self.director.is_empty() {
+            w.push(
+                "i.kind = 'movie' AND i.id IN (SELECT cr.item_id FROM credits cr JOIN people pe ON pe.id = cr.person_id
+                 WHERE cr.job = 'Director' COLLATE NOCASE AND pe.name = ? COLLATE NOCASE)"
+                    .into(),
+            );
+            args.push(Value::Text(self.director.clone()));
         }
         if !self.search.is_empty() {
             let like = like(&self.search);

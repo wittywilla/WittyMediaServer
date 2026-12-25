@@ -1139,7 +1139,8 @@ impl Session {
         } else {
             tracing::info!(target: "transcode", session = %id, segment = from, encoder = %cmd.encoder, height = self.spec.max_height.unwrap_or(0), gpu_pipeline = hw.on_gpu(), gpu_tone_map = hw.placebo, level = ?hw.level, "transcode started");
         }
-        let cmdline = redact_args(&cmd.args);
+        // The folder is named by the stream's id, which for a playback is its address: it is not written out.
+        let cmdline = redact_args(&cmd.args).replace(&*self.dir.to_string_lossy(), "(stream folder)");
         tracing::debug!(target: "transcode", session = %id, args = %cmdline, "ffmpeg command");
         let job = Job::new(from, hw, cmd.encoder.clone());
         let child = Child::spawn(&mgr.cfg.ffmpeg, &cmd.args, true, Stdio::null(), Stdio::piped()).map_err(|e| {
@@ -1521,7 +1522,7 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
         });
     }
     let stopped = stuck || job.stopped.load(Ordering::Relaxed);
-    let said = job.said(1500);
+    let said = job.said(1500).replace(&*s.dir.to_string_lossy(), "(stream folder)");
     let reason =
         status.as_ref().map_or_else(|| "could not be waited for".to_string(), wms_media::proc::describe_status);
     let id = s.log_session();

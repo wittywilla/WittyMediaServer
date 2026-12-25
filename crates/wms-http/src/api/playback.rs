@@ -1791,6 +1791,8 @@ impl App {
             // makes one alone.
             let ladder =
                 chosen.stream.ladder.as_ref().filter(|l| l.rungs.len() > 1 && !spec.growing && !rules.low_power);
+            // The playback's id is its address: what the stream logs goes under the title instead.
+            spec.log_session = Some(format!("item-{}", item.id));
             let mut specs: Vec<Spec> = Vec::new();
             let mut start = 0;
             if let Some(l) = ladder {

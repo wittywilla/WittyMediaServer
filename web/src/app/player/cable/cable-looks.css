@@ -83,6 +83,9 @@
   .cb[data-look="latenight"] .cb-title { font-size: 1.5rem; } /* design-ok: a TV look's own shapes and title sizes */
   .cb[data-look="bigpicture"] .cb-title { font-size: 1.75rem; } /* design-ok: a TV look's own shapes and title sizes */
 }
+/* Newspaper: a pointer over something tints it; only what is chosen turns to ink. */
+.cb.cb.cb[data-look="newspaper"] :is(.cb-row, .cb-item, .cb-key, .ap-pill):hover:not(:focus, :focus-visible) { background: var(--tv-second); color: var(--tv-text); outline: 1px solid var(--tv-line); outline-offset: -1px; }
+.cb.cb.cb[data-look="newspaper"] :is(.cb-row, .cb-item, .cb-key, .ap-pill):hover:not(:focus, :focus-visible) * { color: var(--tv-text); }
 
 /* The Look list: each theme as a small drawn picture of its banner. */
 .cb-look { display: grid; gap: 0.3rem; justify-items: center; }

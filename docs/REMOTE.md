@@ -312,7 +312,7 @@ Some networks never let a direct connection through: a router that changes ports
 
 Your devices then use it by themselves wherever a network blocks the direct way. With more than one, **Use first** says which is tried first. WittyRelay's own page and its limits are described in [its repository](https://github.com/wittywilla/WittyRelay).
 
-**A free public relay.** Anybody may run a relay for everybody. When there is a list of them, **Use the free public relay** appears on the same page. It is off until you press it, takes no account, and uses the two nearest. Such a relay sees which addresses are connected and how much passes, never what: not your server's name, not your films. Each server gets an amount for the month; when it is used up the relay slows down or only introduces devices, and the page says so, until when, and what else helps. You can also pick one from the list under **Add a relay**. There is no list yet, so for now the switch isn't shown.
+**A free public relay.** Anybody may run a relay for everybody. When there is a list of them, **Use free public relays** appears on the same page. It is off until you press it, takes no account, and uses the two nearest. Such a relay sees which addresses are connected and how much passes, never what: not your server's name, not your films. Each server gets an amount for the month; when it is used up the relay slows down or only introduces devices, and the page says so, until when, and what else helps. You can also pick one from the list under **Add a relay**. There is no list yet, so for now the switch isn't shown.
 
 ### Limits on relays
 

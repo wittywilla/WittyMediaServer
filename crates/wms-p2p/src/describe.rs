@@ -403,7 +403,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             "warn",
             "Nothing gets in from outside yet",
             "Relays are turned off, and your router lets nobody in by itself.",
-            &["Turn on relays under More choices."],
+            &["Turn on relays under Advanced settings."],
         )
     } else if direct && have_relay {
         say(
@@ -455,7 +455,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             "warn",
             "Devices only find this server where it was last",
             "The public address book is off and there is no relay, so a new address at home cuts your devices off.",
-            &["Turn on the public address book under More choices, or add a relay."],
+            &["Turn on the public address book under Advanced settings, or add a relay."],
         )
     } else if state.dht_peers == 0 && state.relays.is_empty() && now - state.started > SETTLE {
         say(

@@ -249,7 +249,10 @@ const WAYS_IN: &[&str] = &["CREATE TABLE remote_state (key TEXT PRIMARY KEY, val
        own_relays TEXT NOT NULL DEFAULT '[]') STRICT;
      INSERT INTO p2p_settings (id) VALUES (1);
      CREATE TABLE p2p_identity (id INTEGER PRIMARY KEY, seed TEXT NOT NULL) STRICT;
-     CREATE TABLE p2p_devices (id TEXT PRIMARY KEY, account_id INTEGER NOT NULL) STRICT;"];
+     CREATE TABLE p2p_devices (id TEXT PRIMARY KEY, account_id INTEGER NOT NULL) STRICT;
+     CREATE TABLE p2p_relay_codes (id TEXT PRIMARY KEY, key TEXT NOT NULL) STRICT;
+     CREATE TABLE p2p_relay_servers (code TEXT NOT NULL REFERENCES p2p_relay_codes (id) ON DELETE CASCADE,
+       server TEXT NOT NULL, PRIMARY KEY (code, server)) STRICT;"];
 
 #[test]
 fn the_ways_in_are_off_after_a_restore_and_their_key_needs_a_password() {
@@ -264,7 +267,9 @@ fn the_ways_in_are_off_after_a_restore_and_their_key_needs_a_password() {
              INSERT INTO remote_state VALUES ('settings', '{\"mode\":\"https\"}');
              UPDATE p2p_settings SET enabled = 1, relay_kbps = 900, own_relays = '[\"relay.example\"]';
              INSERT INTO p2p_identity VALUES (1, 'the-seed-of-the-key');
-             INSERT INTO p2p_devices VALUES ('phone', 1);",
+             INSERT INTO p2p_devices VALUES ('phone', 1);
+             INSERT INTO p2p_relay_codes VALUES ('friend', 'the-key-of-the-code');
+             INSERT INTO p2p_relay_servers VALUES ('friend', 'their-server');",
         )
         .expect("on");
     for password in [Some("correct horse"), None] {
@@ -296,6 +301,8 @@ fn the_ways_in_are_off_after_a_restore_and_their_key_needs_a_password() {
         assert_eq!(relays != "[]", password.is_some(), "addresses only from a file nobody can have changed");
         assert_eq!(dump(&c, "p2p_identity").len(), kept);
         assert_eq!(dump(&c, "p2p_devices").len(), kept);
+        assert_eq!(dump(&c, "p2p_relay_codes").len(), kept);
+        assert_eq!(dump(&c, "p2p_relay_servers").len(), kept);
     }
 }
 

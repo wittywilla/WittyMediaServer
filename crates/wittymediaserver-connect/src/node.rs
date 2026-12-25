@@ -128,6 +128,8 @@ pub struct StatusInner {
     pub seen_udp: HashMap<PeerId, u16>,
     /// The same for TCP.
     pub seen_tcp: HashMap<PeerId, u16>,
+    /// The addresses each of them saw this computer at, the newest last.
+    pub seen_from: Vec<(PeerId, IpAddr)>,
     /// Where each peer was looked for lately: the addresses dialled, whether they answered or not.
     pub learnt: HashMap<PeerId, Vec<Multiaddr>>,
     /// Where each WittyRelay says it can be reached, on every network it has.
@@ -383,7 +385,7 @@ struct Behaviour {
     upnp: Toggle<upnp::tokio::Behaviour>,
     lend: Toggle<circuit::Behaviour>,
     autonat: Toggle<autonat::client::Behaviour>,
-    autonat_server: Toggle<autonat::server::Behaviour>,
+    autonat_server: Toggle<wittyrelay::dialback::Behaviour>,
     mdns: Toggle<mdns::tokio::Behaviour>,
 }
 
@@ -556,7 +558,7 @@ impl Node {
                 autonat::client::Config::default().with_probe_interval(Duration::from_secs(60)),
             )
         });
-        let autonat_server = config.server.then(autonat::server::Behaviour::default);
+        let autonat_server = config.server.then(wittyrelay::dialback::Behaviour::default);
         // A system that forbids it still has the QR code, which says where the TV is.
         let mdns = config.nearby.then(|| {
             let cfg = mdns::Config { query_interval: Duration::from_secs(20), ..mdns::Config::default() };
@@ -1229,6 +1231,13 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                 if hop && s.hops.len() < 256 {
                     s.hops.insert(peer_id);
                 }
+                if let Some(ip) = seen.and_then(|_| ip_of(&info.observed_addr)) {
+                    s.seen_from.retain(|one| *one != (peer_id, ip));
+                    if s.seen_from.len() >= 64 {
+                        s.seen_from.remove(0);
+                    }
+                    s.seen_from.push((peer_id, ip));
+                }
                 if let Some((udp, port)) = seen {
                     let map = if udp { &mut s.seen_udp } else { &mut s.seen_tcp };
                     if map.len() < 32 || map.contains_key(&peer_id) {
@@ -1237,9 +1246,17 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                 }
             });
         }
-        BehaviourEvent::Autonat(autonat::client::Event { tested_addr, result, .. }) => {
+        BehaviourEvent::Autonat(autonat::client::Event { tested_addr, result, server, .. }) => {
             let ok = result.is_ok();
             me.status.write(|s| {
+                // A WittyRelay calls back only the address it is connected with, so its "no" says nothing of another.
+                let at = ip_of(&tested_addr);
+                if !ok
+                    && s.registrars.contains(&server)
+                    && !s.seen_from.iter().any(|(who, ip)| *who == server && Some(*ip) == at)
+                {
+                    return;
+                }
                 let (into, out_of) =
                     if ok { (&mut s.reachable, &mut s.unreachable) } else { (&mut s.unreachable, &mut s.reachable) };
                 out_of.retain(|a| *a != tested_addr);

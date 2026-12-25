@@ -284,8 +284,12 @@ fn sanitize_ways_in(c: &Connection, protected: bool, said: &mut Said) -> Result<
         off += c.execute("DELETE FROM remote_state", [])?;
     }
     if has("p2p_settings") {
-        off += c.execute("UPDATE p2p_settings SET enabled = 0 WHERE enabled <> 0", [])?;
+        let was_on = c.execute("UPDATE p2p_settings SET enabled = 0 WHERE enabled <> 0", [])?;
+        off += was_on;
         if !protected {
+            if was_on > 0 {
+                said.notes.push(CONNECT_AGAIN.into());
+            }
             c.execute("UPDATE p2p_settings SET static_relays = '[]', own_relays = '[]'", [])?;
         }
     }
@@ -303,6 +307,8 @@ fn sanitize_ways_in(c: &Connection, protected: bool, said: &mut Said) -> Result<
 }
 
 const REMOTE_OFF: &str = "Remote access stays off after a restore until you turn it on again from home.";
+
+const CONNECT_AGAIN: &str = "This backup has no password, so the ways in from outside aren't in it. Connect the devices you use away from home again, add your relays again, and give friends who use yours a new code.";
 
 pub(crate) fn sanitize_settings(c: &Connection, protected: bool, said: &mut Said) -> Result<(), Error> {
     let all: Vec<(String, String)> = {

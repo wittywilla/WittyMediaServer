@@ -277,3 +277,8 @@ html.tv-mode:has(.mu-bar):not(:has(.app:not([data-r-dock]) .sdui-dock)) .app-fra
 /* A page with buttons of its own in that row has them above the bar. */
 html.tv-mode:has(.mu-bar):has(.app:not([data-r-dock]) .dock-btn) { --dock-space: calc(var(--tvu) * 104); }
 html.tv-mode:has(.mu-bar) .app:not([data-r-dock]) .dock.sdui-dock:has(.dock-btn) { padding-inline-start: var(--tvm-gutter); }
+
+/* Waiting for the music, the light show and its bar stand unseen: the cover is what is looked at. */
+.mu-viz-waits .mu-behind-viz { visibility: hidden; }
+/* No words to show: said in the middle of the room for them, not in a corner of it. */
+.mu-full .mu-lyrics .ap-lyrics > .ap-none { flex: 1; display: grid; place-content: center; text-align: center; font-size: var(--text-xl); font-weight: 700; color: var(--fg-2); }

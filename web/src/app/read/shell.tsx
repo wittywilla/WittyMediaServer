@@ -9,6 +9,7 @@ import { IconBack } from '../../icons'
 import { isBackKey } from '../../ui/spatial'
 import { saveProgress } from '../api/client.generated'
 import { useSession } from '../session'
+import { readerAt } from './readPlace'
 import './read.css'
 
 /** Back to where the person came from when that is inside the app, else the title's own page. */
@@ -54,6 +55,7 @@ export function usePlace(item: string): (position: number, watched: boolean) => 
     return () => { document.removeEventListener('visibilitychange', hidden); send() }
   }, [send])
   return useCallback((position: number, watched: boolean) => {
+    readerAt(item, Math.round(position * 1000))
     // The place it opened at isn't news: a finished book looked at again stays finished until a page is turned.
     opened.current ??= position
     if (position === opened.current && !watched) return
@@ -61,7 +63,7 @@ export function usePlace(item: string): (position: number, watched: boolean) => 
     waiting.current = { positionMs: Math.round(position * 1000), ...(watched ? { watched: true } : {}) }
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(send, 1000)
-  }, [send])
+  }, [item, send])
 }
 
 export type Turns = { next: () => void; previous: () => void; first: () => void; last: () => void; leave: () => void }

@@ -13,6 +13,7 @@
 //
 // The player's keys and a remote go to the view first, as far as it takes them (modules/viewTarget.ts).
 
+import { ReadAloudButton } from '../read/ReadAloud'
 import { leavesView, type Action } from '../modules/controls'
 import { useViewKeys, useViewTarget } from '../modules/viewTarget'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -166,12 +167,15 @@ export default function ViewRoute() {
   if (!module || !view) return <NotFound />
   if (!opened.params) return <LoadFailed what={t('This view')} why={opened.problem?.detail ?? opened.problem?.title ?? t('Something went wrong')} />
   const title = view.title || view.name
+  const book = module.readers.some((r) => r.view === view.name) && typeof opened.params.item === 'string' ? opened.params.item : ''
   return (
     <div className={'view-page' + (view.name === 'world' ? ' own' : '')}>
       <div className="view-bar">
         <button type="button" className="btn ghost sm" onClick={back}><IconBack />{t('Back')}</button>
         <h1 className="view-title" tabIndex={-1}>{title}</h1>
         <span className="view-from muted">{module.name || module.module}</span>
+        {/* A book in a module's reader can be read aloud: the pages are turned by asking the view to go there. */}
+        {book && <ReadAloudButton item={book} turnTo={(ms) => void control.current?.control({ action: 'seek', value: ms / 1000 })} />}
       </div>
       {/* Opened anew once the person's limits changed (list.mark), so that the view and its module go by the new ones. */}
       <ViewFrame key={key + list.mark} module={module} view={view} params={opened.params} fill onClose={close} control={control} onControls={setActions} />

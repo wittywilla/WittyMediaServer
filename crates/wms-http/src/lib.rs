@@ -787,6 +787,26 @@ impl App {
         }
     }
 
+    /// A share link's page, with what a messenger shows of the link. None for any other address, and on a server
+    /// without the web app.
+    async fn link_page(&self, request: &Request, folder: Option<&std::path::Path>) -> Option<Response> {
+        let secret = pages::share_secret(request.uri().path())?;
+        if !matches!(*request.method(), Method::GET | Method::HEAD) {
+            return None;
+        }
+        let page = pages::page_text(folder).await?;
+        let secure = request.extensions().get::<Secure>().is_some();
+        let site = api::site(request.headers(), secure);
+        let asks = request.headers().get(http::header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+        let preview = match request.extensions().get::<gate::Sender>() {
+            Some(from) => {
+                self.share_preview(from.0.address, secret, site.as_deref(), asks.unwrap_or_default()).await
+            }
+            None => None,
+        };
+        Some(pages::share_page(&page, preview.as_ref()))
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         if let Some(diag) = &self.diag {
@@ -800,6 +820,7 @@ impl App {
         let p2p = self.p2p.clone();
         let core = self.core.clone();
         let (reaching, web_folder) = (self.clone(), self.web_folder.clone());
+        let previews_of = self.clone();
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
@@ -817,6 +838,7 @@ impl App {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
         let kit_folder = web_folder.clone();
+        let previews = previews_of;
         let router = Router::new()
             .nest(BASE_PATH, api)
             .route(
@@ -827,7 +849,11 @@ impl App {
             )
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
+                let previews = previews.clone();
                 async move {
+                    if let Some(page) = previews.link_page(&request, folder.as_deref().map(|f| f.as_path())).await {
+                        return page;
+                    }
                     match folder {
                         Some(folder) => pages::answer_from(folder, request).await,
                         None => pages::answer(request).await,

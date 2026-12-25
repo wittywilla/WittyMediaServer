@@ -34272,6 +34272,276 @@ impl Validate for SongVideo {
     }
 }
 
+/// `Special`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Special {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// The title it belongs to.
+    #[serde(rename = "onId")]
+    pub on_id: String,
+    /// `onTitle`
+    #[serde(rename = "onTitle")]
+    pub on_title: String,
+    /// leave, copy, move, upload, linked (a title of the library) or folder (found in the title's own folder).
+    pub how: String,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+}
+
+impl Validate for Special {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SpecialList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialList {
+    /// `specials`
+    pub specials: Vec<Special>,
+}
+
+impl Validate for SpecialList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.specials;
+        {
+            let at = &format!("{at}/specials");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SpecialPaths`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialPaths {
+    /// `paths`
+    pub paths: Vec<String>,
+}
+
+impl Validate for SpecialPaths {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.paths;
+        check::count(v.len(), None, Some(200), &format!("{at}/paths"))?;
+        {
+            let at = &format!("{at}/paths");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(4096), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SpecialGuess`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialGuess {
+    /// `path`
+    pub path: String,
+    /// `name`
+    pub name: String,
+    /// `title`
+    pub title: String,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// `onId`
+    #[serde(rename = "onId")]
+    pub on_id: String,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+    /// The title of the library this file is already.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+}
+
+impl Validate for SpecialGuess {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SpecialGuesses`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialGuesses {
+    /// `files`
+    pub files: Vec<SpecialGuess>,
+}
+
+impl Validate for SpecialGuesses {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.files;
+        {
+            let at = &format!("{at}/files");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SpecialAddition`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialAddition {
+    /// A file of the server. Or itemId.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// A title of the library. Or path.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// What it belongs to, when not the title asked about: a season or an episode of it.
+    #[serde(rename = "onId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_id: Option<String>,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// leave (when left out), copy or move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
+}
+
+impl Validate for SpecialAddition {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.path {
+            check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        let v = &self.extra_type;
+        check::length(v, None, Some(40), &format!("{at}/extraType"))?;
+
+        if let Some(v) = &self.title {
+            check::length(v, None, Some(200), &format!("{at}/title"))?;
+        }
+        if let Some(v) = &self.how {
+            check::length(v, None, Some(10), &format!("{at}/how"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SpecialAdditions`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialAdditions {
+    /// `files`
+    pub files: Vec<SpecialAddition>,
+}
+
+impl Validate for SpecialAdditions {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.files;
+        check::count(v.len(), None, Some(200), &format!("{at}/files"))?;
+        {
+            let at = &format!("{at}/files");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SpecialFailed`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialFailed {
+    /// `name`
+    pub name: String,
+    /// `detail`
+    pub detail: String,
+}
+
+impl Validate for SpecialFailed {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SpecialsAdded`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialsAdded {
+    /// `added`
+    pub added: Vec<String>,
+    /// `failed`
+    pub failed: Vec<SpecialFailed>,
+}
+
+impl Validate for SpecialsAdded {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.failed;
+        {
+            let at = &format!("{at}/failed");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SpecialMade`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialMade {
+    /// `id`
+    pub id: String,
+}
+
+impl Validate for SpecialMade {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SpecialChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialChange {
+    /// `onId`
+    #[serde(rename = "onId")]
+    pub on_id: String,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Validate for SpecialChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.extra_type;
+        check::length(v, None, Some(40), &format!("{at}/extraType"))?;
+
+        if let Some(v) = &self.title {
+            check::length(v, None, Some(200), &format!("{at}/title"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `StationStart`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40953,6 +41223,53 @@ pub struct GetSharedPictureQuery {
 
 impl Validate for GetSharedPictureQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listSpecialFiles` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListSpecialFilesQuery {
+    /// An absolute path inside one of the places.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for ListSpecialFilesQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.path {
+            check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `uploadSpecial` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadSpecialQuery {
+    /// What the file is called, with its ending.
+    pub name: String,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Validate for UploadSpecialQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(500), &format!("{at}/name"))?;
+
+        let v = &self.extra_type;
+        check::length(v, None, Some(40), &format!("{at}/extraType"))?;
+
+        if let Some(v) = &self.title {
+            check::length(v, None, Some(200), &format!("{at}/title"))?;
+        }
         Ok(())
     }
 }

@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use witty_screens as ws;
+use witty_screens::{self as ws, PropsExt};
 use wms_library::{ItemKind, SPECIAL_GROUPS, Special};
 use wms_screens::{Ask, BoxFuture, Pages, SourceError};
 use wms_words::counted;

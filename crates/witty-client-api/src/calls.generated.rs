@@ -3924,6 +3924,53 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["music", "songs", song_id, "video"])?, Some(body)).await
     }
 
+    /// The folders and files a special feature can be taken from.
+    pub async fn list_special_files(&self, query: &ListSpecialFilesQuery) -> Result<FolderListing, Error> {
+        self.send(Method::GET, with_query(path(&["specials", "files"])?, query)?, None::<&()>).await
+    }
+
+    /// A title's special features; of a series those of its seasons and episodes too.
+    pub async fn list_specials(&self, item_id: &str) -> Result<SpecialList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "specials"])?, None::<&()>).await
+    }
+
+    /// Add files of the server, or titles of the library, as special features of a title.
+    pub async fn add_specials(&self, item_id: &str, body: &SpecialAdditions) -> Result<SpecialsAdded, Error> {
+        self.send(Method::POST, path(&["items", item_id, "specials"])?, Some(body)).await
+    }
+
+    /// What files and folders of the server look to be, to be corrected before they are added.
+    pub async fn guess_specials(&self, item_id: &str, body: &SpecialPaths) -> Result<SpecialGuesses, Error> {
+        self.send(Method::POST, path(&["items", item_id, "specials", "guess"])?, Some(body)).await
+    }
+
+    /// Send a video, sound or picture from a device as a special feature. The body is the file.
+    pub async fn upload_special(
+        &self,
+        item_id: &str,
+        query: &UploadSpecialQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<SpecialMade, Error> {
+        self.upload(
+            Method::POST,
+            with_query(path(&["items", item_id, "specials", "uploads"])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Correct what a special feature is and what it belongs to. The file stays where it is.
+    pub async fn change_special(&self, special_id: &str, body: &SpecialChange) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["specials", special_id])?, Some(body)).await
+    }
+
+    /// Take a special feature off its title, undoing how it came.
+    pub async fn remove_special(&self, special_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["specials", special_id])?, None::<&()>).await
+    }
+
     /// Start the queue over with a station: a song, then others like it.
     pub async fn start_station(&self, query: &StartStationQuery, body: &StationStart) -> Result<Queue, Error> {
         self.send(Method::POST, with_query(path(&["queue", "station"])?, query)?, Some(body)).await

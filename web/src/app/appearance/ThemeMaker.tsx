@@ -157,7 +157,7 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
         </div>
         <aside className="ap-preview" aria-label={t('Preview')}>
           <div className="ap-preview-panel" style={{ ...themeStyle(palette, d.radius), colorScheme: d.scheme, zoom: d.scale }}>
-            <Brand server={server} />
+            <Brand server={server} asChosen />
             <ThemeScene colors={palette} radius={d.radius} />
             <p>{t('Main text')}</p>
             <p className="ap-fg2">{t('Secondary text')}</p>

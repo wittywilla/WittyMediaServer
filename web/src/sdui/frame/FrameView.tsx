@@ -6,6 +6,7 @@
 // buttons, inside the landmarks and lists the scene's access names, in the frame's focus order.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { legible } from '../../brandStyle'
 import { ICON_PATHS } from '../iconPaths'
 import { cutTo, furthest, moved, scrolledTo } from './scrolls'
 import { keyOf, type Access, type Piece, type Rect, type Scene, type Stop } from './scene'
@@ -30,6 +31,22 @@ const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', lef
 
 // The app's bell, which the shared icon catalogue doesn't have.
 const OWN_ICONS: Record<string, string> = { notifications: 'M12 22c1.1 0 2-.9 2-2h-4a2 2 0 002 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 00-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z' }
+
+// The server's name in the owner's colours, readable on what each look paints under it (or on the page, where nothing is).
+function readable(pieces: Piece[]): Piece[] {
+  const under: { r: Rect; on: string[] }[] = []
+  return pieces.map((p) => {
+    const q = p.paint, r = p.rect
+    if (!p.when || p.when === 'always') {
+      const fill = q.kind === 'box' ? [q.fill] : q.kind === 'fade' ? [q.from, q.to] : []
+      if (fill.length && fill.every((c) => c.length < 9 || c.slice(7).toLowerCase() > 'cc')) under.push({ r, on: fill })
+    }
+    if (q.kind !== 'text' || p.node !== 'frame.brand') return p
+    const x = r.x + r.w / 2, y = r.y + r.h / 2
+    const on = under.filter((u) => x >= u.r.x && x <= u.r.x + u.r.w && y >= u.r.y && y <= u.r.y + u.r.h).pop()?.on ?? [getComputedStyle(document.documentElement).getPropertyValue('--bg')]
+    return { ...p, paint: { ...q, colour: legible(q.colour, on) } }
+  })
+}
 
 function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   const q = p.paint
@@ -198,18 +215,19 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
 
   // What is painted, in its order; the pieces of a part that scrolls inside a box that shows only its room.
   const painted: ReactNode[] = []
-  for (let i = 0; i < scene.pieces.length;) {
-    const n = scene.pieces[i].scroller
+  const pieces = useMemo(() => readable(scene.pieces), [scene.pieces])
+  for (let i = 0; i < pieces.length;) {
+    const n = pieces[i].scroller
     const s = n === undefined ? undefined : scrollers[n]
-    if (!s) { painted.push(<PieceView key={i} p={scene.pieces[i]} rightToLeft={rightToLeft} />); i++; continue }
+    if (!s) { painted.push(<PieceView key={i} p={pieces[i]} rightToLeft={rightToLeft} />); i++; continue }
     const first = i
-    while (i < scene.pieces.length && scene.pieces[i].scroller === n) i++
+    while (i < pieces.length && pieces[i].scroller === n) i++
     const [dx, dy] = moved(s, farOf(n!))
     const more = furthest(s) - farOf(n!) > 1, before = farOf(n!) > 1
     painted.push(
       <div key={first} className="sdui-frame-scroll" data-along={s.down ? undefined : ''} data-more={more || undefined} data-before={before || undefined} data-from-right={s.from_right || undefined} style={{ ...at(s.rect), overflow: 'hidden' }}>
         {/* Moved as one, and from the box's corner, so each piece keeps the place the frame gave it. */}
-        <div style={{ position: 'absolute', left: -s.rect.x + dx, top: -s.rect.y + dy }}>{scene.pieces.slice(first, i).map((p, j) => <PieceView key={j} p={p} rightToLeft={rightToLeft} />)}</div>
+        <div style={{ position: 'absolute', left: -s.rect.x + dx, top: -s.rect.y + dy }}>{pieces.slice(first, i).map((p, j) => <PieceView key={j} p={p} rightToLeft={rightToLeft} />)}</div>
       </div>)
   }
 

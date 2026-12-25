@@ -36,7 +36,7 @@ html:not([data-scheme="light"]) .app[data-experience="aero"] .hero:not(.bare) .d
   html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="aero"] .hero.sdui-hero:not(.bare, .peek) { aspect-ratio: auto; }
   html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="aero"] .hero.sdui-hero:not(.bare, .peek)::before { content: ''; display: block; aspect-ratio: 16 / 9; }
   html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="aero"] .hero.sdui-hero:not(.bare, .peek) > :is(.bg, .shade) { inset-block-end: auto; aspect-ratio: 16 / 9; }
-  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="aero"] .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) 0; }
+  html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="aero"] .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) var(--sp-2); }
   html:not(.tv-mode, [data-scheme="light"]) .app[data-experience="aero"] .hero.sdui-hero:not(.bare, .peek) > .info::before { content: none; }
 }
 /* A title's page: the backdrop is shown clear and ends above the words instead of running, veiled, behind them. The cover

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ACCENT, FG, PRESETS, cellsFromSpans, contrast, fixed, gradient, markFromSetting, markSetting, markShown, nameWarnings, parseColour, partsFromCells, spanCount, spansFromCells, cellsFromColouring } from './brandStyle.ts'
+import { legible, ACCENT, FG, PRESETS, cellsFromSpans, contrast, fixed, gradient, markFromSetting, markSetting, markShown, nameWarnings, parseColour, partsFromCells, spanCount, spansFromCells, cellsFromColouring } from './brandStyle.ts'
 
 test('cells become spans and come back the same', () => {
   const name = 'WittyMediaServer'
@@ -40,4 +40,10 @@ test('contrast and the warnings', () => {
   const w = nameWarnings(parts, [{ name: 'the side menu', colour: '#171a21' }], (t) => tokens[t] || '#ffffff')
   assert.equal(w.length, 1)
   assert.equal(w[0].text, 'a')
+})
+
+test('a colour that cannot be read is moved only as far as it takes', () => {
+  assert.equal(legible('#ffd84a', ['#111111']), '#ffd84a')
+  for (const [hex, on] of [['#1a2a6c', '#111111'], ['#ffd84a', '#ffffff'], ['#1a2a6cff', '#000080ff']]) assert.ok(contrast(parseColour(legible(hex, [on])), parseColour(on)) >= 4.5)
+  assert.equal(legible('#888888', ['']), '#888888')
 })

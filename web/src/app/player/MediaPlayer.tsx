@@ -824,6 +824,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     // Escape leaves full screen first.
     if (e.key === 'Escape' && isFull()) { e.preventDefault(); leaveFull(); return }
     if (isBackKey(e) || e.key === 'Escape') { e.preventDefault(); view.dock(); return }
+    // While it asks whether anyone is still watching, no key steers the film behind the question.
+    if (still.asking) return
     if (onPicture && e.key === 'Enter') { e.preventDefault(); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.ap-play')?.focus({ preventScroll: true })); return }
     if (!onPicture && (e.key === ' ' || e.key === 'Enter')) return
     // The bar's own keys (bar/keys.ts), where the bar of a computer is drawn.
@@ -920,7 +922,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   }
   // Are you still watching?, the sleep timer and "What did they say?" (features/).
   const still = useStillWatching(http, playing, video)
-  const sleep = useSleepTimer(playing, video, !live && time.duration > 0 ? time.duration - time.now : null, () => setUpNextGone(playback?.next?.itemId ?? null))
+  const sleep = useSleepTimer(playing, video, !live && time.duration > 0 ? time.duration - time.now : null, item?.kind, () => setUpNextGone(playback?.next?.itemId ?? null))
   const autoNext = nextEpisode && (() => { if (!sleep.atEnd) still.auto(nextEpisode) })
   const sleepable = !!itemId && !party && !sound && !live
   const said = useWhatSaid({ playing, playback, shownSub, setShownSub, now: time.now, here: () => here() / 1000, seek: seekPlace,
@@ -1303,7 +1305,7 @@ function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streami
             </button>
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
         </div>}
-        {tab === 'sleep' && sleep?.stopsAt && <p className="ap-none" role="status">{sleep.stopsAt}</p>}
+        {tab === 'sleep' && sleep?.status && <p className="ap-none">{sleep.status}</p>}
         {tab === 'quality' && streaming && (
           <label className="ap-set"><span>{t('Streaming on this device')}</span>
             <select className="input" value={streaming.value} onChange={(e) => streaming.set(e.target.value as DeviceStreaming)}>

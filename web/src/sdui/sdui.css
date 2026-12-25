@@ -282,6 +282,8 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
 .sdui-filters-line { flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; gap: var(--sp-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-block: calc(-1 * var(--sp-2)); padding-block: var(--sp-2); margin-inline-start: calc(-1 * var(--gutter)); padding-inline: var(--gutter) var(--sp-8); scroll-padding-inline: var(--gutter) var(--sp-8);
   -webkit-mask-image: linear-gradient(to var(--line-end, right), #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(to var(--line-end, right), #000 calc(100% - var(--sp-8)), transparent); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
 [dir="rtl"] .sdui-filters-line { --line-end: left; }
+/* With a mouse a row that only scrolls sideways hides its end: there the controls take as many lines as they need. */
+@media (min-width: 701px) and (pointer: fine) { html:not(.tv-mode) .sdui-filters { align-items: flex-start; } html:not(.tv-mode) .sdui-filters-line { flex-wrap: wrap; overflow: visible; row-gap: var(--sp-2); -webkit-mask-image: none; mask-image: none; } html:not(.tv-mode) .sdui-filters > .count { align-self: center; } }
 .sdui-filters-line::-webkit-scrollbar { display: none; }
 /* A phone's line is too short to share: the number stands under it, at the end. */
 @media (max-width: 700px) { .sdui-filters { flex-wrap: wrap; row-gap: var(--sp-1); } .sdui-filters-line { flex-basis: 100%; margin-inline-end: calc(-1 * var(--gutter)); padding-inline-end: var(--gutter); scroll-padding-inline-end: var(--gutter); } .sdui-filters > .count { font-size: var(--text-sm); } }

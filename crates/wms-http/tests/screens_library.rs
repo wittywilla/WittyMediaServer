@@ -1068,10 +1068,9 @@ async fn library_pages_are_made_for_their_kind() {
             "authors Tab \"\"",
         ]
     );
-    eprintln!("PROBE {:?}", [page(pod).await, page(photos).await, page(4).await, page(other).await]);
     assert_eq!(page(pod).await, [listening, "all Grid \"\" square: Lamp Talk"]);
     // LAY-108: photos are pictures, the newest first; books have their shelves by series and author.
-    assert_eq!(page(photos).await, ["all Grid \"\" photo: beach, attic"]);
+    assert_eq!(page(photos).await, ["all Grid \"All photos\" photo: beach, attic"]);
     assert_eq!(
         page(4).await,
         [
@@ -1086,7 +1085,7 @@ async fn library_pages_are_made_for_their_kind() {
     w.library.save_progress(&w.ask.viewer, w.ids.book, part_way).await.unwrap();
     assert_eq!(page(4).await[0], "reading Shelf \"Continue reading\" book: River Notes");
     // LAY-109: any other kind is everything in it, the newest first.
-    assert_eq!(page(other).await, ["all Grid \"\" poster: Zoo trip, Birthday"]);
+    assert_eq!(page(other).await, ["all Grid \"\" landscape: Zoo trip, Birthday"]);
 }
 
 #[tokio::test]

@@ -6,10 +6,8 @@
   "At the end": "Στο τέλος",
   "Away from home: {limit}": "Εκτός σπιτιού: {limit}",
   "Choose": "Επιλογή",
-  "Each account’s own limit is set under": "Το όριο κάθε λογαριασμού ορίζεται στο",
   "Edit “{name}”": "Επεξεργασία του «{name}»",
   "Look up anime on AniList": "Αναζήτηση anime στο AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Οι μονάδες που δεν λειτουργούν με αυτή την έκδοση του διακομιστή μένουν απενεργοποιημένες έως ότου τις ενημερώσετε ή τις αφαιρέσετε.",
   "No key needed.": "Δεν χρειάζεται κλειδί.",
   "Playing on this device": "Αναπαράγεται σε αυτή τη συσκευή",
   "Shown on": "Εμφάνιση σε",
@@ -30,9 +28,5 @@
   "{n} lines were left out because the disk was nearly full.": {
     "one": "{n} γραμμή παραλείφθηκε επειδή ο δίσκος ήταν σχεδόν γεμάτος.",
     "other": "{n} γραμμές παραλείφθηκαν επειδή ο δίσκος ήταν σχεδόν γεμάτος."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} μονάδα χρειάζεται την επιλογή σας",
-    "other": "{n} μονάδες χρειάζονται την επιλογή σας"
   }
 }

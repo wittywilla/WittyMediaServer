@@ -82,15 +82,15 @@ function PeopleList() {
               const limit = canLimit(me, a)
               const name = a.displayName || a.name
               return (
-                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{a.twoFactor && <> <span className="set-pill">{t('Two-factor')}</span></>}{a.lastDay && <> <span className="set-pill">{a.lastDay < daysOn(0) ? t('Ended') : t('Last day {day}', { day: a.lastDay })}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
+                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{a.twoFactor && <> <span className="set-pill">{t('Two-step sign-in')}</span></>}{a.lastDay && <> <span className="set-pill">{a.lastDay < daysOn(0) ? t('Ended') : t('Last day {day}', { day: a.lastDay })}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
                   desc={a.displayName ? t('Signs in as {name}', { name: a.name }) : undefined}>
                   {(manage || mine) && <Button size="sm" onClick={() => setDoing({ is: 'edit', account: a })} aria-label={t('Edit {name}', { name })}>{t('Edit')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => setDoing({ is: 'password', account: a })} aria-label={t('New password for {name}', { name })}>{t('New password')}</Button>}
                   {manage && !mine && young(a.role) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
-                  {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-step sign-in', { name })}>{t('Reset two-factor')}</Button>}
+                  {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-step sign-in', { name })}>{t('Reset two-step sign-in')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
                   {manage && !mine && young(a.role) && <Button size="sm" onClick={() => setDoing({ is: 'filters', account: a })} aria-label={t('Content filters for {name}', { name })}>{t('Content filters')}</Button>}
-                  {limit && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
+                  {limit && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('More time today for {name}', { name })}>{t('More time today')}</Button>}
                   {limit && <Button size="sm" onClick={() => setDoing({ is: 'activity', account: a })} aria-label={t('What {name} watched', { name })}>{t('Report')}</Button>}
                   {canLimitStreaming(me, a) && <Button size="sm" onClick={() => setDoing({ is: 'stream', account: a })} aria-label={t('Streaming limits for {name}', { name })}>{t('Streaming')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => void remove(a)} aria-label={t('Remove {name}', { name })}>{t('Remove')}</Button>}
@@ -102,10 +102,10 @@ function PeopleList() {
       {doing?.is === 'activity' && <ActivityDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'stream' && <StreamDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} added={(account) => setDoing({ is: 'joins', account })} />}
-      {doing?.is === 'joins' && <JoinsDialog account={doing.account} close={() => setDoing(null)} />}
+      {doing?.is === 'joins' && <JoinsDialog account={doing.account} close={() => setDoing(null)} limits={canLimit(me, doing.account) ? () => setDoing({ is: 'limits', account: doing.account }) : undefined} />}
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
-      {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} />}
+      {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} limits={() => setDoing({ is: 'limits', account: doing.account })} />}
       {doing?.is === 'filters' && <FiltersDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'limits' && <LimitsDialog account={doing.account} close={() => setDoing(null)} />}
     </>
@@ -129,7 +129,7 @@ const ABOUT: Record<string, string> = {
 }
 
 /** What to tell somebody who was just added: where the server is, and what to sign in with. */
-function JoinsDialog({ account, close }: Close & { account: Account }) {
+function JoinsDialog({ account, close, limits }: Close & { account: Account; limits?: () => void }) {
   const me = useMe()
   const name = account.displayName || account.name
   return (
@@ -139,6 +139,10 @@ function JoinsDialog({ account, close }: Close & { account: Account }) {
         ? t('There they sign in as {name}, with the password you chose.', { name: account.name })
         : t('There they tap {name}. It works on the home network only.', { name })}</p>
       <p className="muted">{t('An app on a TV or phone shows a code instead. Type that code under Connect a device.')}</p>
+      {account.role === 'kids' && limits && <>
+        <p>{t('{name} starts with these limits: at home only, 2 hours on school days and 3 hours at weekends, from 7:00 until 19:30 before a school day and 20:30 before the weekend.', { name })}</p>
+        <p><Button size="sm" onClick={limits}>{t('Set limits')}</Button></p>
+      </>}
       <div className="actions app-actions">
         <LinkButton to="/away" variant="ghost">{t('Connect a device')}</LinkButton>
         <Button variant="primary" onClick={close}>{t('Done')}</Button>
@@ -329,7 +333,7 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
 const spent = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h ? t('{h} h {m} min', { h, m: m % 60 }) : t('{m} min', { m }) }
 
 // What an account has used of today, and more time for today.
-function TimeDialog({ account, close }: Close & { account: Account }) {
+function TimeDialog({ account, close, limits }: Close & { account: Account; limits: () => void }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => getScreenTime(http, account.id))
   const [busy, setBusy] = useState(0)
@@ -339,8 +343,8 @@ function TimeDialog({ account, close }: Close & { account: Account }) {
     try { await giveExtraTime(http, account.id, { minutes }); reload(); toast(t('{name} has {n} more minutes today', { name, n: minutes })) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(0) }
   }
   return (
-    <Dialog title={t('Screen time for {name}', { name })} size="sm" onClose={close}>
-      {failed && !value ? <LoadFailed what={t('Screen time')} why={why(failed)} retry={reload} /> : !value ? <Spinner /> : <>
+    <Dialog title={t('More time today for {name}', { name })} size="sm" onClose={close}>
+      {failed && !value ? <LoadFailed what={t('More time today')} why={why(failed)} retry={reload} /> : !value ? <Spinner /> : <>
         <dl className="app-facts">
           <div><dt>{t('Used today')}</dt><dd>{spent(value.usedSeconds)}</dd></div>
           <div><dt>{t('Allowed today')}</dt><dd>{value.allowanceSeconds === undefined ? t('No limit') : spent(value.allowanceSeconds)}</dd></div>
@@ -350,6 +354,8 @@ function TimeDialog({ account, close }: Close & { account: Account }) {
         <div className="app-times" role="group" aria-label={t('More time today')}>
           {[15, 30, 60].map((n) => <Button key={n} busy={busy === n} disabled={!!busy} onClick={() => void more(n)}>{t('{n} more minutes', { n })}</Button>)}
         </div>
+        <p className="muted">{t('To change daily time or bedtime, open Limits.')}</p>
+        <p><Button size="sm" onClick={limits}>{t('Open Limits')}</Button></p>
       </>}
     </Dialog>
   )

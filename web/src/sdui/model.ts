@@ -142,7 +142,11 @@ export function cardLabel(p: CardProps): string {
   if (p.rank !== undefined) parts.push(t('Number {number}', { number: String(p.rank) }))
   const { shows } = styleOf(p)
   if (!shows.includes('title')) parts.push(p.title) // a photo's name is read, though not drawn
+  // A channel with no picture wears its number and name on its face: the spoken name starts with those words.
+  const faced = p.kind === 'channel' && !p.image && !!p.number && !!p.title
+  if (faced) parts.push(`${p.number} ${p.title}`)
   for (const s of shows) {
+    if (faced && (s === 'title' || s === 'number')) continue
     switch (s) {
       case 'title': case 'subtitle': case 'remaining': parts.push(p[s]); break
       case 'number': if (p.number) parts.push(t('Channel {number}', { number: p.number })); break

@@ -4,7 +4,7 @@
 
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { num, t, tn } from '../../i18n'
+import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Textarea } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
@@ -98,7 +98,7 @@ export function Watch({ id }: { id: string }) {
         <p className="br-facts">{[views > 0 && tn('{count} view', '{count} views', views), video.uploadDate && uploaded(video.uploadDate), video.platform].filter(Boolean).join(' · ')}</p>
         {overview && <p className={open ? 'br-text' : 'br-text br-clamp'} dir="auto">{overview}</p>}
         {overview.length > 200 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? t('Show less') : t('Show more')}</Button>}
-        {source && <p><a href={source} target="_blank" rel="noopener noreferrer">{t('Source')}</a>{video.origViews > 0 && <span className="muted"> · {t('{count} views there', { count: num(video.origViews) })}</span>}</p>}
+        {source && <p><a href={source} target="_blank" rel="noopener noreferrer">{t('Source')}</a>{video.origViews > 0 && <span className="muted"> · {tn('{count} view there', '{count} views there', video.origViews)}</span>}</p>}
         {!!video.custom?.length && <dl className="br-custom">{video.custom.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.value}</dd></div>)}</dl>}
         </div>
         <Comments id={id} />

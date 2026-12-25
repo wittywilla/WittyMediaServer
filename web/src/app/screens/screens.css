@@ -54,3 +54,7 @@
 /* An empty library: the server's button and the way to its folders stand side by side. */
 .sdui .sdui-empty-state:has(> a) { display: flex; flex-wrap: wrap; justify-content: center; }
 .sdui .sdui-empty-state:has(> a) > :is(p, span) { flex-basis: 100%; }
+
+/* Said on Home while libraries are being read; nothing, and no room, otherwise. */
+.screen-scanning { margin-block: var(--sp-2); text-align: center; }
+.screen-scanning:empty { margin: 0; }

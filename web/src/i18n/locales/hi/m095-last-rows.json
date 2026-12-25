@@ -6,10 +6,8 @@
   "At the end": "अंत में",
   "Away from home: {limit}": "घर से बाहर: {limit}",
   "Choose": "चुनें",
-  "Each account’s own limit is set under": "हर खाते की अपनी सीमा यहाँ सेट होती है",
   "Edit “{name}”": "“{name}” संपादित करें",
   "Look up anime on AniList": "AniList पर एनीमे खोजें",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "जो मॉड्यूल इस सर्वर संस्करण पर नहीं चलते, वे आपके अपडेट या हटाने तक बंद रहेंगे।",
   "No key needed.": "कोई कुंजी ज़रूरी नहीं।",
   "Playing on this device": "इस डिवाइस पर चल रहा है",
   "Shown on": "इस पर दिखाएँ",
@@ -30,9 +28,5 @@
   "{n} lines were left out because the disk was nearly full.": {
     "one": "डिस्क लगभग भरी होने के कारण {n} पंक्ति छोड़ दी गई।",
     "other": "डिस्क लगभग भरी होने के कारण {n} पंक्तियाँ छोड़ दी गईं।"
-  },
-  "{n} modules need your choice": {
-    "one": "{n} मॉड्यूल को आपके चुनाव की ज़रूरत है",
-    "other": "{n} मॉड्यूल को आपके चुनाव की ज़रूरत है"
   }
 }

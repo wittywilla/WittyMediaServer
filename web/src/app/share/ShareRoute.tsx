@@ -5,17 +5,17 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { t } from '../../i18n'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { createShare, getItem, LIMITS } from '../api/client.generated'
+import { createShare, getItem, getRemoteStatus, LIMITS } from '../api/client.generated'
 import { useFormState, useReload } from '../forms'
 import { copyText } from '../screens/files'
 import { CopyByHand } from '../screens/CopyByHand'
 import { useMe, useSession } from '../session'
 import { LoadFailed, NotFound, PageHead, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
-import { DAYS, idsIn, linkOf } from './links'
+import { DAYS, homeOnly, idsIn, linkOf } from './links'
 import { serverOrigin } from '../api/http.ts'
 import './share.css'
 
@@ -40,6 +40,9 @@ function Share({ ids }: { ids: string[] }) {
   const [link, setLink] = useState('')
   const [byHand, setByHand] = useState('')
   const f = useFormState<'title'>()
+  // The address the server is reached by from outside, where it has one: a link made at home would only work at home.
+  const remote = useReload(() => getRemoteStatus(http))
+  const stuck = !remote.value?.publicUrl && !!(remote.value || remote.failed) && homeOnly(new URL(serverOrigin()).hostname)
   const maker = me.role === 'admin' || me.role === 'adult'
 
   const copy = async (text: string) => { if (await copyText(text)) toast(t('Link copied')); else setByHand(text) }
@@ -48,13 +51,15 @@ function Share({ ids }: { ids: string[] }) {
     if (f.busy || !f.check(set && !name.trim() ? { title: t('Give it a name.') } : {})) return
     void f.send(['title'], async () => {
       const made = await createShare(http, { kind: set ? 'photos' : 'item', itemIds: ids, ...(set ? { title: name.trim() } : {}), days, allowDownload: download })
-      setLink(linkOf(serverOrigin(), made.secret))
+      const outside = await getRemoteStatus(http).then((r) => r.publicUrl.replace(/\/+$/, ''), () => '')
+      setLink(linkOf(outside || serverOrigin(), made.secret))
     })
   }
 
   if (failed && !first) return <LoadFailed what={t('Share')} why={why(failed)} retry={reload} />
   if (!first) return <Spinner />
   const title = set ? name.trim() || first.title : first.title
+  const pictures = set || first.kind === 'photo'
   return (
     <>
       <PageHead title={t('Share “{title}”', { title })} actions={<Button onClick={() => navigate(-1)}>{t('Done')}</Button>} />
@@ -67,14 +72,20 @@ function Share({ ids }: { ids: string[] }) {
             </div>
           </Section>
         ) : (
-          <Section title={t('With someone without an account')} desc={t('They see only this, without signing in. Pictures are made again by the server, so camera details and locations stay here. It works wherever your server can be reached.')}>
+          <Section title={t('With someone without an account')} desc={pictures ? t('They see only this, without signing in. Pictures are made again by the server, so camera details and locations stay here.') : t('They can watch only this, without signing in.')}>
             <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={make}>
               {set && <Field label={t('Name')} required error={f.problems.title}><Input value={name} maxLength={LIMITS.NewShare.title.maxLength} onChange={(e) => setName(e.target.value)} /></Field>}
               <Field label={t('Ends after')}>
                 <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} options={DAYS.map((d) => ({ value: String(d), label: dayWords(d) }))} />
               </Field>
-              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original files')} text={t('The full-size picture, with what the camera noted beside it left out, such as where it was taken.')} />
+              <Tick checked={download} onChange={setDownload} title={t('Allow downloading the original files')} text={pictures ? t('The full-size picture, with what the camera noted beside it left out, such as where it was taken.') : t('Lets them save a copy of the file.')} />
               {f.failure && <div className="error" role="alert">{f.failure}</div>}
+              {stuck && (
+                <div role="status">
+                  <p>{t('This link only works on your home Wi-Fi. To share further, turn on Away from home.')}</p>
+                  {me.role === 'admin' ? <LinkButton size="sm" to="/settings/remote">{t('Set up Away from home')}</LinkButton> : <p className="muted">{t('Ask whoever runs this server to turn it on.')}</p>}
+                </div>
+              )}
               <div className="actions"><Button type="submit" variant="primary" busy={f.busy}>{t('Make a link')}</Button></div>
             </form>
           </Section>

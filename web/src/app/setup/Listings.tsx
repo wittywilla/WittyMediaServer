@@ -35,7 +35,7 @@ export function ListingsStep({ head, actions }: StepProps) {
   return (
     <section className="su-narrow">
       {head}
-      {!v ? (all.failed ? <LoadFailed what={t('Streaming listings')} why={why(all.failed)} retry={all.reload} /> : <Spinner />)
+      {!v ? (all.failed ? <LoadFailed what={t('Where to watch')} why={why(all.failed)} retry={all.reload} /> : <Spinner />)
         : <Question status={v.status} hasKey={v.hasKey} changed={(status, hasKey) => all.set({ status, hasKey })} />}
       {actions}
     </section>

@@ -6,10 +6,8 @@
   "At the end": "A végére",
   "Away from home: {limit}": "Otthonon kívül: {limit}",
   "Choose": "Választás",
-  "Each account’s own limit is set under": "Minden fiók saját korlátja itt állítható be:",
   "Edit “{name}”": "„{name}” szerkesztése",
   "Look up anime on AniList": "Anime keresése az AniListen",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Azok a modulok, amelyek nem futnak ezen a szerververzión, kikapcsolva maradnak, amíg nem frissíted vagy el nem távolítod őket.",
   "No key needed.": "Nincs szükség kulcsra.",
   "Playing on this device": "Ezen az eszközön játsszák",
   "Shown on": "Megjelenítés ezen:",
@@ -30,9 +28,5 @@
   "{n} lines were left out because the disk was nearly full.": {
     "one": "{n} sort kihagytunk, mert a lemez majdnem tele volt.",
     "other": "{n} sort kihagytunk, mert a lemez majdnem tele volt."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} modulnak szüksége van a választásodra",
-    "other": "{n} modulnak szüksége van a választásodra"
   }
 }

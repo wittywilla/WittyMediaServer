@@ -81,6 +81,23 @@ function Key({ icon, word, label, onClick, main, wide, info }: { icon: ReactNode
 
 /** A row of the options. */
 /** The TV themes, each with its name; the drawn picture of each is its own colours. */
+// The nearest of `all` from `from` in an arrow's direction, by where they are drawn.
+function beside(all: HTMLElement[], from: HTMLElement, key: string): HTMLElement | undefined {
+  const a = from.getBoundingClientRect()
+  const down = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0
+  const right = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0
+  return all
+    .map((el) => {
+      const b = el.getBoundingClientRect()
+      const x = b.x + b.width / 2 - (a.x + a.width / 2), y = b.y + b.height / 2 - (a.y + a.height / 2)
+      const ahead = down ? y * down : x * right
+      const off = down ? Math.abs(x) : Math.abs(y)
+      return ahead > 4 && (down || off < a.height / 2) ? { el, far: ahead * 1000 + off } : null
+    })
+    .filter((c): c is { el: HTMLElement; far: number } => !!c)
+    .sort((m, n) => m.far - n.far)[0]?.el
+}
+
 function Item({ label, value, onClick, first }: { label: string; value?: string; onClick: () => void; first?: boolean }) {
   return <button type="button" className="cb-item" data-first={first || undefined} onClick={onClick}><span>{label}</span>{value && <small>{value}</small>}</button>
 }
@@ -287,6 +304,12 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
         const i = all.indexOf(target)
         const across = panel === 'info' || panel === 'options' || panel === 'recent'
         const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : !across ? 0 : (e.key === 'ArrowRight') === (document.dir !== 'rtl') && e.key.startsWith('Arrow') ? 1 : e.key.startsWith('Arrow') ? -1 : 0
+        // A list laid out in two columns moves as it looks: up and down keep the column, left and right cross it.
+        if (by && panel === 'options' && target.tagName !== 'SELECT' && all[i]) {
+          const to = beside(all, all[i], e.key)
+          if (to) { to.focus(); return eat() }
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return eat()
+        }
         if (by && target.tagName !== 'SELECT') { all[(i + by + all.length) % all.length]?.focus(); return eat() }
         if (panel === 'mini' && ask?.do === 'mini') { fullGuide(); return eat() }
         if (panel === 'recent' && ask?.do === 'recent') { shut(); return eat() }
@@ -559,6 +582,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
         )}
         {panel === 'options' && (
           <div ref={panelEl} className="cb-panel cb-options" role="dialog" aria-label={t('Options')}>
+            {view === 'main' && <p className="cb-channel"><b>{shown?.number}</b> <bdi>{name}</bdi></p>}
             {view === 'main' && <div className="cb-menu">
               {info?.actions.record && <Item first label={t('Record')} onClick={() => { void doRecord(info.programme as Programme); shut() }} />}
               {info?.actions.fromStart && <Item label={t('Start over')} onClick={() => { shut(); link.tune(`${key}@${info.programme.start}-${info.programme.end}`) }} />}
@@ -570,10 +594,14 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               <Item label={faves ? t('Remove from favorites') : t('Add to favorites')} onClick={setFavourite} />
               <Item label={t('Channel settings')} onClick={() => setView('settings')} />
               <Item label={t('Look')} value={LOOKS.find(([id]) => id === theme)?.[1]} onClick={() => { setTrying(null); setView('looks') }} />
-              {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
-              {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
-              {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
               <hr />
+              {/* Playing and moving about are not settings: a group of their own. */}
+              {(p.tvMode || behind) && <div className="cb-menu cb-transport">
+                {p.tvMode && <Item label={p.paused ? t('Play') : t('Pause')} onClick={() => { p.toggle(); shut() }} />}
+                {p.tvMode && <Item label={t('Back {n} seconds', { n: 10 })} onClick={() => p.seekBy(-10)} />}
+                {behind && <Item label={t('Back to live')} onClick={() => { toLive(); shut() }} />}
+              </div>}
+              {(p.tvMode || behind) && <hr />}
               <Item label={t('Stop watching')} onClick={p.close} />
               <Item label={t('Close')} onClick={shut} />
             </div>}

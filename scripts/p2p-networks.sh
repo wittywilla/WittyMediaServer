@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
 # Private connections across real networks, on one machine: a home and a phone, each behind its own router, and an
 # "internet" with a WittyRelay, all in network namespaces that no other program sees and that reach nothing outside.
 #

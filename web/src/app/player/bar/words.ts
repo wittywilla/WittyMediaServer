@@ -8,7 +8,7 @@ import { choiceOf, rate, rungId } from '../quality'
 
 /** How the title reaches this device, for the line under its name. */
 export function methodWords(method: Playback['method'] | undefined): string {
-  return method === 'direct' ? t('Direct play') : method === 'remux' ? t('Rewrapped') : method === 'transcode' ? t('Transcoding') : ''
+  return method === 'direct' ? t('Original file') : method === 'remux' ? t('Original quality') : method === 'transcode' ? t('Converting for this device') : ''
 }
 
 /** A picture's size as the chip says it: 4K, 1080p, 720p. */

@@ -247,6 +247,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     return () => { on = false }
   }, [http, itemId])
   const role = useSession().me?.role
+  // A kid's player keeps to sound and language, subtitles and chapters.
+  const kid = role === 'kids'
   const modules = useModuleRun(t('A module'))
   // An empty list of kinds is for any title; a title whose kind isn't known yet is none of the named ones.
   const extras = itemId && item ? controls.filter((c) => (role === 'admin' || c.admin === false)
@@ -468,7 +470,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     const keep = (force: boolean) => {
       if (!itemId || !current.current || v.readyState === 0 || (!force && Date.now() - lastSave.current < SAVE_EVERY_MS)) return
       lastSave.current = Date.now()
-      void saveProgress(http, itemId, progressOf(placeOf(v), lengthOf(v))).catch(() => {})
+      // Paused or not goes with it, for what follows along in the house (the lights).
+      void saveProgress(http, itemId, { ...progressOf(placeOf(v), lengthOf(v)), paused: v.paused }).catch(() => {})
     }
     // While another place is being fetched the element is empty: the place asked for stays on show.
     const upd = () => {
@@ -488,7 +491,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       else if (itemId) lost.current()
       else setFailed(new Error(t('This browser couldn’t play it.')))
     }
-    const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
+    const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', paused], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
     events.forEach(([e, f]) => v.addEventListener(e, f))
     return () => events.forEach(([e, f]) => v.removeEventListener(e, f))
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -775,7 +778,10 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     setShown(true)
     if (hide.current) clearTimeout(hide.current)
     const after = view_.hideAfter
-    if (after > 0) hide.current = setTimeout(() => { if (!v()?.paused && !chrome.current?.menuOpen()) setShown(false) }, after * 1000)
+    // Never from under a keyboard or a screen reader that is on one of them.
+    const inUse = () => !!document.activeElement?.matches('.pb :focus-visible')
+    const go = () => { if (inUse()) hide.current = setTimeout(go, after * 1000); else if (!v()?.paused && !chrome.current?.menuOpen()) setShown(false) }
+    if (after > 0) hide.current = setTimeout(go, after * 1000)
   }
   useEffect(() => () => { if (hide.current) clearTimeout(hide.current) }, [])
   // Playing on its own, the controls go too: nobody has to touch a channel for its picture to be clear.
@@ -1041,7 +1047,9 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {gaveUp ? <div className="ap-failed"><Unplayable slow={failed === SLOW} docked={view.docked} retry={tryAfresh} back={view.close} quality={choices.length ? () => setChoosing(true) : undefined} /></div>
         : failed && !(channel && !view.docked) ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
-      {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
+      {!failed && time.waiting && !view.docked && !party?.needsPress && <Waiting sound={sound} />}
+      {/* Hidden controls are out of a screen reader's reach: this one brings them back. */}
+      {!shown && !view.docked && !channel && <button type="button" className="sr-only" onClick={wake}>{t('Show player controls')}</button>}
       {view.docked ? !tv ? (
         <MiniChrome title={title} now={time.now} duration={time.duration} paused={time.paused} needsPress={party?.needsPress} locked={!!party && !party.canControl}
           onToggle={toggle} onSeekBy={seekBy} onNextEpisode={nextEpisode} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)} onExpand={view.expand} onClose={view.close} />
@@ -1074,18 +1082,18 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           paused={time.paused} onToggle={toggle} onSeekBy={seekBy} muted={muted} volume={volume} onMute={toggleMute} onVolume={changeVolume}
           onPrev={module?.previous ?? (marks.length > 1 ? prevChapter : undefined)} onNext={module?.next ?? (marks.length > 1 || nextEpisode ? nextChapter : undefined)}
           onAudio={audio.length > 1 ? () => setPicker('audio') : undefined} onSubtitles={subtitles.length > 1 ? () => setPicker('subtitle') : undefined}
-          quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
-          speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
+          quality={quality && !kid ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
+          speed={itemId && !kid ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
           fullscreen={full} onFullscreen={toggleFull} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)}
-          playInfo={playback} onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
-          onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
+          playInfo={kid ? undefined : playback} onViewSettings={kid ? undefined : () => openSheet('view')} onPip={canPip && !kid ? togglePip : undefined}
+          onBookmarks={!kid && itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [
             ...(sleepable ? [sleep.pick] : []),
             { key: 'streaming', label: t('Streaming on this device'), value: streaming, options: [['auto', t('Follow the server')], ['standard', t('Standard')], ['robust', t('Robust')]], set: (x) => chooseStreaming(x as DeviceStreaming) },
             { key: '3d', label: t('3D video'), value: view_.stereo, options: [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], set: (x) => changeView({ stereo: x as ViewPrefs['stereo'] }) },
           ] : []}
-          modules={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
+          modules={(kid ? [] : extras).map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
         ) : simple && !tv && !sound ? (
         <SimpleChrome ref={chrome} holdFilm={scenes.hold} shown={shown} title={title} sub={sub}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
@@ -1096,18 +1104,18 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           framePicture={peekFrame.url} onAim={setPeek} onSeek={seekPlace}
           paused={time.paused} onToggle={toggle} onSeekBy={seekBy}
           onAudio={audio.length > 1 ? () => openSheet('audio') : undefined} onSubtitles={subtitles.length > 0 ? () => openSheet('subtitles') : undefined}
-          quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality } : undefined} onQuality={() => openSheet('quality')}
-          speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined} onSpeed={() => openSheet('speed')}
+          quality={quality && !kid ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality } : undefined} onQuality={() => openSheet('quality')}
+          speed={itemId && !kid ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined} onSpeed={() => openSheet('speed')}
           fullscreen={full} onFullscreen={toggleFull} canFullscreen={fullSupported} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)}
-          playInfo={playback} onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
-          onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
+          playInfo={kid ? undefined : playback} onViewSettings={kid ? undefined : () => openSheet('view')} onPip={canPip && !kid ? togglePip : undefined}
+          onBookmarks={!kid && itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [
             ...(sleepable ? [sleep.pick] : []),
             { key: 'streaming', label: t('Streaming on this device'), value: streaming, options: [['auto', t('Follow the server')], ['standard', t('Standard')], ['robust', t('Robust')]], set: (x) => chooseStreaming(x as DeviceStreaming) },
             { key: '3d', label: t('3D video'), value: view_.stereo, options: [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], set: (x) => changeView({ stereo: x as ViewPrefs['stereo'] }) },
           ] : []}
-          modules={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
+          modules={(kid ? [] : extras).map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
         ) : (
         <div className="ap-controls" hidden={!shown}>
           <div className="ap-top">
@@ -1178,7 +1186,11 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         setPicker={(which) => (detailed ? setPicker(which) : openSheet(which === 'audio' ? 'audio' : 'subtitles'))} close={view.close} onClose={() => { setRemoteUp(false); root.current?.focus({ preventScroll: true }) }} style={view_.remoteStyle} />}
       {picker && detailed && !view.docked && (picker === 'audio'
         ? <TilePicker heading={t('Audio & language')} tiles={audio.map((a) => ({ id: a.id, title: a.label, active: a.on }))} onPick={chooseAudio} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />
-        : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}
+        : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)}
+            looks={[
+              { label: t('Subtitle size'), value: String(view_.subtitleSize), options: SUBTITLE_SIZES().map(([v, name]) => [String(v), name]), set: (v) => changeView({ subtitleSize: Number(v) }) },
+              { label: t('Subtitle style'), value: view_.subtitleStyle, options: SUBTITLE_STYLES(), set: (v) => changeView({ subtitleStyle: v as ViewPrefs['subtitleStyle'] }) },
+            ]} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}
       {choosing && gaveUp && !view.docked && <TilePicker heading={t('Quality')} tiles={choices.map((o, id) => ({ id, title: o.label, active: o.on }))} onPick={(id) => chooseAfresh(choices[id].value)}
         onClose={() => { setChoosing(false); requestAnimationFrame(() => (root.current?.querySelector<HTMLElement>('[data-quality]') ?? root.current)?.focus({ preventScroll: true })) }} />}
       {party?.aside}
@@ -1195,6 +1207,21 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   )
 }
 
+// The spinner, with words once the wait is long enough to wonder about.
+function Waiting({ sound }: { sound: boolean }) {
+  const [long, setLong] = useState(0)
+  useEffect(() => {
+    const first = window.setTimeout(() => setLong(1), 3000), second = window.setTimeout(() => setLong(2), 15000)
+    return () => { window.clearTimeout(first); window.clearTimeout(second) }
+  }, [])
+  return (
+    <div className="ap-wait">
+      <Spinner />
+      <p className="ap-wait-words" role="status">{long === 2 ? t('Still working. This computer may be slow at converting this file.') : long === 1 ? (sound ? t('Getting it ready…') : t('Getting your movie ready…')) : ''}</p>
+    </div>
+  )
+}
+
 // A title that can't be played: said, with the focus on Try again (again when the player comes back from the corner).
 function Unplayable({ slow, docked, retry, back, quality }: { slow: boolean; docked: boolean; retry: () => void; back: () => void; quality?: () => void }) {
   const first = useRef<HTMLButtonElement | null>(null)
@@ -1206,7 +1233,7 @@ function Unplayable({ slow, docked, retry, back, quality }: { slow: boolean; doc
   }, [docked])
   return (
     <div className="empty" role="alert">
-      <p>{slow ? t('This is taking too long to start. The server or your connection may be too slow.') : t('This couldn’t be played. The file may be damaged.')}</p>
+      <p>{slow ? t('This is taking too long to start. The server or your connection may be too slow.') : t('This couldn’t be played. Try again or choose a lower quality. If it still fails, the file may be damaged.')}</p>
       <button ref={first} type="button" className="btn" onClick={retry}>{t('Try again')}</button>
       {quality && !docked && <button type="button" className="btn" data-quality onClick={quality}>{t('Choose quality')}</button>}
       <button type="button" className="btn" onClick={back}>{t('Back')}</button>
@@ -1304,6 +1331,12 @@ function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streami
               <span>{c.label}</span>{c.on && <IconCheck />}
             </button>
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
+        </div>}
+        {tab === 'subtitles' && <div className="ap-list">
+          <label className="ap-set"><span>{t('Subtitle size')}</span>
+            <select className="input" value={String(view.subtitleSize)} onChange={(e) => changeView({ subtitleSize: Number(e.target.value) })}>{SUBTITLE_SIZES().map(([v, name]) => <option key={v} value={String(v)}>{name}</option>)}</select></label>
+          <label className="ap-set"><span>{t('Subtitle style')}</span>
+            <select className="input" value={view.subtitleStyle} onChange={(e) => changeView({ subtitleStyle: e.target.value as ViewPrefs['subtitleStyle'] })}>{SUBTITLE_STYLES().map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
         </div>}
         {tab === 'sleep' && sleep?.status && <p className="ap-none">{sleep.status}</p>}
         {tab === 'quality' && streaming && (

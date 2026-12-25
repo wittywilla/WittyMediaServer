@@ -125,7 +125,7 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
           <Section title={t('Theme')}>
             <Row label={t('Name')}><Input value={d.name} maxLength={MAX_NAME} onChange={(e) => setD({ ...d, name: e.target.value })} /></Row>
             <Row label={t('Light or dark')}><Segmented label={t('Light or dark')} value={d.scheme} onChange={(scheme) => setD({ ...d, scheme })} options={[{ value: 'dark', label: t('Dark') }, { value: 'light', label: t('Light') }]} /></Row>
-            <Row label={t('Corners')} desc={t('{n} points', { n: d.radius })}>
+            <Row label={t('Corners')} desc={tn('{count} point', '{count} points', d.radius)}>
               <div className="ap-corners">
               <Segmented label={t('Corner shape')} value={d.radius === 4 ? 'crisp' : d.radius === 10 ? 'soft' : d.radius === 18 ? 'round' : ''}
                 onChange={(v) => setD({ ...d, radius: v === 'crisp' ? 4 : v === 'soft' ? 10 : 18 })}

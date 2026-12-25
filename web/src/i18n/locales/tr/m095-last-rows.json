@@ -6,10 +6,8 @@
   "At the end": "Sona",
   "Away from home: {limit}": "Evin dışında: {limit}",
   "Choose": "Seç",
-  "Each account’s own limit is set under": "Her hesabın kendi sınırı şurada ayarlanır:",
   "Edit “{name}”": "“{name}” düzenle",
   "Look up anime on AniList": "AniList'te anime ara",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Bu sunucu sürümünde çalışmayan modüller, güncelleyene ya da kaldırana kadar kapalı kalır.",
   "No key needed.": "Anahtar gerekmez.",
   "Playing on this device": "Bu cihazda oynatılıyor",
   "Shown on": "Şurada göster",
@@ -30,9 +28,5 @@
   "{n} lines were left out because the disk was nearly full.": {
     "one": "Disk neredeyse dolu olduğu için {n} satır atlandı.",
     "other": "Disk neredeyse dolu olduğu için {n} satır atlandı."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} modül seçiminizi bekliyor",
-    "other": "{n} modül seçiminizi bekliyor"
   }
 }

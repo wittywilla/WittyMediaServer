@@ -6,10 +6,8 @@
   "At the end": "末尾",
   "Away from home: {limit}": "外出时：{limit}",
   "Choose": "选择",
-  "Each account’s own limit is set under": "每个账户自己的限制在此设置：",
   "Edit “{name}”": "编辑“{name}”",
   "Look up anime on AniList": "在 AniList 上搜索动画",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "与本服务器版本不兼容的模块会保持关闭，直到您更新或移除它们。",
   "No key needed.": "无需密钥。",
   "Playing on this device": "正在此设备上播放",
   "Shown on": "显示于",
@@ -28,8 +26,5 @@
   },
   "{n} lines were left out because the disk was nearly full.": {
     "other": "由于磁盘快满了，{n} 行被省略。"
-  },
-  "{n} modules need your choice": {
-    "other": "{n} 个模块需要您的选择"
   }
 }

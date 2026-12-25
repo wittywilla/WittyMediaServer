@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "الصوت والموسيقى والمقطع، والمقام وتوقيت الكلمات",
-  "guide voice": "الصوت الإرشادي",
   "mix": "المزج",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "يحتاج «على اليسار» و«على اليمين» إلى شاشة أعرض. هنا يبقى الغلاف فوق اسم الأغنية.",
   "Female vocal": "صوت نسائي",
   "Mid-range vocal": "صوت متوسط الطبقة",
   "Low vocal": "صوت منخفض",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "صوت منخفض، متوسط",
   "Low vocal, low": "صوت منخفض، منخفض",
   "Your own settings": "إعداداتك الخاصة",
-  "Choose the voice closest to the singer’s.": "اختر الصوت الأقرب إلى صوت المغني.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "إعداداتك الخاصة، من «متقدم». اختر صوتًا للعودة إلى إعداد مسبق.",
-  "Now: {name}": "الآن: {name}",
   "Advanced voice settings": "إعدادات الصوت المتقدمة",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "صوت المغني مُزال، لذا تغيّر هذه الإعدادات الموسيقى تحته فقط. أعد الصوت لتسمعها.",
-  "Hear the voice": "اسمع الصوت",
   "Ways to remove the voice": "طرق إزالة الصوت",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "عندما يفتح أحدهم الكاريوكي لأغنية، ينشئ الخادم نسخة يكون فيها صوت المغني مخفّضًا. لا يُكتب أي شيء بجانب موسيقاك."
 }

@@ -342,9 +342,11 @@ impl ItemsApi for App {
     }
 
     async fn save_progress(&self, caller: Caller, item_id: String, body: ProgressInput) -> Outcome<()> {
-        let viewer = caller.viewer()?;
+        let (viewer, item) = (caller.viewer()?, number(&item_id)?);
         let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched };
-        self.library.save_progress(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
+        let what = wms_notify::Played::Item(item);
+        self.player_did(wms_notify::Heard::Goes { session: viewer.session, what, paused: body.paused });
+        self.library.save_progress(viewer, item, input).await.map_err(library_problem)?;
         // Counted as watching, and never refused: where they got to is kept when their time is up.
         self.core.still_watching(viewer).await;
         self.core.tell(Change::Progress { account: viewer.account.id });

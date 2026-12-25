@@ -3,14 +3,14 @@
 // Away from home: reaching the server with nothing set up on the router. Off until the owner turns
 // it on, after reading who is contacted. Adults connect devices and see their own; administrators set it up.
 import { useEffect, useState, type FormEvent } from 'react'
-import { date, t, tn } from '../../../i18n'
+import { date, t } from '../../../i18n'
 import { QrCode } from '../../../components/QrCode'
 import { Button } from '../../../ui/Button'
 import { Field, Input, Select, Switch, Textarea } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  createP2pInvite, getP2p, getP2pSettings, joinP2p, listAccounts, listP2pAttempts, listP2pDevices,
+  createP2pInvite, getP2p, getP2pSettings, joinP2p, listAccounts, listP2pDevices,
   removeP2pDevice, rotateP2p, updateP2pSettings,
   type P2pDevice, type P2pInvite, type P2pLayers, type P2pSettingsChange, type P2pSettingsView,
 } from '../../api/client.generated'
@@ -19,7 +19,7 @@ import { useMe, useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { Off, Standing } from './AwayFromHome'
-import { FileDialog, FileRules, InvitationList, useInvitations, Waiting, type Invitations } from './Invitations'
+import { FileDialog, FileRules, InvitationList, useInvitations, Waiting } from './Invitations'
 import { countIn, needsPassword } from './model'
 import { CopyLine, OwnerDialog, type OwnerAsk } from './parts'
 import './network.css'
@@ -44,7 +44,7 @@ function Everyone() {
     <>
       {!value.enabled && <Section><p className="set-prose">{t('This server can only be used at home. An administrator can change that.')}</p></Section>}
       {value.enabled && me.role === 'adult' && <AdultWays />}
-      <Devices />
+      <Devices off={!value.enabled} />
     </>
   )
 }
@@ -65,36 +65,33 @@ function Owner() {
       return true
     } catch (e) { toast(why(e), { tone: 'danger' }); return false } finally { setBusy(false) }
   }
-  if (!view.settings.enabled) return <><Off view={view} save={save} busy={busy} /><Devices /></>
+  const turnOff = async () => {
+    if (await ask({ title: t('Turn this off?'), body: t('Devices away from home are cut off. At home nothing changes.'), confirm: t('Turn off'), danger: true })) await save({ enabled: false }, t('It’s off'))
+  }
+  if (!view.settings.enabled) return <><Off view={view} save={save} busy={busy} reload={reload} /><Devices off /></>
   return (
     <>
       <Waiting list={list} />
-      <Standing view={view} save={save} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} turnOff={async () => {
-        if (await ask({ title: t('Turn this off?'), body: t('Devices away from home are cut off. At home nothing changes.'), confirm: t('Turn off'), danger: true })) await save({ enabled: false }, t('It’s off'))
-      }} busy={busy}>
-        <Ways list={list} />
-        <Devices />
+      <Standing view={view} save={save} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} busy={busy} asked={!!list.value?.invitations.some((i) => i.waiting.length)} after={<><InvitationList list={list} /><Devices /></>}>
+        <Connect made={list.reload} />
       </Standing>
-      <Attempts />
       <details className="set-card away-more">
-        <summary>{t('More choices')}</summary>
+        <summary>{t('Advanced settings')}</summary>
         <Options view={view} save={save} busy={busy} />
         <FileRules files={view.settings.inviteFiles} asks={view.settings.inviteAsks} busy={busy} save={(c) => void save(c, t('Saved'))} />
         <OtherRelays view={view} save={save} busy={busy} />
         <Identity view={view} set={set} />
+        <Section title={t('Turn off Away from home')} desc={t('Devices away from home are cut off. At home nothing changes.')}>
+          <div className="app-pad"><Button busy={busy} onClick={() => void turnOff()}>{t('Turn off…')}</Button></div>
+        </Section>
       </details>
     </>
   )
 }
 
-// The ways to invite, and the invitations there are.
-function Ways({ list }: { list: Invitations }) {
-  return <><Connect made={list.reload} /><InvitationList list={list} /></>
-}
-
 function AdultWays() {
   const list = useInvitations()
-  return <><Waiting list={list} /><Ways list={list} /></>
+  return <><Waiting list={list} /><Connect made={list.reload} /><InvitationList list={list} /></>
 }
 
 // Show an invite for a device to scan, or type in the code a device with no camera shows.
@@ -165,18 +162,18 @@ function Connect({ made }: { made: () => void }) {
         <div className="app-actions"><Button type="submit" busy={busy}>{t('Connect it')}</Button></div>
       </form>
       {done && <p className="app-pad" role="status">{done}</p>}
-      {file && <FileDialog as={as} asName={others.find((a) => a.id === as)?.displayName || others.find((a) => a.id === as)?.name || me.displayName || me.name} close={() => { setFile(false); made() }} />}
+      {file && <FileDialog as={as} people={[{ value: '', label: mine }, ...others.map((a) => ({ value: a.id, label: a.displayName || a.name }))]} close={() => { setFile(false); made() }} />}
       {owner && <OwnerDialog ask={owner} close={() => setOwner(null)} />}
     </Section>
   )
 }
 
-const pathWord = (p: string) => p === 'local' ? t('at home') : p === 'direct' ? t('directly') : p === 'relayed' ? t('through a relay') : p
 // The whole of how a device is connected now; empty when there is no connection to speak of.
-const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p && p !== 'offline' ? t('Connected {how}', { how: pathWord(p) }) : ''
+const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p === 'local' ? t('Connected at home') : p === 'direct' ? t('Connected directly')
+  : p === 'relayed' ? t('Connected through a relay') : p && p !== 'offline' ? t('Connected') : ''
 const PAGE = 20
 
-function Devices() {
+function Devices({ off }: { off?: boolean }) {
   const { http } = useSession()
   const me = useMe()
   const all = me.role === 'admin'
@@ -185,14 +182,16 @@ function Devices() {
   const [going, setGoing] = useState<P2pDevice | null>(null)
   if (failed && !value) return <LoadFailed what={t('Devices')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
+  // Before anything is on, an empty list says nothing.
+  if (off && !value.devices.length) return null
   return (
-    <Section title={t('Devices that may connect')} actions={<Button size="sm" onClick={reload}>{t('Refresh')}</Button>}>
+    <Section title={off ? t('Devices that can connect when this is on') : t('Devices that may connect')} actions={<Button size="sm" onClick={reload}>{t('Refresh')}</Button>}>
       {!value.devices.length && <p className="set-prose">{t('No device is on the list.')}</p>}
       {value.devices.slice(0, shown).map((d) => (
         <Row key={d.id} label={d.account && !d.mine ? `${d.account}: ${d.name}` : d.name}
           desc={[
-            pathLine(d.path ?? '') || (d.connected ? t('Connected') : d.pending ? t('Not connected yet') : d.lastSeen ? t('Last used {time}', { time: date(d.lastSeen, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not connected')),
-            d.why, d.platform,
+            (!off && pathLine(d.path ?? '')) || (d.connected && !off ? t('Connected') : d.pending ? t('Not connected yet') : d.lastSeen ? t('Last used {time}', { time: date(d.lastSeen, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not connected')),
+            off ? '' : d.why, d.platform,
           ].filter(Boolean).join(' · ')}>
           <Button size="sm" onClick={() => setGoing(d)} aria-label={t('Remove {name}?', { name: d.name })}>{t('Remove')}</Button>
         </Row>
@@ -308,36 +307,5 @@ function Identity({ view, set }: { view: P2pSettingsView; set: (v: P2pSettingsVi
       </div>
       {owner && <OwnerDialog ask={owner} close={() => setOwner(null)} />}
     </Section>
-  )
-}
-
-function Attempts() {
-  const [open, setOpen] = useState(false)
-  return (
-    <Section title={t('Recent tries')} desc={t('Devices that tried to connect from away, and where each failed.')}>
-      {open ? <AttemptList /> : <div className="app-pad"><Button size="sm" onClick={() => setOpen(true)}>{t('Show recent tries')}</Button></div>}
-    </Section>
-  )
-}
-
-function AttemptList() {
-  const { http } = useSession()
-  const { value, failed, reload } = useReload(() => listP2pAttempts(http))
-  const [shown, setShown] = useState(PAGE)
-  if (failed && !value) return <LoadFailed what={t('Recent tries')} why={why(failed)} retry={reload} />
-  if (!value) return <Spinner />
-  return (
-    <>
-      {!value.attempts.length && <p className="set-prose">{t('No device has tried yet.')}</p>}
-      <ul className="app-pad net-list">
-        {value.attempts.slice(0, shown).map((a) => (
-          <li key={a.at + a.device + a.kind}>
-            <b>{a.name || a.short}</b><span className="net-pill">{a.ok ? t('Connected') : t('Failed')}</span>
-            <small>{[date(a.at, { dateStyle: 'medium', timeStyle: 'short' }), a.listed ? '' : t('Not on the list'), a.title, a.reason, a.count > 1 ? tn('One try', '{count} tries', a.count) : ''].filter(Boolean).join(' · ')}</small>
-          </li>
-        ))}
-      </ul>
-      {value.attempts.length > shown && <div className="app-pad"><Button size="sm" onClick={() => setShown(shown + PAGE)}>{t('Show more')}</Button></div>}
-    </>
   )
 }

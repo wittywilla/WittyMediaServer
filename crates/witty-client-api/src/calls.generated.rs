@@ -1093,6 +1093,26 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "history"])?, None::<&()>).await
     }
 
+    /// The address in the house that is called when playing starts, pauses, goes on and stops. The secret is never sent back.
+    pub async fn get_home_automation(&self) -> Result<HomeAutomation, Error> {
+        self.send(Method::GET, path(&["home-automation"])?, None::<&()>).await
+    }
+
+    /// Set it up, or turn it on or off. 400 says what to change.
+    pub async fn save_home_automation(&self, body: &HomeAutomationSave) -> Result<HomeAutomation, Error> {
+        self.send(Method::PUT, path(&["home-automation"])?, Some(body)).await
+    }
+
+    /// Turn it off and forget the address and the secret.
+    pub async fn forget_home_automation(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["home-automation"])?, None::<&()>).await
+    }
+
+    /// Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason.
+    pub async fn test_home_automation(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["home-automation", "test"])?, None::<&()>).await
+    }
+
     /// Titles, filtered and sorted by the server.
     pub async fn list_items(&self, query: &ListItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
@@ -1115,7 +1135,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
     }
 
-    /// Keep where this account got to. Send it every 10 seconds and when stopping.
+    /// Keep where this account got to. Send it every 10 seconds, when it is paused or goes on, and when stopping.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
     }

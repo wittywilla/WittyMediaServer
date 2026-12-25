@@ -80,7 +80,13 @@ export function RemoteSettingsPage() {
 
 const levelWord = (level: string) => level === 'good' ? t('Working') : level === 'fault' ? t('Problem') : t('Not confirmed yet')
 const stateWord = (state: string) => state === 'ok' ? t('Working') : state === 'problem' || state === 'fail' ? t('Problem') : state === 'warn' ? t('Check this') : t('Not confirmed yet')
-const placeWord = (place: string) => place === 'machine' ? t('on this computer') : place === 'home' ? t('on your home network') : place === 'vpn' ? t('through your VPN') : t('from the internet')
+const connectedFrom = (place: string, address: string) => place === 'machine' ? t('You are connected on this computer, from {address}.', { address })
+  : place === 'home' ? t('You are connected on your home network, from {address}.', { address })
+    : place === 'vpn' ? t('You are connected through your VPN, from {address}.', { address }) : t('You are connected from the internet, from {address}.', { address })
+const visitFrom = (place: string) => place === 'machine' ? t('The visit came from this computer, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
+  : place === 'home' ? t('The visit came from your home network, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
+    : place === 'vpn' ? t('The visit came through your VPN, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
+      : t('The visit came from the internet, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
 
 function Standing({ view }: { view: RemoteView }) {
   const s = view.standing
@@ -110,7 +116,7 @@ function Standing({ view }: { view: RemoteView }) {
           </li>
         ))}
       </ul>
-      <p className="app-pad muted">{t('You are connected {where}, from {address}.', { where: placeWord(view.you.place), address: view.you.ip })}</p>
+      <p className="app-pad muted">{connectedFrom(view.you.place, view.you.ip)}</p>
     </Section>
   )
 }
@@ -394,7 +400,7 @@ function ConnectionTest({ view, reload }: { view: RemoteView; reload: () => void
   const hit = test?.hit
   let result: ReactNode = t('Waiting for the visit…')
   if (hit && proves(hit)) result = <b>{t('It works: a device outside your home reached this server.')}</b>
-  else if (hit) result = t('The visit came {where}, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.', { where: placeWord(hit.place) })
+  else if (hit) result = visitFrom(hit.place)
   return (
     <Section title={t('Connection test')}>
       <Row label={t('Checklist from inside')} desc={t('Looks at the outside address, the domain name, the HTTPS port and whether the address answers.')}>

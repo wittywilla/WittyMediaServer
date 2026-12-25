@@ -26,7 +26,7 @@ export const metadataSections: SectionSpec[] = [
       { id: 'metadata-tmdb-key', name: 'tmdbKey', kind: 'secret', title: () => t('TMDB key'), note: (s) => s.filmPosterNote, desc: () => t('Posters, plots and ratings for movies and TV. This product uses the TMDB API but is not endorsed or certified by TMDB.'), extra: (get) => <KeyTest provider="tmdb" apiKey={get('metadata-tmdb-key')} /> },
       { id: 'metadata-tvdb-key', name: 'tvdbKey', kind: 'secret', title: () => t('TheTVDB key'), desc: () => t('Detailed TV episode information. Metadata provided by TheTVDB.'), extra: (get) => <KeyTest provider="tvdb" apiKey={get('metadata-tvdb-key')} pin={get('metadata-tvdb-pin')} /> },
       { id: 'metadata-tvdb-pin', name: 'tvdbPin', kind: 'secret', maxLength: 128, title: () => t('TheTVDB PIN'), desc: () => t('Only if your key came with one.') },
-      { id: 'metadata-guide-key', name: 'guideKey', kind: 'secret', title: () => t('Program guide key'), desc: () => t('For TV listings from a guide service that needs one.') },
+      { id: 'metadata-guide-key', name: 'guideKey', kind: 'secret', title: () => t('TV guide key'), desc: () => t('For TV listings from a guide service that needs one.') },
     ],
   },
   {

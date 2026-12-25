@@ -12,12 +12,12 @@ use wms_words::{Words, isolate};
 use super::*;
 use crate::{App, Caller};
 
-fn service(app: &App) -> Result<&notify::Service, Problem> {
+pub(super) fn service(app: &App) -> Result<&notify::Service, Problem> {
     app.notify.as_ref().ok_or_else(|| unavailable("Notifications aren't available on this server."))
 }
 
 /// An error from the rules, as the contract says it.
-fn fail(error: notify::Error) -> Problem {
+pub(super) fn fail(error: notify::Error) -> Problem {
     let words = error.to_string();
     match error {
         notify::Error::BadChannel(_) => {

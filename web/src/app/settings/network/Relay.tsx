@@ -20,10 +20,11 @@ import { useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { fileSizeText } from '../../../sizeText'
-import { State } from './AwayFromHome'
+import { State, TurnOn } from './AwayFromHome'
 import { choicesWith, relaySays, speedWord } from './relayModel'
 import { CopyLine, saveBytes } from './parts'
 import './network.css'
+import { linked } from '../../../ui/linked'
 
 type Shown = { id: string; name: string; code: string }
 
@@ -36,6 +37,7 @@ export function RelayPage() {
   const relay = useReload(() => getP2pRelay(http))
   const settings = useReload(() => getP2pSettings(http))
   const [busy, setBusy] = useState(false)
+  const [turning, setTurning] = useState(false)
   const [making, setMaking] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const again = useRef(relay.reload)
@@ -70,6 +72,7 @@ export function RelayPage() {
     })) return
     await save({ relayOn: on }, on ? t('The relay is on') : t('The relay is off'))
   }
+  const saved = async (change: P2pSettingsChange) => { let ok = true; await act(async () => { try { settings.set(await updateP2pSettings(http, change)) } catch (e) { ok = false; throw e } }, t('It’s on')); return ok }
   const says = relaySays(r, s.enabled)
   const live = r.on && s.enabled
   const made = (c: Shown) => { setMaking(false); setShown(c); relay.reload() }
@@ -80,12 +83,13 @@ export function RelayPage() {
       <State tone={says.tone} title={says.title} text={says.text}>
         {says.next === 'code' && <Button variant="primary" size="big" onClick={() => setMaking(true)}>{t('Make a code')}</Button>}
         {says.next === 'on' && <Button variant="primary" size="big" busy={busy} onClick={() => void turn(true)}>{t('Turn the relay on')}</Button>}
-        {says.next === 'away' && <Button variant="primary" size="big" onClick={() => void go(AWAY)}>{t('Open Away from home')}</Button>}
-        {says.next === 'port' && <Button size="big" onClick={() => void go(AWAY)}>{t('See what gets in from outside')}</Button>}
+        {says.next === 'away' && <Button variant="primary" size="big" onClick={() => setTurning(true)}>{t('Turn it on')}</Button>}
+        {says.next === 'port' && <Button size="big" onClick={() => void go(AWAY)}>{t('How to change that')}</Button>}
       </State>
 
+      <div className="away-cols" data-nav-beside>
+      <div>
       {r.codes.length > 0 && <Codes relay={r} make={() => setMaking(true)} show={setShown} reload={relay.reload} />}
-      {live && r.codes.length > 0 && <Now relay={r} />}
       {live && (r.reached === 'yes' || r.codes.length > 0) && (
         <Section title={t('What it may use')} desc={t('So that friends watching through your server don’t slow your own internet down.')}>
           <Row label={t('Most speed, for everyone together')}>
@@ -98,6 +102,9 @@ export function RelayPage() {
           </Row>
         </Section>
       )}
+      </div>
+      <div>
+      {live && r.codes.length > 0 && <Now relay={r} />}
       {r.happened.length > 0 && <Happened list={r.happened} />}
       {live && (
         <Section title={t('Running it')}>
@@ -109,6 +116,9 @@ export function RelayPage() {
           </Row>
         </Section>
       )}
+      </div>
+      </div>
+      {turning && settings.value && <TurnOn view={settings.value} save={saved} busy={busy} friends close={() => setTurning(false)} />}
       {making && <MakeCode close={() => setMaking(false)} made={made} />}
       {shown && <ShowCode {...shown} close={() => setShown(null)} />}
     </>
@@ -133,7 +143,7 @@ function Codes({ relay, make, show, reload }: { relay: P2pRelay; make: () => voi
   }
   return (
     <Section title={t('Relay codes')} desc={t('One for each friend, so you can take one back without touching the others.')}
-      actions={relay.reached === 'yes' && <Button size="sm" onClick={make}><IconPlus size={16} />{t('Make a code')}</Button>}>
+      actions={relay.reached === 'yes' && <Button size="sm" variant="primary" onClick={make}><IconPlus size={16} />{t('Make a code')}</Button>}>
       {relay.codes.map((c) => (
         <Row key={c.id} label={<bdi>{c.name}</bdi>} desc={[
           c.used >= c.most ? tn('Used by its server', 'Used by all {count} servers it was for', c.most) : c.used ? t('Used by {used} of {most} servers', { used: c.used, most: c.most }) : t('Not used yet'),
@@ -160,7 +170,7 @@ function Now({ relay }: { relay: P2pRelay }) {
         <Row key={g.id} label={<bdi>{g.name || t('A server without a name')}</bdi>} desc={[
           g.circuits ? tn('One device through it', '{count} devices through it', g.circuits) : t('Connected, and nobody is using it'),
           g.bytes ? fileSizeText(g.bytes) : '',
-          t('ID ends in {ending}', { ending: g.id.slice(-8) }),
+          g.name ? '' : t('ID ends in {ending}', { ending: g.id.slice(-8) }),
         ].filter(Boolean).join(' · ')} />
       ))}
     </Section>
@@ -168,9 +178,10 @@ function Now({ relay }: { relay: P2pRelay }) {
 }
 
 const FEW = 6
-const refusal = (why: string) => why === 'key' ? t('was turned away: its code was taken back, was already used, or never was one of yours')
-  : why === 'full' ? t('was turned away: the relay holds as many servers as it can')
-    : why === 'busy' ? t('was turned away: it asked too often') : t('was turned away: what it sent couldn’t be read')
+const happened = (refused: string) => !refused ? t('{name} was let in')
+  : refused === 'key' ? t('{name} was turned away: its code was taken back, was already used, or never was one of yours')
+    : refused === 'full' ? t('{name} was turned away: the relay holds as many servers as it can')
+      : refused === 'busy' ? t('{name} was turned away: it asked too often') : t('{name} was turned away: what it sent couldn’t be read')
 
 function Happened({ list }: { list: P2pRelayHappened[] }) {
   const [all, setAll] = useState(false)
@@ -179,8 +190,8 @@ function Happened({ list }: { list: P2pRelayHappened[] }) {
       <ul className="app-pad net-list away-log">
         {(all ? list : list.slice(0, FEW)).map((h, i) => (
           <li key={h.at + h.server + i}>
-            <span><bdi><b>{h.name || t('A server without a name')}</b></bdi> {h.refused ? refusal(h.refused) : t('was let in')}</span>
-            <small>{date(h.at, { dateStyle: 'medium', timeStyle: 'short' })} · {t('ID ends in {ending}', { ending: h.server.slice(-8) })}</small>
+            <span>{linked(happened(h.refused ?? ''), { name: <bdi><b>{h.name || t('A server without a name')}</b></bdi> })}</span>
+            <small>{date(h.at, { dateStyle: 'medium', timeStyle: 'short' })}{h.name ? '' : ' · ' + t('ID ends in {ending}', { ending: h.server.slice(-8) })}</small>
           </li>
         ))}
       </ul>
@@ -236,7 +247,7 @@ function ShowCode({ id, name, code, close }: Shown & { close: () => void }) {
           <p>{t('On your friend’s server: Settings, Away from home, Add a relay. Scan this there, or paste the code.')}</p>
           <div className="app-qr"><QrCode text={code} label={t('QR code of the relay code')} /></div>
           <CopyLine value={code} block />
-          <p className="muted">{t('Send it only to them: whoever has it can use your relay until you take it back.')}</p>
+          <p>{t('Send it only to them: whoever has it can use your relay until you take it back.')}</p>
         </>}
         <div className="inv-secret">
           <p>{file ? t('The file’s password. It is shown only now:') : t('Or save it as a file. A password is made for it.')}</p>

@@ -46,7 +46,7 @@ const label = (s: Step): string => {
     case 'details': return t('Posters and details')
     case 'logos': return t('Logos')
     case 'music': return t('Lyrics and karaoke')
-    case 'listings': return t('Streaming listings')
+    case 'listings': return t('Where to watch')
     case 'look': return t('Look')
     case 'network': return t('Network')
     case 'remote': return t('Away from home')
@@ -177,7 +177,7 @@ function Account({ back, next }: { back: () => void; next: () => void }) {
             </Field>
             <div className="su-where">
               <p>{t('You’re on a different device from the server, so it asks for a code to prove the server is yours.')}</p>
-              <p>{t('The server prints the code in its own window when it starts. If it runs without a window, look at what it wrote when it started: the log, or in Docker, its output.')}</p>
+              <p>{t('On the server’s computer, open setup-code.txt in the server’s data folder. In Docker: docker logs wittymediaserver')}</p>
             </div>
           </>
         )}
@@ -238,11 +238,8 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const start = (all: boolean) => { setAdvanced(all); keepAdvanced(all); show(all ? 'locale' : 'account') }
   // Back to a step that was done: never to the welcome or the account, which are over once there is an account.
   const before = at > 0 && beforeAccount(steps[at - 1].id) === beforeAccount(step.id) ? steps[at - 1] : undefined
-  const actions = (
-    <StepActions back={before && (() => go(before))}>
-      <Button variant="primary" size="big" onClick={next}>{t('Continue')}</Button>
-    </StepActions>
-  )
+  const row = (buttons: ReactNode) => <StepActions back={before && (() => go(before))}>{buttons}</StepActions>
+  const actions = row(<Button variant="primary" size="big" onClick={next}>{t('Continue')}</Button>)
   const head = (title: string, lead?: ReactNode) => <StepHead title={title} lead={lead} />
   const page = () => {
     if (step.module) return <ModuleStepPage key={step.id} module={step.module.module} step={step.module.step} label={step.label} run={facts.value?.moduleSteps.find((m) => m.module === step.module!.module && m.step === step.module!.step)?.run}
@@ -254,12 +251,12 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
       case 'storage': return <StorageStep head={head(t('Where your data is kept'), t('Your libraries’ details, accounts, settings and artwork. Your media stays where it is.'))} actions={actions} />
       case 'name': return <NameStep head={head(t('Name your server'), t('Everyone sees it at the top of every page, in every app.'))} actions={actions} />
       case 'people': return <PeopleStep advanced={advanced} head={head(t('Who will use it?'), t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.'))} actions={actions} />
-      case 'modules': return <ModulesStep advanced={advanced} head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} actions={actions} changed={facts.reload} />
-      case 'media': return <MediaStep advanced={advanced} head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} actions={actions} />
+      case 'modules': return <ModulesStep advanced={advanced} head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} row={row} next={next} changed={facts.reload} />
+      case 'media': return <MediaStep advanced={advanced} head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} row={row} next={next} />
       case 'details': return <DetailsStep head={head(t('Posters and details'), t('Where the server looks up what your files are.'))} actions={actions} />
       case 'logos': return <LogosStep head={head(t('Logos'))} actions={actions} />
       case 'music': return <MusicStep head={head(t('Lyrics and karaoke'), t('Lyrics beside your songs work already. These find the rest online.'))} actions={actions} />
-      case 'listings': return <ListingsStep head={head(t('Streaming listings'), t('See which of your own titles a streaming service lists. Off unless you turn it on, and nothing plays from those services.'))} actions={actions} />
+      case 'listings': return <ListingsStep head={head(t('Where to watch'), t('See which of your own titles a streaming service lists. Off unless you turn it on, and nothing plays from those services.'))} actions={actions} />
       case 'look': return <LookStep head={head(t('Choose a look'), t('This is what everyone gets until they choose for themselves.'))} actions={actions} />
       case 'network': return <NetworkStep head={head(t('Your home network'), t('How the other devices at home reach this server. It works as it is; change the port only if something else uses it.'))} actions={actions} />
       case 'remote': return <RemoteStep head={head(t('Away from home'))} actions={actions} />

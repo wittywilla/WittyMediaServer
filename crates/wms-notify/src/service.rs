@@ -11,7 +11,7 @@ use std::{
 
 use wms_db::Db;
 
-use crate::{Notifications, Push, Sender};
+use crate::{Home, Notifications, Push, Sender};
 
 /// Told of a profile and its version, each time something changes for it.
 type Heard = Arc<dyn Fn(i64, i64) + Send + Sync>;
@@ -23,6 +23,7 @@ pub struct Service {
     notes: Notifications,
     sender: Sender,
     push: Push,
+    home: Home,
     heard: Arc<OnceLock<Heard>>,
 }
 
@@ -44,6 +45,7 @@ impl Service {
         // The one push sends from tells nobody, or it would hold itself.
         let quiet = Notifications::new(notes.db.clone());
         let push = Push::new(quiet);
+        let home = Home::new(notes.db.clone());
         let heard: Arc<OnceLock<Heard>> = Arc::default();
         let (queue, devices, hears) = (sender.clone(), push.clone(), Arc::clone(&heard));
         notes.set_out(move |told| {
@@ -55,7 +57,7 @@ impl Service {
             }
             devices.enqueue(told);
         });
-        Service { notes, sender, push, heard }
+        Service { notes, sender, push, home, heard }
     }
 
     /// The profiles' side: the bell and the choices.
@@ -73,6 +75,11 @@ impl Service {
         &self.push
     }
 
+    /// Home automation: the calls to a hub in the house.
+    pub fn home(&self) -> &Home {
+        &self.home
+    }
+
     /// Sets who hears that a profile's notifications changed, for its devices that are awake. The first one stays.
     pub fn on_change(&self, heard: impl Fn(i64, i64) + Send + Sync + 'static) {
         let _ = self.heard.set(Arc::new(heard));
@@ -83,7 +90,7 @@ impl Service {
     pub async fn run(&self, stop: impl Future<Output = ()>) {
         tokio::select! {
             () = stop => {}
-            _ = async { tokio::join!(self.sender.run(std::future::pending()), self.push.run(), self.keep_time()) } => {}
+            _ = async { tokio::join!(self.sender.run(std::future::pending()), self.push.run(), self.home.run(), self.keep_time()) } => {}
         }
     }
 

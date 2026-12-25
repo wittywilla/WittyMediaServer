@@ -6,10 +6,8 @@
   "At the end": "في النهاية",
   "Away from home: {limit}": "خارج المنزل: {limit}",
   "Choose": "اختيار",
-  "Each account’s own limit is set under": "يُحدَّد حد كل حساب من خلال",
   "Edit “{name}”": "تعديل «{name}»",
   "Look up anime on AniList": "ابحث عن أنمي في AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "تبقى الوحدات التي لا تعمل مع هذا الإصدار من الخادم متوقفة حتى تحدّثها أو تزيلها.",
   "No key needed.": "لا يلزم مفتاح.",
   "Playing on this device": "يُشغَّل على هذا الجهاز",
   "Shown on": "يُعرض على",
@@ -36,12 +34,5 @@
     "few": "تُرك {n} أسطر خارج الكتابة لأن القرص كان شبه ممتلئ.",
     "many": "تُرك {n} سطرًا خارج الكتابة لأن القرص كان شبه ممتلئ.",
     "other": "تُرك {n} سطر خارج الكتابة لأن القرص كان شبه ممتلئ."
-  },
-  "{n} modules need your choice": {
-    "one": "وحدة واحدة تحتاج إلى اختيارك",
-    "two": "وحدتان تحتاجان إلى اختيارك",
-    "few": "{n} وحدات تحتاج إلى اختيارك",
-    "many": "{n} وحدة تحتاج إلى اختيارك",
-    "other": "{n} وحدة تحتاج إلى اختيارك"
   }
 }

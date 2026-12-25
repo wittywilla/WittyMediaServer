@@ -22,7 +22,7 @@ import { useTitle } from '../ui/a11y'
 import { Brand, BrandMark, NotFound, Spinner } from '../ui/parts'
 import { ProfilePicture, shownName } from '../profiles'
 import { roleName } from '../roles'
-import { why } from '../words'
+import { menuWords, why } from '../words'
 import { leaveTvMode } from '../../tvmode/mode'
 import type { SearchEntry } from './form/search'
 import { extraModuleRows, MODULE_ROWS, moduleAddress, offFor, redirect, type ModuleHere } from './places'
@@ -71,7 +71,7 @@ type MenuPart = { id: string; title: string; rows: MenuLine[] }
 
 function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
   const parts: MenuPart[] = menuFor(facts, (row) => where(row, me, here)).map(({ group, rows }) => ({
-    id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: tx(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
+    id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: menuWords(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
   }))
   // Pages the menu has no row for join the group they name, after its rows. One the server's menu has a row for is there.
   for (const p of PAGES) {
@@ -294,7 +294,7 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
               <div className="sm-rows">{found.map((f) => <RowLink key={f.line.id} r={f.line} on={false} picked={() => setQuery('')} />)}</div>
             </section>
           </div>
-        ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })} <Link to={`/help?q=${encodeURIComponent(query.trim())}`}>{t('Search Help')}</Link></p>
+        ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })} <Link to={`/help?q=${encodeURIComponent(query.trim())}`}>{t('Search help')}</Link></p>
       ) : <Rows menu={menu} variant={variant} />}
     </>
   )

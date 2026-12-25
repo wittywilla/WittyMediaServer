@@ -6,10 +6,8 @@
   "At the end": "Til slutt",
   "Away from home: {limit}": "Utenfor hjemmet: {limit}",
   "Choose": "Velg",
-  "Each account’s own limit is set under": "Hver kontos egen grense settes under",
   "Edit “{name}”": "Rediger «{name}»",
   "Look up anime on AniList": "Søk etter anime på AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Moduler som ikke kjører på denne serverversjonen, forblir av til du oppdaterer eller fjerner dem.",
   "No key needed.": "Ingen nøkkel nødvendig.",
   "Playing on this device": "Spilles av på denne enheten",
   "Shown on": "Vis på",
@@ -30,9 +28,5 @@
   "{n} lines were left out because the disk was nearly full.": {
     "one": "{n} linje ble utelatt fordi disken nesten var full.",
     "other": "{n} linjer ble utelatt fordi disken nesten var full."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} modul trenger ditt valg",
-    "other": "{n} moduler trenger ditt valg"
   }
 }

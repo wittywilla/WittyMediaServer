@@ -638,6 +638,10 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "module_settings") {
         c.execute("DELETE FROM module_settings WHERE secret = 1", [])?;
     }
+    // The hub in the house: its address and secret are as good as a password.
+    if tables.iter().any(|t| t == "notify_home") {
+        c.execute("DELETE FROM notify_home", [])?;
+    }
     // A webhook's address is often its password (the token is in the path), and its secret signs for this server. The
     // email address stays: it is only where the notes go.
     if tables.iter().any(|t| t == "notify_channels") {
@@ -653,9 +657,13 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "convert_manager") {
         c.execute("UPDATE convert_manager SET api_key = ''", [])?;
     }
+    // The relays' codes hold the keys that let this server in to them.
+    if tables.iter().any(|t| t == "p2p_settings") {
+        c.execute("UPDATE p2p_settings SET own_relays = '[]'", [])?;
+    }
     // Without a password nothing that lets someone in is kept: links, whose rows go first as they point at them, and
     // the identity. The key other devices know this server by would let its holder stand in for it.
-    for table in ["share_link_items", "share_links", "p2p_identity"] {
+    for table in ["share_link_items", "share_links", "p2p_relay_servers", "p2p_relay_codes", "p2p_identity"] {
         if tables.iter().any(|t| t == table) {
             c.execute_batch(&format!("DELETE FROM {table}"))?;
         }

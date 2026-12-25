@@ -42,6 +42,7 @@ export const GROUPS: GuideGroup[] = [
     { file: 'PLAYING', title: tk('Watching and listening'), about: tk('The player, its shortcuts, subtitles and TV remotes.') },
     { file: 'SYNCPLAY', title: tk('Watch parties'), about: tk('Watching together, in step, from different places.') },
     { file: 'SETTINGS', title: tk('Settings tour'), about: tk('Where to change what, page by page.') },
+    { file: 'HOME-AUTOMATION', title: tk('Home automation'), about: tk('Lights and more that follow what is playing, through a hub in your house.') },
     { file: 'PAGES', title: tk('Pages and the menu'), about: tk('Customize a page for yourself, and change Home, the libraries and the menu for everyone.') },
     { file: 'TROUBLESHOOTING', title: tk('Troubleshooting'), about: tk('Something’s wrong: find it by what you’re seeing.') },
   ] },
@@ -69,8 +70,8 @@ export const GROUPS: GuideGroup[] = [
     { file: 'METADATA-FOLDER', title: tk('The metadata folder'), about: tk('What’s in it, and what’s safe to change by hand.') },
   ] },
   { title: tk('Converting video'), guides: [
-    { file: 'TRANSCODING', title: tk('Live transcoding'), about: tk('Converting while someone watches: quality and hardware.') },
-    { file: 'LIBRARY-TRANSCODING', title: tk('Library transcoding'), about: tk('Converting your files ahead of time, with what can go wrong.') },
+    { file: 'TRANSCODING', title: tk('Converting while you watch'), about: tk('Converting while someone watches: quality and hardware.') },
+    { file: 'LIBRARY-TRANSCODING', title: tk('Converting your library'), about: tk('Converting your files ahead of time, with what can go wrong.') },
     { file: 'TDARR', title: tk('Using Tdarr'), about: tk('Connecting your own Tdarr server, and what it can and can’t do here.') },
   ] },
   { title: tk('Looking after the server'), guides: [
@@ -163,6 +164,8 @@ export const settingsPages: Record<string, string> = {
   'Game PCs': 'couch',
   'Live transcoding': 'transcoding',
   'Library transcoding': 'library-transcoding',
+  'Converting while you watch': 'transcoding',
+  'Converting your library': 'library-transcoding',
   Network: 'network',
   'Data folder': 'data-folder',
   'Remote access': 'remote',

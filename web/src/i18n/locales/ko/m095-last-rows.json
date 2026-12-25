@@ -6,10 +6,8 @@
   "At the end": "끝에",
   "Away from home: {limit}": "외부에서: {limit}",
   "Choose": "선택",
-  "Each account’s own limit is set under": "각 계정의 고유 한도는 다음에서 설정합니다",
   "Edit “{name}”": "“{name}” 편집",
   "Look up anime on AniList": "AniList에서 애니 검색",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "이 서버 버전에서 작동하지 않는 모듈은 업데이트하거나 제거할 때까지 꺼진 상태로 유지됩니다.",
   "No key needed.": "키가 필요하지 않습니다.",
   "Playing on this device": "이 기기에서 재생 중",
   "Shown on": "표시 대상",
@@ -28,8 +26,5 @@
   },
   "{n} lines were left out because the disk was nearly full.": {
     "other": "디스크가 거의 가득 차서 {n}줄이 제외되었습니다."
-  },
-  "{n} modules need your choice": {
-    "other": "모듈 {n}개가 선택을 기다리고 있습니다"
   }
 }

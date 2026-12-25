@@ -283,3 +283,8 @@
   .pb-fill, .pb-knob { background: Highlight; }
   .pb-vol { appearance: auto; }
 }
+
+/* Choices under the picker's tiles, such as how subtitles look. */
+.pb-picker-look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-block-start: var(--sp-3); }
+.pb-picker-look > span { flex-basis: 100%; text-align: center; font-weight: 600; }
+.pb-picker-look .pb-chip { min-block-size: 44px; }

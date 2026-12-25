@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Select, Switch } from '../../ui/Field'
@@ -10,19 +10,31 @@ import { changeSettings, deleteLibrary, getSettings, listLibraries, type Library
 import { useReload } from '../forms'
 import { Folders, LibraryForm } from '../libraries'
 import { kindName } from '../roles'
-import { addLibrary } from '../scans'
+import { addLibrary, Scan } from '../scans'
 import { useSession } from '../session'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import type { StepProps } from './more'
 
 /** The libraries, and how what is found is kept. */
-export function MediaStep({ head, actions, advanced }: StepProps & { advanced: boolean }) {
+export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'> & { row: (buttons: ReactNode) => ReactNode; next: () => void; advanced: boolean }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => listLibraries(http))
   const settings = useReload(() => getSettings(http))
   const [adding, setAdding] = useState(false)
   const libraries = value?.libraries
+  // A form filled in but not added is added by Continue, which stays here when that can't be done.
+  const saveForm = useRef<(() => Promise<boolean>) | null>(null)
+  const [filled, setFilled] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const formShown = !!libraries && (adding || libraries.length === 0)
+  const onContinue = async () => {
+    if (!formShown || !filled) { next(); return }
+    setSaving(true)
+    const saved = await saveForm.current?.()
+    setSaving(false)
+    if (saved) next()
+  }
 
   const remove = async (library: Library) => {
     if (!await ask({ title: t('Remove {name}?', { name: library.name }), body: t('Its files stay where they are.'), confirm: t('Remove'), danger: true })) return
@@ -44,15 +56,15 @@ export function MediaStep({ head, actions, advanced }: StepProps & { advanced: b
                   {libraries.map((l) => (
                     <li key={l.id}>
                       <div><b>{l.name}</b> {l.name !== kindName(l.kind) && <span className="muted">{kindName(l.kind)}</span>}<Folders library={l} /></div>
+                      <div className="app-setup-scan"><Scan library={l} /></div>
                       <Button size="sm" onClick={() => void remove(l)} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
                     </li>
                   ))}
                 </ul>
-                <p className="muted" role="status">{t('Scanning has started. It goes on while you finish.')}</p>
               </>
             )}
             {adding || libraries.length === 0
-              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload() }} />
+              ? <LibraryForm saveRef={saveForm} onFilled={setFilled} onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload() }} />
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}
@@ -67,7 +79,7 @@ export function MediaStep({ head, actions, advanced }: StepProps & { advanced: b
           </Row>}
         </Section>
       )}
-      {actions}
+      {row(<Button variant="primary" size="big" busy={saving} onClick={() => void onContinue()}>{formShown && filled ? t('Add this library and continue') : t('Continue')}</Button>)}
     </section>
   )
 }

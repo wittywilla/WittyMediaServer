@@ -10,6 +10,7 @@ import '../ui/ui.css'
 import './connect.css'
 import { setLanguage, startingLanguage, t } from '../i18n'
 import { setElsewhere } from '../elsewhere'
+import { deviceName } from '../app/device'
 import { carry } from './bridge'
 import { forget, forgetEverything, remembered, type Kept } from './keep'
 import { workerUrl } from './trusted'
@@ -31,12 +32,10 @@ const why = (e: unknown) => {
   return t('Your server didn’t answer. Check that it is on, and that the file is a new one.')
 }
 
-const deviceName = () => {
-  const ua = navigator.userAgent
-  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : t('A browser')
-  const system = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''
-  return system ? t('{browser} on {system}', { browser, system }) : browser
-}
+// iPhones and iPads grey out a file of a kind they don't know, so there every file can be chosen.
+// An iPad's browser says it is a Mac, which has no touch screen.
+const touchedApple = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+const thisBrowser = () => deviceName(touchedApple ? navigator.userAgent.replace('Macintosh', 'iPad') : navigator.userAgent, 60)
 
 // Each server's settings in this browser are its own: all servers share this page's address.
 function apartFor(server: string) {
@@ -124,7 +123,7 @@ function Connect({ root }: { root: Root }) {
         <p className="cn-brand"><img src="/icon.svg" alt="" width="40" height="40" /><span>Witty<b>Media</b>Server</span></p>
         <h1>{t('Connect to your server')}</h1>
         <p className="cn-promise">{t('Your file stays on this device. Nothing is uploaded to us.')}</p>
-        {!found && kept.length === 0 && <p className="muted">{t('Make the file on your server: Settings, Remote access, then “Connect a device”.')}</p>}
+        {!found && kept.length === 0 && <p className="muted">{t('Make the file on your server: Settings, Away from home, then “Make a file”.')}</p>}
 
         {kept.length > 0 && !found && (
           <ul className="cn-kept" aria-label={t('Remembered servers')}>
@@ -141,7 +140,7 @@ function Connect({ root }: { root: Root }) {
           <label className="cn-drop" data-over={over || undefined}>
             {file ? <span>{file.name}</span> : <span className="cn-drop-words">{t('Drop your server’s file here, or choose it')}</span>}
             <span className="btn primary cn-choose" aria-hidden="true">{t('Choose your server’s file')}</span>
-            <input type="file" className="sr-only" accept=".wittyrelay" disabled={!!busy} aria-label={t('Choose your server’s file')} onChange={(e) => void choose(e.target.files?.[0])} />
+            <input type="file" className="sr-only" accept={touchedApple ? undefined : '.wittyrelay'} disabled={!!busy} aria-label={t('Choose your server’s file')} onChange={(e) => void choose(e.target.files?.[0])} />
           </label>
         )}
 
@@ -160,7 +159,7 @@ function Connect({ root }: { root: Root }) {
             <label className="cn-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t('Remember this device')}</label>
             {remember && <p className="muted">{t('Leave this off on a computer that others use.')}</p>}
             <div className="cn-row">
-              <button type="button" className="btn primary" disabled={!!busy || !found.invite} onClick={() => void go(async () => { const link = await Link.enrolled(found, deviceName()); link.remember = remember; return link })}>{t('Connect')}</button>
+              <button type="button" className="btn primary" disabled={!!busy || !found.invite} onClick={() => void go(async () => { const link = await Link.enrolled(found, thisBrowser()); link.remember = remember; return link })}>{t('Connect')}</button>
               <button type="button" className="btn" disabled={!!busy} onClick={() => { setFound(null); setFile(null) }}>{t('Another file')}</button>
             </div>
           </div>

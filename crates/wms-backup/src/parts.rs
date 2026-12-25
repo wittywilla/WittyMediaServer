@@ -173,8 +173,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // server still know it after a restore, as its one identity does. The key is only in a backup with a password.
     ("p2p_settings", SETTINGS),
     ("p2p_identity", SETTINGS),
+    // The codes that let friends' servers in through this one's relay, and the servers that came in with them. They name
+    // this server by its key, so they come back with it or not at all.
+    ("p2p_relay_codes", SETTINGS),
+    ("p2p_relay_servers", SETTINGS),
     // The devices allowed to connect privately: each belongs to an account, as sign-in devices do.
     ("p2p_devices", USERS),
+    // The devices an administrator shut out: a restore must not let them back in.
+    ("p2p_removed", USERS),
     // Which notifications each person turned off.
     ("notify_muted", USERS),
     // Their quiet hours, and what a locked screen shows.
@@ -286,6 +292,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_person_settings", USERS),
     ("module_person_store", USERS),
     ("log_settings", SETTINGS),
+    // The hub in the house. Without a password it is left out, as a webhook is.
+    ("notify_home", SETTINGS),
     // Lyrics an admin typed or chose, the timing set for everyone, and each person's own.
     ("lyrics_overrides", LYRICS),
     ("lyrics_shared_offsets", LIBRARY),
@@ -357,6 +365,10 @@ pub const NEVER_TABLES: &[&str] = &[
     // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
     "p2p_invites",
     "p2p_joins",
+    // Who came with each invitation: they go with the invitations.
+    "p2p_arrivals",
+    // The signed list of relays for everybody: asked for again.
+    "p2p_public_relays",
     "module_last_run",
     // Said again by every module that starts. Restoring an older list would forget switches a child's profile has off.
     "module_switches_known",

@@ -15,7 +15,7 @@ use witty_client_api::Validate;
 use witty_client_api::types::*;
 use witty_screens::{Action, Answer, Node};
 use wms_api::Problem;
-use wms_api::server::{AccountsApi, ItemsApi, MeApi, NotificationsApi, P2pApi, SettingsApi};
+use wms_api::server::{AccountsApi, HistoryApi, ItemsApi, MeApi, NotificationsApi, P2pApi, SettingsApi};
 use wms_words::{counted, isolate};
 
 use super::admin::{Form, answer_or_problem, body, done, id_of, noted, put, said};

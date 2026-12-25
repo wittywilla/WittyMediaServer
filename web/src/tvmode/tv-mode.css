@@ -109,9 +109,13 @@ html.tv-mode .screen-way nav { font-size: var(--tvm-caption); gap: calc(var(--tv
 /* A library's grid says which library it is (PageView keeps that title in sight on a television): in the TV's size. */
 html.tv-mode .sdui > .sdui-page-title, html.tv-mode .sdui > .sdui-title-row > .sdui-page-title { font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); }
 html.tv-mode .br-tools > h1 { font-size: var(--tvm-pagetitle); }
-/* Home: the spotlight leaves room for the first row's heading and pictures above the key hints (the bar cut the row's
-   pictures in half): never taller than the screen less the menu, the hints and 460 for the row. */
-html.tv-mode .sdui.kind-home > .hero.sdui-hero { max-block-size: max(calc(var(--tvu) * 330), calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - var(--tvu) * 460)); }
+/* Home: the spotlight is a third of the screen, and the first row under it is low enough for its pictures and their names
+   to stand above the key hints. */
+html.tv-mode .sdui.kind-home > .hero.sdui-hero { block-size: calc(var(--tvu) * 336); }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero h1 { font-size: calc(var(--tvu) * 60); }
+html.tv-mode .sdui.sdui.kind-home { row-gap: calc(var(--tvu) * 32); }
+html.tv-mode .sdui.kind-home > :is(.hero, .sdui-carousel) + .sdui-shelf { --card-w: calc(var(--tvu) * 360) !important; --card-wide-w: calc(var(--tvu) * 360) !important; /* the page writes its cards' width inline */ }
+html.tv-mode .sdui-head-buttons { flex: none; margin-inline-start: auto; }
 
 /* ---- Home: the hero and the rows */
 html.tv-mode .hero { height: calc(var(--tvu) * 620);
@@ -120,8 +124,8 @@ html.tv-mode .hero { height: calc(var(--tvu) * 620);
 html.tv-mode .sdui > .hero { margin-top: 0; margin-bottom: 0; }
 html.tv-mode .hero .info { inset-inline-start: var(--tvm-gutter); bottom: calc(var(--tvu) * 56); width: min(50vw, calc(100% - 2 * var(--tvm-gutter))); }
 /* On Home the picture is lower: its words are wider and nearer its foot, so the title keeps clear of the bar. */
-html.tv-mode .sdui.kind-home > .hero.sdui-hero > .info { bottom: calc(var(--tvu) * 28); width: min(58vw, calc(100% - 2 * var(--tvm-gutter))); }
-html.tv-mode .sdui.kind-home > .hero.sdui-hero > .dots { bottom: calc(var(--tvu) * 28); }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero > .info { bottom: calc(var(--tvu) * 20); width: min(58vw, calc(100% - 2 * var(--tvm-gutter))); }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero > .dots { bottom: calc(var(--tvu) * 20); }
 /* A long title wraps, to three lines at most, and is never cut off mid-word. */
 html.tv-mode .hero h1 { font-size: var(--tvm-display); font-weight: 700; line-height: 1.12; margin: 0 0 calc(var(--tvu) * 12); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; text-wrap: balance; }
 html.tv-mode .hero .meta { font-size: var(--tvm-secondary); color: var(--fg-2); margin-bottom: calc(var(--tvu) * 12); }
@@ -327,6 +331,13 @@ html.tv-mode .app-framed:not([data-r-dock]):not(:has(.sdui-guide[data-whole], .s
 html.tv-mode .app:not([data-r-dock]) .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky::before { content: ''; position: absolute; inset-inline: 0; inset-block-end: 100%; block-size: calc(var(--tvu) * 60); pointer-events: none; background: linear-gradient(0deg, var(--bg), transparent); }
 /* A title's words end above that room: its picture is lower. */
 html.tv-mode .sdui.kind-detail .detail-hero:not(.bare) { height: calc(var(--tvu) * 430); min-height: 0; }
+
+/* Three looks have less room for the words (they start under the picture in two, and the menu is two rows in one): a lower
+   picture and three lines of the story, so that it and More are whole on the first screen. */
+html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"]) .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) .detail-hero:not(.bare) { height: calc(var(--tvu) * 280); }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) .detail-hero:not(.bare) { height: calc(var(--tvu) * 320); }
+html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"], [data-experience="crossbar"]) .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) .overview { -webkit-line-clamp: 3 !important; /* the page writes its line count inline */ }
+html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"], [data-experience="crossbar"]) .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) :is(.sdui-detail-resume, .sdui-detail-actions, .sdui-overview) { margin-block-start: calc(var(--tvu) * 10); }
 
 /* ---- a show: its facts in a column of 560 at the end, and the season's episodes in one row under Play, so both are on
    the first screen. */

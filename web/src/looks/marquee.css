@@ -46,3 +46,7 @@ html.tv-mode .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .su
    page-title size: the carousel leads. */
 .app[data-experience="marquee"] .sdui.kind-home > h1.sdui-text.role-pageTitle { font-size: var(--role-heading-size); }
 .app[data-experience="marquee"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }
+/* A television: the sign is a third of the screen, so the row under it is whole with its names. */
+html.tv-mode .app[data-experience="marquee"] .sdui.kind-home > .sdui-carousel { --card-w: calc(var(--tvu) * 310) !important; --card-wide-w: calc(var(--tvu) * 310) !important; /* the page writes its cards' width inline */ }
+html.tv-mode .app[data-experience="marquee"] .sdui.kind-home > .sdui-carousel .row { padding-block: calc(var(--tvu) * 20) 0; }
+html.tv-mode .app[data-experience="marquee"] .sdui.sdui.kind-home > .sdui-carousel + .sdui-shelf { --card-w: calc(var(--tvu) * 320) !important; --card-wide-w: calc(var(--tvu) * 320) !important; }

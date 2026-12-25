@@ -22068,7 +22068,7 @@ impl Validate for P2pInvite {
     }
 }
 
-/// link is a QR code or a link, code is one a device showed, file is a .wittyrelay file.
+/// link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum P2pWay {
     /// `link`
@@ -22080,6 +22080,9 @@ pub enum P2pWay {
     /// `file`
     #[serde(rename = "file")]
     File,
+    /// `tv`
+    #[serde(rename = "tv")]
+    Tv,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -22092,6 +22095,7 @@ impl P2pWay {
             Self::Link => "link",
             Self::Code => "code",
             Self::File => "file",
+            Self::Tv => "tv",
             Self::Unknown => "unknown",
         }
     }
@@ -22100,7 +22104,7 @@ impl P2pWay {
 impl Validate for P2pWay {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of link, code, file")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of link, code, file, tv")),
             _ => Ok(()),
         }
     }
@@ -22337,6 +22341,9 @@ pub struct P2pInvitationFileNew {
     /// `lock`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock: Option<P2pFileLock>,
+    /// For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tv: Option<bool>,
     /// For lock own. At least 12 characters, and hard to guess.
     #[serde(rename = "filePassword")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

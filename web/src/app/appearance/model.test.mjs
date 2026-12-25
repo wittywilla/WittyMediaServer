@@ -19,7 +19,7 @@ test('empty requirements require nothing, and others are kept', () => {
 })
 
 test('the kinds asked about are what the server names, and none is lost on saving', () => {
-  assert.deepEqual(kindsOf({}), ['everyone', 'kids'])
+  assert.deepEqual(kindsOf({}), ['everyone', 'adults', 'kids', 'guests'])
   const p = { required: { guests: {}, adults: { theme: 'light' }, profiles: {} } }
   assert.deepEqual(kindsOf(p), ['everyone', 'adults', 'kids', 'guests'])
   assert.deepEqual(cleanPolicy(p).required, { adults: { theme: 'light' } })

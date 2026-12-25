@@ -29,13 +29,15 @@ pub struct Slate {
     pub over: String,
     /// The big words.
     pub title: String,
+    /// A small line under them, such as "Then 21:00 · The Long Way". Empty for none.
+    pub then: String,
 }
 
 /// Draws a slate as a JPEG of [`SLATE_SIZE`]. `under` fills the frame, darkened when there are words to read over it.
 pub fn render_slate(s: &Slate, under: Option<&DynamicImage>) -> Result<Vec<u8>, PictureError> {
     let clean = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect::<String>();
-    let (over, title) = (clean(&s.over), clean(&s.title));
-    let words = !over.is_empty() || !title.is_empty();
+    let (over, title, then) = (clean(&s.over), clean(&s.title), clean(&s.then));
+    let words = !over.is_empty() || !title.is_empty() || !then.is_empty();
     let mut img = match under {
         None => RgbImage::from_pixel(W, H, DARK),
         Some(p) => {
@@ -69,7 +71,8 @@ pub fn render_slate(s: &Slate, under: Option<&DynamicImage>) -> Result<Vec<u8>, 
         let small = font.as_scaled(PxScale::from(SMALL));
         let over_h = if over.is_empty() { 0.0 } else { SMALL * 1.9 };
         let line_h = size * 1.15;
-        let mut y = (H as f32 - over_h - line_h * lines.len() as f32) / 2.0;
+        let then_h = if then.is_empty() { 0.0 } else { SMALL * 1.9 };
+        let mut y = (H as f32 - over_h - then_h - line_h * lines.len() as f32) / 2.0;
         if !over.is_empty() {
             say(&mut img, &small, &over, y + small.ascent(), 0.8);
             y += over_h;
@@ -77,6 +80,10 @@ pub fn render_slate(s: &Slate, under: Option<&DynamicImage>) -> Result<Vec<u8>, 
         for l in &lines {
             say(&mut img, &big, l, y + big.ascent(), 1.0);
             y += line_h;
+        }
+        if !then.is_empty() {
+            let line = wrap(&small, &then, room).into_iter().next().unwrap_or_default();
+            say(&mut img, &small, &line, y + SMALL * 0.9 + small.ascent(), 0.8);
         }
     }
     let mut out = Vec::new();
@@ -103,7 +110,7 @@ mod tests {
     fn a_slate_says_what_comes_next_on_its_picture() {
         let empty = drawn(&Slate::default(), None);
         assert_eq!((empty.dimensions(), bright(&empty)), (SLATE_SIZE, 0), "a dark frame");
-        let said = Slate { over: "Next at 20:30".into(), title: "The Paper Lantern".into() };
+        let said = Slate { over: "Next at 20:30".into(), title: "The Paper Lantern".into(), then: "Then 21:00 · After".into() };
         assert!(bright(&drawn(&said, None)) > 1000, "the words are there");
         let white = DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 400, Rgb([250, 250, 250])));
         assert!(drawn(&said, Some(&white)).get_pixel(5, 5).0[0] < 120, "darkened behind the words");
@@ -112,7 +119,7 @@ mod tests {
 
     #[test]
     fn long_words_are_kept_inside() {
-        let s = Slate { over: String::new(), title: "Extraordinarily ".repeat(40) };
+        let s = Slate { over: String::new(), title: "Extraordinarily ".repeat(40), then: String::new() };
         assert!(bright(&drawn(&s, None)) > 1000);
     }
 }

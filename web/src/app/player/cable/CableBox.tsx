@@ -47,6 +47,8 @@ export type CableProps = {
   /** The chosen sound track's name, and the pickers, where there is a choice. */
   sound: string
   captions: boolean
+  /** The programme on now has no subtitles, though they can be left on for one that has. */
+  noSubtitles?: boolean
   onAudio?: () => void
   onSubtitles?: () => void
 }
@@ -566,6 +568,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'tracks' && <div className="cb-menu">
               {p.onAudio && <Item first label={t('Audio & language')} onClick={() => { shut(); p.onAudio!() }} />}
+              {p.noSubtitles && <p className="cb-note">{t('This programme has no subtitles')}</p>}
               {p.onSubtitles && <Item first={!p.onAudio} label={t('Subtitles')} onClick={() => { shut(); p.onSubtitles!() }} />}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}

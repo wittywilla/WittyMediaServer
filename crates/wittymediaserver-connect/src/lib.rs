@@ -10,6 +10,7 @@
 //! - [`server`]: server mode, the control loop.
 //! - [`client`]: showing an invite, client mode, and the device's side of a code.
 //! - [`joiner`]: `join`, a device showing a code.
+//! - [`tv`]: setting up a TV on the same network from a phone (`give`, and the TV's side of it).
 //! - [`node`]: the libp2p node both use.
 
 pub mod builtin;
@@ -25,11 +26,12 @@ pub mod selftest;
 pub mod server;
 pub mod shared;
 pub mod streams;
+pub mod tv;
 pub mod wire;
 
 /// The helper's version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The version of the line protocol the apps speak to this program (`version` prints it). 2: `join`, and `relayReady`
-/// in answers.
-pub const APP_PROTOCOL: u32 = 2;
+/// in answers. 3: `give`, and a TV that shows a code can be set up from a phone nearby.
+pub const APP_PROTOCOL: u32 = 3;

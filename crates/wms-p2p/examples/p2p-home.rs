@@ -93,6 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         uses: 1,
                         asks: true,
                         lock: wms_p2p::Lock::Made,
+                        tv: false,
                     })
                     .await?;
                 let words = made.password.unwrap_or_default();

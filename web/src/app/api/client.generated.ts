@@ -5861,8 +5861,8 @@ export interface P2pInvite {
   idEnding: string
 }
 
-/** link is a QR code or a link, code is one a device showed, file is a .wittyrelay file. */
-export type P2pWay = 'link' | 'code' | 'file' | (string & {})
+/** link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it. */
+export type P2pWay = 'link' | 'code' | 'file' | 'tv' | (string & {})
 
 /** used means that nobody else gets in with it. */
 export type P2pInvitationState = 'open' | 'used' | 'expired' | (string & {})
@@ -5927,6 +5927,8 @@ export interface P2pInvitationFileNew {
   /** Ask before each device is let in. On when left out. */
   asks?: boolean
   lock?: P2pFileLock
+  /** For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it. */
+  tv?: boolean
   /** For lock own. At least 12 characters, and hard to guess. */
   filePassword?: string
 }

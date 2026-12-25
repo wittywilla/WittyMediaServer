@@ -109,3 +109,9 @@ html.tv-mode .sdui-season-head .sdui-season-one .muted { font-size: var(--tvm-ca
 }
 /* A computer: the wide picture leaves the episodes in sight under the title. */
 @media (min-width: 761px) and (max-width: 2500px) { .sdui:not(.ff-tv) .sdui-title-wide .detail-hero { height: 38vh; min-height: 300px; } }
+/* Scenes none of which has a picture: a small line of them (name and time), not large empty cards. */
+.sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) { --card-w: max-content !important; --card-wide-w: max-content !important; }
+.sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card { display: flex; align-items: center; gap: var(--sp-2); inline-size: auto; min-block-size: 44px; box-sizing: border-box; padding: var(--sp-2) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-full); }
+.sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card > .poster { display: none; }
+.sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card > :is(.title, .sub) { margin: 0; white-space: nowrap; }
+.sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card[aria-disabled="true"] { border-color: transparent; padding-inline: 0 var(--sp-4); min-block-size: 0; }

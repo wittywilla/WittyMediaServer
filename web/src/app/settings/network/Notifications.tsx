@@ -32,7 +32,7 @@ export function NotificationSettings() {
 
 function words(kind: NotificationKind, me: string): [string, string] {
   switch (kind) {
-    case 'titles': return [t('New titles'), t('A scan adds new films, albums, books and the like.')]
+    case 'titles': return [t('New titles'), t('A scan adds new movies, albums, books and the like.')]
     case 'episodes': return [t('New episodes'), t('A scan finds new episodes of a show you can watch.')]
     case 'recordings': return [t('Recordings'), t('A recording you set up finishes or fails.')]
     case 'downloads': return [t('Copies for your devices'), t('A copy for one of your devices is ready, or couldn’t be made.')]

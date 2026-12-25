@@ -7,7 +7,7 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import type { ActionButton } from '../screens'
 
 /** The titles whose header is drawn this way. Albums, books, discs and people keep the page's own order (menuAfter). */
-const TITLE_KINDS = ['movie', 'show', 'season', 'episode', 'video']
+const TITLE_KINDS = ['movie', 'show', 'season', 'episode', 'video', 'disc']
 export const titleBar = (kind: string | undefined): boolean => TITLE_KINDS.includes(kind ?? '')
 
 /** The actions that stand beside Play, in this order, by the id the server gives them. Everything else is in "…". */

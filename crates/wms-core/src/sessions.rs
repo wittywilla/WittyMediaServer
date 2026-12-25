@@ -705,7 +705,10 @@ impl Core {
         let Some(device) = device.filter(|_| web).map(str::to_owned) else { return Ok(true) };
         let session = viewer.session;
         let write = self.inner.db.write(move |tx| {
-            tx.execute("UPDATE sessions SET only_from = ?1 WHERE id = ?2 AND only_from = ''", params![device, session])?;
+            tx.execute(
+                "UPDATE sessions SET only_from = ?1 WHERE id = ?2 AND only_from = ''",
+                params![device, session],
+            )?;
             let sql = "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?2 AND only_from = ?1)";
             Ok::<_, Error>(tx.query_row(sql, params![device, session], |r| r.get(0))?)
         });

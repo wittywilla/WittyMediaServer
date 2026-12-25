@@ -530,7 +530,9 @@ mod tests {
 
     #[test]
     fn a_length_is_read_in_the_unit_it_is_written_in() {
-        for (text, is) in [("95", 95), ("95 min", 95), ("1h 35m", 95), ("PT1H35M", 95), ("1:35:00", 95), ("635 sec", 11)] {
+        for (text, is) in
+            [("95", 95), ("95 min", 95), ("1h 35m", 95), ("PT1H35M", 95), ("1:35:00", 95), ("635 sec", 11)]
+        {
             assert_eq!(minutes(text), Some(is), "{text}");
         }
         for text in ["", "long", "95 parsecs or so", "1:2:3:4", "1e9 h"] {

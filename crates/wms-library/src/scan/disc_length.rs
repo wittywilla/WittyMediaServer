@@ -132,8 +132,12 @@ fn unread(c: &Connection, library: i64) -> Result<Vec<Disc>, Error> {
 /// Keeps what a disc says of its length. One that says nothing keeps the length it had.
 fn keep(c: &Connection, disc: &Disc, ms: Option<i64>, now: i64) -> Result<bool, Error> {
     let read = json!({"of": disc.mark, "ms": ms}).to_string();
-    c.execute("UPDATE items SET extra = json_set(extra, '$.discLength', json(?2)) WHERE id = ?1", params![disc.item, read])?;
-    let sql = "UPDATE items SET runtime_ms = ?2, updated_at = ?3 WHERE id = ?1 AND ?2 IS NOT NULL AND runtime_ms IS NOT ?2";
+    c.execute(
+        "UPDATE items SET extra = json_set(extra, '$.discLength', json(?2)) WHERE id = ?1",
+        params![disc.item, read],
+    )?;
+    let sql =
+        "UPDATE items SET runtime_ms = ?2, updated_at = ?3 WHERE id = ?1 AND ?2 IS NOT NULL AND runtime_ms IS NOT ?2";
     Ok(c.execute(sql, params![disc.item, ms, now])? > 0)
 }
 

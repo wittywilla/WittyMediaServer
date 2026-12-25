@@ -64,7 +64,7 @@ fn own_interrupt() -> Vec<u8> {
 }
 
 fn read(name: &str, bytes: Vec<u8>) -> Result<Tune, Error> {
-    Tune::parse(family(Path::new(name)).unwrap(), name, bytes)
+    Tune::parse(family(Path::new(name)).ok_or(Error::NotATune)?, name, bytes)
 }
 
 fn samples(tune: &Tune) -> Vec<i16> {
@@ -83,6 +83,7 @@ fn loud(samples: &[i16]) -> bool {
     i32::from(high) - i32::from(low) > 1000
 }
 
+#[cfg(feature = "sid")]
 fn about(time: Duration, seconds: f64) -> bool {
     (time.as_secs_f64() - seconds).abs() < 0.1
 }

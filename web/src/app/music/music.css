@@ -282,3 +282,11 @@ html.tv-mode:has(.mu-bar) .app:not([data-r-dock]) .dock.sdui-dock:has(.dock-btn)
 .mu-viz-waits .mu-behind-viz { visibility: hidden; }
 /* No words to show: said in the middle of the room for them, not in a corner of it. */
 .mu-full .mu-lyrics .ap-lyrics > .ap-none { flex: 1; display: grid; place-content: center; text-align: center; font-size: var(--text-xl); font-weight: 700; color: var(--fg-2); }
+
+/* On a phone the words take the cover's room and the timeline and play buttons stay under them. */
+@media (max-width: 760px) {
+  .mu-full:has(> .mu-lyrics) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .mu-full:has(> .mu-lyrics) > .mu-lyrics { grid-area: 2 / 1; }
+  .mu-full:has(> .mu-lyrics) > .mu-main { display: flex; grid-area: 3 / 1; container-type: normal; min-block-size: auto; padding-block: var(--sp-2) calc(var(--sp-2) + env(safe-area-inset-bottom)); }
+  .mu-full:has(> .mu-lyrics) > .mu-main > :not(.mu-under), .mu-full:has(> .mu-lyrics) .mu-under > :not(.mu-controls) { display: none; }
+}

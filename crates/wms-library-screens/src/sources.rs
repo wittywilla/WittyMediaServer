@@ -1298,10 +1298,15 @@ impl LibrarySources {
         let line = |parts: &[Option<String>]| {
             parts.iter().flatten().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join(" \u{b7} ")
         };
+        // Every row plays the title, and says which of its files; the title's page and its place stay the main one's.
+        let play = |copy: Option<i64>| match copy {
+            Some(copy) => ws::Action::play(id.to_string()).with("version", copy.to_string()),
+            None => ws::Action::play(id.to_string()),
+        };
         let mut all = Vec::new();
-        let mut row = |id: i64, title: String, subtitle: String, first: bool| {
+        let mut row = |key: String, title: String, subtitle: String, copy: Option<i64>, first: bool| {
             let mut r = ws::Item {
-                id: id.to_string(),
+                id: key,
                 kind: "video".into(),
                 title,
                 subtitle,
@@ -1312,25 +1317,37 @@ impl LibrarySources {
                 r.badges.push("Default".into());
             }
             if !no_play {
-                r.action = Some(ws::Action::play(id.to_string()));
+                r.action = Some(play(copy));
             }
             all.push(r);
+        };
+        let quality = |width: Option<i64>, height: Option<i64>| match (width, height) {
+            (Some(w), Some(h)) if w >= 3800 || h >= 2100 => Some("4K".to_owned()),
+            (Some(w), Some(h)) if w >= 1900 || h >= 1000 => Some("1080p".to_owned()),
+            (Some(w), Some(h)) if w >= 1200 || h >= 700 => Some("720p".to_owned()),
+            _ => None,
         };
         let own = line(&[
             item.runtime_ms.and_then(|ms| runtime_words(ms / 1000)),
             item.format.clone().map(|f| f.to_uppercase()),
         ]);
-        row(item.id, item.title.clone(), own, true);
+        if others.is_empty() {
+            row(item.id.to_string(), item.title.clone(), own, None, true);
+        } else {
+            let about = "The server picks the file that suits this screen and connection.";
+            row("auto".into(), "Best for this device".into(), about.into(), None, true);
+            let picture = self.library.picture_size(item.id).await.map_err(failed)?;
+            let own = line(&[quality(picture.0, picture.1), Some(own)]);
+            row(item.id.to_string(), item.title.clone(), own, Some(item.id), false);
+        }
         for v in others {
             let title = if v.label.is_empty() { item.title.clone() } else { v.label.clone() };
-            let quality = match (v.width, v.height) {
-                (Some(w), Some(h)) if w >= 3800 || h >= 2100 => Some("4K".to_owned()),
-                (Some(w), Some(h)) if w >= 1900 || h >= 1000 => Some("1080p".to_owned()),
-                (Some(w), Some(h)) if w >= 1200 || h >= 700 => Some("720p".to_owned()),
-                _ => None,
-            };
-            let sub = line(&[quality, v.runtime_ms.and_then(|ms| runtime_words(ms / 1000)), size_words(v.size)]);
-            row(v.id, title, sub, false);
+            let sub = line(&[
+                quality(v.width, v.height),
+                v.runtime_ms.and_then(|ms| runtime_words(ms / 1000)),
+                size_words(v.size),
+            ]);
+            row(v.id.to_string(), title, sub, Some(v.id), false);
         }
         Ok(cut(all, &req))
     }

@@ -23,7 +23,7 @@ import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, outsideTicket, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
+import { clock, isHls, outsideTicket, playedElsewhere, playPath, screenLines, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { hlsSoon, loadHls, playsHls } from './ready'
 import { namedTracks, useStreamTracks, type TrackSource } from './streamTracks'
@@ -125,13 +125,17 @@ async function sentType(http: Http, url: string): Promise<string> {
  * What plays: an item, from `atMs` (undefined for where the person got to, 0 for the start), or a stream of this server
  * by its address, with a title to show and muted when asked.
  */
-export type Source = { item: string; atMs: number | undefined } | { stream: string; title?: string; muted?: boolean }
+export type Source = { item: string; atMs: number | undefined; version?: string } | { stream: string; title?: string; muted?: boolean }
 
 export default function MediaPlayer({ http, source, view, party, module }: { http: Http; source: Source; view: PlayerView; party?: PartyLink; module?: ModuleSession }) {
   const itemId = 'item' in source ? source.item : null
   const stream = 'stream' in source ? source : null
   const playing = itemId ?? stream!.stream
   const atMs = 'item' in source ? source.atMs : undefined
+  // Which copy of a title with several: the one asked for, then the one the server chose, so that a change of track
+  // or quality doesn't change the file under it.
+  const wanted = 'item' in source ? source.version : undefined
+  const copy = useRef(wanted)
   const video = useRef<HTMLVideoElement | null>(null)
   const quiet = useQuietSound(video)
   const hls = useRef<Hls | null>(null)
@@ -338,7 +342,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       if (mine) where.current = mine.away ? 'away' : 'home'
       // A request that never answers is a start with no picture too.
       if (itemId) limit = window.setTimeout(() => stop.abort(), NO_PICTURE_S * 1000)
-      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(forced.current ? { forceTranscode: true } : {}), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }, { signal: stop.signal }) : session.current ? modulePlayback(session.current, positionMs) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
+      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(forced.current ? { forceTranscode: true } : {}), ...(positionMs === undefined ? {} : { positionMs }), ...(copy.current ? { version: copy.current } : {}), screenHeight: screenLines(), ...chosen }, { signal: stop.signal }) : session.current ? modulePlayback(session.current, positionMs) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
       window.clearTimeout(limit)
       ladder.current = p.ladder ?? ladder.current
       const page = playedElsewhere(p)
@@ -355,6 +359,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       }
       if (was?.id) void stopPlayback(http, was.id).catch(() => {})
       current.current = p
+      copy.current = p.version ?? copy.current
       setPlayback(p)
       setShownSub(p.subtitleTrack ?? plainSubtitle(p.subtitleTracks) ?? null)
       const v = video.current
@@ -456,6 +461,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     gone.current = false
     forced.current = false
     broken.current = null
+    copy.current = wanted
     // Held here: the ref is already empty when the player is taken down, and the place would be lost.
     const v = video.current
     if (itemId) getItem(http, itemId).then((i) => { if (on) { setItem(i); hlsSoon(i.kind) } }, () => {})
@@ -465,13 +471,13 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       gone.current = true
       window.clearTimeout(retry.current)
       // Nothing loaded yet: the element is at 0 whatever the place, and the place kept would be lost.
-      if (v && v.readyState > 0 && itemId && current.current) void saveProgress(http, itemId, progressOf(placeOf(v), lengthOf(v))).catch(() => {})
+      if (v && v.readyState > 0 && itemId && current.current) void saveProgress(http, current.current.version ?? itemId, progressOf(placeOf(v), lengthOf(v))).catch(() => {})
       if (current.current?.id) void stopPlayback(http, current.current.id).catch(() => {})
       current.current = null
       hls.current?.destroy()
       hls.current = null
     }
-  }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [http, playing, wanted]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Where it is, for the controls, and the person's place kept every so often, on pause and at the end.
   useEffect(() => {
@@ -481,7 +487,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       if (!itemId || !current.current || v.readyState === 0 || (!force && Date.now() - lastSave.current < SAVE_EVERY_MS)) return
       lastSave.current = Date.now()
       // Paused or not goes with it, for what follows along in the house (the lights).
-      void saveProgress(http, itemId, { ...progressOf(placeOf(v), lengthOf(v)), paused: v.paused }).catch(() => {})
+      void saveProgress(http, current.current.version ?? itemId, { ...progressOf(placeOf(v), lengthOf(v)), paused: v.paused }).catch(() => {})
     }
     // While another place is being fetched the element is empty: the place asked for stays on show.
     const upd = () => {
@@ -987,7 +993,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // The timeline's preview shows over the corner: the Up next card and the skip button give way to it.
   const previewing = !view.docked && shown && peek !== null
   const peekAt = view.docked || !shown || !view_.seekBar ? null : scrub ?? peek
-  const peekFrame = useFrame(http, playback?.hasVideo ? itemId : null, peekAt === null ? null : Math.floor(peekAt / 5) * 5, 320)
+  const peekFrame = useFrame(http, playback?.hasVideo ? playback.version ?? itemId : null, peekAt === null ? null : Math.floor(peekAt / 5) * 5, 320)
   // Where the picture is drawn, for 3D: the canvas lies over it in the element's place.
   const [stereo, setStereo] = useState<Rect | null>(null)
   const wants3d = view_.stereo !== 'off' && !view.docked && !sound

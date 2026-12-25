@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Overlay'
 import { getItem, getTitleListings, type Attached, type Item, type TitleListings } from '../api/client.generated'
 import { useReload } from '../forms'
-import { playRoute } from '../player/media'
+import { playPath, playRoute } from '../player/media'
 import { useSession } from '../session'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -38,7 +38,7 @@ const extraName = (kind?: string) => {
 }
 
 export function TitleExtras({ itemId, onGo, whenEmpty }: { itemId: string; onGo?: () => void; whenEmpty?: string }) {
-  const { http } = useSession()
+  const { http, me } = useSession()
   const { value, failed, reload } = useReload(async (): Promise<{ item: Item; listings: TitleListings | null }> => {
     const show = prefixedShow(itemId)
     const item = await getItem(http, show ?? itemId)
@@ -52,9 +52,11 @@ export function TitleExtras({ itemId, onGo, whenEmpty }: { itemId: string; onGo?
   const extras = attached.filter((a) => a.link === 'extra')
   const l = value.listings
   const listed = l && l.enabled && l.platforms.length > 0
+  // A version plays as the main title, from its own file.
+  const main = value.item.attachedTo?.id ?? value.item.id
   const row = (a: Attached, about: string) => (
     <li key={a.id}>
-      <Link className="btn sm" to={playRoute(a.id)} onClick={onGo} aria-label={t('Play {title}', { title: a.title })}>{t('Play')}</Link>
+      <Link className="btn sm" to={a.link === 'version' ? playPath(main, { version: a.id }) : playRoute(a.id)} onClick={onGo} aria-label={t('Play {title}', { title: a.title })}>{t('Play')}</Link>
       <span className="te-grow"><bdi>{a.title}</bdi> <span className="muted">{[about, a.height ? a.height + 'p' : '', a.runtimeMs ? t('{count} min', { count: Math.max(1, Math.round(a.runtimeMs / 60000)) }) : ''].filter(Boolean).join(' · ')}</span></span>
     </li>
   )
@@ -64,7 +66,7 @@ export function TitleExtras({ itemId, onGo, whenEmpty }: { itemId: string; onGo?
     <div className="te-stack">
       {empty && whenEmpty && <p className="muted">{whenEmpty}</p>}
       <WhereToWatch itemId={value.item.id} />
-      {versions.length > 0 && <section className="te-section" aria-label={t('Other versions')}><h3>{t('Other versions')}</h3><ul className="te-list">{versions.map((v) => row(v, v.label ?? ''))}</ul></section>}
+      {versions.length > 0 && <section className="te-section" aria-label={t('Other versions')}><h3>{t('Other versions')}</h3><ul className="te-list">{versions.map((v) => row(v, v.label ?? ''))}</ul>{me?.role === 'admin' ? <p><Link to="/settings/versions" onClick={onGo}>{t('Join or part versions')}</Link></p> : null}</section>}
       {extras.length > 0 && <section className="te-section" aria-label={t('Bonus features')}><h3>{t('Bonus features')}</h3><ul className="te-list">{extras.map((x) => row(x, extraName(x.extraType)))}</ul></section>}
       {listed && (
         <section className="te-section" aria-label={t('Also listed on')}>

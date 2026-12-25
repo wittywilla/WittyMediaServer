@@ -84,6 +84,16 @@ Movies/
 
 If a film keeps matching the wrong title, put its id in the name, and it wins over any search: `The Long Harbour (2001) [tmdbid-123].mkv`. Other forms work too, such as `{imdb-tt0000123}`. A second copy of a film, such as a DVD and a 4K file, can be joined to it with **This is another version of…** in its **Edit** dialog.
 
+### One movie, several versions
+
+A movie you hold twice, say in 1080p and in 4K, can be listed once. An administrator opens **Settings, Versions**, which proposes titles of one library that share a name and year or were matched to the same movie. Nothing is joined until you press **Join** and say yes. The same page parts them again. No media file is changed.
+
+- **Which file plays** is chosen for each device: one it can play without converting the picture, no sharper than its screen calls for, within what its connection and your limits allow. A version with a different running time, such as a longer cut, plays only when someone picks it.
+- **Picking one** by hand is under **Versions** on the title's page.
+- **Place and watched mark** are one for all the versions. Parted again, they stay with the main title, and the other file starts fresh.
+- **Who sees it:** a person whose limits keep them from any one version, or from the main title, gets none of them. If only one file should be hidden from someone, don't join it.
+- **Downloads** keep the main file.
+
 ### TV shows
 
 One folder per show. Season folders are optional, and these all work: `S02E01`, `s2.e1`, `2x01`, several episodes in a file (`S01E01E02`, `S01E01-E02`), and `05 - Title.mkv` inside a season folder.

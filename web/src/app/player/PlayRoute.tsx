@@ -37,12 +37,12 @@ export default function PlayRoute() {
       .then((here) => { if (!on) return; if (here) void navigate('/downloads/' + encodeURIComponent(item), { replace: true }); else setAsking(false) })
     return () => { on = false }
   }, [asking, account, item, navigate])
-  const { atMs, mini } = playFromSearch(search)
+  const { atMs, mini, version } = playFromSearch(search)
   // Registered on every render: the host keeps the same player when it is the same title.
   useEffect(() => {
     if (!item || asking) return
     // /play/now is the music player's own page: what is queued, as it is.
-    host.register(item === 'now' ? musicSpec(http) : mediaSpec(http, item, atMs))
+    host.register(item === 'now' ? musicSpec(http) : mediaSpec(http, item, atMs, undefined, version))
   })
   // In the corner from the start: once the host holds it, back to where the person was, with it playing.
   const docked = useRef(false)

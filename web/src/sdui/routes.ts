@@ -103,7 +103,7 @@ export type Step =
   | { do: 'go'; to: string }
   | { do: 'layer'; to: string }
   | { do: 'back' }
-  | { do: 'play'; item: string; resume: boolean; shuffle?: boolean; radio?: boolean }
+  | { do: 'play'; item: string; resume: boolean; shuffle?: boolean; radio?: boolean; version?: string }
   // A stream this server gives by address (a play action's url), in the app's own player.
   | { do: 'stream'; url: string; title?: string; muted: boolean }
   // Something of a module's own by its key, for the app's own player (openModulePlay).
@@ -154,7 +154,7 @@ export function plan(a: Action | undefined, opts: { externalLinks?: boolean } = 
     case 'play': {
       // An item or an address, never both: a play that names both is refused, as one whose address isn't this server's.
       if (a.item && a.url !== undefined) return { do: 'nothing' }
-      if (a.item) return { do: 'play', item: a.item, resume: a.params?.resume !== false, ...(a.params?.shuffle === true ? { shuffle: true } : {}), ...(a.params?.radio === true ? { radio: true } : {}) }
+      if (a.item) return { do: 'play', item: a.item, resume: a.params?.resume !== false, ...(a.params?.shuffle === true ? { shuffle: true } : {}), ...(a.params?.radio === true ? { radio: true } : {}), ...(typeof a.params?.version === 'string' && a.params.version ? { version: a.params.version } : {}) }
       const { module, key } = a.params ?? {}
       if (a.url === undefined && typeof module === 'string' && module && typeof key === 'string' && key) return { do: 'module', module, key }
       const url = serverStream(a.url)

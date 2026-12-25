@@ -214,6 +214,8 @@ impl QueueApi for App {
             lib::Advance::Moved(q, item) => {
                 // Playing it is the same as asking to play any title.
                 let request = PlaybackRequest {
+                    version: None,
+                    screen_height: None,
                     device: body.device,
                     position_ms: Some(0),
                     max_bitrate_kbps: body.max_bitrate_kbps,

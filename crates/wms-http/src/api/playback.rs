@@ -473,6 +473,7 @@ impl App {
         let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
         self.launch_disc(account, login, playing, &media, &listed, from_seg, path, plays, &id, quality).await?;
         Ok(Playback {
+            version: None,
             id: id.clone(),
             kind,
             has_video: true,
@@ -670,6 +671,96 @@ impl App {
         Ok((Input::parts(wms_guard::check(&path, None).map_err(protected)?), Some(path)))
     }
 
+    /// Which copy of a title a request plays. Every copy is read with the viewer's own limits, so one they may not
+    /// see is never chosen.
+    async fn pick_copy(&self, caller: &Caller, item: i64, body: &PlaybackRequest) -> Result<Picked, Problem> {
+        let viewer = caller.viewer()?;
+        let asked = self.library.item(viewer, item).await.map_err(library_problem)?;
+        let main = match self.library.attached_as(viewer, item).await.map_err(library_problem)? {
+            Some((main, lib::Link::Version, ..)) => main,
+            _ => item,
+        };
+        let copies =
+            self.library.attached_to(viewer, main, Some(lib::Link::Version)).await.map_err(library_problem)?;
+        let main_runtime = match main == item {
+            true => asked.runtime_ms,
+            false => self.library.item(viewer, main).await.map_err(library_problem)?.runtime_ms,
+        };
+        let picked = |plays: i64| {
+            let runtime = match plays == main {
+                true => main_runtime,
+                false => copies.iter().find(|c| c.id == plays).and_then(|c| c.runtime_ms),
+            };
+            Picked {
+                plays,
+                main,
+                of_several: !copies.is_empty(),
+                same_cut_as_main: plays != main && same_cut(main_runtime, runtime),
+            }
+        };
+        if let Some(wanted) = body.version.as_deref() {
+            let wanted = number(wanted)?;
+            if wanted != main && !copies.iter().any(|c| c.id == wanted) {
+                return Err(Problem::not_found());
+            }
+            return Ok(picked(wanted));
+        }
+        // A copy asked for by its own id is a choice already. A disc a module plays keeps its menus.
+        if item != main
+            || copies.is_empty()
+            || self.library.item_modules(main).await.map_err(library_problem)?.play_route.is_some()
+        {
+            return Ok(picked(item));
+        }
+
+        let device = device_of(body)?;
+        let settings = self.core.settings().await.map_err(problem)?;
+        let theirs = self.core.my_stream_limits(viewer).await.map_err(problem)?;
+        let rules = PlayRules::of(&settings).held_to(theirs);
+        let choice = self.streaming_choice(caller, body.quality.as_deref()).await?;
+        let away = !caller.origin.home;
+        let allowed = rules.limits_for(away);
+        let number_of = |n: Option<i32>| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        let screen = device.display.as_ref().and_then(|d| match (d.width, d.height) {
+            (Some(w), Some(h)) => Some(w.min(h)),
+            (_, h) => h,
+        });
+        let smallest = plan::smallest;
+        let reach = plan::Reach {
+            lines: smallest(
+                smallest(number_of(body.screen_height), screen.unwrap_or(0)),
+                smallest(choice.max_height, allowed.max_height),
+            ),
+            // Four fifths of what the connection carried in the test: it is shared with everything else.
+            kbps: smallest(
+                smallest(allowed.max_kbps, choice.max_kbps),
+                smallest(number_of(body.max_bitrate_kbps), number_of(body.measured_kbps) / 5 * 4),
+            ),
+        };
+        let request = PlanRequest {
+            max_bitrate_kbps: body.max_bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
+            choice,
+            limits: rules.limits,
+            remote_limits: rules.remote_limits,
+            remote: away,
+            allow_direct: rules.allow_direct,
+            ..PlanRequest::default()
+        };
+        // Another cut, such as a longer one, plays only when someone asks for it.
+        let others = copies.iter().filter(|c| same_cut(main_runtime, c.runtime_ms)).map(|c| c.id);
+        let (mut ids, mut candidates) = (Vec::new(), Vec::new());
+        for id in std::iter::once(main).chain(others) {
+            let files = self.library.media_files(viewer, id).await.map_err(library_problem)?;
+            // A file that is gone, or can't be read, is no choice.
+            let Some(file) = files.first().filter(|f| f.path.is_file()) else { continue };
+            let Ok(info) = self.info_of(file).await else { continue };
+            candidates.push(plan::Candidate::of(&info, &device, &request));
+            ids.push(id);
+        }
+        let best = plan::best(&candidates, reach).and_then(|at| ids.get(at).copied());
+        Ok(picked(best.unwrap_or(main)))
+    }
+
     /// What a file holds, from the scan or, when the scan never read it, from FFmpeg now.
     pub(super) async fn info_of(&self, file: &lib::MediaFile) -> Result<MediaInfo, Problem> {
         let mut info = match &file.info {
@@ -682,6 +773,22 @@ impl App {
         wms_media::webm::settle(&mut info, &file.path);
         Ok(info)
     }
+}
+
+/// The copy a request plays.
+struct Picked {
+    plays: i64,
+    /// The title lists show, which is `plays` itself for one with a single copy.
+    main: i64,
+    of_several: bool,
+    /// It is another file of the main title's own cut.
+    same_cut_as_main: bool,
+}
+
+/// Whether two copies run the same length, give or take a fiftieth (at least a minute). One of unknown length is taken
+/// to be the same.
+fn same_cut(a: Option<i64>, b: Option<i64>) -> bool {
+    a.zip(b).is_none_or(|(a, b)| (a - b).abs() <= (a / 50).max(60_000))
 }
 
 /// The hardware encoders a stream may use: `have` narrowed by the owner's setting, which is `auto` or a list, best first.
@@ -820,13 +927,21 @@ impl PlaybackApi for App {
         let collection = body.collection.as_deref().map(number).transpose()?;
         let viewer = caller.viewer()?.clone();
         let item = number(&item_id)?;
+        // Of a title with more than one copy, the one asked for, else the one that suits this device.
+        let copy = self.pick_copy(&caller, item, &body).await?;
         // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
         let reads = caller.reads(&self.core);
-        let info = self.library.wittyinfo_playback_in(item, &reads).await.map_err(library_problem)?;
+        let mut info = self.library.wittyinfo_playback_in(copy.plays, &reads).await.map_err(library_problem)?;
+        // A copy of the same cut with no filters of its own keeps the main title's: choosing a sharper file never
+        // drops them.
+        if copy.same_cut_as_main && info.filters.is_empty() {
+            info.filters =
+                self.library.wittyinfo_playback_in(copy.main, &reads).await.map_err(library_problem)?.filters;
+        }
         let mut playback = self
             .start_one(
                 caller.clone(),
-                item_id.clone(),
+                copy.plays.to_string(),
                 body,
                 info.start_at_ms,
                 (FilePrefs::of(&info), info.subtitles.clone()),
@@ -851,11 +966,17 @@ impl PlaybackApi for App {
                 return Err(over);
             }
         }
-        self.show_stream(&caller, item, &playback).await;
+        self.show_stream(&caller, copy.plays, &playback).await;
+        playback.version = copy.of_several.then(|| copy.plays.to_string());
         let settings = self.core.settings().await.map_err(problem)?;
         playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();
         // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
-        let merged = self.library.merged_markers(item, &info, playback.runtime_ms).await.map_err(library_problem)?;
+        let mut merged =
+            self.library.merged_markers(copy.plays, &info, playback.runtime_ms).await.map_err(library_problem)?;
+        if copy.same_cut_as_main && merged.segments.is_empty() {
+            merged =
+                self.library.merged_markers(copy.main, &info, playback.runtime_ms).await.map_err(library_problem)?;
+        }
         playback.segments = merged.segments.iter().map(super::markers::segment).collect();
         let credits = merged.one(wms_scan::markers::Kind::Credits).map(|m| m.start_ms);
         playback.filters = Some(
@@ -875,7 +996,7 @@ impl PlaybackApi for App {
         playback.volume_milli_db = info.volume_db.map(|db| (db * 1000.0).round().clamp(-60_000.0, 60_000.0) as i32);
         playback.chapters = self
             .title_chapters(
-                item,
+                copy.plays,
                 &info,
                 std::mem::take(&mut playback.chapters),
                 playback.runtime_ms,
@@ -883,9 +1004,10 @@ impl PlaybackApi for App {
             )
             .await?;
         // What plays after it, so a player can offer it before this one ends.
+        // A queue holds the main title.
         if let Some(next) = self
             .library
-            .next_for(&viewer, viewer.session, number(&item_id)?, collection)
+            .next_for(&viewer, viewer.session, copy.main, collection)
             .await
             .map_err(library_problem)?
         {
@@ -1458,6 +1580,7 @@ impl App {
                 }
             }
             return Ok(Playback {
+                version: None,
                 id: new_id()?,
                 kind,
                 has_video: !audio_only,
@@ -1517,6 +1640,7 @@ impl App {
                     Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing).item(item.id);
                 self.playbacks.insert(id.clone(), entry);
                 return Ok(Playback {
+                    version: None,
                     id: id.clone(),
                     kind,
                     has_video: false,
@@ -1874,6 +1998,7 @@ impl App {
             }
             self.playbacks.insert(id.clone(), entry);
             return Ok(Playback {
+                version: None,
                 id: id.clone(),
                 kind,
                 has_video,
@@ -1907,6 +2032,7 @@ impl App {
             .subtitles(subtitles, Vec::new());
         self.playbacks.insert(id.clone(), entry);
         Ok(Playback {
+            version: None,
             id,
             kind,
             has_video,

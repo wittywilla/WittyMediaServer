@@ -58,6 +58,20 @@ fn attached(v: lib::Attached) -> Attached {
     }
 }
 
+fn version_copy(v: lib::VersionCopy) -> VersionCopy {
+    VersionCopy {
+        id: v.id.to_string(),
+        library_id: v.library.to_string(),
+        title: v.title,
+        year: v.year.and_then(|y| i32::try_from(y).ok()),
+        label: (!v.label.is_empty()).then_some(v.label),
+        runtime_ms: v.runtime_ms,
+        width: v.width.and_then(|w| i32::try_from(w).ok()),
+        height: v.height.and_then(|h| i32::try_from(h).ok()),
+        size_bytes: v.size,
+    }
+}
+
 fn link(l: lib::Link) -> LinkKind {
     match l {
         lib::Link::Extra => LinkKind::Extra,
@@ -332,6 +346,20 @@ impl ItemsApi for App {
         };
         let (extra, label) = (body.extra_type.unwrap_or_default(), body.label.unwrap_or_default());
         self.library.attach(item, main, how, &extra, &label).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
+    async fn get_versions(&self, caller: Caller) -> Outcome<VersionsOverview> {
+        let found = self.library.versions_overview(caller.viewer()?).await.map_err(library_problem)?;
+        let groups = |list: Vec<Vec<lib::VersionCopy>>| {
+            list.into_iter().map(|g| VersionGroup { copies: g.into_iter().map(version_copy).collect() }).collect()
+        };
+        Ok(VersionsOverview { joined: groups(found.joined), likely: groups(found.likely) }.into())
+    }
+
+    async fn join_versions(&self, _: Caller, body: VersionsJoin) -> Outcome<()> {
+        let ids = body.ids.iter().map(|id| number(id)).collect::<Result<Vec<_>, _>>()?;
+        self.library.make_versions(&ids).await.map_err(library_problem)?;
         Ok(().into())
     }
 

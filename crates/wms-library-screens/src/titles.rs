@@ -717,6 +717,20 @@ impl Titles for LibrarySources {
         Box::pin(async move { self.library.file_endings(&ask.viewer, library, of).await.ok() })
     }
 
+    fn off_the_menus<'a>(&'a self, ask: &'a Ask) -> wms_screens::BoxFuture<'a, Vec<i64>> {
+        Box::pin(async move {
+            let mut off = Vec::new();
+            for (id, kind) in self.shown(ask).library_kinds().await {
+                if kind == wms_core::LibraryKind::Commercials
+                    && !self.library.switches(id).await.is_ok_and(|s| s.show_main)
+                {
+                    off.push(id);
+                }
+            }
+            off
+        })
+    }
+
     fn flags<'a>(&'a self, ask: &'a Ask, page: &'a str) -> wms_screens::BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async move {
             let mut flags = Vec::new();
@@ -740,6 +754,12 @@ impl Titles for LibrarySources {
                 match self.shown(ask).library_kinds().await.get(&library).map(|k| k.word()) {
                     Some("movies" | "shows" | "anime") if self.has_shelves(ask, library).await => {
                         flags.push("hasShelves");
+                    }
+                    Some("commercials") if !self.library.switches(library).await.is_ok_and(|s| s.show_main) => {
+                        flags.push(wms_screens::KEPT_OFF_MENUS);
+                        if self.library.holds_nothing(library).await.is_ok_and(|nothing| nothing) {
+                            flags.push(wms_screens::HOLDS_NOTHING);
+                        }
                     }
                     Some("books") => match self.library.only_books(&ask.viewer, library).await {
                         Ok(Some(wms_library::OnlyBooks::Comics)) => flags.push("comicsOnly"),

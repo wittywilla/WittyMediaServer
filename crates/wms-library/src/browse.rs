@@ -147,6 +147,8 @@ pub struct Browse {
     pub with_poster: bool,
     /// Without this title.
     pub exclude: Option<i64>,
+    /// What is kept off the menus instead of what is on them: a library's commercials, for an administrator alone.
+    pub off_the_menus: bool,
     /// The order.
     pub sort: BrowseSort,
     /// The other way round.
@@ -312,7 +314,7 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     let mut a = Args(limit_args);
     let mut filters: Vec<String> = vec![
         "i.missing = 0".into(),
-        "i.hidden = 0".into(),
+        if b.off_the_menus && viewer.is_admin() { "i.hidden = 1" } else { "i.hidden = 0" }.into(),
         format!("({limits_sql})"),
         "i.id NOT IN (SELECT item_id FROM item_links)".into(),
     ];
@@ -514,7 +516,13 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
         let n = a.push(platform.clone());
         filters.push(format!("{PLATFORM_OF} = {n} COLLATE NOCASE"));
     }
-    if let Some(words) = &b.search {
+    if let Some(words) = b.search.as_ref().filter(|_| b.off_the_menus) {
+        // What is kept off the menus isn't in the search index: its name is looked at.
+        for word in words.split_whitespace().take(12) {
+            let n = a.push(word.to_owned());
+            filters.push(format!("instr(lower(i.title), lower({n})) > 0"));
+        }
+    } else if let Some(words) = &b.search {
         let Some(fts) = crate::search::fts_query(words) else {
             filters.push("0".into());
             return Ok((filters.join(" AND "), a.0));

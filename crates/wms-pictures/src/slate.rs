@@ -110,7 +110,11 @@ mod tests {
     fn a_slate_says_what_comes_next_on_its_picture() {
         let empty = drawn(&Slate::default(), None);
         assert_eq!((empty.dimensions(), bright(&empty)), (SLATE_SIZE, 0), "a dark frame");
-        let said = Slate { over: "Next at 20:30".into(), title: "The Paper Lantern".into(), then: "Then 21:00 · After".into() };
+        let said = Slate {
+            over: "Next at 20:30".into(),
+            title: "The Paper Lantern".into(),
+            then: "Then 21:00 · After".into(),
+        };
         assert!(bright(&drawn(&said, None)) > 1000, "the words are there");
         let white = DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 400, Rgb([250, 250, 250])));
         assert!(drawn(&said, Some(&white)).get_pixel(5, 5).0[0] < 120, "darkened behind the words");

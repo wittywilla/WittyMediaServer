@@ -66,6 +66,10 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub const MENU_PAGE: &str = ":menu";
 /// The flag of a library that waits for a module that isn't there or is turned off.
 pub const WAITS_FOR_MODULE: &str = "waitsForModule";
+/// The flag of a library's page when what is in the library is kept off the menus: commercials.
+pub const KEPT_OFF_MENUS: &str = "keptOffMenus";
+/// The flag of such a library's page when nothing has been found in its folders yet.
+pub const HOLDS_NOTHING: &str = "holdsNothing";
 /// Where the groups people gave the menu's entries are kept: no page has this ID either.
 pub const MENU_GROUPS: &str = ":menu-extras";
 
@@ -120,6 +124,10 @@ pub trait Titles: Send + Sync {
     /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
     /// the search page `hasRecentSearches`.
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
+        Box::pin(async { Vec::new() })
+    }
+    /// The libraries that are kept off the menus: commercials, unless the owner shows them with the rest.
+    fn off_the_menus<'a>(&'a self, _ask: &'a Ask) -> BoxFuture<'a, Vec<i64>> {
         Box::pin(async { Vec::new() })
     }
     /// Which of these file endings the titles this person sees in a library have. Nothing when it can't be told.
@@ -780,7 +788,12 @@ impl Screens {
             kind: ask::library_kind(l.kind).into(),
             count: 0,
         };
-        let mut menu_libraries: Vec<ws::MenuLibrary> = libraries.iter().map(of).collect();
+        let kept_off = match &self.0.titles {
+            Some(titles) => titles.off_the_menus(&ask).await,
+            None => Vec::new(),
+        };
+        let mut menu_libraries: Vec<ws::MenuLibrary> =
+            libraries.iter().filter(|l| !kept_off.contains(&l.id)).map(of).collect();
         // Someone's own order still counts after this.
         menu_libraries.sort_by_key(|l| !modules::opened_daily(&l.kind));
         modules::live_tv_among_libraries(&mut nav, &ui, &menu_libraries, &placed, &form_factor);
@@ -1064,9 +1077,11 @@ impl Screens {
             }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
-                if let Some(titles) = &self.0.titles
-                    && titles.flags(ask, id).await.contains(&WAITS_FOR_MODULE)
-                {
+                let flags = match &self.0.titles {
+                    Some(titles) => titles.flags(ask, id).await,
+                    None => Vec::new(),
+                };
+                if flags.contains(&WAITS_FOR_MODULE) {
                     builtin::needs_module(&mut page, ask.viewer.is_admin());
                 }
                 let library = number(ask.params.get("library"))?;
@@ -1076,7 +1091,13 @@ impl Screens {
                 if kind == "music" && ask.platform == "web" && self.has_music_videos(ask).await {
                     builtin::to_music_videos(&mut page);
                 }
+                if flags.contains(&KEPT_OFF_MENUS) {
+                    builtin::commercials(&mut page, who.0, flags.contains(&HOLDS_NOTHING));
+                }
                 modules::with_library_buttons(&mut page, &ui.library_actions, (library, kind), who);
+                if flags.contains(&KEPT_OFF_MENUS) {
+                    builtin::about_commercials(&mut page, who.0);
+                }
             }
             page
         } else {

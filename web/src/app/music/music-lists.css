@@ -58,11 +58,12 @@
   .ml-songs:not(.ml-play) > li > :last-child { grid-area: off; }
 }
 /* From the sofa: the TV's own sizes, and rows a remote's focus is easy to see on. */
-html.tv-mode .ml-page { max-inline-size: calc(var(--tvu) * 1500); }
-html.tv-mode .ml-page :is(.ml-name, .ml-room > span) { font-size: var(--tvm-label); }
-html.tv-mode .ml-page :is(.ml-second, .ml-state, .ml-n, .ml-kind, .ml-facts dt, small) { font-size: var(--tvm-caption); }
+html.tv-mode .ml-page { max-inline-size: calc(var(--tvu) * 1500); padding-block-end: calc(var(--tvu) * 160); }
+html.tv-mode .ml-page :is(.ml-name, .ml-room > span) { font-size: var(--tvm-body); }
+html.tv-mode .ml-page :is(.ml-second, .ml-state, .ml-n, .ml-kind, .ml-facts dt, small) { font-size: var(--tvm-body); }
 html.tv-mode .ml-songs > li { grid-template-columns: calc(var(--tvu) * 72) minmax(0, 1fr) calc(var(--tvu) * 400) calc(var(--tvu) * 200) calc(var(--tvu) * 80); }
-html.tv-mode .ml-page > .set-head p { font-size: var(--tvm-caption); }
+html.tv-mode .ml-page > .set-head p { font-size: var(--tvm-body); }
+html.tv-mode .ml-page .btn { font-size: var(--tvm-body); }
 html.tv-mode .ml-facts dl { gap: calc(var(--tvu) * 48); }
 html.tv-mode .ml-play button { grid-template-columns: calc(var(--tvu) * 56) calc(var(--tvu) * 72) minmax(0, 1fr) auto; }
 html.tv-mode .ml-art { inline-size: calc(var(--tvu) * 72); block-size: calc(var(--tvu) * 72); }

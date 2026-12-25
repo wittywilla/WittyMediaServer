@@ -287,7 +287,7 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
             {art}
             <span className="mu-words"><bdi className="mu-title">{name}</bdi>{line && <bdi className="mu-sub">{line}</bdi>}</span>
           </button>
-          <div className="mu-bar-mid"><div className="mu-transport">{previous}{back}{play}{ahead}{next}</div>{status}</div>
+          <div className="mu-bar-mid"><div className="mu-transport" dir="ltr">{previous}{back}{play}{ahead}{next}</div>{status}</div>
           <div className="mu-bar-end">
             {sound}
             <IconButton label={t('Open Now playing')} hideTip onClick={view.expand}><IconExpand /></IconButton>
@@ -317,7 +317,7 @@ export default function StreamPlayer({ http, url, what, title, view, module }: {
                   <span className="mu-num">{clock(time.now)}</span>
                   <span className="mu-num">{clock(time.duration)}</span>
                 </div>}
-                <div className="mu-transport">{previous}{back}{play}{ahead}{next}</div>
+                <div className="mu-transport" dir="ltr">{previous}{back}{play}{ahead}{next}</div>
               </div>
               <div className="mu-row">
                 {!live && <label className="mu-pick"><span>{t('Speed')}</span>

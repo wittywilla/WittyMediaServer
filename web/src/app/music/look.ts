@@ -79,7 +79,7 @@ export type Layout = {
 export const LAYOUTS: Layout[] = [
   { id: 'classic', name: tk('Classic'), art: 44, under: 16, title: 2.375, phone: 'classic' },
   { id: 'side', name: tk('Side by side'), art: 44, under: 0, title: 3, phone: 'classic' },
-  { id: 'big', name: tk('Big cover'), art: 44, under: 22, title: 3, phone: 'big' },
+  { id: 'big', name: tk('Big cover'), art: 44, under: 17, title: 3, phone: 'big' },
   { id: 'minimal', name: tk('Minimal'), art: 12, under: 24, title: 5, phone: 'minimal' },
 ]
 export const layoutOf = (id: LayoutId, phone: boolean): Layout => {

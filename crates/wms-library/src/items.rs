@@ -335,6 +335,11 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
 /// episode; artist, album, track).
 pub(crate) const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
 
+/// That the title `i` is directly in the title bound to the first `?`, or in something that one holds: a show's
+/// episodes, in seasons or not. Both marks are the same title. Said on `i.parent_id` alone, so its index finds them:
+/// `i.parent_id = ? OR p.parent_id = ?` reads every episode there is.
+pub(crate) const WITHIN: &str = "i.parent_id IN (SELECT ? UNION ALL SELECT k.id FROM items k WHERE k.parent_id = ?)";
+
 /// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
 /// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
 pub(crate) const LIMIT_COLUMNS: Columns<'static> = Columns {

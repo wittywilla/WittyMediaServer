@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aboutPage, bookOf, manageEntries } from './manage.ts'
+import { aboutPage, bookOf, isMusic, manageEntries } from './manage.ts'
 
 const libraries = [{ id: '1', type: 'movies' }, { id: '2', type: 'music' }]
 const film = aboutPage({ kind: 'detail', params: { item: '103' } }, { itemId: '103', kind: 'movie' }, libraries)
@@ -23,11 +23,22 @@ test('which title or library a page is about', () => {
 })
 
 test('an administrator gets the editing entries', () => {
-  assert.deepEqual(all(film, 'admin', shared), ['save', 'share', 'extras', 'edit', 'match', 'refresh', 'artwork', 'canvas', 'markers', 'subtitles'])
+  assert.deepEqual(all(film, 'admin', shared), ['save', 'share', 'extras', 'edit', 'match', 'refresh', 'artwork', 'canvas', 'titlefile'])
   assert.ok(all(show, 'admin').includes('intros'))
-  assert.ok(!all(show, 'admin').includes('subtitles'))
+  assert.ok(!all(show, 'admin').includes('canvas'))
   assert.deepEqual(all(movies, 'admin'), ['matches', 'libraryRefresh', 'scan', 'bulk', 'categories'])
   assert.deepEqual(all(music, 'admin'), ['matches', 'libraryRefresh', 'scan'])
+})
+
+test('music has its own editor, for administrators', () => {
+  const at = (kind, itemId = '7') => aboutPage({ kind: 'detail', params: { library: '2', album: 'A' } }, { itemId, kind }, libraries)
+  assert.deepEqual(at('album'), { page: 'title', id: '7', kind: 'album' })
+  assert.deepEqual(all(at('album'), 'admin', shared), ['musicEdit', 'musicSongs'])
+  assert.deepEqual(all(at('artist'), 'admin', shared), ['musicEdit', 'musicSongs'])
+  assert.deepEqual(all(at('track'), 'admin', shared), ['musicEdit'])
+  for (const role of ['adult', 'kids', 'guest', null]) assert.deepEqual(all(at('album'), role, shared), [])
+  assert.equal(at('album', ''), null, 'no number, no menu')
+  assert.ok(isMusic(at('artist')) && !isMusic(film) && !isMusic(music))
 })
 
 test('others only what they may', () => {

@@ -12,7 +12,7 @@ import { IconClose } from '../icons'
 //   toast('Could not save', { tone: 'danger' })
 //   toast('Theme removed', { action: { label: 'Undo', run: restore } })
 
-export type ToastOptions = { tone?: 'neutral' | 'ok' | 'warn' | 'danger'; action?: { label: string; run: () => void }; ms?: number }
+export type ToastOptions = { tone?: 'neutral' | 'ok' | 'warn' | 'danger'; action?: { label: string; run: () => void }; ms?: number; now?: boolean }
 type Shown = ToastOptions & { id: number; text: string }
 
 let push: ((t: Shown) => void) | null = null
@@ -27,7 +27,8 @@ export function ToastHost() {
   const [queue, setQueue] = useState<Shown[]>([])
   const [paused, setPaused] = useState(false)
   useEffect(() => {
-    push = (t) => setQueue((q) => (q[q.length - 1]?.text === t.text ? q : [...q, t]))
+    // now: in place of the one showing, for what can only be done for a while (Undo).
+    push = (t) => setQueue((q) => (t.now ? [t, ...q.slice(1)] : q[q.length - 1]?.text === t.text ? q : [...q, t]))
     return () => { push = null }
   }, [])
   const cur = queue[0]

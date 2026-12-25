@@ -13,6 +13,7 @@ import './lookpanel.css'
 
 type Group = 'art' | 'layout' | 'back' | 'place' | 'vizart' | 'viztext'
 type Opt = { id: string; name: string }
+type Scope = 'all' | 'album' | 'song'
 
 // A list of look.ts, whichever way it is written: [id, name] pairs, or records with an id and a name.
 function opts(list: readonly unknown[]): Opt[] {
@@ -84,20 +85,30 @@ function Tiles({ label, titled, group, value, options, pick, cover, small }: {
   )
 }
 
-export function LookPanel({ prefs, change, songId, visualizer, close, cover, smallCover }: {
-  prefs: MusicPrefs; change: (to: Partial<MusicPrefs>) => void; songId: string | null; visualizer: boolean; close: () => void
+export function LookPanel({ prefs, change, songId, albumId, visualizer, close, cover, smallCover }: {
+  prefs: MusicPrefs; change: (to: Partial<MusicPrefs>) => void; songId: string | null; albumId: string | null; visualizer: boolean; close: () => void
   /** The song's cover, as the player already shows it, and its tiny copy (the one behind "Blurred cover"). */
   cover?: string; smallCover?: string
 }) {
-  const [one, setOne] = useState(!!(songId && prefs.songLooks[songId]))
-  const own = one && songId ? prefs.songLooks[songId] : undefined
-  const look: Look = { ...prefs.look, ...own }
-  const set = (to: Partial<Look>) => (one && songId ? change({ songLooks: setSongLook(prefs.songLooks, songId, to) }) : change({ look: { ...prefs.look, ...to } }))
+  // Whose look is being changed: every song's, this album's or this song's. It opens on the closest one there is.
+  const [picked, setPicked] = useState<Scope>(() => (songId && prefs.songLooks[songId] ? 'song' : albumId && prefs.albumLooks[albumId] ? 'album' : 'all'))
+  const scope: Scope = (picked === 'song' && !songId) || (picked === 'album' && !albumId) ? 'all' : picked
+  const album = albumId ? prefs.albumLooks[albumId] : undefined
+  const song = songId ? prefs.songLooks[songId] : undefined
+  const look: Look = { ...prefs.look, ...(scope !== 'all' ? album : undefined), ...(scope === 'song' ? song : undefined) }
+  const set = (to: Partial<Look>) => {
+    if (scope === 'song') change({ songLooks: setSongLook(prefs.songLooks, songId!, to) })
+    else if (scope === 'album') change({ albumLooks: setSongLook(prefs.albumLooks, albumId!, to) })
+    else change({ look: { ...prefs.look, ...to } })
+  }
+  // A closer look than the one being changed hides the changes, and is said so with the way to drop it.
+  const hiding = scope !== 'song' && song ? 'song' : scope === 'all' && album ? 'album' : null
+  const drop = (which: 'song' | 'album') => change(which === 'song' ? { songLooks: setSongLook(prefs.songLooks, songId!, null) } : { albumLooks: setSongLook(prefs.albumLooks, albumId!, null) })
   const tiles = (label: string, group: Group, value: string, list: readonly unknown[], pick: (id: string) => void, titled?: boolean) => (
     <Tiles titled={titled} label={label} group={group} value={value} options={opts(list)} pick={pick} cover={cover || undefined} small={smallCover || cover || undefined} />
   )
   // Back to how it comes: the look in hand (every song's, or this song's own) and, for every song, the choices beside it.
-  const reset = () => (one && songId ? set({ ...DEFAULT_LOOK }) : change({ look: { ...DEFAULT_LOOK }, vizArt: 'off', vizText: 'middle', fade: false }))
+  const reset = () => (scope !== 'all' ? set({ ...DEFAULT_LOOK }) : change({ look: { ...DEFAULT_LOOK }, vizArt: 'off', vizText: 'middle', fade: false }))
   // Another cover shape and another backdrop out of the ones on offer, never the pair already showing.
   const other = (ids: string[], now: string) => { const rest = ids.filter((id) => id !== now); return rest.length ? rest[Math.floor(Math.random() * rest.length)] : now }
   const surprise = () => set({
@@ -112,8 +123,13 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
         <IconButton label={t('Hide the look settings')} hideTip onClick={close}><IconClose /></IconButton>
       </header>
       {songId && <div className="mu-row" role="group" aria-label={t('Which songs')}>
-        <Button size="sm" aria-pressed={!one} onClick={() => setOne(false)}>{t('Every song')}</Button>
-        <Button size="sm" aria-pressed={one} onClick={() => setOne(true)}>{t('This song')}</Button>
+        <Button size="sm" aria-pressed={scope === 'all'} onClick={() => setPicked('all')}>{t('Every song')}</Button>
+        {albumId && <Button size="sm" aria-pressed={scope === 'album'} onClick={() => setPicked('album')}>{t('This album')}</Button>}
+        <Button size="sm" aria-pressed={scope === 'song'} onClick={() => setPicked('song')}>{t('This song')}</Button>
+      </div>}
+      {hiding && <div className="mu-row lk-hiding">
+        <span role="status">{hiding === 'song' ? t('This song has a look of its own.') : t('This album has a look of its own.')}</span>
+        <Button size="sm" onClick={() => drop(hiding)}>{t('Remove it')}</Button>
       </div>}
       <div className="mu-row lk-quick">
         <Button size="sm" onClick={surprise}>{t('Surprise me')}</Button>
@@ -139,7 +155,7 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
         </>}
         <div className="mu-set"><span>{t('Fade the controls away')}</span><Switch label={t('Fade the controls away')} checked={prefs.fade} onChange={(fade) => change({ fade })} /></div>
       </div>
-      {one && songId && !!prefs.songLooks[songId] && <Button size="sm" onClick={() => { change({ songLooks: setSongLook(prefs.songLooks, songId, null) }); setOne(false) }}>{t('Use the look of every song')}</Button>}
+      {((scope === 'song' && !!song) || (scope === 'album' && !!album)) && <Button size="sm" onClick={() => { drop(scope as 'song' | 'album'); setPicked('all') }}>{t('Use the look of every song')}</Button>}
     </section>
   )
 }

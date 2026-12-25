@@ -28,6 +28,7 @@ pub(crate) const TYPES: &[&str] = &[
     "watchLater",
     "liked",
     "recentlyAdded",
+    "server.photos",
     "recentlyReleased",
     "topRated",
     "random",
@@ -304,7 +305,10 @@ impl LibrarySources {
             kind if crate::room::TYPES.contains(&kind) => self.room_rows(ask, req),
             kind if crate::coming::TYPES.contains(&kind) => self.coming_up(ask, req),
             kind if crate::wishes::TYPES.contains(&kind) => self.wishes(ask, req),
+            kind if crate::house::TYPES.contains(&kind) => self.house_rows(ask, req),
             kind if crate::notes::TYPES.contains(&kind) => self.notes_rows(ask, req),
+            kind if crate::disc_places::TYPES.contains(&kind) => self.disc_rows(ask, req),
+            kind if crate::morning::TYPES.contains(&kind) => self.morning_rows(ask, req),
             kind if crate::music::TYPES.contains(&kind) => Box::pin(self.music_page(ask, req)),
             "continueWatching" => Box::pin(self.continue_watching(ask, req)),
             "nextUp" => Box::pin(self.next_up(ask, req)),
@@ -313,6 +317,7 @@ impl LibrarySources {
             "collection" => Box::pin(self.collection(ask, req)),
             "collections" => Box::pin(self.collections(ask, req)),
             "recentlyAdded" => Box::pin(self.recently_added(ask, req)),
+            "server.photos" => Box::pin(self.photos(ask, req)),
             "recentlyReleased" | "topRated" | "random" | "liked" | "featured" => {
                 Box::pin(self.discover(ask, req, kind.clone()))
             }
@@ -498,6 +503,8 @@ impl LibrarySources {
 
     async fn recently_added(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let mut query = Browse { sort: BrowseSort::Added, offset: req.offset, limit: want(&req), ..Browse::default() };
+        query.added_since = number(&req.source, "days")
+            .map(|days| jiff::Timestamp::now().as_second() - days.clamp(1, 366) * 24 * 60 * 60);
         let kinds = self.shown(ask).library_kinds().await;
         // A games library holds whatever its module says a game is: everything at its top is one.
         let mut games = false;
@@ -527,6 +534,30 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await
+    }
+
+    /// Photos by the day they were taken: all of them, or with `then` those of this week in past years.
+    async fn photos(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let library = number(&req.source, "library");
+        if req.source.text("part") != "then" {
+            let query = Browse {
+                library,
+                kinds: vec![ItemKind::Photo],
+                sort: BrowseSort::Taken,
+                offset: req.offset,
+                limit: want(&req),
+                ..Browse::default()
+            };
+            return self.browsed(ask, query, &req).await;
+        }
+        let today = jiff::ZonedDateTime::now().date();
+        let found = self.library.photos_then(&ask.viewer, library, today).await.map_err(failed)?;
+        let (items, years): (Vec<_>, Vec<i64>) = found.into_iter().unzip();
+        let mut shown = self.shown(ask).items(items).await.map_err(failed)?;
+        for (item, years) in shown.iter_mut().zip(years) {
+            item.title = wms_words::counted("{count} year ago", "{count} years ago", years.unsigned_abs());
+        }
+        Ok(cut(shown, &req))
     }
 
     pub(crate) async fn browsed(

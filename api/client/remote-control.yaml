@@ -367,7 +367,7 @@ components:
         bySec: { type: number, description: 'seek: this far from where it is now.' }
         audio: { type: string, description: 'play and audio: a track''s id.' }
         subtitle: { type: string, description: 'play and subtitle: a track''s id, or off.' }
-        level: { type: number, description: 'volume: 0 to 1.' }
+        level: { type: number, description: 'volume: 0 to 1. play: how loud it begins, for a device that can change its volume.' }
         muted: { type: boolean, description: 'mute: on or off.' }
         rate: { type: number, description: 'rate: 1 is normal speed, 0.25 to 4.' }
         key: { type: string, description: 'navigate: up, down, left, right, select, back, home, menu or playpause.' }

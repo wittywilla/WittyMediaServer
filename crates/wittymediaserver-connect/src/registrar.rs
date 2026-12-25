@@ -134,12 +134,12 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, own: &mut
         handle.status.changed.notify_one();
     };
     let pass = |reason: &str| Pass { ok: reason.is_empty(), reason: reason.into(), retry_after: Duration::ZERO };
-    let mut dialled = crate::client::dial_relay(handle, relay, &own.at, Duration::from_secs(12)).await;
+    let mut dialled = crate::client::quic_first(handle, relay, &own.at, Duration::from_secs(12)).await;
     if dialled.is_err() {
         // A friend's server at home gets another address now and then: the public address book knows the new one.
         let mut found = handle.find_peer(relay, Duration::from_secs(20)).await;
         found.retain(|a| crate::node::relay_of(a).is_none() && !own.at.contains(a));
-        if !found.is_empty() && crate::client::dial_relay(handle, relay, &found, Duration::from_secs(12)).await.is_ok()
+        if !found.is_empty() && crate::client::quic_first(handle, relay, &found, Duration::from_secs(12)).await.is_ok()
         {
             found.append(&mut own.at);
             found.truncate(12);
@@ -291,7 +291,7 @@ pub async fn keep_public(shared: std::sync::Arc<Shared>, handle: Handle, first: 
                 let handle = handle.clone();
                 async move {
                     let begun = Instant::now();
-                    let there = crate::client::dial_relay(&handle, relay.id, &relay.at, Duration::from_secs(6)).await;
+                    let there = crate::client::quic_first(&handle, relay.id, &relay.at, Duration::from_secs(6)).await;
                     (there.is_ok(), begun.elapsed(), relay.id, code.clone())
                 }
             });

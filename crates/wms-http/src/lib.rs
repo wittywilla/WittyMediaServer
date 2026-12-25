@@ -265,6 +265,11 @@ impl Caller {
         wms_words::Words::of(wms_words::chosen(core.ui_language(), self.languages.as_deref().unwrap_or_default()))
     }
 
+    /// The languages a title's own words are wanted in, most wanted first.
+    fn reads(&self, core: &Core) -> Vec<String> {
+        wms_words::wanted(core.ui_language(), self.languages.as_deref().unwrap_or_default())
+    }
+
     /// How the request came, as a module is told of it. No password came with it as far as this knows.
     fn came(&self) -> wms_modules::Came {
         let reached = self.road.reached.clone();
@@ -303,8 +308,17 @@ pub async fn lyrics_for_server(db: wms_db::Db) -> Result<wms_lyrics::Lyrics, Str
 pub struct Peer(pub SocketAddr);
 
 /// The pages over the library: Home, a library's, a title's. Every set of screens starts from these.
-fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_screens::Builder {
-    wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+fn library_screens(
+    core: &Core,
+    library: &Library,
+    scan: &Arc<Scan>,
+    together: Option<&wms_together::Service>,
+) -> wms_screens::Builder {
+    let mut sources = wms_library_screens::LibrarySources::new(library.clone(), core.clone());
+    if let Some(together) = together {
+        sources = sources.with_players(Arc::new(api::SignedInPlayers(together.clone())));
+    }
+    sources
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
         .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
@@ -315,7 +329,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan))
+        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan, self.together.as_ref()))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
@@ -342,7 +356,7 @@ impl App {
             started: std::time::Instant::now(),
         });
         let page_sources = PageSources(rows, channels);
-        let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
+        let screens = page_sources.add_to(library_screens(&core, &library, &scan, None)).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());

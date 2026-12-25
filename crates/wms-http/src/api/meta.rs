@@ -614,9 +614,12 @@ impl MetaApi for App {
         Ok(().into())
     }
 
-    async fn undo_meta_batch(&self, _: Caller, body: UndoInput) -> Outcome<UndoResult> {
+    async fn undo_meta_batch(&self, caller: Caller, body: UndoInput) -> Outcome<UndoResult> {
         match self.library.undo_batch(&body.batch).await.map_err(library_problem)? {
-            lib::UndoneBatch::Undone(n) => Ok(UndoResult { undone: i32::try_from(n).unwrap_or(i32::MAX) }.into()),
+            lib::UndoneBatch::Undone(n) => {
+                self.keep_music_info(&caller, &body.batch).await?;
+                Ok(UndoResult { undone: i32::try_from(n).unwrap_or(i32::MAX) }.into())
+            }
             lib::UndoneBatch::NothingToUndo => {
                 Err(Problem::new(StatusCode::NOT_FOUND, "nothing_to_undo", "There's nothing to undo"))
             }

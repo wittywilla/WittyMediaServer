@@ -85,7 +85,7 @@ An episode's own file beats the season's, which beats the show's. Season and sho
 | `live` | For channels. | kept |
 | `ambience` | Colours for lights. | kept |
 | `notes` | Free text. | kept |
-| `translations` | The file's words in other languages. | kept |
+| `translations` | The file's words in other languages: title, tagline, overview and what playing names. | used |
 | `extensions` | A tool's own data under its own name (`tool.key`). Kept, never used, left out of a copy to share. | kept |
 
 ## Segments

@@ -73,7 +73,7 @@ const ALL: [Part; 10] = [
     Part {
         id: HISTORY,
         label: "Watch history and personal data",
-        desc: "Progress, what's been watched, favorites, ratings, playlists, collections, notes and share links.",
+        desc: "Progress, what's been watched, favorites, ratings, playlists, collections, the house's list, notes and share links.",
         default: true,
         needs: &[LIBRARY, USERS],
         has_tables: true,
@@ -204,6 +204,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_pictures", LIBRARY),
     ("item_history", LIBRARY),
     ("item_meta", LIBRARY),
+    ("music_names", LIBRARY),
     ("item_links", LIBRARY),
     ("item_listings", LIBRARY),
     // The seasons of a show nobody here collects.
@@ -259,6 +260,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // plays by a key of its own.
     ("bookmarks", HISTORY),
     ("disc_titles", HISTORY),
+    // Where the discs in the house are, and who borrowed them.
+    ("disc_places", LIBRARY),
     ("module_play_places", HISTORY),
     // What each account made: its lists, likes, comments, the creators it follows and what it asked for. Each points at
     // titles as well as at accounts, so it only means something with both.
@@ -266,7 +269,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("collection_items", HISTORY),
     ("item_reactions", HISTORY),
     ("wishes", HISTORY),
+    ("house_list", HISTORY),
+    ("house_votes", HISTORY),
     ("title_notes", HISTORY),
+    // The music each account is woken by.
+    ("morning_music", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

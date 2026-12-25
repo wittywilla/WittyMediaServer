@@ -21,6 +21,8 @@ pub mod introducers;
 pub mod joiner;
 pub mod node;
 pub mod pinholes;
+pub mod portmap;
+pub mod reach;
 pub mod registrar;
 pub mod selftest;
 pub mod server;

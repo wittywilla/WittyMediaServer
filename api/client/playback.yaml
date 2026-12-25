@@ -757,13 +757,14 @@ components:
         ratePercent: { type: integer, format: int32, minimum: 1, maximum: 10000, description: 'How fast it plays, 100 being normal speed.' }
     PlaybackPace:
       type: object
-      required: [speedPercent, ratePercent, leadSeconds, keepingUp, fastest]
+      required: [speedPercent, ratePercent, leadSeconds, keepingUp, fastest, preparing]
       properties:
         speedPercent: { type: integer, format: int32, description: 'How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet.' }
         ratePercent: { type: integer, format: int32, description: 'How fast the player plays, 100 being normal speed.' }
         leadSeconds: { type: integer, format: int32, description: How many seconds ahead of the player the conversion is. }
         keepingUp: { type: boolean }
         fastest: { type: boolean, description: 'The fastest setting is already in use, so only a lower quality would help.' }
+        preparing: { type: boolean, description: 'The first piece from where the player is is still being made. The player should go on waiting.' }
     PlaybackEncoder:
       type: object
       required: [encoder, gpuEncode, gpuDecode, gpuToneMap, hdrLeft, running]

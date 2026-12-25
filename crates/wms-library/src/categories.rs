@@ -281,7 +281,7 @@ impl Library {
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
-                let facts = facts(c, &viewer, Some(library))?;
+                let facts = facts(c, &viewer, Some(library), false)?;
                 Ok(arrange(&Arranged::read(c, Some(library))?, &facts, hidden))
             })
             .await

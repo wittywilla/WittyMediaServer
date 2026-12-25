@@ -163,7 +163,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -174,7 +174,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1607,7 +1607,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3453,20 +3453,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libp2p-stream"
-version = "0.5.0-alpha"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f601608210b097bfd4433de5fd262fdfddc89b70ebdb00fb7f2f10c2f5ffb677"
-dependencies = [
- "futures",
- "libp2p-core",
- "libp2p-identity",
- "libp2p-swarm",
- "rand 0.10.5",
- "tracing",
-]
-
-[[package]]
 name = "libp2p-swarm"
 version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4082,7 +4068,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4998,7 +4984,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5428,7 +5414,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5486,7 +5472,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6208,7 +6194,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7081,7 +7067,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7777,8 +7763,7 @@ dependencies = [
  "jiff",
  "libp2p",
  "libp2p-autonat",
- "libp2p-stream",
- "rand 0.10.5",
+ "prost",
  "serde",
  "serde_json",
  "sha2",
@@ -7787,6 +7772,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "wittyrelay",
+ "wittyrelay-stream",
  "wms-p2p",
  "xmltree 0.12.0",
 ]
@@ -7822,7 +7808,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#fdeabc5055e6dd4fe780eb73a43f046ce10b1861"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
 dependencies = [
  "asynchronous-codec",
  "base64 0.23.1",
@@ -7835,7 +7821,6 @@ dependencies = [
  "hmac",
  "libp2p",
  "libp2p-autonat",
- "libp2p-stream",
  "memory-stats",
  "prost",
  "prost-codec",
@@ -7851,13 +7836,14 @@ dependencies = [
  "wittyrelay-code",
  "wittyrelay-flow",
  "wittyrelay-quic",
+ "wittyrelay-stream",
  "wittyrelay-web",
 ]
 
 [[package]]
 name = "wittyrelay-code"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#fdeabc5055e6dd4fe780eb73a43f046ce10b1861"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
 dependencies = [
  "bs58",
  "sha2",
@@ -7867,7 +7853,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-file"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#fdeabc5055e6dd4fe780eb73a43f046ce10b1861"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -7887,7 +7873,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-flow"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#fdeabc5055e6dd4fe780eb73a43f046ce10b1861"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
 dependencies = [
  "futures",
 ]
@@ -7895,7 +7881,7 @@ dependencies = [
 [[package]]
 name = "wittyrelay-quic"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#fdeabc5055e6dd4fe780eb73a43f046ce10b1861"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
 dependencies = [
  "futures",
  "futures-timer",
@@ -7914,9 +7900,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "wittyrelay-stream"
+version = "0.3.0"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
+dependencies = [
+ "futures",
+ "libp2p-core",
+ "libp2p-identity",
+ "libp2p-swarm",
+ "tracing",
+]
+
+[[package]]
 name = "wittyrelay-web"
 version = "0.3.0"
-source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#fdeabc5055e6dd4fe780eb73a43f046ce10b1861"
+source = "git+https://github.com/wittywilla/WittyRelay?branch=testing#f51cb6d61223a08a336562325a559ebd4904ff1d"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -8290,6 +8288,7 @@ dependencies = [
  "witty-screens",
  "wms-core",
  "wms-library",
+ "wms-media",
  "wms-play",
  "wms-screens",
  "wms-words",
@@ -8685,6 +8684,7 @@ dependencies = [
  "wms-share",
  "wms-together",
  "wms-update",
+ "wms-words",
  "zip",
 ]
 

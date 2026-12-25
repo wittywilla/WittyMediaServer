@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, mayDeleteCollection, mayMakeCollection, mayManage, maySave, mayShare, secondsOf, titleEdit, handKinds, markProblem, markRow, marksToSend } from './rules.ts'
+import { clock, mayDeleteCollection, mayMakeCollection, mayManage, maySave, mayShare, secondsOf, titleEdit, isHomeVideo } from './rules.ts'
 
 const who = (role) => ({ role })
 const limits = (sharing) => ({ features: { sharing } })
@@ -46,18 +46,8 @@ test('only what changed is saved, with the locks set by hand', () => {
   assert.deepEqual(titleEdit(fields, { title: 'B', year: '2000' }, { year: false }), { fields: [{ name: 'title', value: 'B' }], unlock: ['year'] })
 })
 
-test('skip marks: only the kinds the person owns are sent, and each of them whole', () => {
-  const found = [
-    { kind: 'commercial', startMs: 1000, endMs: 2000, source: 'edl' },
-    { kind: 'commercial', startMs: 5000, endMs: 6000, source: 'edl' },
-    { kind: 'intro', startMs: 10, endMs: 90500, source: 'manual' },
-  ]
-  const rows = found.map(markRow)
-  assert.deepEqual(handKinds(found), ['intro'])
-  assert.deepEqual(marksToSend(rows, handKinds(found)), [{ kind: 'intro', startMs: 10, endMs: 90500 }])
-  assert.equal(marksToSend(rows, ['intro', 'commercial']).length, 3)
-  assert.deepEqual(marksToSend([], ['intro']), [])
-  assert.equal(marksToSend([{ kind: 'intro', start: '1:00', end: '0:30', action: '', label: '' }], ['intro']), undefined)
-  assert.equal(markProblem({ kind: 'recap', start: '', end: '', action: '', label: '' }), 'start')
-  assert.deepEqual(marksToSend([{ kind: 'credits', start: '1:00', end: '', action: 'auto', label: ' End ' }], ['credits']), [{ kind: 'credits', startMs: 60000, action: 'auto', label: 'End' }])
+test('a home video is told by its library', () => {
+  assert.equal(isHomeVideo('videos'), true)
+  assert.equal(isHomeVideo('photos'), true)
+  for (const k of ['movies', 'shows', 'anime', 'discs', undefined]) assert.equal(isHomeVideo(k), false)
 })

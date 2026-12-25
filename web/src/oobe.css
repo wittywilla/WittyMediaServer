@@ -19,47 +19,10 @@
    past the edge of the screen. */
 .oobe-card { min-inline-size: 0; }
 .oobe-card :is(code, kbd, samp, a) { overflow-wrap: anywhere; }
-.oobe-field { display: grid; gap: 6px; font-weight: 500; font-size: var(--text-sm); color: var(--fg-2); margin-bottom: var(--sp-4); }
-.oobe-field .input, .oobe-field .select { color: var(--fg); font-weight: 400; }
 .oobe-form { display: grid; gap: 2px; max-width: 420px; }
 .oobe-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-6); flex-wrap: wrap; }
 .oobe-actions > .muted { font-size: var(--text-sm); }
-.oobe-type-groups { display: grid; gap: var(--sp-5); }
-.oobe-type-head { margin: 0 0 var(--sp-2); font-size: var(--text-2xs); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-3); }
-.oobe-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
-.oobe-type { display: grid; gap: 6px; justify-items: start; align-content: start; text-align: left; padding: var(--sp-4); border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--bg-3); color: var(--fg); transition: border-color var(--dur-2), background var(--dur-2); }
-.oobe-type:hover { border-color: var(--border-strong); background: var(--bg-4); }
-.oobe-type .ic svg, .oobe-lib-head .ic svg { width: 1.5rem; height: 1.5rem; color: var(--accent-text); }
-.oobe-type b { font-size: var(--text-base); }
-.oobe-type .muted { font-size: var(--text-sm); line-height: 1.4; }
-.oobe-lib { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; background: var(--bg-3); }
-.oobe-lib-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: var(--text-lg); }
-.oobe-lib-head .linkish { margin-left: auto; }
-.oobe-paths { display: grid; gap: 6px; margin-bottom: 10px; }
-.oobe-path { display: flex; align-items: center; gap: 8px; background: var(--bg-2); border-radius: var(--r-md); padding: 8px 10px; font-size: var(--text-md); word-break: break-all; }
-.oobe-path svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--accent-text); }
-.oobe-path span { flex: 1; }
-.oobe-providers { display: grid; gap: 14px; }
-.oobe-provider { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; background: var(--bg-3); transition: border-color var(--dur-3); }
-.oobe-provider.ok { border-color: var(--ok); }
-.op-head { min-height: 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%; padding: 0; background: none; border: 0; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.oobe-provider .op-steps { margin-top: 12px; }
-.op-add { margin-left: auto; color: var(--accent-text); font-weight: 600; font-size: var(--text-sm); }
-.op-ok { margin-left: auto; color: var(--ok); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); }
-.op-steps { margin: 0 0 12px; padding-left: 20px; color: var(--fg-2); line-height: 1.6; font-size: var(--text-md); }
-.op-steps a { color: var(--accent-text); }
-.op-note { font-size: var(--text-2xs); margin-top: 8px; }
-.oobe-provider .input.pin { max-width: 150px; }
-.oobe-done { text-align: center; }
-.oobe-done .lead { margin-left: auto; margin-right: auto; }
-.oobe-check { width: 72px; height: 72px; border-radius: 50%; margin: 6px auto 16px; display: grid; place-items: center; background: rgb(var(--accent-rgb) / .18); animation: oobe-pop .4s ease-out; }
-.oobe-check svg { color: var(--accent-text); }
 @keyframes oobe-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
-.oobe-foot { text-align: center; margin-top: auto; }
-@media (max-width: 600px) {
-  .oobe .field-row { flex-wrap: wrap; }
-  .oobe .field-row > * { flex: 1 1 auto; }
-}
 
 /* ---------------------------------------------------------------- who's watching */
 /* The profiles are a standalone card's (components/standalone.css). */
@@ -84,114 +47,16 @@
 .who-kind.kind-guest { background: #5d6474; }
 .pill.kind-kids { background: rgb(247 107 21 / .18); color: color-mix(in srgb, #f76b15 60%, var(--fg)); } /* orange, readable on light and dark */
 .pill.kind-guest { background: var(--hover); }
-.profile-me { display: flex; align-items: center; gap: 10px; }
-.check-row { display: flex !important; flex-direction: row !important; align-items: center; gap: 10px; font-weight: 400 !important; }
-.check-row.indent { margin-left: 26px; }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 14px; }
-.age-picker { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.age-picker legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
-.age-opt { display: grid !important; gap: 2px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg-3); cursor: pointer; font-weight: 400 !important; }
-.age-opt input { position: absolute; opacity: 0; pointer-events: none; }
-.age-opt .muted { font-size: var(--text-xs); }
-.age-opt.on { border-color: var(--accent); background: var(--accent-soft); }
-.age-opt:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .limits { display: grid; gap: 10px; max-height: 64vh; overflow: auto; padding-right: 4px; }
 .limits h3 { margin: 12px 0 0; font-size: var(--text-base); }
 .limits p.muted { margin: 0; font-size: var(--text-sm); }
-
-/* ---------------------------------------------------------------- wizard, second edition */
-.oobe-sub { margin: var(--sp-6) 0 var(--sp-3); font-size: var(--text-lg); }
-.oobe-sub + .oobe-hint { margin-top: calc(-1 * var(--sp-2)); }
-.oobe-hint { font-size: var(--text-sm); line-height: 1.5; margin: 0 0 14px; }
-.oobe-hint b { color: var(--fg); }
-.oobe-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.oobe-agent { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; padding: 12px 14px; border-radius: var(--r-md); background: var(--bg-3); border: 1px solid var(--border); }
-.oobe-agent svg { grid-row: span 3; color: var(--ok); }
-.oobe-agent span { color: var(--fg-2); font-size: var(--text-sm); }
-.oobe-agent em { font-style: normal; font-size: var(--text-2xs); font-weight: 700; color: var(--ok); }
-.oobe-choice-pic { position: relative; width: 100%; aspect-ratio: 16 / 7; border-radius: var(--r-md); margin-bottom: 6px; overflow: hidden;
-  background: linear-gradient(135deg, rgb(var(--accent-rgb) / .35), var(--bg) 70%); }
-.oobe-choice-pic.menu i { position: absolute; left: 10%; width: 32%; height: 12%; border-radius: var(--r-xs); background: rgba(255,255,255,.75); }
-.oobe-choice-pic.menu i:nth-child(1) { top: 24%; box-shadow: 0 0 0 2px var(--accent); } .oobe-choice-pic.menu i:nth-child(2) { top: 44%; opacity: .6; } .oobe-choice-pic.menu i:nth-child(3) { top: 64%; opacity: .6; }
-.oobe-choice-pic.film { background: linear-gradient(160deg, #3a4f6e, #121620 70%); }
-.oobe-choice-pic.film i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translate(-30%, -50%); border-left: 22px solid rgba(255,255,255,.85); border-top: 13px solid transparent; border-bottom: 13px solid transparent; }
-.oobe-theme-pic { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: var(--r-md); overflow: hidden; border: 1px solid rgba(128,128,128,.25); }
-.oobe-theme-pic i { position: absolute; display: block; border-radius: var(--r-xs); }
-.oobe-theme-pic .bar { left: 0; right: 0; top: 0; height: 16%; border-radius: 0; }
-.oobe-theme-pic .card { top: 30%; width: 24%; height: 42%; }
-.oobe-theme-pic .card:nth-of-type(2) { left: 8%; } .oobe-theme-pic .card:nth-of-type(3) { left: 38%; } .oobe-theme-pic .card:nth-of-type(4) { left: 68%; }
-.oobe-theme-pic .btn { left: 8%; bottom: 10%; width: 30%; height: 9%; min-height: 0; padding: 0; border: 0; border-radius: var(--r-full); }
-.oobe-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; text-align: left; margin-top: 8px; }
-.oobe-next-card { display: grid; gap: 6px; align-content: start; justify-items: start; padding: 16px; border-radius: var(--r-lg); background: var(--bg-3); border: 1px solid var(--border); }
-.oobe-next-card svg { color: var(--accent-text); }
-.oobe-next-card span { color: var(--fg-2); font-size: var(--text-sm); line-height: 1.45; }
-.oobe-next-card code { font-size: var(--text-xs); background: var(--bg); padding: 4px 8px; border-radius: var(--r-sm); word-break: break-all; }
-.oobe-disclaimer { margin-top: 4px; padding: 8px 10px; border-radius: var(--r-md); background: var(--bg); color: var(--fg-3); font-size: var(--text-xs); line-height: 1.45; border-left: 3px solid var(--fg-3); }
-.oobe-actions.oobe-finish { justify-content: center; margin-top: 28px; }
-/* Password strength: three bars that fill as it gets longer. */
-.oobe-strength { display: flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 500; color: var(--fg-3); }
-.oobe-strength i { width: 28px; height: 4px; border-radius: 2px; background: var(--bg-4); transition: background var(--dur-3); }
-.oobe-strength span { margin-left: 6px; }
-.oobe-strength.l1 i:nth-child(1) { background: var(--warn); }
-.oobe-strength.l2 i:nth-child(-n+2) { background: var(--accent); }
-.oobe-strength.l3 i { background: var(--ok); }
 
 /* Welcome: a centred introduction with a plain list of what the server does
    (no tiles, so it doesn't look like the "Where is your media?" choices). */
 .oobe-welcome { display: grid; justify-items: center; text-align: center; }
 .oobe-welcome-logo { width: 64px; height: 64px; margin: 4px 0 14px; filter: drop-shadow(0 8px 24px rgb(var(--accent-rgb) / .45)); }
 .oobe-welcome .lead { margin-left: auto; margin-right: auto; }
-.oobe-perks { list-style: none; padding: 0; margin: 4px 0 26px; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; text-align: left; }
-.oobe-perks li { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 2px; border-top: 1px solid var(--border); font-size: var(--text-md); line-height: 1.45; }
-.oobe-perks .ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; }
-.oobe-perks .ic svg { width: 1.25rem; height: 1.25rem; color: var(--accent-text); }
-.oobe-perks b { display: block; color: var(--fg); margin-bottom: 1px; }
-.oobe-perks .muted { color: var(--fg-2); font-size: var(--text-sm); }
-.oobe-welcome .oobe-name { max-width: 460px; }
-@media (max-width: 640px) { .oobe-perks { grid-template-columns: minmax(0, 1fr); } }
-.oobe-name { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; max-width: 460px; padding: 12px 16px; margin: 0 0 18px; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--bg-3); text-align: left; }
-.oobe-name-now { display: grid; gap: 2px; min-width: 0; }
-.oobe-name-now .muted { font-size: var(--text-xs); }
-.oobe-name-now b { font-size: var(--text-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* where new folders go: into a library of the same kind, or a new one */
-.lib-dest { display: grid; gap: 8px; margin: 0 0 14px; }
-.lib-dest-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg-2); cursor: pointer; font-size: var(--text-md); }
-.lib-dest-opt.on { border-color: var(--accent); background: var(--accent-soft); }
-.lib-dest-opt input { margin-top: 3px; accent-color: var(--accent); }
-.lib-dest-opt > span { display: grid; gap: 2px; }
-.lib-dest-opt .muted { font-size: var(--text-xs); }
-.lib-dest .select { margin-left: 30px; max-width: 320px; }
-/* the libraries made so far, and how folders of one kind are grouped */
-.lib-summary { display: grid; gap: 8px; margin: 0 0 18px; }
-.lib-summary-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.lib-summary-head b { font-size: var(--text-base); }
-.lib-summary-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.lib-summary-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--border); min-width: 0; }
-.lib-summary-list .ic svg { width: 1.25rem; height: 1.25rem; color: var(--accent-text); }
-.lib-summary-list li > span:last-child { display: grid; min-width: 0; }
-.lib-summary-list b, .lib-summary-list .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-summary-list .muted { font-size: var(--text-xs); }
-.lib-grouping { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--text-sm); margin: 0 0 14px; }
-.lib-grouping .seg { max-width: 100%; flex-wrap: wrap; }
 
 /* Kinds of library whose module isn't on this server: greyed, but still in reach. */
-.oobe-added { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--ok-soft); color: var(--fg); font-size: var(--text-sm); }
-.oobe-added svg { flex: none; color: var(--ok); }
-.oobe-locked .oobe-hint { margin-bottom: var(--sp-3); }
-.oobe-locked .error { margin-bottom: var(--sp-3); }
-.oobe-locked-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.oobe-locked-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); border: 1px dashed var(--border-strong); }
-.oobe-locked-item .ic svg { display: block; width: 1.5rem; height: 1.5rem; color: var(--fg-3); }
-.oobe-locked-text { flex: 1 1 180px; min-width: 0; display: grid; gap: 2px; color: var(--fg-2); }
-.oobe-locked-text b { font-size: var(--text-md); font-weight: 600; }
-.oobe-locked-text .muted { font-size: var(--text-sm); }
-.oobe-locked-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-.oobe-locked-link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--accent-text); font-size: var(--text-sm); text-decoration: underline; }
-.oobe-grow { flex: 1 1 200px; }
-@media (max-width: 600px), (pointer: coarse) { .oobe-locked-acts .btn.sm { min-height: 2.75rem; } }
-
-/* Choosing modules. */
-.oobe-mod-groups { display: grid; gap: var(--sp-5); }
 
 /* Yes or no questions that are off until answered. */

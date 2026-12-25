@@ -4,9 +4,11 @@
 
 import { lazy, Suspense, type ComponentType } from 'react'
 import type { ManageKey } from './manage'
+import { musicKindOf } from '../edit/musicRules'
 import '../edit/edit.css'
 
-export type Opened = { what: ManageKey; id: string; name: string }
+/** kind: what the title is, as its page says. */
+export type Opened = { what: ManageKey; id: string; name: string; kind?: string }
 
 const named = <P extends object>(load: () => Promise<ComponentType<P>>) => lazy(() => load().then((c) => ({ default: c })))
 
@@ -19,14 +21,15 @@ const CanvasManager = named(() => import('../canvas/CanvasStudio').then((m) => m
 const MarkersEditor = named(() => import('../edit/MarkersEditor').then((m) => m.MarkersEditor))
 const FindIntros = named(() => import('../edit/FindIntros').then((m) => m.FindIntros))
 const TitleExtrasDialog = named(() => import('../edit/TitleExtras').then((m) => m.TitleExtrasDialog))
-const SubtitlesDialog = named(() => import('../edit/Subtitles').then((m) => m.SubtitlesDialog))
+const TitleFile = named(() => import('../edit/TitleFile').then((m) => m.TitleFile))
 const ShareDialog = named(() => import('../edit/ShareDialog').then((m) => m.ShareDialog))
 const SaveDialog = named(() => import('../edit/SaveDialog').then((m) => m.SaveDialog))
 const ScanDialog = named(() => import('../edit/ScanControl').then((m) => m.ScanDialog))
-const BulkEdit = named(() => import('../edit/BulkEdit').then((m) => m.BulkEdit))
+const MusicEdit = named(() => import('../edit/MusicEdit').then((m) => m.MusicEdit))
+const MusicSongs = named(() => import('../edit/MusicEdit').then((m) => m.MusicSongs))
 const CategoryEditor = named(() => import('../edit/CategoryEditor').then((m) => m.CategoryEditor))
 
-export default function Dialogs({ opened: { what, id, name }, close, onChanged }: { opened: Opened; close: () => void; onChanged: () => void }) {
+export default function Dialogs({ opened: { what, id, name, kind }, close, onChanged }: { opened: Opened; close: () => void; onChanged: () => void }) {
   const title = { itemId: id, close, onChanged }
   const library = { libraryId: id, close, onChanged }
   const draw = () => {
@@ -39,12 +42,15 @@ export default function Dialogs({ opened: { what, id, name }, close, onChanged }
       case 'markers': return <MarkersEditor {...title} />
       case 'intros': return <FindIntros {...title} />
       case 'extras': return <TitleExtrasDialog itemId={id} close={close} />
-      case 'subtitles': return <SubtitlesDialog itemId={id} close={close} />
+      case 'titlefile': return <TitleFile {...title} />
       case 'share': return <ShareDialog itemId={id} close={close} />
       case 'save': return <SaveDialog {...title} />
       case 'libraryRefresh': return <LibraryRefreshDialog {...library} name={name} />
       case 'scan': return <ScanDialog libraryId={id} name={name} close={close} />
-      case 'bulk': return <BulkEdit {...library} />
+      // Not a dialog: it starts choosing in the grid itself (ScreenPage).
+      case 'bulk': return null
+      case 'musicEdit': return <MusicEdit kind={musicKindOf(kind ?? '') ?? 'song'} ids={[id]} close={close} onChanged={onChanged} />
+      case 'musicSongs': return <MusicSongs kind={kind === 'artist' ? 'artist' : 'album'} id={id} close={close} onChanged={onChanged} />
       case 'categories': return <CategoryEditor {...library} />
     }
   }

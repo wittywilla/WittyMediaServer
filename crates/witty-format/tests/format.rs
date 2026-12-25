@@ -291,3 +291,22 @@ fn a_game_file_fits_by_its_fingerprint_or_id_and_takes_only_saves() {
     assert!(Package::load(common::zip_with(&text, &[("saves/v1.srm", b"save")]).as_slice()).is_ok());
     assert!(Package::load(common::zip_with(&text, &[("mytool/thing.bin", b"x")]).as_slice()).is_err());
 }
+
+#[test]
+fn a_persons_copy_holds_large_save_states() {
+    let mut p = Package::new(&witty_format::WITTYPLAY);
+    let state = vec![0u8; 70 << 20];
+    p.add_file("saves/state-1.state", state.clone()).unwrap();
+    p.change(|m| {
+        m.insert("versions".into(), json!([{ "id": "v1" }]));
+        m.insert(
+            "saves".into(),
+            json!([{ "id": "s1", "kind": "state", "file": "saves/state-1.state", "version": "v1", "slot": 1,
+                     "core": "c", "at": "2030-01-02T03:04:05Z" }]),
+        );
+    })
+    .unwrap();
+    let back = Package::load(&p.to_bytes().unwrap()).unwrap();
+    assert!(back.doc.report.problems.is_empty() && back.doc.report.hints.is_empty(), "{:?}", back.doc.report);
+    assert_eq!(back.files["saves/state-1.state"], state);
+}

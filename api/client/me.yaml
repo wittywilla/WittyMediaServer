@@ -55,6 +55,27 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScreenTime' }
         default: { $ref: '#/components/responses/Problem' }
+  /me/screen-time/request:
+    post:
+      operationId: requestExtraTime
+      tags: [me]
+      summary: Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
+      description: >-
+        Nothing is given by asking. The request and its answer are in timeAsked of getMyLimits. 409 without time rules, when
+        nobody else here can answer, and for half an hour after a no.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtraTime' }
+      responses:
+        '200':
+          description: What was asked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeAsked' }
+        default: { $ref: '#/components/responses/Problem' }
   /me/streaming:
     get:
       operationId: getMyStreaming
@@ -129,9 +150,19 @@ components:
         time: { $ref: '#/components/schemas/TimeRules' }
         features: { $ref: '#/components/schemas/MyFeatures' }
         screenTime: { $ref: '#/components/schemas/ScreenTime' }
+        timeAsked: { $ref: '#/components/schemas/TimeAsked' }
         stream: { $ref: '#/components/schemas/MyStreamCap' }
         parentsPinSet: { type: boolean }
         pinToLeave: { type: boolean, description: Whether leaving this profile on a device takes the parents' PIN. }
+    TimeAsked:
+      type: object
+      description: A request for more screen time today.
+      additionalProperties: false
+      required: [minutes, askedAt]
+      properties:
+        minutes: { type: integer, format: int32, description: How many minutes more were asked for. }
+        askedAt: { type: string, format: date-time }
+        given: { type: integer, format: int32, description: 'The answer: how many minutes were given, 0 for no. Left out while nobody has answered.' }
     MyStreamCap:
       type: object
       description: >-

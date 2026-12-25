@@ -140,23 +140,24 @@ fn tell(last: &mut String, why: String) {
     }
 }
 
-/// How much of a start QUIC gets at a relay before TLS and TCP are tried beside it: a straight connection is made far
-/// more often from the address a relay saw over UDP.
-const QUIC_FIRST: Duration = Duration::from_millis(800);
+/// How much of a start QUIC gets before TLS and TCP are tried beside it. A film over TCP crawls on a line that loses a
+/// packet now and then, as mobile ones do, and a straight connection is made far more often from the address a relay saw
+/// over UDP.
+const QUIC_FIRST: Duration = Duration::from_millis(250);
 
-/// Connects to a relay at whichever of its addresses answers.
-pub async fn dial_relay(handle: &Handle, relay: PeerId, at: &[Multiaddr], wait: Duration) -> Result<(), String> {
+/// Connects to a relay or a server at whichever of its addresses answers.
+pub async fn quic_first(handle: &Handle, peer: PeerId, at: &[Multiaddr], wait: Duration) -> Result<(), String> {
     let (quic, rest): (Vec<_>, Vec<_>) =
         at.iter().cloned().partition(|a| a.iter().any(|p| matches!(p, Protocol::QuicV1)));
     if quic.is_empty() || rest.is_empty() {
-        return handle.dial_any(at.to_vec(), relay, wait).await;
+        return handle.dial_any(at.to_vec(), peer, wait).await;
     }
-    let mut first = std::pin::pin!(handle.dial_any(quic, relay, wait));
+    let mut first = std::pin::pin!(handle.dial_any(quic, peer, wait));
     let head = timeout(QUIC_FIRST, &mut first).await;
     if let Ok(Ok(())) = head {
         return Ok(());
     }
-    let mut second = std::pin::pin!(handle.dial_any(rest, relay, wait));
+    let mut second = std::pin::pin!(handle.dial_any(rest, peer, wait));
     if head.is_ok() {
         // UDP is refused here: there is nothing to wait for on it.
         return second.await;
@@ -203,14 +204,15 @@ async fn dial_ways(handle: &Handle, server: PeerId, list: &[Multiaddr], wait: Du
         .into_iter()
         .map(|(relay, at)| {
             async move {
-                dial_relay(handle, relay, &at, wait).await?;
+                quic_first(handle, relay, &at, wait).await?;
                 handle.dial(with_peer(&at[0].clone().with(Protocol::P2pCircuit), server), server, wait).await
             }
             .boxed()
         })
         .collect();
     if !straight.is_empty() {
-        ways.push(handle.dial_any(straight, server, wait).boxed());
+        let straight = async move { quic_first(handle, server, &straight, wait).await };
+        ways.push(straight.boxed());
     }
     let mut last = String::new();
     while let Some(way) = ways.next().await {
@@ -768,10 +770,7 @@ where
         };
         match command {
             ClientCommand::Quit => break,
-            ClientCommand::NetworkChanged => {
-                handle.network_changed();
-                kick.notify_one();
-            }
+            ClientCommand::NetworkChanged => handle.network_changed(),
             ClientCommand::Addrs => {
                 let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints_now(&hints)) });
             }
@@ -1024,6 +1023,19 @@ const SAY_AFTER: Duration = Duration::from_secs(10);
 /// The longest a device waits between tries, while the app is open.
 const MOST_WAIT: Duration = Duration::from_secs(10);
 
+/// What `ask` says, unless the way to the server goes meanwhile: then nothing is waited for, another is to be found.
+async fn while_there<T>(handle: &Handle, server: PeerId, ask: impl Future<Output = T>) -> Option<T> {
+    let gone = async {
+        while handle.status.path_of(&server).is_some() {
+            sleep(Duration::from_millis(50)).await;
+        }
+    };
+    tokio::select! {
+        said = ask => Some(said),
+        () = gone => None,
+    }
+}
+
 /// Keeps the connection to the server, and says how it is, and where the server is once it is reached.
 async fn keep(
     handle: Handle,
@@ -1061,7 +1073,9 @@ async fn keep(
             let limits = match through {
                 Some(relay) => {
                     if allows.is_none_or(|(asked, _)| asked != relay) {
-                        allows = Some((relay, relay_allows(&handle, relay).await));
+                        let said = while_there(&handle, server, relay_allows(&handle, relay)).await;
+                        let Some(said) = said else { continue };
+                        allows = Some((relay, said));
                     }
                     allows.and_then(|(_, said)| said)
                 }
@@ -1069,7 +1083,7 @@ async fn keep(
             };
             let mut news = say(path, "", limits, &mut last);
             if news || tokio::time::Instant::now() >= ask_again {
-                if let Some(fresh) = ask_where(&handle, server).await {
+                if let Some(fresh) = while_there(&handle, server, ask_where(&handle, server)).await.flatten() {
                     news |= found_at(&hints, fresh);
                 }
                 ask_again = tokio::time::Instant::now() + WHERE_EVERY;
@@ -1085,12 +1099,20 @@ async fn keep(
                 () = handle.status.moved.notified() => {}
                 () = tokio::time::sleep_until(ask_again) => {}
             }
-            sleep(Duration::from_millis(300)).await;
+            // Several things change together. But when the way is gone, another is looked for at once.
+            for _ in 0..15 {
+                if handle.status.path_of(&server).is_none() {
+                    break;
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
             continue;
         }
         if lost.is_none_or(|at| at.elapsed() < SAY_AFTER) {
             say("connecting", "", None, &mut last);
         }
+        // What ended the last connection is no reason to end the new try.
+        let _ = handle.status.moved.notified().now_or_never();
         let known = hints_now(&hints);
         let connecting = connect_any(&handle, server, &known, &relays, Duration::from_secs(90));
         let tried = tokio::select! {
@@ -1212,26 +1234,34 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
             let open = async {
                 loop {
                     while handle.status.path_of(&server).is_none() {
-                        sleep(Duration::from_millis(100)).await;
+                        sleep(Duration::from_millis(20)).await;
                     }
+                    let mut left = handle.status.left.subscribe();
                     let mut control = handle.control.clone();
                     let opening = control.open_stream(server, StreamProtocol::new(PROTO_HTTP));
                     tokio::pin!(opening);
-                    let opened = match timeout(QUIET, &mut opening).await {
-                        Ok(opened) => opened,
-                        Err(_) => {
-                            doubt.notify_one();
-                            opening.await
+                    let opening = async {
+                        match timeout(QUIET, &mut opening).await {
+                            Ok(opened) => opened,
+                            Err(_) => {
+                                doubt.notify_one();
+                                opening.await
+                            }
                         }
                     };
+                    let opened = tokio::select! {
+                        opened = opening => opened,
+                        // Asked on a network left behind: once more, on the new one.
+                        _ = left.changed() => continue,
+                    };
                     match opened {
-                        Ok(stream) => return stream,
+                        Ok(stream) => return (stream, left),
                         // The connection went while it was asked: there is another in a moment.
                         Err(_) => sleep(Duration::from_millis(100)).await,
                     }
                 }
             };
-            let Ok(stream) = timeout(OPEN_WAIT, open).await else {
+            let Ok((stream, mut left)) = timeout(OPEN_WAIT, open).await else {
                 let answer = crate::forward::refusal(
                     "502 Bad Gateway",
                     "server_away",
@@ -1243,7 +1273,6 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
             };
             let (at, again) = (Arc::new(Mutex::new(tokio::time::Instant::now())), Arc::new(Notify::new()));
             let mut remote = Heard { stream: stream.compat(), at: at.clone(), again: again.clone() };
-            let mut left = handle.status.left.subscribe();
             // A request from a network left behind is ended at once, so that the app asks again.
             tokio::select! {
                 _ = crate::forward::pipe(&mut local, &mut remote, &head, &rest) => {}

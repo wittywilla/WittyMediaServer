@@ -153,7 +153,7 @@ export function LibraryForm({ library, onSave, onCancel, join, saveRef, onFilled
       {failure && <div className="error" role="alert">{failure}</div>}
       <div className="actions app-actions">
         {onCancel && <Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>}
-        <Button type="submit" variant="primary" busy={busy}>{library ? t('Save') : t('Add a library')}</Button>
+        <Button type="submit" variant={saveRef && filled ? undefined : 'primary'} busy={busy}>{library ? t('Save') : saveRef && filled ? t('Add and choose another') : t('Add a library')}</Button>
       </div>
     </form>
     {browsing && <FolderPicker onClose={() => setBrowsing(false)} onPick={take} />}

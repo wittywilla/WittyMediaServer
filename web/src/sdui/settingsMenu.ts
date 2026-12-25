@@ -12,8 +12,8 @@ export const SETTINGS_MENU: MenuGroup[] = [
   { id: "account", key: "groupAccount", title: "Account", rows: [
     {"id":"names","key":"rowNames","title":"Name and username","icon":"Person","tint":"#0a6fb8","native":"names","path":"/settings/users","value":"name"},
     {"id":"password","key":"rowPassword","title":"Password","icon":"Key","tint":"#3e5bd0","native":"password","path":"/settings/users#your-account","when":["adult"]},
-    {"id":"twoStep","key":"rowTwoStep","title":"Two-factor sign-in","icon":"Shield","tint":"#2e7d3c","native":"twoStep","path":"/settings/security","when":["adult","twoStep"],"value":"twoStep"},
-    {"id":"devices","key":"rowDevices","title":"Your devices","icon":"Devices","tint":"#7f46b8","native":"devices","path":"/settings/security","value":"devices"},
+    {"id":"twoStep","key":"rowTwoStep","title":"Two-step sign-in","icon":"Shield","tint":"#2e7d3c","native":"twoStep","path":"/settings/security","when":["adult","twoStep"],"value":"twoStep"},
+    {"id":"devices","key":"rowDevices","title":"Your devices","icon":"Devices","tint":"#7f46b8","native":"devices","path":"/settings/security","when":["adult"],"value":"devices"},
   ] },
   { id: "household", key: "groupHousehold", title: "Household", rows: [
     {"id":"signInTv","key":"rowConnectDevice","title":"Connect a device","icon":"Tv","tint":"#bd2f85","native":"signInTv","path":"/pair","when":["adult","notTv"]},
@@ -22,7 +22,7 @@ export const SETTINGS_MENU: MenuGroup[] = [
   { id: "yours", key: "groupYours", title: "Yours", rows: [
     {"id":"yourYear","key":"rowYourYear","title":"Your year","icon":"Sparkles","tint":"#c9302f","path":"/review"},
     {"id":"collections","key":"rowCollections","title":"Collections and playlists","icon":"Stack","tint":"#0e7c6f","path":"/collections"},
-    {"id":"quality","key":"rowQuality","title":"Video quality","icon":"Tune","tint":"#3e5bd0","path":"/settings/quality"},
+    {"id":"quality","key":"rowQuality","title":"Video quality","icon":"Tune","tint":"#3e5bd0","path":"/settings/quality","when":["adult"]},
     {"id":"shareLinks","key":"rowShareLinks","title":"Share links","icon":"Link","tint":"#0a6fb8","path":"/settings/sharing","when":["notOff:sharing"]},
     {"id":"activity","key":"rowActivity","title":"Activity","icon":"Activity","tint":"#99690a","path":"/settings/activity","when":["notOff:activity"]},
     {"id":"notifications","key":"rowNotifications","title":"Notifications","icon":"Bell","tint":"#99690a","path":"/settings/notifications"},

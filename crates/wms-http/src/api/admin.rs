@@ -266,6 +266,7 @@ impl App {
             Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
             Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::TimeAsked(id) => value(self.get_time_request(c, id).await),
             Read::HiddenByRating(id) => {
                 if !viewer.is_admin() {
                     return Err(problem(wms_core::Error::NotAllowed("Only an administrator may see this.")));

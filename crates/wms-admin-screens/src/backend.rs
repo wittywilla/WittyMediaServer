@@ -101,6 +101,8 @@ pub enum Read {
     NewModuleSwitches,
     /// An account's screen time today, by its id.
     ScreenTime(String),
+    /// The extra time an account asked for today, by its id.
+    TimeAsked(String),
     /// How many titles an account's age limit hides because their rating isn't known. Administrators only.
     HiddenByRating(String),
     /// What a profile watched and was refused in the last two weeks, by its id.

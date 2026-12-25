@@ -544,3 +544,88 @@ async fn the_for_you_feed_follows_likes_and_keeps_its_order() {
     // A library of films has no creators' videos, so no feed.
     assert!(owner.list_for_you("1", &ask(5, 5, 0)).await.unwrap().cards.is_empty());
 }
+
+#[tokio::test]
+async fn a_list_keeps_its_order_in_a_file_and_names_nothing_a_reader_may_not_see() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let s = seed(&server).await;
+    let kid = child(&server, &owner).await;
+    let made = owner.create_collection(&manual("The whole story")).await.unwrap();
+    let all = ids(&[s.films[0], s.films[1], s.films[3], s.show, s.episodes[1]]);
+    owner.add_to_collection(&made.id, &titles(&all)).await.unwrap();
+    // The show first, then a film; the others follow as they stood.
+    owner.order_collection(&made.id, &titles(&ids(&[s.show, s.films[1]]))).await.unwrap();
+    let order = ["Paper Show", "Lantern B", "Lantern A", "Lantern D", "Second"];
+    assert_eq!(names(&owner.get_collection(&made.id, &open()).await.unwrap().items), order);
+    owner.add_to_collection(&made.id, &titles(&ids(&[s.films[4]]))).await.unwrap();
+    assert_eq!(
+        names(&owner.get_collection(&made.id, &open()).await.unwrap().items)[5],
+        "Kite E",
+        "what is new is last"
+    );
+    assert_eq!(code(kid.order_collection(&made.id, &titles(&all)).await), "not_found");
+    assert_eq!(code(kid.export_collection(&made.id).await), "not_found");
+
+    let file = owner.export_collection(&made.id).await.unwrap();
+    assert_eq!((file.name.as_str(), file.titles.len()), ("The whole story", 6));
+    assert!(file.titles.iter().all(|t| t.watched.is_none() && t.at.is_none() && t.days.is_none()));
+
+    // Read in by a child, what they may not see is said to be missing, as if it weren't here.
+    let read = kid.import_collection(&file).await.unwrap();
+    assert!(read.read.missing.contains(&"Lantern D".to_owned()), "{:?}", read.read.missing);
+    let list = read.collection.expect("a list");
+    assert!(list.mine);
+    let seen = kid.get_collection(&list.id, &open()).await.unwrap();
+    assert!(!names(&seen.items).contains(&"Lantern D"));
+
+    let nothing =
+        CollectionFile { titles: vec![HistoryTitle { title: "Nowhere".into(), ..file.titles[1].clone() }], ..file };
+    let read = owner.import_collection(&nothing).await.unwrap();
+    assert!(read.collection.is_none() && read.read.found == 0);
+}
+
+/// A page as an app is sent it, in words.
+async fn house_page(server: &Server, name: &str) -> String {
+    let token = format!("Bearer {}", server.token(name).await.expose());
+    let headers = [("authorization", token.as_str())];
+    let body = serde_json::json!({
+        "platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": {}
+    });
+    let (status, _, said) = server.json("/api/v2/screens/house%2Flist", &headers, &body.to_string()).await;
+    assert_eq!(status, http::StatusCode::OK, "{said}");
+    said
+}
+
+#[tokio::test]
+async fn the_houses_list_tells_nobody_of_what_is_kept_from_them() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let s = seed(&server).await;
+    make(&owner, "Visitor", Role::Guest).await;
+    let kid = child(&server, &owner).await;
+    let (open, adult) = (s.films[0].to_string(), s.films[3].to_string());
+    owner.add_to_house_list(&open).await.unwrap();
+    owner.add_to_house_list(&adult).await.unwrap();
+    owner.add_to_house_list(&format!("show-{}", s.show)).await.unwrap();
+    assert_eq!(owner.get_house_list().await.unwrap().entries.len(), 3);
+
+    let seen = kid.get_house_list().await.unwrap().entries;
+    assert_eq!(seen.iter().map(|e| e.item.title.as_str()).collect::<Vec<_>>(), ["Lantern A", "Paper Show"]);
+    assert_eq!(code(kid.get_house_list_title(&adult).await), "not_found");
+    assert_eq!(code(kid.add_to_house_list(&adult).await), "not_found");
+    assert_eq!(code(kid.vote_on_house_list(&adult, &HouseVote { on: true }).await), "not_found");
+    let page = house_page(&server, "Little").await;
+    assert!(page.contains("Lantern A") && !page.contains("Lantern D"), "{page}");
+    assert!(page.contains("house.vote"), "{page}");
+    assert_eq!(kid.vote_on_house_list(&open, &HouseVote { on: true }).await.unwrap().votes, 2);
+
+    let guest = server.sign_in("Visitor").await;
+    assert_eq!(code(guest.add_to_house_list(&open).await), "not_allowed");
+    assert_eq!(code(guest.vote_on_house_list(&open, &HouseVote { on: true }).await), "not_allowed");
+    assert_eq!(code(guest.remove_from_house_list(&open).await), "not_allowed");
+    assert_eq!(code(guest.clear_watched_from_house_list().await), "not_allowed");
+    let page = house_page(&server, "Visitor").await;
+    assert!(!page.contains("house.vote") && !page.contains("house.remove"), "{page}");
+}

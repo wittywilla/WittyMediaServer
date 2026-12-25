@@ -4,31 +4,32 @@
 // Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
 // runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { said, t, tx } from '../../i18n'
 import { toast } from '../../ui/Toast'
-import { LinkButton } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
-import { mayMakeCollection, mayManage } from '../edit/rules.ts'
+import { mayMakeCollection, mayManage, maySave } from '../edit/rules.ts'
 import { Customise } from './Customise'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { MoreFilters, SHELVED } from './MoreFilters'
+import { MoreFilters, SHELVED, type BarFilter } from './MoreFilters'
 import { PageSkeleton } from './PageSkeleton'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
+import { AfterSearch, BeforeAsk } from '../../sdui/render/context'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
 import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
-import { firstOf } from '../../sdui/model'
+import { firstOf, ROW_FILTERS } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
@@ -53,8 +54,10 @@ import { openBook, playFor } from '../views/catalog'
 import { refusalOf, type Refusal } from '../read/refusal'
 import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
-import { Manage } from './ManageMenu'
-import { aboutPage, bookOf, manageEntries, type About, type ManageKey, type Sharing } from './manage'
+import { Manage, useHomeVideo } from './ManageMenu'
+import { aboutPage, bookOf, isMusic, manageEntries, VIDEO_LIBRARIES, type About, type ManageKey, type Sharing } from './manage'
+import { cardsChanged, Selection } from '../../sdui/selection'
+import { PickContext } from '../../sdui/render/pick'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
 import { useModuleKind } from '../settings/useModuleKind'
@@ -72,6 +75,11 @@ import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconPl
 import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
+
+const SearchExtras = lazy(() => import('./SearchExtras'))
+// The app's own results go with a plain search: under a chosen kind or year they would not follow it.
+const searched = (params: Record<string, string>): params is Record<string, string> & { q: string } =>
+  (params.q?.trim().length ?? 0) >= 2 && Object.entries(params).every(([k, v]) => k === 'q' || !v || (k === 'tab' && v === 'all'))
 
 type Problem = { status: number; message: string; older?: Older; error: unknown }
 const problemOf = (e: unknown): Problem => ({
@@ -113,6 +121,8 @@ function WindowTitle({ name }: { name: string }) {
 
 type PageProps = { page: string; params: Record<string, string>; place?: Place }
 
+// Choosing many titles of a library (app/select): its keys, its box and its bar come with a video library.
+const SelectLayer = lazy(() => import('../select/SelectLayer'))
 // A scan says a library changed many times over: its page is read again at most this often.
 const SCAN_REREAD_MS = 3000
 
@@ -181,15 +191,27 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const [failure, setFailure] = useState<Failure | null>(null)
   const [asking, setAsking] = useState<{ a: Action; from?: View; done: (ok: boolean) => void } | null>(null)
   const [byHand, setByHand] = useState<string | null>(null)
+  // The search page: where the best result stands, and whether anything of the app's own was found.
+  const [underBox, setUnderBox] = useState<HTMLElement | null>(null)
+  const [beforeAsk, setBeforeAsk] = useState<HTMLElement | null>(null)
+  const [extras, setExtras] = useState(false)
   const [sending, setSending] = useState<{ name: string; part: number; stop: () => void } | null>(null)
   const running = useRef(false)
   // The app's dialog over the page, and what had focus when it opened (the Manage button, or a button of the page).
   const [opened, setOpened] = useState<Opened | null>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const openDialog = useCallback((what: ManageKey, id: string, name = '') => {
+  // The library whose titles can be chosen: a video library, for anyone who has lists of their own.
+  const pickLibrary = !place && page === 'library' && me && maySave(me)
+    ? allLibraries?.find((l) => String(l.id) === params.library && VIDEO_LIBRARIES.includes(l.kind)) : undefined
+  const picks = useMemo(() => new Selection(), [pickLibrary?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Titles are chosen among all of the library's: shelves are turned to that view.
+  const startRef = useRef<() => void>(() => {})
+  const startPicking = useCallback(() => startRef.current(), [])
+  const openDialog = useCallback((what: ManageKey, id: string, name = '', kind?: string) => {
+    if (what === 'bulk') { startPicking(); return }
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setOpened({ what, id, name })
-  }, [])
+    setOpened({ what, id, name, kind })
+  }, [startPicking])
   const closeDialog = useCallback(() => {
     setOpened(null)
     const back = opener.current
@@ -231,7 +253,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     const pending = scanned.current
     return () => { window.clearTimeout(pending.timer); pending.timer = 0; pending.stop?.abort() }
   }, [page, key, device])
-  useChanges(['items'], () => {
+  // Reads the page again, keeping what was scrolled to, after `ms`.
+  const keepUp = useCallback((ms: number) => {
     const pending = scanned.current
     if (page !== 'library' || pending.timer) return
     pending.timer = window.setTimeout(() => {
@@ -251,8 +274,17 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         requestAnimationFrame(() => { if (document.activeElement === document.body && at instanceof HTMLElement && at.isConnected) at.focus({ preventScroll: true }) })
       // What is drawn stays; the next change asks again.
       }, () => {})
-    }, SCAN_REREAD_MS)
-  })
+    }, ms)
+  }, [page, key, device]) // eslint-disable-line react-hooks/exhaustive-deps
+  useChanges(['items'], () => keepUp(SCAN_REREAD_MS))
+  const picksChanged = useCallback(() => keepUp(200), [keepUp])
+  startRef.current = () => { picks.start(); if (!picks.order.length) query({ tab: 'titles' }) }
+  const patchCards = useCallback((ids: string[], how: 'gone' | boolean) => {
+    let was: Document | null = null
+    setDoc((d) => { was = d; return d && { ...d, root: cardsChanged(d.root, new Set(ids), how) } })
+    keepUp(200)
+    return () => { setDoc((d) => (was && d?.page.id === was.page.id ? was : d)); keepUp(200) }
+  }, [keepUp])
 
   useEffect(() => { setOpened(null); setProblem(null) }, [page, key])
   // While the server can't be reached it is asked again every five seconds, and at once when the network is back.
@@ -320,7 +352,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     if (!wantsEdit || !doc) return
     const about = aboutPage(doc.page, header, libraries)
     if (about?.page !== 'title') return
-    if (mayManage(me)) openDialog('edit', about.id)
+    if (mayManage(me)) openDialog(isMusic(about) ? 'musicEdit' : 'edit', about.id, '', about.kind)
     void navigate(withQuery(loc.pathname, loc.search, { edit: '' }), { replace: true })
   }, [wantsEdit, doc, libraries]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -556,7 +588,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   if (book) return <Navigate to={book} replace />
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
   // A film's, a show's, an episode's: all of it is in the header's one "…" menu (TitleManage below), with no button here.
-  const inMenu = about?.page === 'title' && titleBar(about.kind)
+  const inMenu = about?.page === 'title' && (titleBar(about.kind) || isMusic(about))
   const manage = about && !inMenu && <><Manage key={about.page + about.id} about={about} small={narrow && about.page === 'library'} open={(what) => openDialog(what, about.id, name)} />
     <ModuleActions key={'mod' + about.page + about.id} about={{ on: about.page === 'title' ? 'item' : 'library', id: about.id, mediaKind: about.page === 'title' ? about.kind : undefined, libraryKind: about.page === 'library' ? about.kind : undefined }} /></>
   // A library's actions stand on its title's row.
@@ -569,8 +601,9 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
-      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
+      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} bar={((firstOf(doc.root, 'FilterBar')?.props as { fields?: BarFilter[] } | undefined)?.fields ?? []).filter((f) => !ROW_FILTERS.includes(f.id))} />}
       {inRow && customise}
+      {pickLibrary && !narrow && me?.role !== 'admin' && <Button size="sm" onClick={startPicking}>{t('Select')}</Button>}
       {manage}
     </div>
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
@@ -596,21 +629,25 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
       {about?.page !== 'library' && (manageAt ? createPortal(manage, manageAt) : manage)}
-      {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
+      {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name, about.page === 'title' ? about.kind : undefined)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       {about?.page === 'library' && about.kind === 'music' && !loc.search && <Greeting />}
       {home && !!allLibraries?.length && !emptyHome(doc.root) && <ScanningLine libraries={allLibraries.map((l) => l.id)} />}
       <ControlSets.Provider value={sets}>
-        <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
+        <AfterSearch.Provider value={!place && page === 'search' ? setUnderBox : null}><BeforeAsk.Provider value={!place && page === 'search' ? setBeforeAsk : null}>
+        <PickContext.Provider value={pickLibrary ? picks : null}><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} /></PickContext.Provider>{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
+        </BeforeAsk.Provider></AfterSearch.Provider>
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
-      {!place && page === 'search' && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}
+      {!place && page === 'search' && searched(params) && <Suspense fallback={null}><SearchExtras q={params.q.trim()} under={underBox} before={beforeAsk} found={setExtras} act={act} page={(of) => fetchPage('detail', device, of)} /></Suspense>}
+      {!place && page === 'search' && !(extras && searched(params)) && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}
       {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <CheckFolders />}
       {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}
       {((customise && !inRow) || (home && me?.role === 'admin')) && <div className="screen-bar">
         {!inRow && customise}
         {home && me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}
       </div>}
+      {pickLibrary && <Suspense fallback={null}><SelectLayer key={pickLibrary.id} store={picks} library={String(pickLibrary.id)} search={loc.search} onChanged={picksChanged} patch={patchCards} /></Suspense>}
       {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}
       {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
       {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void begin(was.a, was.from, given).then(was.done); else was.done(false) }} />}
@@ -625,7 +662,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
 }
 
 // What Manage holds on a title's page, as entries of the header's "…" menu; the words are ManageMenu.tsx's.
-const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }>> = {
+const MANAGE: Partial<Record<ManageKey, { label: (kind: string, home: boolean) => string; icon: ReactNode }>> = {
   save: { label: () => t('Save to collection or playlist'), icon: <IconPlus /> },
   share: { label: () => t('Share'), icon: <IconLink /> },
   extras: { label: () => t('Extras and versions'), icon: <IconStack /> },
@@ -634,9 +671,11 @@ const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }
   refresh: { label: () => t('Check for new details'), icon: <IconRefresh /> },
   artwork: { label: () => t('Artwork'), icon: <IconImage /> },
   canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
-  markers: { label: () => t('Skip times'), icon: <IconHistory /> },
+  markers: { label: (kind) => (kind === 'show' ? t('Skip times') : t('Edit scenes and skips')), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
-  subtitles: { label: () => t('Subtitles'), icon: <IconSubs /> },
+  musicEdit: { label: () => t('Edit details and picture'), icon: <IconEdit /> },
+  musicSongs: { label: () => t('Edit songs'), icon: <IconStack /> },
+  titlefile: { label: (_, home) => (home ? t('Chapters, subtitles and languages') : t('Scenes, subtitles and languages')), icon: <IconSubs /> },
 }
 
 /** A film's, a show's or an episode's Manage and module actions, offered to its header's "…" menu
@@ -646,7 +685,7 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const me = useMe()
   // As ManageMenu: only who may make a link is asked about it. Not known is may not.
   const sharing = useReload(async (): Promise<Sharing> => {
-    if (!mayMakeCollection(me)) return {}
+    if (!mayMakeCollection(me) || isMusic(about)) return {}
     const [choices, limits] = await Promise.all([getAppChoices(http), getMyLimits(http)])
     return { linksOn: choices.shareLinks, limits }
   })
@@ -657,9 +696,10 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const modules = actionsFor(all.value ?? [], useModuleKind(http, { on: 'item', id: about.id, mediaKind: about.kind }, all.value ?? []), me.role)
   const now = useRef({ open, run, modules })
   now.current = { open, run, modules }
-  const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
+  const home = useHomeVideo(about)
+  const which = keys.join(' ') + String(home) + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
   useEffect(() => {
-    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
+    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(about.kind, home), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
     now.current.modules.forEach((a, n) => list.push({ key: 'module-' + a.module + '.' + a.id, label: a.label, icon: <IconPlug />, onSelect: () => { const at = now.current.modules[n]; if (at) void now.current.run(at, { item: about.id }) } }))
     offerTitleActions('manage', list)
     return () => offerTitleActions('manage', [])

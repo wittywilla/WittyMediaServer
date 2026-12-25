@@ -433,3 +433,6 @@ export function applyItems(section: Node, answer: SectionItems): Node | null {
   return next
 }
 
+
+/** The filters that stay on a FilterBar's row where the page also has "More filters" (app/screens/MoreFilters.tsx). */
+export const ROW_FILTERS = ['genre', 'decade', 'watched']

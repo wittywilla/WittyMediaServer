@@ -897,7 +897,6 @@
   "Turn on listings": "Ota tiedot käyttöön",
   "Turned off for {name}": "Poistettu käytöstä: {name}",
   "Turning this off stops every existing link too.": "Tämän poistaminen käytöstä lopettaa myös kaikki olemassa olevat linkit.",
-  "Two-factor sign-in": "Kaksivaiheinen kirjautuminen",
   "Two-step sign-in is off": "Kaksivaiheinen kirjautuminen on pois päältä",
   "Type RESTORE to confirm": "Vahvista kirjoittamalla RESTORE",
   "Type {word} to confirm": "Vahvista kirjoittamalla {word}",

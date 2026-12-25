@@ -26,6 +26,7 @@ mod convert_store;
 mod creators;
 mod credits;
 mod describe;
+mod disc_places;
 mod disc_titles;
 mod events;
 mod extras;
@@ -35,8 +36,10 @@ mod for_modules;
 mod genres;
 mod history;
 mod history_file;
+mod house;
 mod items;
 mod links;
+mod list_file;
 mod logos;
 mod loudness;
 mod matching;
@@ -44,6 +47,8 @@ mod module_covers;
 mod module_describe;
 mod module_rating;
 mod modules;
+mod morning;
+mod music_edit;
 mod music_files;
 mod music_links;
 mod neighbours;
@@ -113,6 +118,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs, picture_path};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use disc_places::{DiscPlace, MAX_DISC_WORDS};
 pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES, next_title, title_route};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
@@ -121,6 +127,7 @@ pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldExtra, ToldF
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use history_file::{Kept, TakenIn};
+pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -131,6 +138,8 @@ pub use matching::{
 };
 pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
+pub use morning::{Morning, MorningDays, may_have_morning};
+pub use music_edit::{MusicDetails, MusicEdited, MusicField, MusicKind, MusicPlace, MusicTouched};
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};
@@ -330,6 +339,13 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0036_title_notes.sql"),
     include_str!("../migrations/0037_skipped_seasons.sql"),
     include_str!("../migrations/0038_unread.sql"),
+    include_str!("../migrations/0039_house_list.sql"),
+    include_str!("../migrations/0040_disc_places.sql"),
+    include_str!("../migrations/0041_photo_days.sql"),
+    include_str!("../migrations/0042_list_order.sql"),
+    include_str!("../migrations/0043_morning_music.sql"),
+    include_str!("../migrations/0044_large_libraries.sql"),
+    include_str!("../migrations/0045_music_names.sql"),
 ];
 
 /// Seconds since 1970.

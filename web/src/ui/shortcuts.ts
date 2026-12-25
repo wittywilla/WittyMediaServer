@@ -21,9 +21,14 @@ const BUSY = '[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-ba
 function search(): boolean {
   const field = Array.from(document.querySelectorAll<HTMLInputElement>('.topbar .search input, input[type=search][data-app-search], input[type=search][aria-label=Search]')).find(shown)
   if (field) { field.focus(); field.select(); return true }
-  const link = Array.from(document.querySelectorAll<HTMLElement>('[data-nav-zone="bar"] a[href="/search"], .tvm-pill[href="/search"], a[href="/search"][data-tab]')).find(shown)
+  // The bar's own entry first, then whatever leads there: the server's menu draws it as a plain link.
+  const all = Array.from(document.querySelectorAll<HTMLElement>('a[href="/search"]'))
+  const link = all.find((a) => shown(a) && a.matches('[data-nav-zone="bar"] a, .tvm-pill, [data-tab]')) || all.find(shown)
   if (link) { link.click(); return true }
-  return false
+  // A menu that keeps Search folded away still has its link; without any (signed out, a bare page) the key is not ours.
+  if (!all.length) return false
+  all[0].click()
+  return true
 }
 
 // The bar's entries, in order, and the one that is current: the previous or next tab.

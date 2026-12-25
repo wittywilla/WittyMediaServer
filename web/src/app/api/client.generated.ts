@@ -3187,6 +3187,35 @@ export interface AttachedTo {
   label?: string
 }
 
+export interface VersionCopy {
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  /** What tells it from the main one. */
+  label?: string
+  runtimeMs?: number
+  width?: number
+  height?: number
+  sizeBytes: number
+}
+
+export interface VersionGroup {
+  /** The main one first. */
+  copies: VersionCopy[]
+}
+
+export interface VersionsOverview {
+  joined: VersionGroup[]
+  /** Not joined: they only look alike. */
+  likely: VersionGroup[]
+}
+
+export interface VersionsJoin {
+  /** The one to keep as the main one first. */
+  ids: string[]
+}
+
 export interface LinkInput {
   link: LinkKind
   /** The title this is attached to. */
@@ -6910,6 +6939,10 @@ export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
   positionMs?: number
+  /** Which copy to play, when the title has more than one: the title's own id or a copy's. Left out, the server chooses the one that suits the device. Asking for a copy by its own id in the address plays that one. */
+  version?: string
+  /** The short side of the screen in real pixels, to choose among copies. It changes nothing about how the chosen one is sent. */
+  screenHeight?: number
   /** The most the connection can carry. Left out means no limit. */
   maxBitrateKbps?: number
   /** The index of the sound track wanted. */
@@ -7066,6 +7099,8 @@ export interface NextUp {
 export interface Playback {
   id: string
   kind: PlaybackKind
+  /** For a title with more than one copy: the copy that plays. Save progress under this id, and ask for it again to stay on it. */
+  version?: string
   /** False for sound alone, such as a song: show a visualiser, or the cover. */
   hasVideo: boolean
   method: PlaybackMethod
@@ -10314,6 +10349,9 @@ export const LIMITS = {
   Item: {
     reaction: { minimum: -1, maximum: 1 },
   },
+  VersionsJoin: {
+    ids: { minItems: 2, maxItems: 20 },
+  },
   LinkInput: {
     label: { maxLength: 80 },
   },
@@ -10691,6 +10729,7 @@ export const LIMITS = {
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
+    screenHeight: { minimum: 1 },
     maxBitrateKbps: { minimum: 64 },
     audioTrack: { minimum: 0 },
     subtitleTrack: { minimum: -1 },
@@ -13150,6 +13189,12 @@ export const attachItem = (http: Http, itemId: string, body: LinkInput, options?
 
 /** Make an attached title a title of its own again. */
 export const detachItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/link`, undefined, options)
+
+/** The titles that have other copies joined to them, and the titles that look like two copies of one movie. */
+export const getVersions = (http: Http, options?: Options): Promise<VersionsOverview> => http.json('GET', '/admin/versions', undefined, options)
+
+/** Join titles as copies of one. The first stays as the main one, which lists show. */
+export const joinVersions = (http: Http, body: VersionsJoin, options?: Options): Promise<void> => http.none('POST', '/admin/versions', body, options)
 
 /** Mark a title watched by hand. For a show, a season, an artist or an album, every title in it. */
 export const setWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('POST', `/items/${segment(itemId)}/watched`, undefined, options)

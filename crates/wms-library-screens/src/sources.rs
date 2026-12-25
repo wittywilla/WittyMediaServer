@@ -1305,14 +1305,8 @@ impl LibrarySources {
         };
         let mut all = Vec::new();
         let mut row = |key: String, title: String, subtitle: String, copy: Option<i64>, first: bool| {
-            let mut r = ws::Item {
-                id: key,
-                kind: "video".into(),
-                title,
-                subtitle,
-                icon: "play".into(),
-                ..ws::Item::default()
-            };
+            let mut r =
+                ws::Item { id: key, kind: "video".into(), title, subtitle, icon: "play".into(), ..ws::Item::default() };
             if first {
                 r.badges.push("Default".into());
             }

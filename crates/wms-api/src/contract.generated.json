@@ -8864,6 +8864,59 @@
         }
       }
     },
+    "/admin/versions": {
+      "get": {
+        "operationId": "getVersions",
+        "tags": [
+          "items"
+        ],
+        "summary": "The titles that have other copies joined to them, and the titles that look like two copies of one movie.",
+        "description": "Up to 100 of each. Nothing is joined until joinVersions asks for it.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Both lists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionsOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "joinVersions",
+        "tags": [
+          "items"
+        ],
+        "summary": "Join titles as copies of one. The first stays as the main one, which lists show.",
+        "description": "Two to twenty movies or videos of one library. None of the others may have extras or copies of its own. No file is changed.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionsJoin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Joined."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/watched": {
       "post": {
         "operationId": "setWatched",
@@ -38666,6 +38719,105 @@
           }
         }
       },
+      "VersionCopy": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "title",
+          "sizeBytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string",
+            "description": "What tells it from the main one."
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VersionGroup": {
+        "type": "object",
+        "required": [
+          "copies"
+        ],
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionCopy"
+            },
+            "description": "The main one first."
+          }
+        }
+      },
+      "VersionsOverview": {
+        "type": "object",
+        "required": [
+          "joined",
+          "likely"
+        ],
+        "properties": {
+          "joined": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionGroup"
+            }
+          },
+          "likely": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionGroup"
+            },
+            "description": "Not joined: they only look alike."
+          }
+        }
+      },
+      "VersionsJoin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "The one to keep as the main one first."
+          }
+        }
+      },
       "LinkInput": {
         "type": "object",
         "additionalProperties": false,
@@ -50399,6 +50551,16 @@
             "minimum": 0,
             "description": "Where to start. Left out, where this account got to."
           },
+          "version": {
+            "type": "string",
+            "description": "Which copy to play, when the title has more than one: the title's own id or a copy's. Left out, the server chooses the one that suits the device. Asking for a copy by its own id in the address plays that one."
+          },
+          "screenHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "The short side of the screen in real pixels, to choose among copies. It changes nothing about how the chosen one is sent."
+          },
           "maxBitrateKbps": {
             "type": "integer",
             "format": "int32",
@@ -50895,6 +51057,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/PlaybackKind"
+          },
+          "version": {
+            "type": "string",
+            "description": "For a title with more than one copy: the copy that plays. Save progress under this id, and ask for it again to stay on it."
           },
           "hasVideo": {
             "type": "boolean",

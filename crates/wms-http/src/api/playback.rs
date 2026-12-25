@@ -680,8 +680,7 @@ impl App {
             Some((main, lib::Link::Version, ..)) => main,
             _ => item,
         };
-        let copies =
-            self.library.attached_to(viewer, main, Some(lib::Link::Version)).await.map_err(library_problem)?;
+        let copies = self.library.attached_to(viewer, main, Some(lib::Link::Version)).await.map_err(library_problem)?;
         let main_runtime = match main == item {
             true => asked.runtime_ms,
             false => self.library.item(viewer, main).await.map_err(library_problem)?.runtime_ms,
@@ -1005,11 +1004,8 @@ impl PlaybackApi for App {
             .await?;
         // What plays after it, so a player can offer it before this one ends.
         // A queue holds the main title.
-        if let Some(next) = self
-            .library
-            .next_for(&viewer, viewer.session, copy.main, collection)
-            .await
-            .map_err(library_problem)?
+        if let Some(next) =
+            self.library.next_for(&viewer, viewer.session, copy.main, collection).await.map_err(library_problem)?
         {
             let told = self.told_modules(&viewer);
             let (module, module_kind) = super::items::by_module(next.module, next.module_kind, told.as_deref());

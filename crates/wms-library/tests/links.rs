@@ -303,7 +303,7 @@ async fn whoever_may_not_see_one_copy_gets_none_of_them() {
             assert!(matches!(w.library.item(&child, id).await, Err(wms_library::Error::NotFound)), "{blocked} {id}");
             assert!(w.library.media_files(&child, id).await.is_err(), "{blocked} {id}");
             assert!(w.library.progress(&child, id).await.is_err(), "{blocked} {id}");
-            let save = wms_library::ProgressInput { position_ms: 1, watched: None };
+            let save = wms_library::ProgressInput { position_ms: 1, watched: None, made_at: None };
             assert!(w.library.save_progress(&child, id, save).await.is_err(), "{blocked} {id}");
         }
         let found = w.library.items(&child, Query { search: Some("Lantern".into()), ..Query::default() }).await;
@@ -328,7 +328,7 @@ async fn the_copies_of_a_title_share_one_place_and_one_watched_mark() {
     let save = |id, position_ms, watched| {
         let library = w.library.clone();
         let viewer = w.admin.clone();
-        async move { library.save_progress(&viewer, id, wms_library::ProgressInput { position_ms, watched }).await }
+        async move { library.save_progress(&viewer, id, wms_library::ProgressInput { position_ms, watched, made_at: None }).await }
     };
     let at = |id| {
         let library = w.library.clone();

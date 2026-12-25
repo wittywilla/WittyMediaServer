@@ -122,7 +122,9 @@ async fn the_copy_that_suits_the_device_plays_and_a_child_gets_none_through_anot
     assert_eq!(status, 403);
     server
         .db
-        .write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET min_age = 18 WHERE id = ?1", [large])?))
+        .write(move |tx| {
+            Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET min_age = 18 WHERE id = ?1", [large])?)
+        })
         .await
         .unwrap();
     for id in [small, large] {

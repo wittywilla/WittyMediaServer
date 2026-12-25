@@ -41,20 +41,20 @@ const drawn = (id: string): ComponentType => function Drawn() { return <ScreenPa
 
 export const PAGES: Page[] = [
   // Yours
-  { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in') },
+  { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in change password log in') },
   { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe' },
   { slug: 'tv-mode', title: () => t('TV mode'), shown: all, page: TvModePage, group: 'device', icon: 'Tv', words: () => t('remote control big screen across the room') },
   { slug: 'quality', title: () => t('Video quality'), shown: all, page: Quality, words: () => t('streaming data bitrate resolution') },
   { slug: 'sharing', title: () => t('Share links'), shown: adult, page: named(() => import('./Sharing'), 'Sharing') },
   { slug: 'security', title: () => t('Sign-in and security'), shown: all, page: named(() => import('./network/Security'), 'SecuritySettings'), group: 'account', icon: 'Lock', words: () => t('sign-in screen PIN devices sessions locked out') },
   { slug: 'activity', title: () => t('Activity'), shown: all, page: named(() => import('./network/Activity'), 'ActivitySettings'), words: () => t('history watched statistics') },
-  { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings') },
-  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colors dark light layout look motion television player spacing server name logo') },
+  { slug: 'notifications', title: () => t('Notifications'), shown: all, page: named(() => import('./network/Notifications'), 'NotificationSettings'), words: () => t('sound quiet alerts') },
+  { slug: 'appearance', title: () => t('Appearance'), shown: all, page: named(() => import('./AppearanceArea'), 'AppearanceArea'), below: true, words: () => t('theme colors dark light layout look motion television player spacing server name logo dark mode night mode') },
   { slug: 'year', title: () => t('Your year'), shown: all, page: named(() => import('./YourYear'), 'YourYear'), words: () => t('watched review statistics') },
   { slug: 'coming', group: 'yours', icon: 'Calendar', title: () => t('Coming up'), shown: all, page: drawn('coming/up'), words: () => t('new episodes dates calendar') },
   { slug: 'wishes', group: 'yours', icon: 'Star', title: () => t('Wishes'), shown: (me) => me.role !== 'guest', page: drawn('wishes/mine'), words: () => t('ask for a title request') },
   // Household
-  { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings') },
+  { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings children child family') },
   // Server
   { slug: 'general', title: () => t('General'), shown: admin, page: General, group: 'server', icon: 'Tune', words: () => t('server name sign-in screen PIN age rating country') },
   { slug: 'pages', title: () => t('Pages and menu'), shown: admin, page: named(() => import('./PagesAndMenu'), 'PagesAndMenu'), below: true, words: () => t('home sections arrange navigation publish') },
@@ -71,7 +71,7 @@ export const PAGES: Page[] = [
   { slug: 'relay', title: () => t('Relay'), shown: admin, page: named(() => import('./network/Relay'), 'RelayPage'), group: 'household', icon: 'Server', words: () => t('relay code friend server away from home help') },
   { slug: 'remote-control', title: () => t('Remote control and watch parties'), shown: admin, page: named(() => import('./network/RemoteControl'), 'RemoteControlSettings'), group: 'server', icon: 'Devices' },
   { slug: 'metadata', title: () => t('Metadata and artwork'), shown: admin, page: named(() => import('./server/Metadata'), 'Metadata'), words: () => t('posters details sources keys metadata folder anime titles') },
-  { slug: 'playback', title: () => t('Playback'), shown: admin, page: named(() => import('./server/Playback'), 'Playback'), words: () => t('resume next episode auto skip intros credits content filters') },
+  { slug: 'playback', title: () => t('Playback'), shown: admin, page: named(() => import('./server/Playback'), 'Playback'), words: () => t('resume next episode auto skip intros credits content filters subtitles captions sound language') },
   { slug: 'autoskip', group: 'yours', icon: 'Skip', title: () => t('Auto skip and content filters'), shown: all, page: named(() => import('./server/AutoSkip'), 'AutoSkip'), words: () => t('skip intros credits recaps filters') },
   { slug: 'transcoding', title: () => t('Converting while you watch'), shown: admin, page: named(() => import('./server/Transcoding'), 'Transcoding'), words: () => t('convert while playing graphics chip hardware quality codec') },
   { slug: 'library-transcoding', title: () => t('Converting your library'), shown: admin, page: named(() => import('./server/LibraryTranscoding'), 'LibraryTranscoding'), words: () => t('convert the library ahead of time space saved originals') },
@@ -94,7 +94,7 @@ export const PAGES: Page[] = [
   // Help
   { slug: 'about', title: () => t('About'), shown: all, page: About, words: () => t('version') },
   { slug: 'legal', title: () => t('Legal'), shown: all, page: LegalSettings },
-  { slug: 'formats', title: () => t('Supported formats'), shown: all, page: named(() => import('./Formats'), 'Formats'), group: 'help', icon: 'Movie' },
+  { slug: 'formats', title: () => t('Supported formats'), shown: all, page: named(() => import('./Formats'), 'Formats'), group: 'help', icon: 'Movie', words: () => t('subtitles sound video files') },
   { slug: 'open', title: () => t('Settings'), shown: all, page: named(() => import('./Opened'), 'Opened'), below: true },
   { slug: 'licenses', title: () => t('Open-source licenses'), shown: all, page: named(() => import('./Licenses'), 'Licenses') },
 ]

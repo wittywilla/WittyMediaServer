@@ -164,7 +164,7 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
     }
     const rowKey = (r: Row) => (r.ref ?? '') + '/' + r.field
     const shown = onlyEmpty ? all.filter((r) => empty.has(rowKey(r))) : all
-    const originals = [{ value: '', label: t('Not said') }, ...[...new Set([...offered, ...(work.original ? [work.original] : [])])].map((c) => ({ value: c, label: languageNameHere(c) }))]
+    const originals = [{ value: '', label: t('Not set') }, ...[...new Set([...offered, ...(work.original ? [work.original] : [])])].map((c) => ({ value: c, label: languageNameHere(c) }))]
 
     return (
       <div className="te-stack">

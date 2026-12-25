@@ -5,13 +5,14 @@
 // For a home video (rules.ts, isHomeVideo) it is "Chapters": the scenes alone, under that name. The sums are timelineModel.ts.
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { t } from '../../i18n'
+import { num, t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { Field, Input, Select } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
 import { ask } from '../../ui/Overlay'
 import { Frame } from './Frame'
+import { IconWarning } from '../../icons'
 import { toast } from '../../ui/Toast'
 import { getItemFramePath, getMarkers, getWittyinfo, putWittyinfo, resetMarkers, useWittyinfoAnyway as forceWittyinfo, type ItemMarkers, type PlaybackSegment, type WittyInfo } from '../api/client.generated'
 import { BASE } from '../api/http'
@@ -288,6 +289,11 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
     const noName = home ? t('Give the chapter a name.') : t('Give the scene a name.')
     const problemWords = (p: Problem | undefined) => (!p ? undefined : p.what === 'name' ? noName : p.what === 'past' ? t('This is after the end of the video.') : t('It has to end after it starts.'))
 
+    const pastEnd = wrong.filter((p) => p.lane === lane && p.what === 'past').length
+    const pastLine = lane !== 'scenes' ? (pastEnd === 1 ? t('1 part starts after the end of the video.') : t('{count} parts start after the end of the video.', { count: num(pastEnd) }))
+      : home ? (pastEnd === 1 ? t('1 chapter starts after the end of the video.') : t('{count} chapters start after the end of the video.', { count: num(pastEnd) }))
+        : (pastEnd === 1 ? t('1 scene starts after the end of the video.') : t('{count} scenes start after the end of the video.', { count: num(pastEnd) }))
+
     const times = (r: SkipRow | SceneRow | MarkRow) => {
       const end = 'end' in r ? r.end : undefined
       const finish = end ?? duration
@@ -359,7 +365,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
             </Field>
             <Field label={t('How strong')}>
               <Select value={String(m.level)} onChange={(e) => put('marks', m.key, { level: Number(e.target.value) })}
-                options={[{ value: '0', label: t('Not said') }, { value: '1', label: t('Mild') }, { value: '2', label: t('Moderate') }, { value: '3', label: t('Strong') }]} />
+                options={[{ value: '0', label: t('Not set') }, { value: '1', label: t('Mild') }, { value: '2', label: t('Moderate') }, { value: '3', label: t('Strong') }]} />
             </Field>
             <Field label={t('Suggestion')}>
               <Select value={m.action} onChange={(e) => put('marks', m.key, { action: e.target.value })}
@@ -387,9 +393,11 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
         <div className="tl-stage">
           {open ? <Preview itemId={title.id} handle={player} onDuration={setVideoLength} onFrame={setFrame} onTime={(s) => setAt(tenth(s))} />
             : <>
-              {still !== null && <img className="tl-video" src={BASE + getItemFramePath(title.id, { at: still, width: 480 })} alt={t('The picture at {time}', { time: shownTime(still) })}
-                onError={(e) => { e.currentTarget.hidden = true }} onLoad={(e) => { e.currentTarget.hidden = false }} />}
-              <Button onClick={() => { toPlay.current = { from: at, still: true }; setOpen(true) }}>{t('Open the video')}</Button>
+              <div className="tl-poster">
+                {still !== null && <img src={BASE + getItemFramePath(title.id, { at: still, width: 480 })} alt={t('The picture at {time}', { time: shownTime(still) })}
+                  onError={(e) => { e.currentTarget.hidden = true }} onLoad={(e) => { e.currentTarget.hidden = false }} />}
+                <Button variant="primary" onClick={() => { toPlay.current = { from: at, still: true }; setOpen(true) }}>{t('Open the video')}</Button>
+              </div>
             </>}
         </div>
 
@@ -426,10 +434,13 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
             : lane === 'scenes' ? t('Named moments to jump to. With any here, they take the place of the video’s own chapters.')
               : t('Parts some people may not want to see or hear. Each person’s settings decide what happens.')}
         </p>
+        {pastEnd > 0 ? <p className="tl-warn" role="status"><IconWarning />{pastLine}</p>
+          : rows.some((r) => bad(r.key)) && <p className="tl-warn" role="status"><IconWarning />{t('Some of these need fixing. Open a marked one to see why.')}</p>}
         <ul className="te-list tl-parts">
           {rows.map((r) => (
             <li key={r.key}>
               <button type="button" className={'tl-row' + (r.key === selected ? ' on' : '') + (bad(r.key) ? ' wrong' : '')} aria-expanded={r.key === selected} onClick={() => { setSelected(r.key === selected ? null : r.key); setMiddle(r.start); look(r.start) }}>
+                {bad(r.key) && <span className="tl-warn" role="img" aria-label={t('Needs fixing')}><IconWarning /></span>}
                 <bdi className="te-grow">{nameOf(r)}</bdi>
                 <span className="muted" dir="ltr">{shownTime(r.start)}{'end' in r ? ' – ' + (r.end === null ? t('End') : shownTime(r.end)) : ''}</span>
               </button>

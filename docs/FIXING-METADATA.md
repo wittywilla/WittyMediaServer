@@ -106,7 +106,7 @@ With **Save information and artwork next to your media** on, the chosen poster a
 
 For administrators: **⋯ → Scenes, subtitles and languages** on a film's, an episode's or a show's page (**Chapters, subtitles and languages** on a home video's). One editor with its parts at the side: **Intro and scenes**, **Subtitles**, **Languages**, **Details**, **Pictures** and **File**. A show has no scenes or subtitles of its own. Each part saves with its own **Save**, and closing loses nothing: the next time, you can go on where you left off.
 
-**Details** and **Pictures** lead to **Edit details** and **Artwork**, and show what the title's file itself says. **File** says in plain words what the `.wittyinfo` holds and where it lies, lets you **Download a copy**, and **Take in a file…** shows what would change before anything does; a damaged file is named as such and not taken. **Remove this file** asks first, and keeps a file beside the video with `.bak` on the end.
+**Details** and **Pictures** lead to **Edit details** and **Artwork**, and show what the title's file itself says. **File** says in plain words what the `.wittyinfo` holds and where it lies, lets you **Download a copy**, and **Import a file…** shows what would change before anything does; a damaged file is named as such and not imported. **Remove this file** asks first, and keeps a file beside the video with `.bak` on the end.
 
 ## Translations
 

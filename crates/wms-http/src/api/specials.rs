@@ -2,13 +2,15 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Special features added by hand: choosing files of the server, sending them from a device, correcting and taking
-//! off.
+//! off. And finding them on the free sources an administrator turned on.
 
 use std::path::{Path, PathBuf};
 
+use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 use wms_api::{Outcome, Problem, rt::Upload, server::SpecialsApi};
 use wms_library::{Addition, How, ItemKind, MOST_AT_ONCE};
+use wms_metadata::find_extras::{Finder, Hit, Site};
 
 use super::*;
 use crate::{App, Caller, folders};
@@ -51,7 +53,85 @@ fn is_picture_name(path: &Path) -> bool {
     wms_scan::names::classify(&name) == wms_scan::names::FileClass::Photo
 }
 
+/// The setting that turns each source on.
+const SOURCES: [(&str, Site); 2] = [("specialsArchive", Site::Archive), ("specialsCommons", Site::Commons)];
+
+fn hit_of(h: Hit) -> SpecialHit {
+    let downloadable = h.downloadable();
+    SpecialHit {
+        source: h.site.word().into(),
+        r#ref: h.id,
+        file: h.file,
+        title: h.title,
+        extra_type: h.kind.into(),
+        page_url: h.page,
+        has_picture: h.picture,
+        runtime_ms: h.runtime_ms,
+        size_bytes: h.size.and_then(|s| i64::try_from(s).ok()),
+        license: h.license.word(),
+        license_url: h.license.url(),
+        downloadable,
+        sure: h.sure,
+    }
+}
+
+impl App {
+    fn extras_finder(&self) -> Result<&Finder, Problem> {
+        self.finder.as_deref().ok_or_else(|| super::unavailable("This server can't make secure connections"))
+    }
+
+    /// The sources that are turned on.
+    async fn special_sources(&self) -> Result<Vec<Site>, Problem> {
+        let keys = SOURCES.iter().map(|(k, _)| (*k).to_owned()).collect();
+        let kept = self.core.stored(keys).await.map_err(problem)?;
+        Ok(SOURCES.iter().filter(|(k, _)| kept.get(*k).is_some_and(|v| v == "1")).map(|(_, s)| *s).collect())
+    }
+}
+
 impl SpecialsApi for App {
+    async fn find_specials(&self, caller: Caller, item_id: String) -> Outcome<SpecialFinds> {
+        let viewer = caller.viewer()?;
+        let mut item = self.library.item(viewer, number(&item_id)?).await.map_err(library_problem)?;
+        // A season or an episode is searched by its series' title.
+        for _ in 0..2 {
+            match (item.kind, item.parent_id) {
+                (ItemKind::Season | ItemKind::Episode, Some(parent)) => {
+                    item = self.library.item(viewer, parent).await.map_err(library_problem)?;
+                }
+                _ => break,
+            }
+        }
+        let sources = self.special_sources().await?;
+        if sources.is_empty() {
+            return Err(Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now")
+                .detail("No place to search is turned on."));
+        }
+        let found = self.extras_finder()?.search(&sources, &item.title, item.year).await;
+        Ok(SpecialFinds {
+            searched: found.searched,
+            hits: found.hits.into_iter().map(hit_of).collect(),
+            failed: found.failed.into_iter().map(|s| s.word().to_owned()).collect(),
+        }
+        .into())
+    }
+
+    async fn get_special_find_picture(&self, _: Caller, query: GetSpecialFindPictureQuery) -> Outcome<Response> {
+        let none = Problem::not_found;
+        let site = Site::from_word(&query.source).ok_or_else(none)?;
+        if !self.special_sources().await?.contains(&site) {
+            return Err(none());
+        }
+        let body = self.extras_finder()?.picture(site, &query.r#ref).await.ok_or_else(none)?;
+        // Written again from its pixels, so what a source sends is never served as it came.
+        let (clean, ext) = wms_pictures::clean_picture(&body).map_err(|_| none())?;
+        let kind = if ext == ".png" { "image/png" } else { "image/jpeg" };
+        let mut response = clean.into_response();
+        let headers = response.headers_mut();
+        headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static(kind));
+        headers.insert(http::header::CACHE_CONTROL, http::HeaderValue::from_static("private, max-age=3600"));
+        Ok(response.into())
+    }
+
     async fn list_special_files(&self, caller: Caller, query: ListSpecialFilesQuery) -> Outcome<FolderListing> {
         let roots = self.roots_for(&caller).await?;
         let places = roots

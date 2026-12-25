@@ -26335,6 +26335,85 @@
         }
       }
     },
+    "/items/{itemId}/specials/find": {
+      "post": {
+        "operationId": "findSpecials",
+        "tags": [
+          "specials"
+        ],
+        "summary": "Search the sources that are turned on for special features of a title. Nothing is downloaded.",
+        "description": "Only the words of the title (of a season or an episode, the series') are sent. Only public domain and Creative Commons licenses, read from the source's license field, count as free; downloadable is the server's decision. 409 when no source is turned on.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was found, sure matches first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialFinds"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/specials/find/picture": {
+      "get": {
+        "operationId": "getSpecialFindPicture",
+        "tags": [
+          "specials"
+        ],
+        "summary": "The picture of something a search found, fetched by the server, so a browser never talks to the source.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/specials/guess": {
       "post": {
         "operationId": "guessSpecials",
@@ -58076,6 +58155,97 @@
           "title": {
             "type": "string",
             "maxLength": 200
+          }
+        }
+      },
+      "SpecialHit": {
+        "type": "object",
+        "required": [
+          "source",
+          "ref",
+          "title",
+          "extraType",
+          "pageUrl",
+          "hasPicture",
+          "license",
+          "downloadable",
+          "sure"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "internet-archive or wikimedia-commons."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The source's own name for it."
+          },
+          "file": {
+            "type": "string",
+            "description": "The file in it that would be taken."
+          },
+          "title": {
+            "type": "string"
+          },
+          "extraType": {
+            "type": "string"
+          },
+          "pageUrl": {
+            "type": "string",
+            "description": "Its own page at the source."
+          },
+          "hasPicture": {
+            "type": "boolean"
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "license": {
+            "type": "string",
+            "description": "public-domain, cc-by, cc-by-sa, cc-by-nd, cc-by-nc, cc-by-nc-sa, cc-by-nc-nd, none (none stated) or other (not recognized)."
+          },
+          "licenseUrl": {
+            "type": "string"
+          },
+          "downloadable": {
+            "type": "boolean",
+            "description": "Whether it may ever be downloaded. When false it is a link only."
+          },
+          "sure": {
+            "type": "boolean",
+            "description": "Title and year both say it is this one. Otherwise maybe."
+          }
+        }
+      },
+      "SpecialFinds": {
+        "type": "object",
+        "required": [
+          "searched",
+          "hits",
+          "failed"
+        ],
+        "properties": {
+          "searched": {
+            "type": "string",
+            "description": "The words that were sent."
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecialHit"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sources that did not answer."
           }
         }
       },

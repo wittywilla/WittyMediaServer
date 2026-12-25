@@ -34542,6 +34542,78 @@ impl Validate for SpecialChange {
     }
 }
 
+/// `SpecialHit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialHit {
+    /// internet-archive or wikimedia-commons.
+    pub source: String,
+    /// The source's own name for it.
+    pub r#ref: String,
+    /// The file in it that would be taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// `title`
+    pub title: String,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// Its own page at the source.
+    #[serde(rename = "pageUrl")]
+    pub page_url: String,
+    /// `hasPicture`
+    #[serde(rename = "hasPicture")]
+    pub has_picture: bool,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<i64>,
+    /// public-domain, cc-by, cc-by-sa, cc-by-nd, cc-by-nc, cc-by-nc-sa, cc-by-nc-nd, none (none stated) or other (not recognized).
+    pub license: String,
+    /// `licenseUrl`
+    #[serde(rename = "licenseUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_url: Option<String>,
+    /// Whether it may ever be downloaded. When false it is a link only.
+    pub downloadable: bool,
+    /// Title and year both say it is this one. Otherwise maybe.
+    pub sure: bool,
+}
+
+impl Validate for SpecialHit {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SpecialFinds`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpecialFinds {
+    /// The words that were sent.
+    pub searched: String,
+    /// `hits`
+    pub hits: Vec<SpecialHit>,
+    /// The sources that did not answer.
+    pub failed: Vec<String>,
+}
+
+impl Validate for SpecialFinds {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.hits;
+        {
+            let at = &format!("{at}/hits");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `StationStart`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41241,6 +41313,28 @@ impl Validate for ListSpecialFilesQuery {
         if let Some(v) = &self.path {
             check::length(v, None, Some(4096), &format!("{at}/path"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getSpecialFindPicture` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetSpecialFindPictureQuery {
+    /// `source`
+    pub source: String,
+    /// `ref`
+    pub r#ref: String,
+}
+
+impl Validate for GetSpecialFindPictureQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.source;
+        check::length(v, None, Some(40), &format!("{at}/source"))?;
+
+        let v = &self.r#ref;
+        check::length(v, None, Some(300), &format!("{at}/ref"))?;
+
         Ok(())
     }
 }

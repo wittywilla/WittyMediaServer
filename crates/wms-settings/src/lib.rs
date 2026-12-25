@@ -126,6 +126,9 @@ pub const TABLE: &[Def] = &[
     def("syncplay", Kind::Flag, "1"),
     def("legalOwnerNotice", Kind::Text(4000), ""),
     def("legalOwnerContact", Kind::Line(300), ""),
+    // Where special features are searched for, each off until an administrator turns it on.
+    def("specialsArchive", Kind::Flag, "0"),
+    def("specialsCommons", Kind::Flag, "0"),
     // Who sees what the server is doing, and how long it keeps it.
     def("statsViewers", Kind::Choice(VIEWERS), "admins"),
     def("activityEnabled", Kind::Flag, "1"),

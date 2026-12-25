@@ -1016,7 +1016,7 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
 /* A computer's Home: the spotlight is tall enough to show who is in its picture, and low enough that the first row stands
    under it. The picture takes the end of the spotlight, not its whole width, so less of it is cut away. */
 @media (min-width: 701px) and (max-width: 2500px) {
-  html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(20rem, 44vh); }
+  html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(20rem, 40vh); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .info { bottom: var(--sp-5); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .dots { bottom: var(--sp-4); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .info > [data-part="synopsis"] { -webkit-line-clamp: 2 !important; margin-block-end: var(--sp-3); }
@@ -1066,3 +1066,10 @@ html:not(.tv-mode) .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"
 html:not(.tv-mode) .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-item { inline-size: auto; }
 html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person .art-ph { justify-content: center; align-items: center; padding: 0; }
 html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person .art-ph b { display: block; font-size: var(--text-md); }
+.sdui-table .sdui-place { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; overflow-wrap: anywhere; min-block-size: 1.5rem; text-decoration: underline dotted; text-underline-offset: 0.2em; border-radius: var(--r-sm); }
+.sdui-table .sdui-place[aria-expanded="false"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sdui-table .sdui-place:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+@media (pointer: coarse) { .sdui-table .sdui-place { min-block-size: 44px; } }
+.sdui-ch-face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--sp-1); padding: var(--sp-3); text-align: center; container-type: size; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--bg-3)), var(--bg-2) 85%); }
+.sdui-ch-face small { font-size: var(--text-sm); color: var(--fg-2); }
+.sdui-ch-face b { font-size: clamp(var(--text-md), 9cqi, var(--text-xl)); line-height: var(--leading-tight); text-wrap: balance; max-inline-size: 100%; }

@@ -275,6 +275,9 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
       <div className="poster">
         {art ?? (p.form && FORMS[p.form]
           ? <GameForm name={p.form} colour={p.formColour}><Picture image={p.image} kind={p.kind} icon={p.icon} title={gameName?.main || p.title} /></GameForm>
+          : channel && !p.image && (p.now?.title || text.number)
+          // A channel with no picture of what is on says it in words: never an empty box.
+          ? <span className="sdui-ch-face" aria-hidden="true">{text.number && <small>{text.number}</small>}<b className="sdui-clamp" style={clamp(3)}>{p.now?.title || text.title}</b></span>
           : <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />)}
         {badges.length > 0 && <span className="sdui-badges" data-part="badges">{badges}</span>}
         {text.unwatched && <span className="badge count" aria-hidden="true" data-part="unwatched">{text.unwatched}</span>}

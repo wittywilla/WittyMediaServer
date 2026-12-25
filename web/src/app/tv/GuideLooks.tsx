@@ -20,11 +20,14 @@ export function GuideLooks({ module, current, onTry, onClose }: { module: string
   const [on, setOn] = useState(current || 'modern')
   const [everyone, setEveryone] = useState<string | null>(null)
   const admin = me?.role === 'admin'
+  // Left any other way (a remote's Back goes back a page), what was tried is put away.
+  const kept = useRef(false)
+  const drop = useRef(onTry)
   useEffect(() => {
     const el = box.current
     if (el && !el.open) el.showModal()
     el?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
-    return () => el?.close()
+    return () => { el?.close(); if (!kept.current) drop.current(null) }
   }, [])
   useEffect(() => {
     if (!admin) return
@@ -32,6 +35,7 @@ export function GuideLooks({ module, current, onTry, onClose }: { module: string
   }, [http, module, admin])
   const fail = (e: unknown) => toast(why(e), { tone: 'danger' })
   const keep = (id: string) => {
+    kept.current = true
     keepTvLook(id)
     saveModuleSettings(http, module, { values: { guideTheme: id } }, { scope: 'person' }).then(() => onClose(id), fail)
   }
@@ -44,6 +48,8 @@ export function GuideLooks({ module, current, onTry, onClose }: { module: string
     }, fail)
   }
   const move = (e: KeyboardEvent) => {
+    // A remote's Back closes this, and not the page under it.
+    if (['Escape', 'GoBack', 'BrowserBack'].includes(e.key) || e.keyCode === 461 || e.keyCode === 10009) { e.preventDefault(); e.stopPropagation(); onClose(null); return }
     const by = ({ ArrowUp: -2, ArrowDown: 2, ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[e.key]
     if (!by) return
     const all = [...box.current!.querySelectorAll<HTMLElement>('button')]
@@ -52,7 +58,7 @@ export function GuideLooks({ module, current, onTry, onClose }: { module: string
     e.preventDefault(); e.stopPropagation(); next?.focus()
   }
   return (
-    <dialog ref={box} className="tvl" aria-label={t('Look')} onKeyDown={move} onCancel={(e) => { e.preventDefault(); onClose(null) }}>
+    <dialog ref={box} role="dialog" className="tvl" aria-label={t('Look')} onKeyDown={move} onCancel={(e) => { e.preventDefault(); onClose(null) }}>
       <h2>{t('Look')}</h2>
       <div className="tvl-grid">
         {LOOKS.map(([id, name]) => <button key={id} type="button" className="tvl-item" aria-pressed={id === (current || 'modern')}

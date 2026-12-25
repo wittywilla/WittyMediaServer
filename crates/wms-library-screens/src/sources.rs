@@ -710,7 +710,8 @@ impl LibrarySources {
     }
 
     async fn libraries(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let list = self.core.libraries(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
+        let mut list = self.core.libraries(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
+        list.sort_by_key(|l| !wms_screens::opened_daily(l.kind.word()));
         let want_kind = req.source.text("kind").to_owned();
         let mut all = Vec::new();
         for l in list.into_iter().filter(|l| want_kind.is_empty() || l.kind.word() == want_kind) {

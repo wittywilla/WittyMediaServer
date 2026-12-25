@@ -353,7 +353,7 @@ async fn every_source_type_gives_the_titles_it_names() {
             vec!["Kite Flyers", "Moon Pie"],
         ),
         (json!({"type": "featured"}), vec!["Paper Lantern"]),
-        (json!({"type": "libraries"}), vec!["Books", "Films", "Music", "Series"]),
+        (json!({"type": "libraries"}), vec!["Films", "Music", "Series", "Books"]),
         (json!({"type": "libraries", "kind": "music"}), vec!["Music"]),
         (json!({"type": "genres", "library": "1"}), vec!["Drama", "Comedy", "Family"]),
         (json!({"type": "books", "library": "4", "sort": "title"}), vec!["Kite Squad", "River Notes"]),

@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "前回のリセットは実行されず、何も変更されませんでした: {error}",
   "The last restore": "前回の復元",
   "The last restore didn’t work": "前回の復元はうまくいきませんでした",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "ライブラリの一覧と、その中身について知っているすべて: 視聴の進行状況、お気に入り、評価、プレイリスト、コレクション、メモ。",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "ライブラリの一覧と、その中身について知っているすべて: 視聴の進行状況、お気に入り、評価、プレイリスト、コレクション、メモ。",
   "The outside address": "外側のアドレス",
   "The parents’ PIN is set": "保護者用 PIN を設定しました",
   "The port this server answers on at home": "自宅でこのサーバーが応答するポート",

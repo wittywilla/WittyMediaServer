@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "Son sıfırlama yapılmadı ve hiçbir şey değişmedi: {error}",
   "The last restore": "Son geri yükleme",
   "The last restore didn’t work": "Son geri yükleme çalışmadı",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "Kitaplıkların listesi ve içlerindekiler hakkında bilinen her şey: izleme ilerlemesi, favoriler, puanlar, oynatma listeleri, koleksiyonlar ve notlar.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "Kitaplıkların listesi ve içlerindekiler hakkında bilinen her şey: izleme ilerlemesi, favoriler, puanlar, oynatma listeleri, koleksiyonlar ve notlar.",
   "The outside address": "Dış adres",
   "The parents’ PIN is set": "Ebeveyn PIN’i ayarlandı",
   "The port this server answers on at home": "Bu sunucunun evde yanıt verdiği bağlantı noktası",

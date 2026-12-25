@@ -34,7 +34,7 @@ import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
-import { drawn, focusOf, px, stop, usePage, usePress } from './context'
+import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch, BeforeAsk } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
 import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
@@ -272,8 +272,10 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const art = gameArt && p.kind === 'game' && p.itemId
     ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
+  // A face of words stands for the picture: what it says is part of the button's spoken name too.
+  const spoken = faced ? [text.number, text.title, view.label].filter((x, n) => x && (n === 2 || !view.label?.includes(x))).join(', ') : undefined
   return (
-    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
+    <Pressable view={view} label={spoken} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
         {art ?? (p.form && FORMS[p.form]
@@ -863,6 +865,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // A collection's or a playlist's short header keeps the placeholder too, so the page isn't just a name.
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact') || (layout === 'compact' && COVERED_KINDS.includes(p.kind || '')))
   const music = MUSIC_KINDS.includes(p.kind || '')
+  // Their look comes with them: nothing else pays for it.
+  useLayoutEffect(() => { if (music) void import('../music-pages.css') }, [music])
   const cover = music ? picture(poster) : ''
   // The faint wash of the cover's colour, only where no picture is behind the words.
   const header = useRef<HTMLDivElement | null>(null)
@@ -1410,6 +1414,7 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
             data: { ...drawn(t), ...focusOf(t.node) } })))} />
         {mine && extra?.end}
       </div>
+      {view.type === 'Tabs' && depth === 1 && <SearchSpot at={AfterSearch} className="search-after" />}
       <div id={panel} role="tabpanel" aria-label={selected.text.title} className="sdui-stack" aria-busy={page.busy('page') || undefined}
         onFocus={cross ? aim : undefined} onMouseOver={cross ? aim : undefined}>
         {selected.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}
@@ -1453,6 +1458,13 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
 }
 
 const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'.split('')
+
+// A place the app fills on the search page (app/screens/SearchExtras).
+function SearchSpot({ at, className }: { at: typeof AfterSearch; className: string }) {
+  const page = usePage()
+  const take = useContext(at)
+  return page.doc.page.kind === 'search' && take ? <div className={className} ref={take} /> : null
+}
 
 function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const page = usePage()
@@ -1531,7 +1543,7 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   )
   if (!page.tv || !onSearch) return <div data-sdui-section={view.id}>{input}</div>
   // A television: letters a remote can reach, under the field a real keyboard types in.
-  return (
+  return (<>
     <div className="sdui-tv-search" data-sdui-section={view.id} data-sdui-stop={view.id} {...focusOf(view.node)}>
       {input}
       <div className="tvm-keys sdui-keys" role="group" aria-label={t('Keyboard')} data-nav-group data-sdui-keys>
@@ -1541,7 +1553,7 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
         <button type="button" className="tvm-key wide" onClick={() => setText('')}>{t('Clear')}</button>
       </div>
     </div>
-  )
+  </>)
 }
 
 // ---------------------------------------------------------------- blocks of text and pictures
@@ -1775,7 +1787,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'Stack': return <StackView view={view} depth={depth} />
     case 'Split': return <SplitView view={view} depth={depth} />
     case 'Form': return <FormView view={view}><Inside view={view} depth={depth} /></FormView>
-    case 'Button': return <ButtonView view={view} />
+    case 'Button': return <>{depth === 1 && view.node.props?.icon === 'star' && <SearchSpot at={BeforeAsk} className="search-before-ask" />}<ButtonView view={view} /></>
     case 'Image': return <ImageView view={view} />
     case 'SearchBox': return <SearchBoxView view={view} />
     case 'NativeView': return (

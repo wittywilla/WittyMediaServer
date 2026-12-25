@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "Последний сброс не состоялся, ничего не изменено: {error}",
   "The last restore": "Последнее восстановление",
   "The last restore didn’t work": "Последнее восстановление не удалось",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "Список библиотек и всё, что известно об их содержимом: прогресс просмотра, избранное, оценки, плейлисты, коллекции и заметки.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "Список библиотек и всё, что известно об их содержимом: прогресс просмотра, избранное, оценки, плейлисты, коллекции и заметки.",
   "The outside address": "Внешний адрес",
   "The parents’ PIN is set": "Родительский PIN-код задан",
   "The port this server answers on at home": "Порт, на котором этот сервер отвечает дома",

@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "Den senaste nollställningen blev inte av, och inget ändrades: {error}",
   "The last restore": "Den senaste återställningen",
   "The last restore didn’t work": "Den senaste återställningen fungerade inte",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "Listan med bibliotek och allt som är känt om innehållet: tittarförlopp, favoriter, betyg, spellistor, samlingar och anteckningar.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "Listan med bibliotek och allt som är känt om innehållet: tittarförlopp, favoriter, betyg, spellistor, samlingar och anteckningar.",
   "The outside address": "Den externa adressen",
   "The parents’ PIN is set": "Föräldrarnas PIN har angetts",
   "The port this server answers on at home": "Porten som servern svarar på hemma",

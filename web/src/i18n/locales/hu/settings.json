@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "A legutóbbi visszaállítás nem történt meg, és semmi sem változott: {error}",
   "The last restore": "A legutóbbi helyreállítás",
   "The last restore didn’t work": "A legutóbbi helyreállítás nem sikerült",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "A könyvtárak listája, és minden, amit a tartalmukról tudunk: megtekintési előrehaladás, kedvencek, értékelések, lejátszási listák, gyűjtemények és jegyzetek.",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "A könyvtárak listája, és minden, amit a tartalmukról tudunk: megtekintési előrehaladás, kedvencek, értékelések, lejátszási listák, gyűjtemények és jegyzetek.",
   "The outside address": "A külső cím",
   "The parents’ PIN is set": "A szülői PIN beállítva",
   "The port this server answers on at home": "A port, amelyen ez a szerver otthon válaszol",

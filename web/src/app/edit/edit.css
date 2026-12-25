@@ -68,3 +68,10 @@
 .me-art img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .me-song { display: flex; gap: var(--sp-2); align-items: center; min-block-size: 44px; inline-size: 100%; }
 .me-song > span { min-inline-size: 0; overflow-wrap: anywhere; }
+/* A field with nothing beside it is as wide as one with a button. */
+.me-fields .te-field { column-gap: 0; }
+.me-fields .te-field > .te-tools:not(:empty) { margin-inline-start: var(--sp-2); }
+/* The picture's two buttons look like buttons, and start where the field under them does. */
+.me-picture .btn { border: 1px solid var(--border-strong); }
+.me-art.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.me-art span { text-align: center; padding: var(--sp-2); }

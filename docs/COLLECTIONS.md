@@ -57,7 +57,7 @@ A list is yours unless you tick **Share with the other profiles**. A shared one 
 
 One list of films and shows for everyone here: what the house wants to watch next.
 
-1. Open a film or a show, press **⋯** and choose **Add to the house's list**. Your vote comes with it.
+1. Open a film or a show, press **⋯** and choose **Add to the house's list**. Your vote comes with it. The TV and phone apps offer it on a title's page too.
 2. To see the list, open **Collections** and press **The house's list**. The most voted is first, and each one says who added it.
 3. Press **Vote for it** on the ones you want. It's one vote per person for each title, and **Take my vote back** undoes it.
 
@@ -66,6 +66,8 @@ Whoever added a title, or an administrator, can **Take it off the list**. Once y
 Each person sees only the titles their own library access, age limits and content rules allow, and nothing about the rest. Kids can add and vote. Guests can look, but not add or vote, just as they can't keep a Watch later list.
 
 The list holds up to 500 titles and is part of a backup. Deleting an account removes its votes, and what it added stays with no name on it.
+
+**What shall we watch?** draws from the list: two of its three suggestions are the most voted titles on it that nobody there has started and everybody there may see. **Three others** goes on down the list.
 
 ## Internet radio
 

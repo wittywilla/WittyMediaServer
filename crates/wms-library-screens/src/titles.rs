@@ -317,6 +317,19 @@ impl LibrarySources {
             let page = ws::Action::navigate(format!("/page/together%2Fseen%2F{id}"));
             out.push(button("together", "users", "We watched it together", page));
         }
+        // The house's list, which a guest only reads. Here, so that every app offers it, TV apps included.
+        if matches!(item.kind.as_str(), "movie" | "show") && viewer.account.role != wms_core::Role::Guest {
+            let at = self.library.house_state(viewer, id).await.map_err(failed)?;
+            let command = |name: &str| ws::Action::command(name, id.to_string());
+            if !at.listed {
+                out.push(button("house", "plus", "Add to the house's list", command("house.add")));
+            } else if !at.voted {
+                out.push(button("house", "plus", "Vote for it on the house's list", command("house.vote")));
+            }
+            if at.listed && at.may_remove {
+                out.push(button("houseRemove", "trash", "Take off the house's list", command("house.remove")));
+            }
+        }
         // When there is someone to leave it for. It shows on their Home.
         if matches!(item.kind.as_str(), "movie" | "video" | "episode" | "show")
             && !self.library.note_people(viewer, id).await.map_err(failed)?.is_empty()

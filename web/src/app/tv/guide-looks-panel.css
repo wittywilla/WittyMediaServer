@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The Look panel beside the live guide (GuideLooks.tsx). It stands at the end side, so the guide shows what is tried. */
+.tvl { position: fixed; inset-block: 0; inset-inline: auto 0; margin: 0; block-size: 100dvh; max-block-size: none; inline-size: min(22rem, 100%); box-sizing: border-box; overflow-y: auto; padding: var(--sp-4); border: 0; border-inline-start: 1px solid var(--border-strong); background: var(--bg-2); color: var(--fg); }
+.tvl[open] { display: flex; flex-direction: column; gap: var(--sp-3); }
+.tvl::backdrop { background: transparent; }
+.tvl h2 { margin: 0; font-size: var(--text-lg); }
+.tvl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.tvl-item { display: grid; justify-items: center; gap: var(--sp-1); min-block-size: 3rem; padding: var(--sp-2); border: 2px solid transparent; border-radius: var(--r-md); background: var(--bg-3); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.tvl-item:is(:hover, :focus-visible) { border-color: var(--focus); outline: none; }
+.tvl-item:focus { border-color: var(--focus); outline: 2px solid var(--focus); }
+.tvl-item[aria-pressed="true"] > span:last-child::before { content: "\2713" / ""; margin-inline-end: 0.35em; }
+.tvl-all { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--text-sm, 0.875rem); color: var(--fg-2); }
+html.tv-mode .tvl { inline-size: min(34rem, 45%); font-size: 1.5rem; } /* design-ok: read from across a room */
+/* A phone: a sheet over the guide's lower half. */
+@media (max-width: 700px) { .tvl { inset-block: auto 0; inset-inline: 0; block-size: 55dvh; inline-size: 100%; max-inline-size: 100%; border-inline-start: 0; border-block-start: 1px solid var(--border-strong); } }
+/* The whole guide stays in view beside the panel, so every part of the look tried is seen. */
+@media (min-width: 701px) { .sdui-guide:has(> .tvl) { padding-inline-end: min(22rem, 100%); } html.tv-mode .sdui-guide:has(> .tvl) { padding-inline-end: min(34rem, 45%); } }

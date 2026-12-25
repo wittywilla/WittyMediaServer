@@ -77,7 +77,7 @@ const git = (...argv: string[]) => { try { return execFileSync('git', ['-C', her
 // runs those scripts first; `vite build` on its own doesn't, and would put whatever copy lies in the folder into the
 // app without a word. So the build stops when a copy is missing or from other sources, and says what to run. The dev
 // server only warns: pages without that part still work.
-function pinned(): Plugin {
+export function pinned(): Plugin {
   const parts = [
     { what: 'the frame (src/sdui/frame/pkg)', pin: pinOf('sdui-sdk.json'), stamps: [path.join(here, 'src/sdui/frame/pkg/.rev')], files: ['src/sdui/frame/pkg/witty_screens.js', 'src/sdui/frame/pkg/witty_screens_bg.wasm'], run: 'node scripts/frame-wasm.mjs' },
     { what: 'the visualizer (.cache/wittyvisualizer)', pin: pinOf('visualizer.json'), stamps: [path.join(VISUALIZER, 'web/wasm/.commit'), path.join(VISUALIZER, 'web/dist/.commit')], files: ['.cache/wittyvisualizer/web/wasm/witty_visualizer_bg.wasm', '.cache/wittyvisualizer/web/dist/index.js'], run: 'node scripts/visualizer.mjs' },
@@ -103,7 +103,7 @@ function pinned(): Plugin {
 
 // The catalogues are the old app's: some 9000 messages in 24 languages, 35 files each. This app gets one file for each
 // language, with the messages its own files have.
-function words(): Plugin {
+export function words(entries: string[] = ['src/app/main.tsx']): Plugin {
   const locales = path.join(here, 'src/i18n/locales')
   let used = new Set<string>()
   return {
@@ -111,7 +111,7 @@ function words(): Plugin {
     apply: 'build',
     enforce: 'pre',
     buildStart() {
-      used = new Set([...walk(path.join(here, 'src/app/main.tsx')).keys()].filter((f) => /\.tsx?$/.test(f)).flatMap((f) => keysIn(readFileSync(f, 'utf8'))))
+      used = new Set(entries.flatMap((entry) => [...walk(path.join(here, entry)).keys()]).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => keysIn(readFileSync(f, 'utf8'))))
       // The visualizer draws its own controls with the app's translations: every English text it can show.
       const list = path.join(VISUALIZER, 'dist/words.json')
       if (existsSync(list)) for (const text of JSON.parse(readFileSync(list, 'utf8')) as string[]) used.add(text)
@@ -134,7 +134,7 @@ function words(): Plugin {
 }
 
 // Help carries the changelog's newest releases only: the whole history is too big to send (bundle-budget.json).
-function changelog(): Plugin {
+export function changelog(): Plugin {
   return {
     name: 'changelog',
     apply: 'build',

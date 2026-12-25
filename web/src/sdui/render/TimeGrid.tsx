@@ -6,6 +6,7 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useSearchParams } from 'react-router-dom'
 import { IconCalendar, IconLeft, IconMore, IconMute, IconRight, IconVolume } from '../../icons'
 import { usePlayerRunning } from '../../app/player/PlayerHost'
 import { useSession } from '../../app/session'
@@ -27,7 +28,8 @@ import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
 import '../guide.css'
 import '../guide-looks.css'
-import { keepTvLook } from '../../app/tvLook'
+import { GuideLooks } from '../../app/tv/GuideLooks'
+import { guideShown, keepTvLook } from '../../app/tvLook'
 
 type Draw = (image: PictureRef | undefined, title?: string, contain?: boolean) => ReactNode
 
@@ -83,12 +85,19 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const p = view.node.props || {}
   const w = windowOf(p)
   const now = useNow(p)
-  const { drawn: look, ground } = useLook(p.look)
+  // The Look panel (?look=1): what is moved over is drawn at once, over the person's own settings.
+  const [query, setQuery] = useSearchParams()
+  const choosing = !page.inert && query.has('look')
+  const [trying, setTrying] = useState<string | null>(null)
+  const worn = useMemo(() => (trying ? ({ ...p.look, name: trying, shape: undefined, colors: undefined, typeface: undefined } as GuideLook) : p.look), [p.look, trying])
+  useEffect(() => setTrying(null), [p.look?.name])
+  const { drawn: look, ground } = useLook(worn)
   // The pages of Live TV beside the guide wear its theme too.
-  useEffect(() => { if (!page.inert) keepTvLook(p.look?.name ?? '') }, [p.look?.name, page.inert])
+  useEffect(() => { if (!page.inert) keepTvLook(worn?.name ?? '') }, [worn?.name, page.inert])
+  useEffect(() => (page.inert ? undefined : guideShown()), [page.inert])
   const compact = page.layout.breakpoint === 'compact'
-  const second = secondLine(look?.shape, p.look)
-  const vars = useMemo(() => (look ? lookVars(look, p.look, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, p.look, page.tv, compact])
+  const second = secondLine(look?.shape, worn)
+  const vars = useMemo(() => (look ? lookVars(look, worn, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, worn, page.tv, compact])
   const box = useRef<HTMLElement | null>(null)
   const highlight = useRef<(row: string | null, slot?: string) => void>(() => {})
   // Where focus goes once the grid has moved on in time: the row it was on, and the time it was going to.
@@ -169,25 +178,27 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
       {state}
       <div className="sdui-guide-body" data-ground={ground ? '' : undefined}>
       {p.preview && rows.length > 0 && (p.preview.corner ? <CornerPreview set={p.preview} rows={rows} tell={highlight} />
-        : <Preview set={p.preview} rows={rows} tell={highlight} picture={picture} look={look} chosen={p.look} compact={compact} />)}
+        : <Preview set={p.preview} rows={rows} tell={highlight} picture={picture} look={look} chosen={worn} compact={compact} />)}
       {(rows.length > 0 || waiting) && (
         <div className="sdui-guide-sheet">
           <div className="sdui-guide-all">
           {w && <div className="sdui-guide-head">
             {p.shift && <Tools w={w} now={now} go={go} inert={!!page.inert} box={box} act={act} preview={!!p.preview && !p.preview.corner && !compact} narrow={compact} />}
             <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>
-            {!waiting && now >= w.start && now < w.end && p.look?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < 0.04 ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
+            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < 0.04 ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
           </div>}
           <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
             id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { mark(null); if (e.relatedTarget) barBack(false) } }}
             onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
             {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
-              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={p.look?.logos !== false} progress={p.look?.progress !== false} nowLine={p.look?.nowLine !== false} second={second} />)}
+              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} second={second} />)}
           </div>
           </div>
         </div>
       )}
       </div>
+      {choosing && <GuideLooks module={view.node.scope ?? ''} current={p.look?.name ?? ''} onTry={setTrying}
+        onClose={(kept) => { setTrying(kept); setQuery((q) => { q.delete('look'); return q }, { replace: true }) }} />}
     </section>
   )
 }
@@ -217,6 +228,20 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
       el.toggleAttribute('data-tight', room < 240)
       el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
       const top = el.querySelector<HTMLElement>('.sdui-guide-preview'), all = el.querySelector<HTMLElement>('.sdui-guide-all')
+      // Few channels: the rows grow first, up to twice their height, and the picture has what is left after that.
+      el.style.setProperty('--guide-spare', '0px')
+      el.style.removeProperty('--guide-grow')
+      el.removeAttribute('data-tall-rows')
+      if (sheet && all && all.offsetHeight && !el.hasAttribute('aria-busy') && !el.hasAttribute('data-split')) {
+        const extra = el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top - all.offsetHeight - 16
+        const grow = Math.min(2, Math.max(1, 1 + extra / all.offsetHeight))
+        if (grow > 1.02) el.style.setProperty('--guide-grow', String(Math.floor(grow * 100) / 100))
+        // The description has as many lines (two at most) as the grown row has room for, whole.
+        const row = all.querySelector<HTMLElement>('.sdui-guide-row'), line = all.querySelector<HTMLElement>('.sdui-guide-words > b')
+        const size = line ? parseFloat(getComputedStyle(line).fontSize) : 0
+        const lines = row && size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
+        if (grow >= 1.3 && lines > 0) el.setAttribute('data-tall-rows', String(lines))
+      }
       // The sheet's own height follows the preview's, so what is left is reckoned from the rows.
       const spare = top && sheet && all && !el.hasAttribute('aria-busy')
         ? Math.max(0, Math.floor(el.getBoundingClientRect().bottom - top.getBoundingClientRect().top - (sheet.getBoundingClientRect().top - top.getBoundingClientRect().bottom) - all.offsetHeight - 16)) : 0
@@ -233,7 +258,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
     if (page) seen?.observe(page)
     const all = el.querySelector('.sdui-guide-all')
     if (all) seen?.observe(all)
-    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
+    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.style.removeProperty('--guide-grow'); el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
   }, [box, on, rows])
 }
 
@@ -485,6 +510,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
     // Holding Select offers what else can be done; without that, a press acts at once.
     if (!more) act()
   }
+  const about = cellAbout((p as { description?: string }).description, view.text.title, view.text.subtitle, view.text.details)
   return <>
     <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
       data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
@@ -503,6 +529,8 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
         {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" dir="auto" hidden={second !== 'subtitle'}>{view.text.subtitle}</span>}
         {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub" dir="auto">{p.time && <span className="sdui-guide-when" data-alone={view.text.details ? undefined : ''}><bdi>{p.time}</bdi>{view.text.details ? ' · ' : ''}</span>}{view.text.details && <bdi data-part="details">{view.text.details}</bdi>}</span>
           : view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
+        {/* Shown where the rows are tall (few channels); the cell's label says it already. */}
+        {about && <span className="sdui-guide-desc" aria-hidden="true" dir="auto">{about}</span>}
       </span>
       {!!p.flags?.length && <span className="sdui-guide-marks" aria-hidden="true">{p.flags.map((f) => MARKS[f] && <span key={f} data-flag={f}>{sduiIcon(MARKS[f])}</span>)}</span>}
       {/* Drawn over the part of the cell in view, so it ends exactly on the line at now. */}
@@ -512,6 +540,13 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
       entries={more.map((m) => ({ key: m.id, label: tx(m.label), action: m.action }))} act={(a) => page.act(a, view)} />}
   </>
 })
+
+// What a tall cell says under its title and second line: the description alone. A description may begin by saying the
+// year and kind again ("1979 · Comedy. …"), which are said above; one that is nothing else is left out.
+function cellAbout(description?: string, ...said: (string | undefined)[]): string {
+  const rest = (description ?? '').replace(/^\s*(?:(?:19|20)\d\d(?:\s*[,·]\s*[^.]*)?\.\s*)+/, '').trim()
+  return said.some((s) => s && (s === rest || s === `${rest}.`)) ? '' : rest
+}
 
 type SlotWords = { title?: string; time?: string; subtitle?: string; description?: string; rating?: string; kind?: string; progress?: number }
 
@@ -622,10 +657,10 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const channel = <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span>{p.time && <span className="sdui-guide-at" dir="auto">{p.time}</span>}</p>
   // Year and kind, how long, age rating and what is next share a line, so the words take little of the guide's room.
   // The description may start by saying the year and kind again: said once, on that line.
-  const said = /^(\d{4}(?: · .*?)?)\.(?:\s+|$)/.exec(p.description || '')
+  const said = /^(\d{4}(?:(?: ·|,) .*?)?)\.(?:\s+|$)/.exec(p.description || '')
   const slot_ = cur?.node.props
   const more = useMore(compact || page.inert ? undefined : p.live ?? (shown.node.props?.preview as ChannelPreview | undefined)?.live, slot_?.kind === 'gap' ? undefined : slot_?.start)
-  const about = (said ? p.description!.slice(said[0].length) : p.description) || more?.programme?.description || more?.programme?.desc
+  const about = cellAbout(p.description) || cellAbout(more?.programme?.description) || cellAbout(more?.programme?.desc)
   const cast = more?.credits?.cast?.slice(0, 5).map((c) => c.name).join(', ')
   const again = (more?.schedule ?? []).filter((x) => !x.this && x.start > (slot_?.start ?? 0)).slice(0, 3)
     // The day is named only where it isn't today.

@@ -128,6 +128,14 @@ export function LogBox({ view, state }: { view: ViewOf<'LogView'>; state: ReactN
   )
 }
 
+// A file's place on the server takes lines: its name stands for it, and pressing shows the whole place.
+const PLACE = /^(\/|[A-Za-z]:\\|\\\\)[^\n]*[\/\\][^\/\\\n]+$/
+function Place({ path }: { path: string }) {
+  const [whole, setWhole] = useState(false)
+  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+  return <button type="button" className="sdui-place" aria-expanded={whole} title={whole ? undefined : path} onClick={() => setWhole((x) => !x)}><bdi>{whole ? path : name}</bdi></button>
+}
+
 export function TableView({ view, state, next, actions }: { view: ViewOf<'Table'>; state: ReactNode; next: ReactNode; actions: (row: ViewOf<'TableRow'>) => ReactNode }) {
   const press = usePress()
   const { columns = [], total } = view.node.props || {}
@@ -175,7 +183,7 @@ export function TableView({ view, state, next, actions }: { view: ViewOf<'Table'
                   <tr key={r.id} {...drawn(r)} data-tone={p.tone}>
                     {columns.map((c, i) => i === 0
                       ? <th key={c.key} scope="row" data-align={c.align}>{r.node.action ? <button type="button" onClick={() => run(r)}>{cell(0) || r.text.title}</button> : cell(0) || r.text.title}</th>
-                      : <td key={c.key} data-align={c.align}>{cell(i)}</td>)}
+                      : <td key={c.key} data-align={c.align}>{view.node.props?.look === 'facts' && PLACE.test(cell(i)) ? <Place path={cell(i)} /> : cell(i)}</td>)}
                     {acting && <td>{p.actions?.length ? actions(r) : null}</td>}
                   </tr>
                 )

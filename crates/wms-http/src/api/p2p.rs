@@ -604,7 +604,7 @@ impl P2pApi for App {
         let info = service.info().ok_or_else(|| failed(p2p::Error::Off))?;
         let own: Vec<String> = info.settings.own().into_iter().map(|r| r.id).collect();
         let addrs = p2p::invite_addrs(&info.addrs, &own);
-        let link = invite.link(&info.server_id, &self.server_name().await?, &addrs);
+        let link = invite.link(&info.server_id, &self.server_name().await?, &addrs, &service.web_addrs());
         tracing::info!(target: "p2p", audit = true, by = viewer.account.id, "for" = target.id, "an invite was made");
         let expires = i32::try_from((invite.expires_at - now()).max(0)).unwrap_or(0);
         Ok(P2pInvite { link, expires_in_sec: expires, user: account(target), id_ending: service.id_ending() }.into())

@@ -23,7 +23,16 @@
    scrolls sideways). */
 .sdui-guide.sdui-guide[data-narrow] { --guide-col: min(42vw, max(calc(var(--g-column) * var(--sdui-pt, 1)), 5.5em)); --guide-half: min(9em, 40vw); }
 
-.sdui-guide .sdui-guide-row { height: auto; min-block-size: var(--guide-row); contain-intrinsic-size: auto var(--guide-row); }
+.sdui-guide .sdui-guide-row { height: auto; min-block-size: calc(var(--guide-row) * var(--guide-grow, 1)); contain-intrinsic-size: auto calc(var(--guide-row) * var(--guide-grow, 1)); }
+.sdui-guide .sdui-guide-desc { display: none; font-size: var(--guide-small); color: var(--g-cell-soft); }
+.sdui-guide[data-tall-rows] .sdui-guide-words > .sdui-guide-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+.sdui-guide[data-tall-rows="1"] .sdui-guide-words > .sdui-guide-desc { -webkit-line-clamp: 1; }
+/* A narrow cell says its title, over two lines, and nothing else: no scraps. */
+.sdui-guide[data-tall-rows] .sdui-guide-slot { container: guide-cell / inline-size; }
+@container guide-cell (max-width: 9rem) {
+  .sdui-guide[data-tall-rows] .sdui-guide-words > :not(b) { display: none; }
+  .sdui-guide[data-tall-rows] .sdui-guide-words > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+}
 .sdui-guide .sdui-guide-words > :not([hidden]) { line-height: 1.3; }
 .sdui-guide .sdui-guide-words b { font-size: var(--guide-title); }
 .sdui-guide .sdui-guide-sub { font-size: var(--guide-small); }

@@ -552,8 +552,23 @@ function ConsoleBar({ consoles, total, value, onChange, label }: { consoles: { n
 const ItemActions = memo(function ItemActions({ view }: { view: ViewOf<'Card' | 'ListItem'> }) {
   const buttons = buttonsOf(view.node.props?.actions)
   if (!buttons.length) return null
+  // A song in a list keeps its row short: its heart, and the rest behind More.
+  if (view.node.type === 'ListItem' && buttons.length > 1 && (view.node.props as { kind?: string }).kind === 'track') return <SongActions buttons={buttons} view={view} />
   return <ActionButtons buttons={buttons} view={view} className="sdui-item-actions" />
 })
+
+function SongActions({ buttons, view }: { buttons: ActionButton[]; view: View }) {
+  const page = usePage()
+  const title = (view.node.props as { title?: string }).title || ''
+  const heart = buttons.find((b) => b.id === 'like')
+  const rest: MenuEntry[] = buttons.filter((b) => b !== heart).map((b) => ({ key: b.id, label: b.label, icon: sduiIcon(b.icon), onSelect: () => { if (!page.inert) page.act(b.action, view) } }))
+  return (
+    <div className="sdui-item-actions is-song">
+      {heart && <button type="button" className={'btn icon sm heart' + (heart.action.op === 'song.unlike' ? ' on' : '')} aria-label={`${heart.label}: ${title}`} title={heart.label} onClick={() => { if (!page.inert) page.act(heart.action, view) }}>{sduiIcon('heart')}</button>}
+      <Menu label={t('More for {title}', { title })} items={rest} trigger={(props) => <button type="button" className="btn icon sm" aria-label={t('More for {title}', { title })} title={t('More')} {...props}><IconMore /></button>} />
+    </div>
+  )
+}
 
 // The panel under a row whose focused card is bound to it: its title large, its line, and its actions as buttons with their key.
 function ShelfDetail({ view, parent }: { view: CardDrawn; parent: View }) {

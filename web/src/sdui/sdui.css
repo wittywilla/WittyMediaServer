@@ -1028,3 +1028,13 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero + .sdui-text.role-pageTitle { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > [data-node="libraries"] + [data-node="jump"] { margin-block-start: calc(var(--sp-3) - var(--sdui-sec)); }
 }
+
+/* A song in a list: one line, with its heart and More at the end of it. */
+.sdui .sdui-list > li:has(> .sdui-item-actions.is-song) { display: flex; align-items: center; gap: var(--sp-2); }
+.sdui .sdui-list > li > .sdui-row:has(+ .sdui-item-actions.is-song) { flex: 1; min-inline-size: 0; }
+.sdui.sdui .sdui-list > li > .sdui-item-actions.is-song { flex: none; flex-wrap: nowrap; padding: 0; container-type: normal; }
+.sdui.sdui .sdui-item-actions.is-song .btn { flex: none; inline-size: 2.75rem; padding: 0; background: none; border-color: transparent; }
+.sdui.sdui .sdui-item-actions.is-song .btn.on { color: var(--accent); }
+.sdui.sdui .sdui-item-actions.is-song .btn.on svg { fill: currentColor; }
+.sdui.sdui .sdui-item-actions.is-song .btn.heart:not(.on) svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.sdui.sdui .sdui-list > li:has(> .sdui-item-actions.is-song) .sdui-row-go { display: none; }

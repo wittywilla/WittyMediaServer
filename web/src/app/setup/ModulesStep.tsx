@@ -118,7 +118,7 @@ export function ModulesStep({ head, row, next, changed, advanced }: Pick<StepPro
       {advanced && <Updates />}
       {dialog}
       {row(picks.length || running ? <>
-        <Button size="big" disabled={running} onClick={next}>{t('Continue without them')}</Button>
+        <Button size="big" disabled={running} onClick={next}>{t('Continue without installing')}</Button>
         <Button variant="primary" size="big" busy={running} disabled={running || !!working} onClick={() => void installAndGo()}>{t('Install and continue')}</Button>
       </> : <Button variant="primary" size="big" onClick={next}>{t('Continue')}</Button>)}
     </section>

@@ -126,6 +126,18 @@ If subtitles can't be loaded, the player says so and carries on playing.
 
 The player calls chapters **scenes**. They show as small marks on the timeline, and **Chapters** on the bar opens **Scenes**, which lists them all with their start times. On a disc each one has a picture. Choose one to jump there.
 
+### Naming moments in a home video
+
+For administrators. On a home video's page choose **⋯ → Chapters**, move to the moment, choose **Add a chapter**, give it a name and **Save**. The names are kept in the video's [`.wittyinfo`](formats/wittyinfo-2.md) (beside the video where saving there is on, otherwise by the server) and show in the player the next time it plays. One chapter is enough for **Chapters** to appear. A film or an episode has the same under **⋯ → Edit scenes and skips**, among its skips and content marks.
+
+## Quiet hours
+
+Between two times you choose, such as 22:00 to 07:00, loud parts of a video are played softer and voices stay as loud as they were. Turn it on under **Settings → Appearance → Playing on this device → Quiet hours**, or in the player under **Viewing settings**. It is off until you do, and it is kept on this device only.
+
+While it works, the player says **Quiet hours: loud parts are softer**; **Turn off for now** leaves the sound as it is until the hours end. Changing the times starts afresh. Volume and mute work as before.
+
+It works in the web player for video. It does not change music, discs, sound sent to another device, or anything in Safari or on an iPhone or iPad: there the video simply plays normally. While it is on, surround sound is mixed to stereo.
+
 ## Skip intro
 
 **Skip intro** appears while the intro is playing. Press it to jump to where the intro ends.

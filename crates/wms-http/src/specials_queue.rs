@@ -355,13 +355,7 @@ impl App {
         Ok((viewer, ending, from, probe))
     }
 
-    async fn transfer(
-        &self,
-        next: &SpecialDownload,
-        site: Site,
-        details: &Details,
-        part: &Path,
-    ) -> Result<(), Short> {
+    async fn transfer(&self, next: &SpecialDownload, site: Site, details: &Details, part: &Path) -> Result<(), Short> {
         let pull = self.downloads.pull.clone().ok_or_else(|| later("This server can't make secure connections."))?;
         let most = self.most_bytes().await.map_err(|_| later(CUT))?;
         if details.size.is_some_and(|s| s > most) {

@@ -52,6 +52,7 @@ mod morning;
 mod music_edit;
 mod music_files;
 mod music_links;
+mod music_tidy;
 mod neighbours;
 mod next;
 mod notes;
@@ -145,6 +146,7 @@ pub use morning::{Morning, MorningDays, may_have_morning};
 pub use music_edit::{MusicDetails, MusicEdited, MusicField, MusicKind, MusicPlace, MusicTouched};
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
+pub use music_tidy::{MusicTidy, TidyItem, TidyKind, TidyLeft, TidyProposal};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use options::LibrarySwitches;
@@ -352,7 +354,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0044_large_libraries.sql"),
     include_str!("../migrations/0045_music_names.sql"),
     include_str!("../migrations/0046_read_aloud.sql"),
-    include_str!("../migrations/0047_names_in_order.sql"),
+    include_str!("../migrations/0047_music_tidy.sql"),
+    include_str!("../migrations/0048_names_in_order.sql"),
     include_str!("../migrations/0049_daily_mixes.sql"),
     include_str!("../migrations/0050_karaoke_ahead.sql"),
     include_str!("../migrations/0051_photo_people.sql"),

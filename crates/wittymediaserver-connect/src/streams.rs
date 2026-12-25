@@ -30,8 +30,8 @@ const BAD_REQUEST: &[u8] = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nCo
 /// How long a device that isn't listed gets to say what it wants, before it hears that it isn't.
 const REFUSED_WAIT: Duration = Duration::from_secs(5);
 
-/// Serves one device's HTTP stream, or a web page's (`web`).
-pub async fn serve_http<S>(ctx: Ctx, peer: PeerId, stream: S, web: bool)
+/// Serves one device's HTTP stream, or a web page's (`web`). `relayed`: it came through a relay.
+pub async fn serve_http<S>(ctx: Ctx, peer: PeerId, stream: S, web: bool, relayed: bool)
 where
     S: futures::AsyncRead + futures::AsyncWrite + Unpin,
 {
@@ -69,7 +69,8 @@ where
         shared.count(|c| c.refused_too_many += 1);
         return;
     };
-    let (path, _) = ctx.handle.status.path_of(&peer).unwrap_or(("direct", None));
+    // A device may use a relay beside a straight connection.
+    let path = if relayed { "relayed" } else { ctx.handle.status.path_of(&peer).map_or("direct", |(path, _)| path) };
     shared.note_path(&peer, path, listed);
     if path == "relayed" {
         shared.count(|c| c.streams_relayed += 1);

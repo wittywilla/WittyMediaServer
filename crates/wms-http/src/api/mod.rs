@@ -72,6 +72,7 @@ mod modules;
 mod music;
 mod music_browse;
 mod music_edit;
+mod music_tidy;
 mod name;
 mod notifications;
 pub(crate) use notifications::connect as connect_notifications;
@@ -149,14 +150,16 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .field("/pin")
                 .tries_left(left.into())
         }
-        core::Error::CodeNeeded => Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-factor code is needed")
-            .detail(words)
-            .field("/code"),
+        core::Error::CodeNeeded => {
+            Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-step sign-in code is needed")
+                .detail(words)
+                .field("/code")
+        }
         core::Error::CodeWrong => {
             Problem::new(StatusCode::FORBIDDEN, "code_wrong", "That code isn't right").detail(words).field("/code")
         }
         core::Error::TwoFactorSetup => {
-            Problem::new(StatusCode::FORBIDDEN, "two_factor_setup", "Two-factor sign-in has to be set up").detail(words)
+            Problem::new(StatusCode::FORBIDDEN, "two_factor_setup", "Two-step sign-in has to be set up").detail(words)
         }
         core::Error::TwoFactorAway => {
             Problem::new(StatusCode::FORBIDDEN, "two_factor_away", "Only at home").detail(words)
@@ -203,7 +206,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .detail(words)
         }
         core::Error::Invalid { field, .. } => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
+                .field(field)
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
@@ -227,7 +232,7 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }
         wms_library::Error::Invalid { field, message } => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                 .detail(message)
                 .field(format!("/{field}"))
         }

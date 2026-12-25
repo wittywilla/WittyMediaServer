@@ -1051,7 +1051,7 @@ fn field_name(kind: MusicKind, field: &str) -> String {
 }
 
 /// That the viewer may see all of these, each of this kind and all in one library.
-fn check(c: &Connection, viewer: &Viewer, kind: MusicKind, ids: &[i64]) -> Result<i64, Error> {
+pub(crate) fn check(c: &Connection, viewer: &Viewer, kind: MusicKind, ids: &[i64]) -> Result<i64, Error> {
     if ids.is_empty() || ids.len() > MAX_BULK || (kind != MusicKind::Song && ids.len() != 1) {
         return Err(Error::invalid("ids", format!("Choose from 1 to {MAX_BULK} songs, or one album or artist.")));
     }
@@ -1170,6 +1170,24 @@ struct Edit {
     /// A picture that was checked.
     picture: Option<String>,
     account: Option<i64>,
+    /// The larger change this is one step of: its name and its word in the history.
+    part_of: Option<(String, &'static str)>,
+}
+
+/// One step of a change that is several, all under one name for undo: these fields of these songs, or of this album or
+/// artist. The values are taken as they are. Gives how many songs changed and everything it touched.
+pub(crate) fn step(
+    c: &Connection,
+    library: i64,
+    (kind, ids): (MusicKind, Vec<i64>),
+    set: Vec<(String, String)>,
+    account: i64,
+    part_of: (String, &'static str),
+) -> Result<(usize, Vec<i64>), Error> {
+    let revert = Vec::new();
+    let e = Edit { kind, ids, set, revert, picture: None, account: Some(account), part_of: Some(part_of) };
+    let (_, songs, _, touched) = edit(c, library, &e)?;
+    Ok((songs, touched))
 }
 
 fn edit(c: &Connection, library: i64, e: &Edit) -> Result<(String, usize, MusicPlace, Vec<i64>), Error> {
@@ -1300,8 +1318,10 @@ fn edit(c: &Connection, library: i64, e: &Edit) -> Result<(String, usize, MusicP
     if e.kind == MusicKind::Artist {
         before.fields.push("artist".into());
     }
-    let batch = history::new_batch();
-    let action = if e.ids.len() > 1 { "bulk" } else { "edit" };
+    let (batch, action) = match &e.part_of {
+        Some((batch, action)) => (batch.clone(), *action),
+        None => (history::new_batch(), if e.ids.len() > 1 { "bulk" } else { "edit" }),
+    };
     let mut told = json!({ "music": before }).to_string();
     for id in &e.ids {
         let text = std::mem::replace(&mut told, r#"{"music":null}"#.into());
@@ -1478,7 +1498,8 @@ impl Library {
         let mut seen = BTreeSet::new();
         ids.retain(|id| seen.insert(*id));
         let known = fields_of(kind, ids.len() > 1);
-        let mut e = Edit { kind, ids, set: Vec::new(), revert, picture: None, account: Some(viewer.account.id) };
+        let account = Some(viewer.account.id);
+        let mut e = Edit { kind, ids, set: Vec::new(), revert, picture: None, account, part_of: None };
         for (field, value) in set {
             if field == PICTURE {
                 let kept = self.check_picture(&value, sources).await?;

@@ -108,7 +108,7 @@ pub(super) fn hls_problem(error: HlsError) -> Problem {
             HlsError::Failed { .. } => {
                 tracing::warn!(target: "transcode", err = %words, "a stream couldn't be made");
                 Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unplayable", "This couldn't be played")
-                    .detail("The server couldn't prepare this file for your device. The file may be damaged.")
+                    .detail("This couldn't be played. Try again or choose a lower quality. If it still fails, the file may be damaged.")
             }
             _ => Problem::internal(&words),
         },
@@ -1433,7 +1433,7 @@ impl App {
             lib::ItemKind::Video | lib::ItemKind::Extra => (PlaybackKind::Clip, false),
             _ => {
                 return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That can't be played")
-                    .detail("Only songs, films, episodes and videos play."));
+                    .detail("Only songs, movies, episodes and videos play."));
             }
         };
         self.check_player(viewer, item.id).await?;

@@ -586,7 +586,7 @@ fn refused(r: &wms_guard::Refused) -> Problem {
 
 pub(crate) fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
     tracing::warn!(error = %e, "{what}");
-    Problem::new(500, "WM3004", "Something went wrong inside", what.to_owned())
+    Problem::new(500, "WM3004", "The server couldn't do that. Try again, or check Settings, Logs.", what.to_owned())
 }
 
 /// A path that stays inside its folder: relative, with `/` between names, no `..`, no drive.

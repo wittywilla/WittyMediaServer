@@ -48,7 +48,7 @@ impl Pages for DiscPages {
             let rest = id.strip_prefix(PREFIX).unwrap_or_default();
             if rest == "all" {
                 let empty = if admin {
-                    "Nothing is written down yet. Open a film, a show or an album, and choose \"Where the disc is\"."
+                    "Nothing is written down yet. Open a movie, a show or an album, and choose \"Where the disc is\"."
                 } else {
                     "Nobody has written down where a disc is."
                 };

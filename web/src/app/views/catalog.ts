@@ -4,7 +4,7 @@
 // The modules' views, as listViews says them: read once for the session and kept, read again after a failure. Play
 // asks it which view plays an item's kind (playFor), and the view page finds its module in it.
 
-import { getItem, listViews, type ViewList } from '../api/client.generated'
+import { getItem, listViews, type Item, type ViewList } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { modulePlayPath } from '../listen/modulePlay'
 import { playPath } from '../player/media'
@@ -61,6 +61,19 @@ export async function lookAgain(http: Http): Promise<boolean> {
   return true
 }
 
+// The title whose page is open, asked for ahead of Play: what decides where it plays (its kind, its module, its library's
+// kind) doesn't change while someone looks at it. One title, for a few minutes.
+const SOON_MS = 5 * 60_000
+let soon: { http: Http; item: string; at: number; answer: Promise<Item> } | null = null
+export function playSoon(http: Http, item: string): void {
+  if (soon?.http === http && soon.item === item && Date.now() - soon.at < SOON_MS) return
+  const mine = { http, item, at: Date.now(), answer: getItem(http, item) }
+  soon = mine
+  mine.answer.catch(() => { if (soon === mine) soon = null })
+}
+const titleOf = (http: Http, item: string): Promise<Item> =>
+  soon?.http === http && soon.item === item && Date.now() - soon.at < SOON_MS ? soon.answer : getItem(http, item)
+
 /**
  * Where Play of an item goes: the app's page for an audiobook or a photo (kinds.ts), a module's player view, opened
  * with {item}, when one claims the item's kind, else the app's own player. `kind` is what the action said, when it said;
@@ -79,7 +92,7 @@ export async function playFor(http: Http, item: string, resume: boolean, kind?: 
     // A chapter, album or clip says which it is only together with its library.
     // With players about, the title itself says whose it is (module, moduleKind); one that can't be read keeps its kind.
     const must = !known || (special && ['album', 'track', 'video'].includes(known))
-    const got = must ? await getItem(http, item) : anyPlayers(list) ? await getItem(http, item).catch(() => undefined) : undefined
+    const got = must ? await titleOf(http, item) : anyPlayers(list) ? await titleOf(http, item).catch(() => undefined) : undefined
     known ||= got?.kind
     const page = ownPage(item, known, got && (got.libraryKind ?? libraries.find((l) => String(l.id) === got.libraryId)?.type), got?.runtimeMs)
     if (page) return page

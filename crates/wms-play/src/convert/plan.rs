@@ -468,7 +468,7 @@ fn decide_one_video(
             needs.push("a subtitle is being burned in".into());
         }
         if shared.is_some() {
-            needs.push("the other parts of this split film are being converted".into());
+            needs.push("the other parts of this split movie are being converted".into());
         }
         // Converting a small file again loses more than it saves.
         if needs.len() == 1 && !accepted && p.video.skip_below_kbps > 0 {
@@ -506,7 +506,7 @@ fn decide_one_video(
     let want_tone = p.video.hdr == HdrChoice::Tonemap && is_hdr_source;
     if v.dv {
         if v.dv_profile == 5 {
-            return Err("This Dolby Vision file (profile 5) has no ordinary HDR layer to convert from, so its colours would come out wrong. It's left as it is.".into());
+            return Err("This Dolby Vision file (profile 5) has no ordinary HDR layer to convert from, so its colors would come out wrong. It's left as it is.".into());
         }
         if p.video.dolby_vision == DolbyChoice::Keep && !want_tone {
             return Err(
@@ -627,7 +627,7 @@ fn decide_one_video(
     }
     if want_tone {
         pl.notes.push(
-            "HDR is converted to an ordinary picture. Colours and highlights won't match what an HDR screen shows."
+            "HDR is converted to an ordinary picture. Colors and highlights won't match what an HDR screen shows."
                 .into(),
         );
     }
@@ -719,13 +719,13 @@ fn decide_audio(src: &Source, p: &Policy, pl: &mut Plan) -> Vec<Step> {
         let t = &src.audio[fallback];
         keep.push((
             t,
-            "Kept because a film must keep at least one sound track, and no track matches your choices.".into(),
+            "Kept because a movie must keep at least one sound track, and no track matches your choices.".into(),
         ));
         dropped.retain(|s| s.index != t.index);
         pl.warnings.push(format!("No sound track matches your languages, so one is kept anyway: {}.", t.describe()));
     }
     if a.keep == TrackKeep::Languages && orig.is_none() && a.keep_original {
-        pl.notes.push("Nothing says which language this film was made in, so \"keep the original language\" had nothing to go on.".into());
+        pl.notes.push("Nothing says which language this movie was made in, so \"keep the original language\" had nothing to go on.".into());
     }
 
     // The order: the languages in the order asked for, the plain tracks of a language ahead of its commentary and
@@ -795,7 +795,7 @@ fn decide_audio(src: &Source, p: &Policy, pl: &mut Plan) -> Vec<Step> {
         if !a.untagged_as.is_empty() && t.language.is_empty() {
             st.language = file_language(&a.untagged_as);
             st.relabel = true;
-            st.to = format!("{} Labelled {}.", st.to, language_words(&a.untagged_as)).trim().to_string();
+            st.to = format!("{} Labeled {}.", st.to, language_words(&a.untagged_as)).trim().to_string();
         }
         if a.add_stereo && extra(t) == 0 && t.channels > 2 && !has_stereo.contains(&t.language) {
             has_stereo.push(t.language.clone());
@@ -1023,7 +1023,7 @@ fn decide_subs(src: &Source, p: &Policy, env: &Env, pl: &mut Plan) -> SubPlan {
         {
             out.burn = Some(Step::new(StepKind::Subtitle, Action::Burn, t.describe()).with(|s| {
                 s.to = "Drawn into the picture".into();
-                s.why = "A forced track carries dialogue the film needs. Once drawn in it can't be turned off.".into();
+                s.why = "A forced track carries dialogue the movie needs. Once drawn in it can't be turned off.".into();
                 s.index = t.index;
                 s.sub_number = n as u32;
                 s.text = t.text;
@@ -1930,7 +1930,7 @@ pub(crate) mod tests {
             PlanOptions { together: Some(Together { mkv: false, picture: Some(SharedPicture::default()) }) },
         );
         assert_eq!(pl.verdict, Verdict::Convert);
-        assert!(steps_of(&pl, StepKind::Video)[0].why.contains("split film"));
+        assert!(steps_of(&pl, StepKind::Video)[0].why.contains("split movie"));
     }
 
     /// Extra picture streams: dropped when asked, else kept as another stream.

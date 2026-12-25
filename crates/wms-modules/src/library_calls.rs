@@ -977,7 +977,12 @@ impl Inner {
         if let Some(dir) = &folder {
             tokio::fs::create_dir_all(dir).await.map_err(|error| {
                 tracing::error!(%error, "a module's library folder couldn't be made");
-                Problem::new(500, "WM3004", "Something went wrong inside", "the folder couldn't be made")
+                Problem::new(
+                    500,
+                    "WM3004",
+                    "The server couldn't do that. Try again, or check Settings, Logs.",
+                    "the folder couldn't be made",
+                )
             })?;
         }
         let given = folder.as_ref().map(|d| d.to_string_lossy().into_owned());
@@ -1182,7 +1187,7 @@ impl Inner {
 impl Modules {
     /// Lets modules list and change the library. Given once.
     pub fn set_catalogue(&self, c: Arc<dyn Catalogue>) -> Result<(), crate::Error> {
-        self.0.catalogue.set(c).map_err(|_| crate::Error::Invalid("the catalogue was given already".into()))
+        self.0.catalogue.set(c).map_err(|_| crate::Error::Invalid("the catalog was given already".into()))
     }
 
     /// Removes the libraries a module holds, when the module is removed: nobody else could fill them.

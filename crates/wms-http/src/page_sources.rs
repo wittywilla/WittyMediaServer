@@ -235,7 +235,7 @@ fn smart_rule() -> Vec<ws::Item> {
         ..row(id, label, "", "")
     };
     vec![
-        text("name", "Name", "", "name", "text", "Short films from the 2020s"),
+        text("name", "Name", "", "name", "text", "Short movies from the 2020s"),
         text("words", "Words", "In the title or the synopsis.", "rule.search", "text", ""),
         text("from", "From year", "", "rule.yearFrom", "number", "2020"),
         text("to", "To year", "", "rule.yearTo", "number", "2025"),
@@ -335,7 +335,7 @@ impl ServerSources {
             wms_core::Spoilers::NamesToo => "namesToo",
         };
         spoilers.value = Some(secret.into());
-        let tilt = "Film and show posters lean toward the pointer, or settle in as a remote reaches them.";
+        let tilt = "Movie and show posters lean toward the pointer, or settle in as a remote reaches them.";
         let canvases = "A song, album or title that has one plays a short, silent, looping video behind its page. A device \
                         set to reduce motion or save data leaves it out.";
         let keys =
@@ -682,7 +682,7 @@ impl ServerSources {
             if ask.viewer.is_admin() { self.core.tasks(&ask.viewer).await.map_err(failed)? } else { Vec::new() };
         let cutting = tasks.iter().any(|t| t.kind == "canvas" && t.state == TaskState::Running && t.title == made_for);
         if cutting {
-            rows.push(ws::Item { trailing: "Running".into(), ..row("making", "Cutting from the film", "", "plug") });
+            rows.push(ws::Item { trailing: "Running".into(), ..row("making", "Cutting from the movie", "", "plug") });
         }
         Ok((rows, cutting))
     }

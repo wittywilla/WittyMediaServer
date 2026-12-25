@@ -223,7 +223,7 @@ async fn what_shall_we_watch_draws_from_the_list_within_everyones_limits() {
     let grown = w.film("Grown", 18).await;
     w.library.house_add(&w.owner, grown).await.unwrap();
     w.library.house_add(&w.owner, wanted).await.unwrap();
-    let wish = wms_library::SofaWish { films: true, shows: true, minutes: None, seed: 0, count: 3 };
+    let wish = wms_library::SofaWish { films: true, shows: true, minutes: None, seed: 0, count: 3, ..wms_library::SofaWish::default() };
     let alone = w.library.sofa_picks(vec![w.owner.clone()], wish.clone()).await.unwrap();
     // One vote each and added in the same second, so in either order.
     assert!(alone[..2].contains(&grown) && alone[..2].contains(&wanted));

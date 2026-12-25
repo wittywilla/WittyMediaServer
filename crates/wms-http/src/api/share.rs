@@ -38,7 +38,9 @@ pub(super) fn share_problem(error: wms_share::Error) -> Problem {
         wms_share::Error::Core(error) => problem(error),
         wms_share::Error::Library(error) => library_problem(error),
         wms_share::Error::Invalid { field, message } => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(message).field(field)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(message)
+                .field(field)
         }
         wms_share::Error::Conflict(words) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)

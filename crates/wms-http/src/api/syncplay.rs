@@ -54,7 +54,7 @@ pub(crate) fn party_problem(error: PartyError) -> Problem {
         PartyError::EndOfQueue => (StatusCode::CONFLICT, "end_of_queue", "There's nothing more in the queue"),
         PartyError::TooFast => (StatusCode::TOO_MANY_REQUESTS, "too_fast", "Too many messages"),
         PartyError::BadQueue | PartyError::BadValue | PartyError::BadCommand => {
-            (StatusCode::BAD_REQUEST, "bad_request", "The request isn't right")
+            (StatusCode::BAD_REQUEST, "bad_request", "That didn't work. Reload the page and try again.")
         }
         PartyError::Unavailable => return unavailable(&words),
     };
@@ -68,7 +68,9 @@ fn disabled() -> Problem {
 }
 
 fn bad(detail: &str, field: &str) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "bad_request", "The request isn't right").detail(detail).field(field)
+    Problem::new(StatusCode::BAD_REQUEST, "bad_request", "That didn't work. Reload the page and try again.")
+        .detail(detail)
+        .field(field)
 }
 
 /// What other people are shown for an account.

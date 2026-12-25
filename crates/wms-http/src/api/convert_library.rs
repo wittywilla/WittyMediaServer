@@ -26,7 +26,9 @@ const RUNS: u32 = 30;
 const LEFTOVERS: usize = 200;
 
 fn invalid(why: &str, field: &str) -> Problem {
-    Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(why).field(field)
+    Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+        .detail(why)
+        .field(field)
 }
 
 /// The same thing in the contract's words.

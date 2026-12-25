@@ -1004,7 +1004,7 @@ fn move_info(c: &Connection, item: i64) -> Result<MoveInfo, Error> {
         String::new()
     } else {
         let words = if family(&current.2) == "film" {
-            "film or video"
+            "movie or video"
         } else if family(&current.2) == "tv" {
             "TV"
         } else {

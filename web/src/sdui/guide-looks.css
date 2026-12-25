@@ -25,6 +25,7 @@
 .sdui-guide[data-progress=blocks] .sdui-guide-slot .progress { height: 4px; mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); } /* design-ok: a mask takes only alpha */
 
 .sdui-guide[data-number-blocks] .sdui-guide-channel .sdui-guide-number { align-self: stretch; display: grid; place-items: center; min-inline-size: 2.5em; margin-block: calc(-1 * var(--sdui-s, .5rem)); margin-inline-start: calc(-1 * var(--sdui-s, .5rem)); background: var(--g-accent); color: var(--g-background); }
+.sdui-guide[data-number-blocks][data-narrow] .sdui-guide-channel .sdui-guide-number { align-self: center; margin-block: 0; } /* the name is on a line of its own under it */
 .sdui-guide[data-double-rule] .sdui-guide-times { border-bottom: calc(3 * var(--g-rule)) double var(--g-line); }
 .sdui-guide[data-flat] .sdui-guide-slot:not([data-kind]):not(:focus) { background: none; }
 .sdui-guide[data-plate] .sdui-guide-preview { background: var(--g-panel); padding: var(--sdui-xs, .25rem); }
@@ -32,15 +33,16 @@
 @media (prefers-reduced-motion: no-preference) { .sdui-guide .sdui-guide-slot { transition: background-color var(--g-motion, 0ms), color var(--g-motion, 0ms); } }
 @media (forced-colors: active) { .sdui-guide[data-focus=ring] .sdui-guide-slot:focus-visible { outline-color: Highlight; } }
 
-/* The big picture: the preview stands beside the grid, with its words under it. */
+/* The big picture: the preview stands beside the grid, with its words under it. On a television it stands
+   over the rows instead, which have the whole width (tvmode/tv-mode.css). */
 @container (min-width: 70rem) {
-  .sdui-guide[data-split] > .sdui-guide-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sdui-l, 1.5rem); align-items: stretch; min-block-size: 0; }
-  .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) { flex-direction: column; justify-content: flex-start; margin: 0; }
-  .sdui-guide[data-split] .sdui-guide-preview .sdui-guide-box { width: 100%; }
-  .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { flex: 1; min-block-size: 0; justify-content: flex-start; }
-  .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about { flex: 1; }
-  .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about > b { flex: none; font-size: var(--sdui-text-pageTitle); }
-  .sdui-guide[data-split] .sdui-guide-sheet { --guide-col: min(30%, calc(15rem * var(--sdui-pt, 1))); }
+  html:not(.tv-mode) .sdui-guide[data-split] > .sdui-guide-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sdui-l, 1.5rem); align-items: stretch; min-block-size: 0; }
+  html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) { flex-direction: column; justify-content: flex-start; margin: 0; }
+  html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-preview .sdui-guide-box { width: 100%; }
+  html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { flex: 1; min-block-size: 0; justify-content: flex-start; }
+  html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about { flex: 1; }
+  html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about > b { flex: none; font-size: var(--sdui-text-pageTitle); }
+  html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-sheet { --guide-col: min(30%, calc(15rem * var(--sdui-pt, 1))); }
 }
 
 /* Satellite's own shape, as its banner has it: thin silver bars, cells cut at an angle, large logos. */
@@ -67,11 +69,11 @@ html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-pre
 /* Big picture's picture fills its column (the grid's usual widths are for a picture beside words), and what moves in
    it is drawn in the words' own colour, never the app's accent. */
 @container (min-width: 70rem) {
-  .sdui-guide.sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-box { width: 100%; max-width: 100%; }
+  html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-box { width: 100%; max-width: 100%; }
 }
 .sdui-guide[data-look=cinema] { --g-accent: var(--g-text) !important; --g-progress: var(--g-text) !important; --g-accent-text: var(--g-background) !important; }
 /* Its words stand in a narrow column: the channel's name keeps a line of its own. */
-.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of { flex-wrap: wrap; row-gap: 0; }
-.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > span:not(.sdui-guide-number, .sdui-guide-at) { flex: 1 1 0; min-inline-size: 0; }
-.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > .sdui-guide-at { flex-basis: 100%; }
-.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > .sdui-guide-at::before { content: none; }
+html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of { flex-wrap: wrap; row-gap: 0; }
+html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > span:not(.sdui-guide-number, .sdui-guide-at) { flex: 1 1 0; min-inline-size: 0; }
+html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > .sdui-guide-at { flex-basis: 100%; }
+html:not(.tv-mode) .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > .sdui-guide-at::before { content: none; }

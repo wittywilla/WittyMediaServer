@@ -4,12 +4,12 @@
 // own route and as a bar along the bottom everywhere else, as the same element, so the sound never breaks.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { t, tk, tx } from '../../i18n'
+import { t, tk } from '../../i18n'
 import { IconBack15, IconClose, IconDevices, IconDown, IconExpand, IconFf, IconForward30, IconFull, IconMenu, IconMic, IconMute, IconNext, IconPalette, IconPause, IconPlay, IconPrev, IconRew, IconStack, IconVisualizer, IconVolume } from '../../icons'
 import { IconButton } from '../../ui/Button'
-import { Dialog } from '../../ui/Overlay'
 import { isBackKey } from '../../ui/spatial'
-import { HELP_EVENT } from '../../ui/KeyHelp.event'
+import { HELP_EVENT, takeHelp } from '../../ui/KeyHelp.event'
+import KeysDialog from '../../ui/KeysDialog'
 import { useTvMode } from '../../tvmode/mode'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { toast } from '../../ui/Toast'
@@ -267,8 +267,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   useEffect(() => {
     if (view.docked) return
     const list = () => over('keys')
+    const give = takeHelp()
     window.addEventListener(HELP_EVENT, list)
-    return () => window.removeEventListener(HELP_EVENT, list)
+    return () => { give(); window.removeEventListener(HELP_EVENT, list) }
   }, [view.docked])
 
   // Keys, anywhere in the app while this plays, and never while someone types.
@@ -593,9 +594,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} engine={engine} prefs={prefs} change={change}
         art={art(720)} levels={levels} setLevels={setLevels} colour={colour} canvas={canvasHere('mu-behind')} findWords={lyrics?.canEdit ? () => over('fix') : undefined} fixed={fixed}
         hidden={view.docked || panel !== 'karaoke'} onSounding={sounding} close={() => { setSinging(''); setPanel('none') }} />}
-      {dialog === 'keys' && <Dialog title={t('Keyboard shortcuts')} onClose={() => setDialog('none')} className="pb-keys">
-        <dl className="pb-key-list">{KEYS.map(([k, what]) => <div key={k}><dt><kbd>{tx(k)}</kbd></dt><dd>{tx(what)}</dd></div>)}</dl>
-      </Dialog>}
+      {dialog === 'keys' && <KeysDialog keys={KEYS} onClose={() => setDialog('none')} />}
       {dialog === 'videos' && itemId && <TieDialog http={http} itemId={itemId} close={() => { setDialog('none'); setRetied((n) => n + 1) }} />}
       {dialog === 'canvas' && itemId && <CanvasManager itemId={itemId} close={() => setDialog('none')} />}
       {dialog === 'playlist' && <AddToPlaylist http={http} items={queued ? (q?.items.map((x) => x.itemId) ?? []) : itemId ? [itemId] : []} close={() => { setDialog('none'); setQueued(false) }} />}

@@ -239,7 +239,7 @@ fn title_row(t: &Title, l: &Limits, account: &str) -> Item {
     let (what, show) = match t.kind {
         ItemKind::Show => ("Show", true),
         ItemKind::Episode => ("Episode", false),
-        ItemKind::Movie => ("Film", false),
+        ItemKind::Movie => ("Movie", false),
         ItemKind::Book => ("Book", false),
         ItemKind::Comic => ("Comic", false),
         _ => ("Video", false),

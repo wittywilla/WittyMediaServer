@@ -31,7 +31,7 @@ pub fn blocked(
     if !convertible_kind(kind) {
         Some("This kind of library doesn't hold video files to convert.")
     } else if !settings.enabled {
-        Some("Library transcoding is off. Read the warning and turn it on first.")
+        Some("Converting your library is off. Read the warning and turn it on first.")
     } else if read_only {
         Some("This library is set to read-only, so its files can't be changed.")
     } else if !save_metadata && !rule.allow_writes {

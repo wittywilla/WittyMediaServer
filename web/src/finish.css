@@ -85,7 +85,7 @@ html[data-fx-gloss="subtle"] :is(.player .ibtn.play, .skip-intro) { background-i
 html[data-fx-bevel="subtle"] :is(.btn:not(.ghost), .dock-btn, .ui-card, .spec-card, .sdui-widget) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 14%, transparent); }
 
 html[data-fx-bevel="full"] :is(.btn, .dock-btn):active:not([disabled]) { box-shadow: inset 0 1px 3px color-mix(in srgb, var(--picture-bg) 40%, transparent); }
-html[data-fx-bevel="full"] :is(.card, .poster) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-image) 18%, transparent), var(--e-1); }
+html[data-fx-bevel="full"] :is(.card:not(:has(> .poster)), .poster) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-image) 18%, transparent), var(--e-1); }
 
 /* ---- glow: focus, the selected item and the primary button give off light in the accent ---- */
 html[data-fx-glow="subtle"] :is(.btn.primary, .dock-btn.primary) { box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 38%, transparent); }
@@ -177,7 +177,7 @@ html[data-scheme="light"] .hero:not(.bare) .dots { padding-inline: var(--sp-2); 
   html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) { aspect-ratio: auto; }
   html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek)::before { content: ''; display: block; aspect-ratio: 16 / 9; }
   html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > :is(.bg, .shade) { inset-block-end: auto; aspect-ratio: 16 / 9; }
-  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) 0; }
+  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) var(--sp-2); }
   html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info::before { content: none; }
 }
 /* A title's page in a light scheme: the backdrop is shown clear and ends above the words, which start under it on the

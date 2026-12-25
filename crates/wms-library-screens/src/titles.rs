@@ -519,7 +519,7 @@ impl LibrarySources {
                 "subtitle" => out.push(facet("Subtitles", list(&found.subtitles, 60))),
                 "audioFormat" => out.push(facet("Sound", list(&found.audio_formats, 30))),
                 "edition" => out.push(facet("Edition", list(&found.editions, 60))),
-                "series" => out.push(facet("Film series", list(&found.series, 60))),
+                "series" => out.push(facet("Movie series", list(&found.series, 60))),
                 // One kind is no choice.
                 "kind" if found.kinds.len() > 1 => out.push(facet("Type", list(&found.kinds, 8))),
                 "reading" if kind.word() == "books" => out.push(facet(

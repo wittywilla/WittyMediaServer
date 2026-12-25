@@ -89,14 +89,14 @@ function Found({ found, start, busy }: { found: BackupInspection; start: (parts:
       {found.parts.map((p) => <Tick key={p.id} checked={chosen.has(p.id)} title={p.label} text={p.description}
         onChange={(on) => setChosen((c) => { const n = new Set(c); if (on) n.add(p.id); else n.delete(p.id); return n })} />)}
       {lacks.length > 0 && <p className="error" role="alert">{t('Some of what you’ve chosen needs parts that are left out.')}</p>}
-      {list(t('Who can sign in afterwards'), found.accounts.map((a) => (a.admin ? t('{name} (administrator)', { name: a.name }) : a.name)))}
+      {list(t('Who can sign in afterward'), found.accounts.map((a) => (a.admin ? t('{name} (administrator)', { name: a.name }) : a.name)))}
       {list(t('Folders the server will use'), found.libraries.map((l) => `${l.name}: ${l.folders.join(', ')}`))}
       {list(t('Addresses it would contact'), found.addresses)}
       {list(t('Left out, on purpose'), found.dropped)}
       {list(t('Metadata files changed by hand'), found.handEdited)}
       {list(t('Problems in those files'), found.problems)}
       {list(t('What happens to sign-ins, keys and modules'), found.notes)}
-      <p>{t('If you don’t recognise an administrator here, stop: whoever made this backup could sign in.')}</p>
+      <p>{t('If you don’t recognize an administrator here, stop: whoever made this backup could sign in.')}</p>
       <Field label={t('Type {word} to confirm', { word: WORD })}><Input autoComplete="off" spellCheck={false} maxLength={LIMITS.BackupRestoreStart.confirm.maxLength} value={word} onChange={(e) => setWord(e.target.value)} /></Field>
       <Button type="submit" variant="danger" busy={busy} disabled={word !== WORD || !chosen.size || lacks.length > 0}>{t('Restore this backup')}</Button>
     </form>

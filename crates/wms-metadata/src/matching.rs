@@ -163,7 +163,7 @@ pub fn score_match(
     }
     if (lib.is_film() && kind == Kind::Show) || (lib.is_tv() && kind == Kind::Movie) {
         score -= 15.0;
-        let (what, lib_name) = if kind == Kind::Show { ("a show", "film") } else { ("a film", "TV") };
+        let (what, lib_name) = if kind == Kind::Show { ("a show", "movie") } else { ("a movie", "TV") };
         why.push(format!("It's {what}, and this is a {lib_name} library"));
     }
     ((score + 0.5).floor().clamp(0.0, 100.0) as u8, why)
@@ -416,11 +416,11 @@ mod tests {
         let (s, why) =
             score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Show);
         assert_eq!(s, 85);
-        assert!(why.last().unwrap().contains("a show, and this is a film library"));
+        assert!(why.last().unwrap().contains("a show, and this is a movie library"));
         let (s, why) =
             score_match("Harbour Lights", Some(2004), LibType::Shows, "Harbour Lights", Some(2004), Kind::Movie);
         assert_eq!(s, 85);
-        assert!(why.last().unwrap().contains("a film, and this is a TV library"));
+        assert!(why.last().unwrap().contains("a movie, and this is a TV library"));
         let (s, _) = score_match("Aaa", Some(1990), LibType::Anime, "Zzz Qqq", Some(2020), Kind::Movie);
         assert_eq!(s, 0, "never below 0");
     }

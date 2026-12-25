@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
+wms-settings.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 witty-screens.workspace = true

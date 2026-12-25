@@ -12,7 +12,7 @@ use crate::{App, Caller};
 /// A title from the words of an address or a body: a number, or `show-` and a number.
 pub(super) fn title(text: &str) -> Result<i64, Problem> {
     let bad = || {
-        Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
             .detail("A title is a number, or show- and a number.")
             .field("/items")
     };
@@ -29,9 +29,13 @@ fn titles(body: CollectionTitles) -> Result<Vec<i64>, Problem> {
         }
     }
     if out.is_empty() || out.len() > lib::MAX_BATCH {
-        return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-            .detail("Name 1 to 2000 titles.")
-            .field("/items"));
+        return Err(Problem::new(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            "That didn't work. Reload the page and try again.",
+        )
+        .detail("Name 1 to 2000 titles.")
+        .field("/items"));
     }
     Ok(out)
 }

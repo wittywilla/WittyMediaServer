@@ -33,6 +33,10 @@ pub struct SofaWish {
     pub seed: i64,
     /// How many to give.
     pub count: usize,
+    /// Titles they said "not today" to.
+    pub skip: Vec<i64>,
+    /// Home videos, photos and clips too: not an evening's viewing unless asked for.
+    pub home: bool,
 }
 
 /// How much of what someone finished is of each genre.
@@ -62,6 +66,13 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
         }
         .to_owned(),
     ];
+    if !wish.home {
+        filters.push("i.library_id NOT IN (SELECT id FROM libraries WHERE kind IN ('videos', 'photos', 'commercials'))".into());
+    }
+    if !wish.skip.is_empty() {
+        filters.push(format!("i.id NOT IN ({})", vec!["?"; wish.skip.len()].join(", ")));
+        args.extend(wish.skip.iter().map(|id| Value::Integer(*id)));
+    }
     for person in people {
         // Each one's own limits, so nobody is shown what they may not see.
         let (limits, theirs) = items::limits(person);
@@ -69,7 +80,8 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
         args.extend(theirs);
         filters.push(
             "NOT EXISTS (SELECT 1 FROM progress q JOIN items x ON x.id = q.item_id LEFT JOIN items s ON s.id = x.parent_id
-               WHERE q.account_id = ? AND (x.id = i.id OR s.id = i.id OR s.parent_id = i.id))"
+               WHERE q.account_id = ? AND (x.id = i.id OR s.id = i.id OR s.parent_id = i.id)
+                 AND (q.watched = 1 OR (i.kind = 'show' AND q.position_ms > 0)))"
                 .to_owned(),
         );
         args.push(Value::Integer(person.account.id));

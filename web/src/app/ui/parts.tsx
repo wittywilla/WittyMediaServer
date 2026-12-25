@@ -2,10 +2,11 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode, useEffect, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
-import { markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
+import { legibleParts, markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
 import { BrandText } from '../../components/BrandText'
 import { t } from '../../i18n'
 import { IconCheck, IconInfo } from '../../icons'
+import { useThemeJson } from '../../sdui/frame/useThemeJson'
 import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Input, Select, Textarea } from '../../ui/Field'
@@ -28,10 +29,13 @@ export function BrandMark({ server }: { server?: NameShown }) {
   return <span className="brand-mark brand-badge" aria-hidden="true" style={markStyle(styled(server.nameParts)) as CSSProperties}>{server.mark.shown}</span>
 }
 
-/** The server's name in its colours. Before the server has said, every other word is in the theme's colour. */
-export function Brand({ server, name = server?.name ?? '' }: { server?: NameShown; name?: string }) {
+/** The server's name in its colours, readable on this theme; `asChosen`, exactly the colours chosen, in a preview that
+ * says which are too faint. Before the server has said, every other word is in the theme's colour. */
+export function Brand({ server, name = server?.name ?? '', asChosen }: { server?: NameShown; name?: string; asChosen?: boolean }) {
   const shown = name || DEFAULT_NAME
-  const parts = server?.nameParts.length ? styled(server.nameParts) : brandParts(shown, 'auto')
+  const theme = useThemeJson(true)
+  const { bg = '', bg2 = '' } = asChosen ? {} : (JSON.parse(theme || '{}').colors || {})
+  const parts = server?.nameParts.length ? legibleParts(styled(server.nameParts), [bg, bg2]) : brandParts(shown, 'auto')
   return <BrandText name={shown} parts={parts} title={shown} />
 }
 

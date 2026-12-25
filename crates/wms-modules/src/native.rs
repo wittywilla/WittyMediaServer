@@ -217,9 +217,9 @@ impl Native {
 
 /// Runs what waits for a disk away from the calls that don't.
 pub(crate) async fn apart<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, Problem> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| Problem::new(500, "WM3004", "Something went wrong inside", e.to_string()))
+    tokio::task::spawn_blocking(work).await.map_err(|e| {
+        Problem::new(500, "WM3004", "The server couldn't do that. Try again, or check Settings, Logs.", e.to_string())
+    })
 }
 
 /// Where a program is on the path.

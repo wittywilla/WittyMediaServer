@@ -42,7 +42,7 @@ export function Recipe({ policy: p, can, onChange }: { policy: ConversionPolicy;
           options={[{ value: 'faster', label: t('Faster') }, { value: 'balanced', label: t('Balanced') }, { value: 'slower', label: t('Slower') }]} />
         <Pick label={t('Largest picture')} desc={t('Anything taller is made this size.')} disabled={!converting} value={v.maxHeight ?? 0} onChange={(x) => video({ maxHeight: Number(x) })}
           options={numbers([0, 480, 720, 1080, 2160], v.maxHeight ?? 0, (n) => (n ? n + 'p' : t('Keep its size')))} />
-        <Pick label={t('HDR pictures')} desc={can.toneMap ? t('Ordinary pictures play on every screen, and lose the extra brightness and colour.') : t('This server’s FFmpeg can’t make ordinary pictures, so those files would be left alone.')} value={v.hdr ?? 'keep'} onChange={(x) => video({ hdr: x })}
+        <Pick label={t('HDR pictures')} desc={can.toneMap ? t('Ordinary pictures play on every screen, and lose the extra brightness and color.') : t('This server’s FFmpeg can’t make ordinary pictures, so those files would be left alone.')} value={v.hdr ?? 'keep'} onChange={(x) => video({ hdr: x })}
           options={[{ value: 'keep', label: t('Keep HDR') }, { value: 'tonemap', label: t('Make an ordinary picture') }, { value: 'refuse', label: t('Leave those files alone') }]} />
         <Pick label={t('Dolby Vision')} desc={t('It only survives if the picture isn’t converted.')} value={v.dolbyVision ?? 'keep'} onChange={(x) => video({ dolbyVision: x })}
           options={[{ value: 'keep', label: t('Keep it: leave a file alone rather than lose it') }, { value: 'base', label: t('Convert from the ordinary layer, losing it') }]} />

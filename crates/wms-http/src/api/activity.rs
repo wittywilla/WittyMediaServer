@@ -91,9 +91,13 @@ impl ActivityApi for App {
             Some("show") => lib::WatchBy::Show,
             Some("library") => lib::WatchBy::Library,
             Some(_) => {
-                return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                    .detail("Count by title, show or library.")
-                    .field("/by"));
+                return Err(Problem::new(
+                    StatusCode::BAD_REQUEST,
+                    "invalid",
+                    "That didn't work. Reload the page and try again.",
+                )
+                .detail("Count by title, show or library.")
+                .field("/by"));
             }
         };
         let from_day = query

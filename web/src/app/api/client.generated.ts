@@ -5828,6 +5828,70 @@ export interface MusicEdited {
   album: string
 }
 
+export interface MusicTidy {
+  proposals: TidyProposal[]
+  /** There may be more once some of these are decided. */
+  more: boolean
+  /** What was left as it is, the latest first. */
+  left: TidyLeft[]
+}
+
+export interface TidyProposal {
+  /** Names the proposal, the same after a scan. */
+  key: string
+  /** songs (they join an album), album (parts become one), artist (ways to write one become one), guests (albums under an artist and their guests go to the artist) or oneArtist (an album under Various Artists goes to its one artist). */
+  kind: string
+  /** The name of the album or artist everything goes under. */
+  name: string
+  /** The names acceptMusicTidy takes, the suggested one first. */
+  names: string[]
+  /** The artist of the album. Empty for artist and guests. */
+  artist: string
+  /** What it is about, as it is now. */
+  items: TidyItem[]
+  /** Why: the, and, accents, punctuation, spaces or capitals (how the names differ), sameFolder, folderName, numbersFit, sameArtist, discs, sharedAlbum, guests or oneArtist. More may be added. */
+  reasons: string[]
+  /** The folder the songs are in, for songs. */
+  folder?: string
+}
+
+export interface TidyItem {
+  id: string
+  /** song, album or artist. */
+  kind: string
+  title: string
+  artist: string
+  /** How many songs it has. */
+  songs: number
+  /** A song's track number. */
+  track?: number
+}
+
+export interface TidyLeft {
+  key: string
+  /** As in TidyProposal. */
+  kind: string
+  name: string
+  artist: string
+}
+
+export interface TidyAccept {
+  key: string
+  /** One of its names. The suggested one when missing. */
+  name?: string
+}
+
+export interface TidyLeave {
+  key: string
+}
+
+export interface TidyDone {
+  /** The name of the change, for undoMetaBatch. */
+  batch: string
+  /** How many songs it reached. */
+  songs: number
+}
+
 /** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen. */
 export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | 'weekly' | (string & {})
 
@@ -10379,6 +10443,13 @@ export const LIMITS = {
     set: { maxItems: 20 },
     revert: { maxItems: 20 },
   },
+  TidyAccept: {
+    key: { maxLength: 64 },
+    name: { maxLength: 1000 },
+  },
+  TidyLeave: {
+    key: { maxLength: 64 },
+  },
   NotificationAnswer: {
     answer: { minLength: 1, maxLength: 20 },
   },
@@ -13773,6 +13844,18 @@ export const editMusicDetails = (http: Http, kind: string, body: MusicEdit, opti
 
 /** Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes. */
 export const stageMusicPicture = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<StagedPicture> => http.upload('PUT', '/music/details-picture', body, contentType, options).then(async (r) => (await r.json()) as StagedPicture)
+
+/** What could be tidied in a library of music. */
+export const getMusicTidy = (http: Http, library: string, options?: Options): Promise<MusicTidy> => http.json('GET', `/music/tidy/${segment(library)}`, undefined, options)
+
+/** Make the change a proposal is for. */
+export const acceptMusicTidy = (http: Http, library: string, body: TidyAccept, options?: Options): Promise<TidyDone> => http.json('POST', `/music/tidy/${segment(library)}/accept`, body, options)
+
+/** Leave something as it is, and don't propose it again. */
+export const leaveMusicTidy = (http: Http, library: string, body: TidyLeave, options?: Options): Promise<void> => http.none('POST', `/music/tidy/${segment(library)}/leave`, body, options)
+
+/** Let something that was left be proposed again. */
+export const unleaveMusicTidy = (http: Http, library: string, body: TidyLeave, options?: Options): Promise<void> => http.none('POST', `/music/tidy/${segment(library)}/unleave`, body, options)
 
 /** Your notifications, the newest first, with how many you haven't read. */
 export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)

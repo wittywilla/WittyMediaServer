@@ -76,8 +76,12 @@ fn own_limits(form: &Form<'_>) -> Value {
 fn twice(form: &Form<'_>) -> Result<String, Problem> {
     let new = form.text("new").unwrap_or_default();
     if form.text("again").unwrap_or_default() != new {
-        return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-            .wrong("/again", "These two don't match yet."));
+        return Err(Problem::new(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            "That didn't work. Reload the page and try again.",
+        )
+        .wrong("/again", "These two don't match yet."));
     }
     Ok(new)
 }
@@ -525,7 +529,7 @@ impl App {
             }
             "profiles.find" => {
                 let words = form.typed("words").ok_or_else(|| {
-                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                         .wrong("/words", "Type part of its name.")
                 })?;
                 Ok(Answer::go(Action::navigate(wms_admin_screens::found_at(&id, &words))))
@@ -711,7 +715,8 @@ fn can_do(l: &mut Limits, form: &Form<'_>) -> Result<(), Problem> {
     off.dedup();
     let off: Vec<LimitFeature> =
         off.into_iter().map(|f| serde_json::from_value(Value::String(f))).collect::<Result<_, _>>().map_err(|e| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(e.to_string())
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(e.to_string())
         })?;
     l.off = (!off.is_empty()).then_some(off);
     if let (Some(library), Some(tuner)) = (form.flag("libraryChannels"), form.flag("tunerChannels")) {

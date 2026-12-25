@@ -246,7 +246,7 @@ impl Problem {
 
     fn invalid(wrong: Invalid) -> Self {
         let name = wrong.pointer.rsplit('/').find(|p| p.parse::<usize>().is_err()).unwrap_or_default();
-        Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
             .detail(format!("`{name}` {}.", wrong.message))
             .field(wrong.pointer)
     }
@@ -676,8 +676,9 @@ mod tests {
 
     #[test]
     fn one_field_is_also_in_the_list_with_the_detail() {
-        let p =
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail("Too long.").field("/a");
+        let p = Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+            .detail("Too long.")
+            .field("/a");
         let errors = p.body.errors.unwrap_or_default();
         assert_eq!((errors[0].field.as_str(), errors[0].detail.as_str()), ("/a", "Too long."));
     }

@@ -51,6 +51,8 @@ export default function Dialogs({ opened: { what, id, name, kind }, close, onCha
       case 'bulk': return null
       case 'musicEdit': return <MusicEdit kind={musicKindOf(kind ?? '') ?? 'song'} ids={[id]} close={close} onChanged={onChanged} />
       case 'musicSongs': return <MusicSongs kind={kind === 'artist' ? 'artist' : 'album'} id={id} close={close} onChanged={onChanged} />
+      // Pages of Settings, which the menu goes to.
+      case 'matches': case 'tidyMusic': return null
       case 'categories': return <CategoryEditor {...library} />
     }
   }

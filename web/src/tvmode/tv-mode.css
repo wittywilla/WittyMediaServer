@@ -58,7 +58,9 @@ html.tv-mode {
   --focus-width: var(--tvm-ring);
   --focus-offset: var(--tvm-ring);
   --focus-scale: var(--tv-focus-scale);
-  scroll-padding-block: calc(var(--tvu) * 140) calc(var(--tvu) * 80);
+  /* The key hints stand 96 over the screen's foot; what has the focus, and a page's end, stay 96 clear above them. */
+  --tvm-clear: calc(var(--tvu) * 192);
+  scroll-padding-block: calc(var(--tvu) * 140) var(--tvm-clear);
 }
 
 /* ---- every control is a pill */
@@ -107,9 +109,13 @@ html.tv-mode .screen-way nav { font-size: var(--tvm-caption); gap: calc(var(--tv
 /* A library's grid says which library it is (PageView keeps that title in sight on a television): in the TV's size. */
 html.tv-mode .sdui > .sdui-page-title, html.tv-mode .sdui > .sdui-title-row > .sdui-page-title { font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); }
 html.tv-mode .br-tools > h1 { font-size: var(--tvm-pagetitle); }
-/* Home: the spotlight leaves room for the first row's heading and pictures above the key hints (the bar cut the row's
-   pictures in half): never taller than the screen less the menu, the hints and 460 for the row. */
-html.tv-mode .sdui.kind-home > .hero.sdui-hero { max-block-size: max(calc(var(--tvu) * 330), calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - var(--tvu) * 460)); }
+/* Home: the spotlight is a third of the screen, and the first row under it is low enough for its pictures and their names
+   to stand above the key hints. */
+html.tv-mode .sdui.kind-home > .hero.sdui-hero { block-size: calc(var(--tvu) * 336); }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero h1 { font-size: calc(var(--tvu) * 60); }
+html.tv-mode .sdui.sdui.kind-home { row-gap: calc(var(--tvu) * 32); }
+html.tv-mode .sdui.kind-home > :is(.hero, .sdui-carousel) + .sdui-shelf { --card-w: calc(var(--tvu) * 360) !important; --card-wide-w: calc(var(--tvu) * 360) !important; /* the page writes its cards' width inline */ }
+html.tv-mode .sdui-head-buttons { flex: none; margin-inline-start: auto; }
 
 /* ---- Home: the hero and the rows */
 html.tv-mode .hero { height: calc(var(--tvu) * 620);
@@ -118,8 +124,8 @@ html.tv-mode .hero { height: calc(var(--tvu) * 620);
 html.tv-mode .sdui > .hero { margin-top: 0; margin-bottom: 0; }
 html.tv-mode .hero .info { inset-inline-start: var(--tvm-gutter); bottom: calc(var(--tvu) * 56); width: min(50vw, calc(100% - 2 * var(--tvm-gutter))); }
 /* On Home the picture is lower: its words are wider and nearer its foot, so the title keeps clear of the bar. */
-html.tv-mode .sdui.kind-home > .hero.sdui-hero > .info { bottom: calc(var(--tvu) * 28); width: min(58vw, calc(100% - 2 * var(--tvm-gutter))); }
-html.tv-mode .sdui.kind-home > .hero.sdui-hero > .dots { bottom: calc(var(--tvu) * 28); }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero > .info { bottom: calc(var(--tvu) * 20); width: min(58vw, calc(100% - 2 * var(--tvm-gutter))); }
+html.tv-mode .sdui.kind-home > .hero.sdui-hero > .dots { bottom: calc(var(--tvu) * 20); }
 /* A long title wraps, to three lines at most, and is never cut off mid-word. */
 html.tv-mode .hero h1 { font-size: var(--tvm-display); font-weight: 700; line-height: 1.12; margin: 0 0 calc(var(--tvu) * 12); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; text-wrap: balance; }
 html.tv-mode .hero .meta { font-size: var(--tvm-secondary); color: var(--fg-2); margin-bottom: calc(var(--tvu) * 12); }
@@ -210,7 +216,7 @@ html.tv-mode .content > .sdui:has(> .sdui-dock) { min-block-size: calc(100vh - v
 html.tv-mode .sdui-greet { padding-inline: 0; }
 html.tv-mode .sdui-mh-quick > :first-child { margin-block-end: calc(var(--tvu) * 20); }
 html.tv-mode .dock.sdui-dock:not(:has(.dock-btn, .sdui-legend)) { display: none; }
-html.tv-mode:not(:has(.app[data-r-dock])):has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 24); }
+html.tv-mode:not(:has(.app[data-r-dock])):has(.sdui-dock) { scroll-padding-bottom: calc(var(--tvm-dock-h) + var(--tvu) * 96); }
 
 /* The segmented filter (search's Everything / Films, a music library's Albums / Artists / Songs; ui.css .seg) at the
    size of its TV neighbours: the quiet control's height, body text, and the ring whole inside the strip (the strip
@@ -243,7 +249,7 @@ html.tv-mode .app-framed:not([data-r-dock]):has(.sdui-dock)::after { content: ''
 /* It keeps to the foot of the screen and not of the page's own part, as something of the app's may follow that. The guide's sizes itself. */
 html.tv-mode .app:not([data-r-dock]) .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky { position: fixed; inset-inline: 0; margin-inline: 0; }
 html.tv-mode #main > .sdui:has(> .sdui-dock) { position: relative; z-index: 1; }
-html.tv-mode .app:not([data-r-dock]) #main:has(> .sdui:not(:has(.sdui-guide)) > .sdui-dock) { padding-block-end: calc(var(--tvm-dock-h) + var(--tvm-foot) + var(--tvu) * 32); }
+html.tv-mode .app:not([data-r-dock]) #main:has(> .sdui:not(:has(.sdui-guide)) > .sdui-dock) { padding-block-end: calc(var(--tvm-dock-h) + var(--tvm-foot) + var(--tvu) * 96); }
 
 /* The bar at the top ends in a soft edge: a page's title starts below it. */
 html.tv-mode .sdui > :is(.sdui-page-title, .sdui-title-row):first-child { padding-block-start: calc(var(--tvu) * 20); }
@@ -311,3 +317,70 @@ html.tv-mode .help h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .help :is(.help-row, .help-side-link) { min-block-size: calc(var(--tvu) * 64); }
 html.tv-mode .ui-dialog .su-tick-words b, html.tv-mode .ui-dialog .ui-dialog-desc { font-size: var(--tvm-body); }
 html.tv-mode .ui-dialog .su-tick-text { font-size: var(--text-md); }
+
+/* The two looks with square keys keep them square on a television, whose own rules draw pills. */
+html.tv-mode .app:is([data-experience="retro"], [data-experience="classicCable"]) :is(.btn, .seg, .seg > *, .tvm-key, .input, select) { border-radius: 0; }
+
+/* ---- clear of the key hints: the page ends 96 above them, and what scrolls under them fades out over that room, so no
+   card, line or button is ever cut hard at them. The guide has the whole screen and scrolls inside itself. */
+html.tv-mode .app-framed:not(:has(.sdui-dock)) #main:not(:has(.sdui-guide[data-whole])) { padding-block-end: max(var(--sp-6), calc(var(--tvm-clear) - var(--frame-bottom, 0px))); }
+html.tv-mode .app-framed:not([data-r-dock]):not(:has(.sdui-guide[data-whole], .sdui-dock, .mu-bar)) > .main::after {
+  content: ''; position: fixed; z-index: var(--z-raised, 2); pointer-events: none; inset-block-end: 0; inset-inline: var(--frame-left, 0px) 0; block-size: var(--tvm-clear);
+  background: linear-gradient(0deg, var(--bg) calc(var(--tvu) * 124), transparent);
+}
+html.tv-mode .app:not([data-r-dock]) .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky::before { content: ''; position: absolute; inset-inline: 0; inset-block-end: 100%; block-size: calc(var(--tvu) * 60); pointer-events: none; background: linear-gradient(0deg, var(--bg), transparent); }
+/* A title's words end above that room: its picture is lower. */
+html.tv-mode .sdui.kind-detail .detail-hero:not(.bare) { height: calc(var(--tvu) * 430); min-height: 0; }
+
+/* Three looks have less room for the words (they start under the picture in two, and the menu is two rows in one): a lower
+   picture and three lines of the story, so that it and More are whole on the first screen. */
+html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"]) .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) .detail-hero:not(.bare) { height: calc(var(--tvu) * 280); }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) .detail-hero:not(.bare) { height: calc(var(--tvu) * 320); }
+html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"], [data-experience="crossbar"]) .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) .overview { -webkit-line-clamp: 3 !important; /* the page writes its line count inline */ }
+html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"], [data-experience="crossbar"]) .sdui.kind-detail .sdui-detail:not(:has(~ .sdui-seasons)) :is(.sdui-detail-resume, .sdui-detail-actions, .sdui-overview) { margin-block-start: calc(var(--tvu) * 10); }
+
+/* ---- a show: its facts in a column of 560 at the end, and the season's episodes in one row under Play, so both are on
+   the first screen. */
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons):has(> .sdui-table[data-look="facts"]) { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--tvu) * 560); column-gap: calc(var(--tvu) * 64); row-gap: calc(var(--tvu) * 24); align-content: start; }
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons):has(> .sdui-table[data-look="facts"]) > * { grid-column: 1 / -1; min-inline-size: 0; }
+html.tv-mode .sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-detail:has(~ .sdui-seasons) { grid-row: 1; }
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-detail:has(~ .sdui-seasons) > .detail { padding-inline-end: calc(var(--tvu) * 624); }
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-seasons { grid-column: 1; grid-row: 2; }
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] { grid-column: 2; grid-row: 1 / span 2; align-self: start; z-index: 1; padding: calc(var(--tvu) * 20) calc(var(--tvu) * 28); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] :is(caption, h2) { font-size: var(--tvm-title); }
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] tbody th { inline-size: calc(var(--tvu) * 190); }
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] tr:last-child > * { border-block-end: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .detail-hero:not(.bare) { height: calc(var(--tvu) * 210); min-height: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .overview { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ }
+/* "Up next" lies on the still, so every name starts on one line. */
+html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid .ep-next { position: absolute; z-index: 3; inset-block-start: calc(var(--tvu) * 8); inset-inline-start: calc(var(--tvu) * 8); margin: 0; }
+/* One line of where it belongs: a kind that has no room there is on the next line, which comes into sight with the focus. */
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .screen-way { flex-wrap: nowrap; overflow: hidden; block-size: calc(var(--tvu) * 48 + var(--sp-3)); }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .screen-way > .screen-trail:not(:last-child) { flex: none; }
+html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid .ep-card p { display: none; } /* what happens in it is on its own page, as on a phone */
+html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-season-bar { margin-block-end: calc(var(--tvu) * 12); padding-block-end: 0; border: 0; }
+html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(var(--tvu) * 276); gap: calc(var(--tvu) * 28); overflow-x: auto; scrollbar-width: none; padding: calc(var(--tvu) * 12); margin-inline: calc(var(--tvu) * -12); scroll-padding-inline: calc(var(--tvu) * 12); }
+
+/* ---- search: the year, the kinds and "Clear recent searches" share one row of 64, the results right under it. */
+html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: calc(var(--tvu) * 24); row-gap: calc(var(--tvu) * 32); align-content: start; align-items: start; }
+html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > *, html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs > * { grid-column: 1 / -1; min-inline-size: 0; }
+html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs { display: contents; }
+html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .sdui-tv-search { grid-row: 1; }
+html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .sdui-filters { grid-area: 1 / 1; min-block-size: calc(var(--tvu) * 64); margin: 0; }
+html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs > [data-sdui-head] { grid-area: 1 / 2; }
+html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .btn { justify-self: start; }
+html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .btn[data-node="forget"] { grid-area: 1 / 3; align-self: center; font-size: var(--tvm-caption); padding-inline: calc(var(--tvu) * 24); }
+html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs .seg { block-size: calc(var(--tvu) * 64); padding: calc(var(--tvm-ring) * 2); box-sizing: border-box; }
+html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs .seg :is(button, a):not(.sr-only, [hidden]) { min-block-size: 0; block-size: 100%; }
+
+/* ---- the guide of a look whose picture stands beside the rows elsewhere: a band of 360 over them, all the rows' width. */
+html.tv-mode .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: calc(var(--tvu) * 640); max-width: none; }
+
+/* ---- words read from the sofa: never under 29 in the guide, on a title's page and in the player. */
+html.tv-mode .sdui-guide.sdui-guide, html.tv-mode .sdui.kind-detail > :not(.dock) { --tvm-caption: var(--tvm-body); --tvm-secondary: var(--tvm-body); --tvm-label: var(--tvm-body); --sdui-text-caption: var(--tvm-body); --text-2xs: var(--tvm-body); --text-xs: var(--tvm-body); --text-sm: var(--tvm-body); --text-md: var(--tvm-body); --text-base: var(--tvm-body); }
+html.tv-mode .ap-full { font-size: var(--tvm-body); --text-sm: var(--tvm-body); --text-md: var(--tvm-body); --text-lg: var(--tvm-body); }
+html.tv-mode .ap-full .ap-controls .ap-pill.ap-pill { min-block-size: calc(var(--tvu) * 64); min-inline-size: calc(var(--tvu) * 64); padding: 0 calc(var(--tvu) * 32); }
+html.tv-mode .ap-full .ap-controls .ap-pill.ap-icon { padding: 0; }
+html.tv-mode .ap-full .ap-controls .ap-pill svg { inline-size: calc(var(--tvu) * 32); block-size: calc(var(--tvu) * 32); }
+html.tv-mode .ap-full .ap-top { padding: var(--tvm-safe-y) var(--tvm-gutter) calc(var(--tvu) * 80); gap: calc(var(--tvu) * 24); }
+html.tv-mode .ap-full .ap-bottom { padding: calc(var(--tvu) * 100) var(--tvm-gutter) var(--tvm-safe-y); }

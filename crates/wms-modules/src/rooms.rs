@@ -294,7 +294,14 @@ impl Inner {
         let taken = self.take_room(c, &m, &b)?;
         // Apart from the call: one that is given up neither leaves a room nobody knows of nor keeps the place.
         let started = self.tasks.spawn(begin(owner, finder, taken, b)).await;
-        started.map_err(|e| Problem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?
+        started.map_err(|e| {
+            Problem::new(
+                500,
+                "WM3004",
+                "The server couldn't do that. Try again, or check Settings, Logs.",
+                e.to_string(),
+            )
+        })?
     }
 
     /// Takes a place for a room, when the server has one left. Everything is looked at while the list is held, so

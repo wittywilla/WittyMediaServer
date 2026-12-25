@@ -179,13 +179,13 @@ fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
     }
     let inp = read_inputs(c, t.id()).map_err(|e| match e {
         Error::NotFound => Error::NotFound,
-        _ => Error::invalid("target", "A .wittyinfo is for films, episodes, shows and seasons."),
+        _ => Error::invalid("target", "A .wittyinfo is for movies, episodes, shows and seasons."),
     })?;
     let show = inp.title.state.kind == TitleKind::Show;
     if show != !matches!(t, InfoTarget::Item(_)) {
         return Err(Error::invalid(
             "target",
-            "A .wittyinfo is for films and episodes; a show's or a season's is for the show.",
+            "A .wittyinfo is for movies and episodes; a show's or a season's is for the show.",
         ));
     }
     let paths = match t {

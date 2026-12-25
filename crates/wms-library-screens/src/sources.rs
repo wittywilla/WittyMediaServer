@@ -85,7 +85,7 @@ pub(crate) const TYPES: &[&str] = &[
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
 pub(crate) const GROUPS: &[(&str, &str, &[ItemKind], &[&str])] = &[
-    ("films", "Films", &[ItemKind::Movie], &[]),
+    ("films", "Movies", &[ItemKind::Movie], &[]),
     ("videos", "Videos", &[ItemKind::Video], &[]),
     ("shows", "Shows", &[ItemKind::Show], &[]),
     ("episodes", "Episodes", &[ItemKind::Episode], &[]),

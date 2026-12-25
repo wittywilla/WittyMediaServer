@@ -80,7 +80,12 @@ fn unwritten(e: &std::io::Error) -> Problem {
         return Problem::new(507, "WM4045", "There is no room", "the library's disk is full");
     }
     tracing::warn!(error = %e, "a module's file couldn't be written");
-    Problem::new(500, "WM3004", "Something went wrong inside", "the file couldn't be written")
+    Problem::new(
+        500,
+        "WM3004",
+        "The server couldn't do that. Try again, or check Settings, Logs.",
+        "the file couldn't be written",
+    )
 }
 
 /// The names of a path, when it is one that stays inside a folder.
@@ -176,7 +181,9 @@ async fn receive(part: &Path, data: Body, length: u64) -> Result<(), Problem> {
 
 async fn apart<T: Send + 'static>(work: impl FnOnce() -> Result<T, Problem> + Send + 'static) -> Result<T, Problem> {
     let done = tokio::task::spawn_blocking(work).await;
-    done.map_err(|e| Problem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?
+    done.map_err(|e| {
+        Problem::new(500, "WM3004", "The server couldn't do that. Try again, or check Settings, Logs.", e.to_string())
+    })?
 }
 
 /// Held while a module's file is put in its place with its rating.

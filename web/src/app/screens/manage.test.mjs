@@ -27,7 +27,8 @@ test('an administrator gets the editing entries', () => {
   assert.ok(all(show, 'admin').includes('intros'))
   assert.ok(!all(show, 'admin').includes('canvas'))
   assert.deepEqual(all(movies, 'admin'), ['matches', 'libraryRefresh', 'scan', 'bulk', 'categories'])
-  assert.deepEqual(all(music, 'admin'), ['matches', 'libraryRefresh', 'scan'])
+  assert.deepEqual(all(music, 'admin'), ['matches', 'tidyMusic', 'libraryRefresh', 'scan'])
+  assert.deepEqual(all(music, 'adult'), [])
 })
 
 test('music has its own editor, for administrators', () => {

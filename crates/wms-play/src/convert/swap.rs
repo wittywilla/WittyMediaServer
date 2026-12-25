@@ -459,7 +459,7 @@ pub fn use_copies(copies: &[CopyToUse], now: i64, in_use: impl Fn(&Path) -> bool
                 for (rec, c) in done.iter().zip(copies).rev() {
                     let back = std::fs::rename(&rec.made, &c.copy).and_then(|()| std::fs::rename(&rec.moved, &rec.was));
                     if let Err(error) = back {
-                        tracing::warn!(%error, file = %rec.was.display(), "a part of a split film couldn't be put back");
+                        tracing::warn!(%error, file = %rec.was.display(), "a part of a split movie couldn't be put back");
                     }
                 }
                 forget(&done);

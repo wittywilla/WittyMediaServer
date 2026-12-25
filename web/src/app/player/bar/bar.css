@@ -62,7 +62,7 @@
 .pb-pop .pb-item.pb-fit { display: none; }
 .pb-ctl[data-fit~="remote"] ~ .pb-pop .pb-fit-remote, .pb-ctl[data-fit~="chapters"] ~ .pb-pop .pb-fit-chapters, .pb-ctl[data-fit~="speed"] ~ .pb-pop .pb-fit-speed, .pb-ctl[data-fit~="quality"] ~ .pb-pop .pb-fit-quality,
 .pb-ctl[data-fit~="subtitles"] ~ .pb-pop .pb-fit-subtitles, .pb-ctl[data-fit~="audio"] ~ .pb-pop .pb-fit-audio, .pb-ctl[data-fit~="jump"] ~ .pb-pop .pb-fit-jump { display: flex; }
-@media (max-width: 44rem) { .pb-top .pb-chip .pb-lbl:not(.pb-always) { display: none; } .pb-top .pb-chip:has(svg) { min-inline-size: 2.25rem; } }
+@media (max-width: 44rem) { .pb-top .pb-chip .pb-lbl:not(.pb-always), .pb-sub-rest { display: none; } .pb-top .pb-chip:has(svg) { min-inline-size: 2.75rem; } .pb-sub:has(.pb-sub-how) { overflow: visible; white-space: normal; } .pb-sub-how { position: relative; text-align: start; line-height: 1.25; } .pb-sub-how::after { content: ''; position: absolute; inset: -4px 0 -20px; } }
 
 /* The volume: a short line with a knob, filled as far as it is set. */
 .pb-vol { --pct: 100%; appearance: none; inline-size: 5.5rem; block-size: 1.5rem; margin: 0; background: transparent; cursor: pointer; }
@@ -140,9 +140,6 @@
 .pb-scene-name { margin-block-start: var(--sp-1); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The list of keys. */
-.pb-key-list { display: grid; gap: var(--sp-2); margin: 0; }
-.pb-key-list > div { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: var(--sp-3); align-items: baseline; }
-.pb-key-list dd { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { .pb, .pb-chip, .pb-ibtn, .pb-track, .pb-buf, .pb-fill, .pb-knob { transition: none; } }
 

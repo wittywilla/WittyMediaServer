@@ -33,4 +33,6 @@
 .sdui.found-nothing:has(~ .search-settings) :is(.sdui-empty-state, .hub-head),
 .sdui.found-nothing:has(.search-settings) :is(.sdui-empty-state, .hub-head) { display: none; }
 html.tv-mode .search-top { max-inline-size: none; }
-html.tv-mode .search-top-art { flex-basis: 9rem; }
+html.tv-mode .search-top-art { flex-basis: calc(var(--tvu) * 140); }
+html.tv-mode .search-top :is(.search-top-kind, .search-top-text > .muted) { font-size: var(--tvm-caption); }
+html.tv-mode .search-top h2 { font-size: var(--tvm-section); }

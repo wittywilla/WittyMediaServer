@@ -23,8 +23,9 @@ import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, outsideTicket, ownHlsWhole, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
+import { clock, isHls, outsideTicket, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
+import { hlsSoon, loadHls, playsHls } from './ready'
 import { namedTracks, useStreamTracks, type TrackSource } from './streamTracks'
 import { toast } from '../../ui/Toast'
 import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, choiceOf, qualityAsked, rungId, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
@@ -365,8 +366,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       if (stream) v.muted = stream.muted === true || mutedKept()
       // hls.js unless the browser's own HLS is a whole player (ownHlsWhole): the other kind breaks at a change of speed.
       // A module's stream held at its best quality needs hls.js too, where it works: the browser's own picks for itself.
-      const native = isHls(p) && !!v.canPlayType('application/vnd.apple.mpegurl') && ownHlsWhole()
-      const Lib = isHls(p) && (!native || (!!session.current && !deviceSwitch('autoQuality'))) ? (await import('hls.js')).default : null
+      const native = isHls(p) && playsHls(v)
+      const Lib = isHls(p) && (!native || (!!session.current && !deviceSwitch('autoQuality'))) ? (await loadHls()).default : null
       streamed.follow(null)
       if (Lib && (!native || Lib.isSupported())) {
         const h = new Lib() as unknown as Hls
@@ -457,7 +458,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     broken.current = null
     // Held here: the ref is already empty when the player is taken down, and the place would be lost.
     const v = video.current
-    if (itemId) getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
+    if (itemId) getItem(http, itemId).then((i) => { if (on) { setItem(i); hlsSoon(i.kind) } }, () => {})
     void start(atMs)
     return () => {
       on = false

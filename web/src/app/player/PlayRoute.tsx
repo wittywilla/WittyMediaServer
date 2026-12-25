@@ -16,6 +16,7 @@ import { playFromSearch, streamFromSearch } from './media'
 import { listenSpec, moduleSpec } from '../listen/spec'
 import { mediaSpec, streamSpec } from './mediaSpec'
 import { usePlayerHost } from './PlayerHost'
+import { playerSoon } from './ready'
 import { musicSpec } from '../music/spec'
 
 export default function PlayRoute() {
@@ -27,6 +28,8 @@ export default function PlayRoute() {
   // With no network, a title kept on this device plays from here.
   const [asking, setAsking] = useState(() => !navigator.onLine && keptHere())
   const account = me?.id
+  // An address opened by itself had no page before it to fetch the player.
+  useEffect(() => { playerSoon(http) }, [http])
   useEffect(() => {
     if (!asking || !account) return
     let on = true

@@ -406,9 +406,13 @@ impl App {
         let viewer = caller.viewer()?;
         let action = parts.uri.query().and_then(|q| query_value(q, "action")).unwrap_or_default();
         let Some((screen, name)) = action.rsplit_once('/').filter(|(s, n)| !s.is_empty() && !n.is_empty()) else {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                .detail("`action` is the page and the upload's name: <screen>/<name>.")
-                .field("/action"));
+            return Err(Problem::new(
+                StatusCode::BAD_REQUEST,
+                "invalid",
+                "That didn't work. Reload the page and try again.",
+            )
+            .detail("`action` is the page and the upload's name: <screen>/<name>.")
+            .field("/action"));
         };
         let Some(offered) = self.screens.upload_offered(viewer.session, screen, name) else {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this upload")

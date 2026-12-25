@@ -61,6 +61,7 @@ html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
   .sdui .sdui-mh-over > .sdui-mh-play > i { inline-size: 32px; block-size: 32px; }
   .sdui .sdui-mh-over > .sdui-mh-play svg { inline-size: 1rem; block-size: 1rem; }
   .sdui .sdui-mh-card:has(.sdui-mh-play) :is(.title, .sub) { padding-inline-end: 36px; }
+  html[data-card-set="plate"] .sdui .sdui-mh-over > .sdui-mh-play { inset-block: var(--sp-1) auto; inset-inline-end: var(--sp-1); } /* the name is on the picture: nothing under it to stand beside */
 }
 @media (hover: none) { @container (max-width: 15rem) { .sdui .sdui-mh-tile > .sdui-mh-play { display: none; } } }
 @media (forced-colors: active) { .sdui .sdui-mh-tile, .sdui .sdui-mh-play > i { border: 1px solid CanvasText; } }

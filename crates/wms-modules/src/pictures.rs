@@ -40,7 +40,7 @@ fn checked(bytes: &[u8], picture: &Picture) -> Result<&'static str, Error> {
 }
 
 fn other() -> Error {
-    Error::Package("what arrived isn't the picture the store's catalogue describes".into())
+    Error::Package("what arrived isn't the picture the store's catalog describes".into())
 }
 
 /// Writes a file whole or not at all.

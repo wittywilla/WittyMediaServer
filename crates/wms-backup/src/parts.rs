@@ -73,7 +73,7 @@ const ALL: [Part; 10] = [
     Part {
         id: HISTORY,
         label: "Watch history and personal data",
-        desc: "Progress, what's been watched, favourites, ratings, playlists, collections, the house's list, notes and share links.",
+        desc: "Progress, what's been watched, favorites, ratings, playlists, collections, the house's list, notes and share links.",
         default: true,
         needs: &[LIBRARY, USERS],
         has_tables: true,
@@ -210,6 +210,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_history", LIBRARY),
     ("item_meta", LIBRARY),
     ("music_names", LIBRARY),
+    ("music_tidy_left", LIBRARY),
     ("item_links", LIBRARY),
     ("item_listings", LIBRARY),
     // The seasons of a show nobody here collects.

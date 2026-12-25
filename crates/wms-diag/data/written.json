@@ -302,7 +302,7 @@
  },
  {
   "group": "data",
-  "name": "pdf.js's image decoders and colour profile: OpenJPEG, PDFium's JBIG2, qcms",
+  "name": "pdf.js's image decoders and color profile: OpenJPEG, PDFium's JBIG2, qcms",
   "license": "BSD-2-Clause, BSD-3-Clause and MIT (profile: CC0)",
   "url": "https://github.com/mozilla/pdf.js",
   "note": "Compiled to WebAssembly by the pdf.js project. Fetched only when a PDF needs them."
@@ -389,7 +389,7 @@
   "name": "Wikidata",
   "license": "CC0",
   "url": "https://www.wikidata.org",
-  "note": "Facts about movies. A film's poster from Wikimedia Commons where it has a free one, each under its own licence, credited on the Legal page."
+  "note": "Facts about movies. A movie's poster from Wikimedia Commons where it has a free one, each under its own license, credited on the Legal page."
  },
  {
   "group": "services",

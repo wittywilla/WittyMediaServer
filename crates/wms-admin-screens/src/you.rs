@@ -39,7 +39,7 @@ pub(crate) const ACTIVITY: &str = "you/activity";
 
 /// The kinds of notification and what each is about. The server offers each person only the kinds for them.
 const KINDS: [(&str, &str, &str); 13] = [
-    ("titles", "New titles", "When a scan adds new films, albums, books and the like."),
+    ("titles", "New titles", "When a scan adds new movies, albums, books and the like."),
     ("episodes", "New episodes", "When a scan finds new episodes of a show you can watch."),
     ("recordings", "Recordings", "When a recording you set up finishes, or fails."),
     ("downloads", "Copies for your devices", "When a copy for one of your devices is ready, or couldn't be made."),
@@ -121,7 +121,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     let mut places = vec![
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
-        go("looks", "Looks and themes", "Colours, themes and how pages are laid out", crate::looks::MINE, "settings"),
+        go("looks", "Looks and themes", "Colors, themes and how pages are laid out", crate::looks::MINE, "settings"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
         go("coming", "Coming up", "New episodes of the shows you watch, and when they come", "coming/up", "calendar"),
         go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
@@ -160,7 +160,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         about.push(text(
             "moving-about",
             "body",
-            "It may have written what was watched into the NFO files beside your films and episodes. A file doesn't say who watched, so take this only if it was you.",
+            "It may have written what was watched into the NFO files beside your movies and episodes. A file doesn't say who watched, so take this only if it was you.",
         ));
         about.push(button("moving", "Mark them as watched for me", "you.watched.nfo", json!({}), "", "secondary"));
     }
@@ -316,7 +316,7 @@ async fn two_step(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
 async fn devices(backend: &dyn Backend, ask: &Ask) -> Page {
     let adult = ask.viewer.account.role.is_adult();
     let signed_in = vec![
-        text("signed-in-about", "body", "Anything you don't recognise? Sign it out, then change your password."),
+        text("signed-in-about", "body", "Anything you don't recognize? Sign it out, then change your password."),
         list("sessions", "", "server.youDevices", json!({}), "You aren't signed in anywhere else."),
         row(
             "sessions-tools",

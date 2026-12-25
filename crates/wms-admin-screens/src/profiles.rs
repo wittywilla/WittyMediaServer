@@ -35,7 +35,7 @@ pub(crate) const LIST: &str = "profiles/all";
 
 /// The kinds of media an age can be set for on its own, and their names.
 const KINDS: [(&str, &str); 5] = [
-    ("film", "Films and videos"),
+    ("film", "Movies and videos"),
     ("tv", "TV shows"),
     ("game", "Games"),
     ("music", "Music and audio"),
@@ -55,7 +55,7 @@ const AGES: [(Option<i32>, &str); 6] = [
 /// What a profile can be kept from doing: its name in the contract, what it is called, and what it does.
 pub(crate) const FEATURES: [(&str, &str, &str); 12] = [
     ("games", "Games", "Play games here or on a game PC. Off hides game libraries too."),
-    ("recordings", "Recording Live TV", "Record programmes and keep recording rules."),
+    ("recordings", "Recording Live TV", "Record programs and keep recording rules."),
     ("downloads", "Downloads", "Save a copy of a photo or video to their device."),
     ("sharing", "Share links", "Make links that open a photo, video or album without signing in."),
     ("comments", "Comments", "Read and write comments."),

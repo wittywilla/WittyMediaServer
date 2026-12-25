@@ -20,7 +20,7 @@ const stateName = (state: TaskState): string => {
     case 'paused': return t('Paused')
     case 'done': return t('Done')
     case 'failed': return t('Failed')
-    case 'cancelled': return t('Cancelled')
+    case 'cancelled': return t('Canceled')
     case 'interrupted': return t('Interrupted')
     default: return state
   }

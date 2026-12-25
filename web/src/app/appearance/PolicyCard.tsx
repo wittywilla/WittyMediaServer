@@ -66,7 +66,7 @@ export function RequiredCard({ looks, themes, setup }: { looks: LookInfo[]; them
       <div className="ap-pair">
         <label className="ap-choice"><span aria-hidden="true">{t('Look')}</span>
           <Select aria-label={t('{who}: required look', { who: label })} value={r?.experience ?? ''} options={lookOptions} disabled={setup && busy} onChange={(e) => set({ ...r, experience: e.target.value })} /></label>
-        <label className="ap-choice"><span aria-hidden="true">{t('Colours')}</span>
+        <label className="ap-choice"><span aria-hidden="true">{t('Colors')}</span>
           <Select aria-label={t('{who}: required theme', { who: label })} value={r?.theme ?? ''} options={themeOptions} disabled={setup && busy} onChange={(e) => set({ ...r, theme: e.target.value })} /></label>
         {remove && <Button size="sm" variant="ghost" aria-label={t('Stop requiring anything of {who}', { who: label })} onClick={remove}>{t('Remove')}</Button>}
       </div>

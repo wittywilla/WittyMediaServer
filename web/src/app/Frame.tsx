@@ -22,6 +22,7 @@ import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { usePlace } from './ui/place'
 import { PlayerHost } from './player/PlayerHost'
+import { PlayRoute } from './player/ready'
 import { useAccountLook } from './appearance/accountLook'
 import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
@@ -46,7 +47,6 @@ const TodoLine = lazy(() => import('./TodoLine').then((m) => ({ default: m.TodoL
 const ScreenTime = lazy(() => import('./ScreenTime').then((m) => ({ default: m.ScreenTime })))
 const ConnectDevice = lazy(() => import('./Away').then((m) => ({ default: m.ConnectDevice })))
 const RemotePage = lazy(() => import('./remote/RemotePage'))
-const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // Reading, listening and looking: each comes when something of its kind is opened.
 const ReadRoute = lazy(() => import('./read/ReadRoute').then((m) => ({ default: m.ReadRoute })))
 const ListenRoute = lazy(() => import('./read/ListenRoute').then((m) => ({ default: m.ListenRoute })))

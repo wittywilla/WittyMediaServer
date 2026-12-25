@@ -34,7 +34,7 @@ import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
-import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch, BeforeAsk } from './context'
+import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch, BeforeAsk, GreetingButtons } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
 import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
@@ -345,12 +345,15 @@ type Titled = { headingStyle?: GridProps['headingStyle']; emptyHint?: string; em
 
 function Heading({ view, id, all }: { view: View; id: string; all?: { route: string; label: string } }) {
   const { title, subtitle } = view.text
-  if (!title && !all) return null
+  const ask = useContext(GreetingButtons)
+  const mine = ask?.at === view.id ? ask.buttons : []
+  if (!title && !all && !mine.length) return null
   const style = (view.node.props as Titled | undefined)?.headingStyle
   return (
     <div className="hub-head" data-sdui-head data-heading={style === 'band' || style === 'underline' ? style : undefined}>
       <div className="sdui-head-text">{title && <h2 id={id} className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{title}</h2>}{subtitle && <p className="muted" data-part="subtitle">{subtitle}</p>}</div>
       {all && <Link to={all.route} data-part="seeAll" aria-label={title ? t('{label}: {title}', { label: all.label, title }) : all.label}>{all.label} <IconRight /></Link>}
+      {mine.length > 0 && <ActionButtons buttons={mine} view={view} className="sdui-head-buttons" />}
     </div>
   )
 }
@@ -728,6 +731,7 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
   const page = usePage()
   const { size, style, autoAdvanceSec: seconds = 0 } = view.node.props || {}
   const slides = cardsOf(view)
+  const ask = useContext(GreetingButtons)
   const [i, setI] = useState(0)
   const [paused, setPaused] = useState(() => page.reducedMotion || seconds <= 0)
   const [hold, setHold] = useState(false)
@@ -773,7 +777,7 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
         {logo ? <h1 aria-level={2} className="sdui-logo" data-part="title"><img src={logo} alt={slide.text.title || ''} /></h1> : <h1 aria-level={2} className="sdui-clamp" data-part="title" style={clamp(slide.lines.title)}>{slide.text.title}</h1>}
         <Facts facts={p.facts} />
         {slide.text.synopsis && <p className="sdui-clamp" data-part="synopsis" style={clamp(slide.lines.synopsis)}>{slide.text.synopsis}</p>}
-        <ActionButtons buttons={buttonsOf(p.actions)} view={slide} />
+        <ActionButtons buttons={ask?.at === view.id ? [...buttonsOf(p.actions), ...ask.buttons] : buttonsOf(p.actions)} view={slide} />
       </div>
       {n > 1 && (
         <>

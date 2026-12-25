@@ -26,7 +26,7 @@ const GENRE_LISTS: usize = 10;
 const GREETING: &str = "{greeting}, {user}";
 
 /// What Home says when there is no library to see.
-const ADD_LIBRARY: &str = "Say which folders your films, shows, music or photos are in, and they appear here.";
+const ADD_LIBRARY: &str = "Say which folders your movies, shows, music or photos are in, and they appear here.";
 const FINISH_SETUP: &str =
     "Until then only administrators can sign in. Open this server's address in a web browser and setup carries on.";
 const ADD_LIBRARY_BUTTON: &str = "Add a library";
@@ -122,7 +122,7 @@ const NO_COMMERCIALS: &str = "No commercials here yet. Put video files into this
 const NO_COMMERCIAL_FOUND: &str = "No commercial here is called that.";
 const ITS_FOLDERS: &str = "Check its folders";
 const NOTHING_TO_WATCH: &str = "Nothing to watch here";
-const ONLY_IN_BREAKS: &str = "What this library holds plays between the programmes of the channels.";
+const ONLY_IN_BREAKS: &str = "What this library holds plays between the programs of the channels.";
 
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[

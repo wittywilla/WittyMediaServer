@@ -34,7 +34,7 @@ pub(crate) const SECTIONS: &[Section] = &[
             ("saveMetadata", "Save next to media", "Keep information and artwork beside your files"),
             ("saveWittyinfo", "Save companion files", "Write .wittyinfo and .wittyaudio files beside your files"),
             ("noPoster", "When there is no poster", "What a video without artwork shows"),
-            ("tmdbKey", "The Movie Database key", "Your own key for films and shows"),
+            ("tmdbKey", "The Movie Database key", "Your own key for movies and shows"),
             ("tvdbKey", "TheTVDB key", "Your own key for shows"),
             ("tvdbPin", "TheTVDB PIN", "The PIN of a subscriber's key"),
             ("tvmaze", "Use TVmaze", "Look up shows there"),
@@ -69,7 +69,7 @@ pub(crate) const SECTIONS: &[Section] = &[
             ("maxSpeed", "Fastest playback", "The highest speed a viewer may pick"),
             ("lowPower", "Low-power mode", "Holds back work in the background, for a small computer"),
             ("qualityMode", "Quality choices", "How much of the quality menu is shown"),
-            ("qualityProfile", "Speed or quality", "What converting favours"),
+            ("qualityProfile", "Speed or quality", "What converting favors"),
             ("x264Preset", "Encoder speed", "Slower looks better at the same size, and works the processor harder"),
             ("crf", "Constant quality", "0 to 51. Lower looks better and takes more room; 21 is usual."),
             ("audioBitrate", "Sound data", "Such as 192k. Empty lets the server choose."),
@@ -217,8 +217,8 @@ pub(crate) fn items(section: &Section, s: &Settings) -> Vec<Item> {
             _ => field(key, text, "text", ""),
         };
         let about = if key == "tmdbKey" && !s.tmdb_key_set {
-            "No key saved, so a film gets a real poster only where a free one exists. With your own free key most \
-             films get their poster, wide picture and cast."
+            "No key saved, so a movie gets a real poster only where a free one exists. With your own free key most \
+             movies get their poster, wide picture and cast."
         } else {
             about
         };

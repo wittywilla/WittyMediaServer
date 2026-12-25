@@ -26,7 +26,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     let mut s = vec![text(
         "about",
         "body",
-        "Lights down when the film starts, up when it stops: the server calls a hub in your house each time playing starts, pauses, goes on or stops.",
+        "Lights down when the movie starts, up when it stops: the server calls a hub in your house each time playing starts, pauses, goes on or stops.",
     )];
     if let (true, Some(at), Some(taken)) = (now.on, &now.last_at, now.last_taken) {
         let at = when(at);
@@ -91,7 +91,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask) -> Result<Listing, F
         ),
         with_control(item("secret", "Signing secret", secret), password("secret", now.secret_set, "")),
         with_control(
-            item("music", "Music and audiobooks too", "Otherwise only films, shows, videos and channels count"),
+            item("music", "Music and audiobooks too", "Otherwise only movies, shows, videos and channels count"),
             switch("music", now.music),
         ),
     ]

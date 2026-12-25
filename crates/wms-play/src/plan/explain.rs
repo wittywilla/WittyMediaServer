@@ -52,10 +52,10 @@ pub fn reason_text(code: ReasonCode) -> &'static str {
         ReasonCode::DirectPlayOff => "Direct play is turned off in the server's settings.",
         ReasonCode::Container => "This player can't open this kind of file, though it may play what's inside.",
         ReasonCode::VideoCodec => "This player can't decode the picture.",
-        ReasonCode::VideoTag => "This player needs HEVC labelled in a different way.",
+        ReasonCode::VideoTag => "This player needs HEVC labeled in a different way.",
         ReasonCode::VideoHeight => "The picture has more lines than allowed for this player or by the server.",
         ReasonCode::VideoBitrate => "The picture needs more data than this connection is allowed.",
-        ReasonCode::VideoDepth => "This player can't show a picture of this colour depth.",
+        ReasonCode::VideoDepth => "This player can't show a picture of this color depth.",
         ReasonCode::VideoRange => "This screen doesn't show HDR, so the picture is converted to look right on it.",
         ReasonCode::Interlaced => "The picture is interlaced, and this player wouldn't deinterlace it.",
         ReasonCode::AudioCodec => "This player can't decode the sound.",
@@ -68,7 +68,7 @@ pub fn reason_text(code: ReasonCode) -> &'static str {
         ReasonCode::BurnSubtitle => "Subtitles drawn into the picture were asked for, to keep their styling.",
         ReasonCode::HlsVideoCodec => "This player can't take the picture as a stream without converting it.",
         ReasonCode::RemuxUnavailable => "This player doesn't take rewrapped streams.",
-        ReasonCode::SplitFile => "The film is split across files, which play as one stream.",
+        ReasonCode::SplitFile => "The movie is split across files, which play as one stream.",
         ReasonCode::VideoTrack => "Another video stream of the file was chosen.",
         ReasonCode::Flatten3d => "A 3D picture is being shown in 2D.",
         ReasonCode::RemoteLimit => "The file holds more data than this server allows for viewers away from home.",
@@ -225,7 +225,7 @@ pub(super) fn explain(i: &ExplainInput) -> Explanation {
             if i.tone_map {
                 p = "Converted to H.264, with HDR mapped to fit this screen.".to_string();
                 if i.src.video.as_ref().is_some_and(|v| matches!(v.dolby_vision, Some((5, _)))) {
-                    p = "Converted to H.264. This Dolby Vision profile has no plain HDR layer, so colours may look a little off.".to_string();
+                    p = "Converted to H.264. This Dolby Vision profile has no plain HDR layer, so colors may look a little off.".to_string();
                 }
             }
             summary = s;
@@ -275,7 +275,7 @@ pub fn explain_audio_file(direct: bool, container: &str, codec: &str) -> Explana
     }
     if codec == "midi" {
         return base(
-            "The server's synthesiser plays this file once, and keeps the sound.",
+            "The server's synthesizer plays this file once, and keeps the sound.",
             "Made into FLAC.",
             vec!["A MIDI file holds notes rather than sound.".to_string()],
             Load::Light,

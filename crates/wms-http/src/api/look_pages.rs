@@ -55,12 +55,12 @@ impl App {
                 let set = self.set_colours(c, query, Colours { colours }).await?.into_value();
                 Ok(done(match set.warnings.is_empty() {
                     true => "Saved.",
-                    false => "Saved. Some text may be hard to read on these colours.",
+                    false => "Saved. Some text may be hard to read on these colors.",
                 }))
             }
             "you.look.resetColours" => {
                 self.reset_colours(c, ResetColoursQuery { r#for: PersonalFor::Me, module: None }).await?;
-                Ok(done("The theme's own colours are back."))
+                Ok(done("The theme's own colors are back."))
             }
             "you.look.make" => {
                 let mut seeds = Map::new();

@@ -62,7 +62,7 @@ fn open(path: &Path) -> Result<File, Error> {
 
 /// Copies a package to `to`, which has to be `size` bytes with that digest.
 fn copy(from: &Path, (size, sha256): (u64, &str), to: &Path) -> Result<(), Error> {
-    let other = || Error::Package("what arrived isn't the file the store's catalogue describes".into());
+    let other = || Error::Package("what arrived isn't the file the store's catalog describes".into());
     let mut from = open(from)?.take(size.saturating_add(1));
     let mut file = File::create(to)?;
     let (mut hash, mut done, mut piece) = (Sha256::new(), 0u64, vec![0; 64 << 10]);

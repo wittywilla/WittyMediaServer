@@ -59,7 +59,9 @@ fn module_row(m: wms_modules::Ailing) -> HealthRow {
 }
 
 fn invalid(field: &str, words: &str) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+        .detail(words)
+        .field(field)
 }
 
 impl App {

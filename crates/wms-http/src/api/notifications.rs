@@ -21,7 +21,8 @@ pub(super) fn fail(error: notify::Error) -> Problem {
     let words = error.to_string();
     match error {
         notify::Error::BadChannel(_) => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
         }
         notify::Error::UnknownKind(_) => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "That isn't a kind of notification").detail(words)

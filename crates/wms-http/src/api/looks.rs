@@ -334,7 +334,7 @@ fn placements_key(
         ArrangedFor::Me => Ok((ArrangedFor::Me, device.map(form_factor).unwrap_or_default().to_owned())),
         ArrangedFor::Everyone => {
             let look = look.filter(|l| !l.is_empty()).ok_or_else(|| {
-                Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                     .detail("Say which look the placements are for, with look.")
                     .field("/look")
             })?;

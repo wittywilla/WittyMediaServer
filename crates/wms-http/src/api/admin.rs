@@ -151,7 +151,7 @@ pub(super) fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl In
 /// The text of an id a command was given: in its `params`, or else the item that was pressed.
 pub(super) fn id_of(form: &Form<'_>, request: &CommandRequest, key: &str) -> Result<String, Problem> {
     form.typed(key).or_else(|| request.item.clone()).ok_or_else(|| {
-        Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
             .detail(format!("`{key}` is needed."))
     })
 }

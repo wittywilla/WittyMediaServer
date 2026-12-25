@@ -6,7 +6,6 @@
 
 use std::{collections::HashSet, io, sync::Arc, time::Duration};
 
-use futures::StreamExt;
 use libp2p::{Multiaddr, StreamProtocol, identity::Keypair, multiaddr::Protocol};
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt},
@@ -324,12 +323,12 @@ fn port_of(a: &Multiaddr) -> Option<u16> {
 
 async fn accept_loop(ctx: Ctx, mut incoming: libp2p_stream::IncomingStreams, kind: Kind) {
     let mut set = JoinSet::new();
-    while let Some((peer, stream)) = incoming.next().await {
+    while let Some((peer, stream, relayed)) = incoming.next_with_way().await {
         while set.try_join_next().is_some() {}
         let ctx = ctx.clone();
         match kind {
-            Kind::Http => set.spawn(serve_http(ctx, peer, stream, false)),
-            Kind::Web => set.spawn(serve_http(ctx, peer, Flow::new(stream), true)),
+            Kind::Http => set.spawn(serve_http(ctx, peer, stream, false, relayed)),
+            Kind::Web => set.spawn(serve_http(ctx, peer, Flow::new(stream), true, relayed)),
             Kind::Meet => set.spawn(serve_meet(ctx, peer, stream)),
             Kind::Enrol => set.spawn(serve_enrol(ctx, peer, stream)),
             Kind::Join => set.spawn(serve_join(ctx, peer, stream)),

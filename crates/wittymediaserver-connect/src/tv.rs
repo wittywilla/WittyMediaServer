@@ -589,15 +589,18 @@ async fn find(handle: &Handle, code: &str, only: Option<(PeerId, Vec<Multiaddr>)
     let mut talks = FuturesUnordered::new();
     // The most telling answer of those that weren't it.
     let mut worst = "notFound";
-    if let Some((tv, addrs)) = &only {
-        let addrs = at_home(addrs.clone(), local);
-        if !addrs.is_empty() && asked.insert(*tv) {
-            talks.push(meet(handle.clone(), *tv, addrs, code.to_owned()));
-        }
-    }
     loop {
-        let near: Vec<(PeerId, Vec<Multiaddr>)> =
+        let mut near: Vec<(PeerId, Vec<Multiaddr>)> =
             handle.status.read(|s| s.nearby.iter().map(|(p, a)| (*p, a.clone())).collect());
+        // The way in the QR code may be an old one: the network is asked too.
+        if let Some((tv, addrs)) = &only {
+            match near.iter_mut().find(|(id, _)| id == tv) {
+                Some((_, known)) => {
+                    known.extend(addrs.iter().filter(|a| !known.contains(a)).cloned().collect::<Vec<_>>())
+                }
+                None => near.push((*tv, addrs.clone())),
+            }
+        }
         for (tv, addrs) in near {
             let wanted = only.as_ref().is_none_or(|(id, _)| *id == tv);
             let addrs = at_home(addrs, local);
@@ -611,8 +614,8 @@ async fn find(handle: &Handle, code: &str, only: Option<(PeerId, Vec<Multiaddr>)
         tokio::select! {
             Some(met) = talks.next(), if !talks.is_empty() => match met {
                 Met::No("notFound") => {
-                    // The way in the QR code may be an old one: the network is asked too.
                     if let Some((tv, _)) = &only {
+                        // It may have been a moment's trouble.
                         sleep(Duration::from_millis(500)).await;
                         asked.remove(tv);
                     }

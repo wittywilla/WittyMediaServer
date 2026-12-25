@@ -886,7 +886,7 @@ impl P2pApi for App {
                     listed,
                     kind,
                     ok: a.ok,
-                    title: Some(p2p::history::step_title(&a.step).to_owned()).filter(|_| !a.step.is_empty()),
+                    title: (!a.step.is_empty()).then(|| p2p::history::step_title(&a.step).to_owned()),
                     step: Some(a.step).filter(|s| !s.is_empty()),
                     name,
                     code: Some(a.code).filter(|c| !c.is_empty()),

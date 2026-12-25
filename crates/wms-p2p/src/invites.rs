@@ -89,7 +89,8 @@ fn encode(text: &str) -> String {
 /// and the owner's own relays come first among them, each over QUIC for both IP families before TCP.
 pub fn invite_addrs(addrs: &[String], own_relays: &[String]) -> Vec<String> {
     let (mut public, mut mine, mut others) = (Vec::new(), Vec::new(), Vec::new());
-    for addr in addrs {
+    let itself = |a: &&String| ["/ip4/127.", "/ip6/::1/"].iter().any(|own| a.starts_with(own));
+    for addr in addrs.iter().filter(|a| !itself(a)) {
         if addr.contains("/p2p-circuit") {
             let relay = addr.split("/p2p/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
             if own_relays.iter().any(|o| o == relay) {
@@ -97,7 +98,7 @@ pub fn invite_addrs(addrs: &[String], own_relays: &[String]) -> Vec<String> {
             } else {
                 others.push(addr.clone());
             }
-        } else if !(addr.starts_with("/ip4/127.") || addr.starts_with("/ip6/::1/")) {
+        } else {
             public.push(addr.clone());
         }
     }

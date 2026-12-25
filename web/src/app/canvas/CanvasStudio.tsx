@@ -289,7 +289,7 @@ function Sources({ title, simple, canMake, disabled, pick, uploaded }: { title: 
     <>
       {canMake && <section className="cv-drop" aria-label={t('From a video on this device')} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!disabled) file(e.dataTransfer.files[0]) }}>
         <h3>{t('From a video on this device')}</h3>
-        <label>{t('Drop or choose a video (MP4, MOV or WebM, up to 512 MB)')}<input type="file" accept="video/mp4,video/quicktime,video/webm" disabled={disabled} onChange={(e) => { file(e.target.files?.[0]); e.target.value = '' }} /></label>
+        <div className="cv-choose"><span>{t('Drop or choose a video (MP4, MOV or WebM, up to 512 MB)')}</span><Button disabled={disabled} onClick={(e) => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>{t('Choose a video')}</Button><input type="file" hidden aria-label={t('Drop or choose a video (MP4, MOV or WebM, up to 512 MB)')} accept="video/mp4,video/quicktime,video/webm" disabled={disabled} onChange={(e) => { file(e.target.files?.[0]); e.target.value = '' }} /></div>
       </section>}
       {simple && suggested.slice(0, 1).map((v) => <Button key={v.id} disabled={disabled} onClick={() => pick({ kind: 'server', item: v })}>{t('Use its music video')}</Button>)}
       {canMake && title.kind !== 'track' && <Button disabled={disabled} onClick={() => pick({ kind: 'self' })}>{t('Cut from this title’s own video')}</Button>}
@@ -306,7 +306,7 @@ function Sources({ title, simple, canMake, disabled, pick, uploaded }: { title: 
       </section>}
       {!simple && <section aria-label={t('A canvas of your own')}>
         <h3>{t('A canvas of your own')}</h3>
-        <label>{t('An MP4 or WebM of at most 30 MB and 60 seconds, used as it is')}<input type="file" accept="video/mp4,video/webm" disabled={disabled || sending} onChange={(e) => { void own(e.target.files?.[0]); e.target.value = '' }} /></label>
+        <div className="cv-choose"><span>{t('An MP4 or WebM of at most 30 MB and 60 seconds, used as it is')}</span><Button disabled={disabled || sending} onClick={(e) => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>{t('Choose a video')}</Button><input type="file" hidden aria-label={t('An MP4 or WebM of at most 30 MB and 60 seconds, used as it is')} accept="video/mp4,video/webm" disabled={disabled || sending} onChange={(e) => { void own(e.target.files?.[0]); e.target.value = '' }} /></div>
         {sending && <p role="status">{t('Sending the clip…')}</p>}
       </section>}
       {error && <p className="error" role="alert">{error}</p>}
@@ -332,8 +332,10 @@ export function CanvasStudioPage() {
   if (me.role !== 'admin') return <p role="alert">{t('Only an administrator can change a canvas.')}</p>
   return (
     <>
-      <PageHead title={t('Canvas studio')} />
-      <TvPart id="music.canvas-studio">{small ? <p>{t('Use a computer to make or change a canvas.')}</p> : <CanvasStudio key={item} itemId={item} />}</TvPart>
+      <div className="cv-page">
+        <PageHead title={t('Canvas studio')} />
+        <TvPart id="music.canvas-studio">{small ? <p>{t('Use a computer to make or change a canvas.')}</p> : <CanvasStudio key={item} itemId={item} />}</TvPart>
+      </div>
     </>
   )
 }

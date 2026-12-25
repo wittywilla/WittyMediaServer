@@ -6,6 +6,7 @@ import { t, tk, tx } from '../../i18n'
 import { IconClose, IconContrast, IconDown, IconEject, IconFf, IconLeft, IconNext, IconPause, IconPlay, IconPrev, IconRew, IconRight, IconStop, IconUp } from '../../icons'
 import { COLOUR_KEYS, keyLabel, kindLabel, remoteLabel, type RemoteForm, type RemoteKey } from '../remoteKeys'
 import { useFloatPlace } from '../../app/player/bar/useFloatPlace'
+import { tapFelt } from '../../ui/haptic'
 import { isBack } from './hooks'
 // The remote's own styles: it draws in the disc player and in the video player alike (everything is under .dp-remote).
 import './disc.css'
@@ -64,7 +65,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, 
   const [said, setSaid] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const press = (k: RemoteKey) => { setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
+  const press = (k: RemoteKey) => { tapFelt(); setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
   // Back closes it, before anything else hears the key.
   useEffect(() => {
     const onBack = (e: KeyboardEvent) => { if (isBack(e)) { e.stopImmediatePropagation(); e.preventDefault(); onClose() } }
@@ -158,7 +159,7 @@ export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note, why }
   const [said, setSaid] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const press = (k: RemoteKey) => { setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
+  const press = (k: RemoteKey) => { tapFelt(); setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
   const float = useFloatPlace('wms.remote.geom')
   const name = remoteLabel(form)
   return (
@@ -220,7 +221,7 @@ export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note, why }
 export function RemoteBar({ onKey, enabled, note, why, below = false, form }: { onKey: (k: RemoteKey) => void; enabled: (k: RemoteKey) => boolean; note?: string; why?: (k: RemoteKey) => string; below?: boolean; form?: RemoteForm }) {
   const head = form ? kindLabel(form) : ''
   return (
-    <KeyCtx.Provider value={{ enabled, press: onKey, pressed: null, why, say: () => {} }}>
+    <KeyCtx.Provider value={{ enabled, press: (k) => { tapFelt(); onKey(k) }, pressed: null, why, say: () => {} }}>
       <div className={'dp-remote-bar' + (below ? ' below' : '')} role="toolbar" aria-label={t('Disc remote')} onClick={(e) => e.stopPropagation()}>
         {head && <span className="rb-title">{t('{name} remote', { name: tx(head) })}</span>}
         {note && <span className="rb-note" role="note">{tx(note)}</span>}

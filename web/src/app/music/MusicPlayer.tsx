@@ -375,7 +375,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   }
   const seekBar = <SeekBar engine={engine} />
   const transport = (
-    <div className="mu-transport">
+    <div className="mu-transport" dir="ltr">
       <IconButton label={t('Previous')} hideTip={!view.docked} className="mu-prev" disabled={!entry} onClick={engine.previous}><IconPrev /></IconButton>
       <IconButton label={time.paused ? t('Play') : t('Pause')} hideTip={!view.docked} variant="primary" round className="mu-play" disabled={!q?.items.length} onClick={engine.toggle}>
         {time.paused ? <IconPlay /> : <IconPause />}
@@ -617,7 +617,7 @@ function SeekBar({ engine }: { engine: Engine }) {
     setHeld(null)
   }
   return (
-    <div className="mu-seek">
+    <div className="mu-seek" dir="ltr">
       <span className="mu-num">{clock(at)}</span>
       <input type="range" min={0} max={Math.max(1, Math.round(time.duration))} step={1} value={Math.round(at)} disabled={!engine.entry}
         aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(at), total: clock(time.duration) })}
@@ -651,7 +651,7 @@ function LyricsIcon() {
 function Volume({ engine, tip }: { engine: Engine; tip?: boolean }) {
   const percent = Math.round((engine.muted ? 0 : engine.volume) * 100)
   return (
-    <div className="mu-volume">
+    <div className="mu-volume" dir="ltr">
       <IconButton label={engine.muted ? t('Unmute') : t('Mute')} hideTip={!tip} aria-pressed={engine.muted} onClick={engine.toggleMute}>{engine.muted ? <IconMute /> : <IconVolume />}</IconButton>
       <input type="range" min={0} max={100} step={2} value={percent} aria-label={t('Volume')} aria-valuetext={t('{n}%', { n: percent })}
         style={{ '--done': percent + '%' } as CSSProperties} onChange={(e) => engine.setVolume(Number(e.target.value) / 100)} />

@@ -186,7 +186,6 @@
 @media (max-width: 700px), (max-height: 560px) {
   .sheet-keys { grid-template-columns: 1fr; grid-template-areas: "menus" "dpad" "tracks" "transport"; }
   .dp-remote.remote-sheet { gap: 8px; padding-top: 8px; }
-  .remote-dpad { zoom: .86; }
   .sheet-digits { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .dp-remote .remote-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -204,6 +203,10 @@
 .dp-remote .sheet-head .rk.round { inline-size: 2.75rem; block-size: 2.75rem; }
 .dp-remote .remote-dpad .rk.d { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
 /* TV mode: keys a remote can be aimed at from across the room. */
+/* A finger's size on a phone, the narrowest too: the page keys, and playback in two rows where seven do not fit. */
+.dp-remote.remote-sheet { grid-template-columns: minmax(0, 1fr); }
+.dp-remote .sheet-page { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
+@container (max-width: 340px) { .dp-remote .sheet-transport { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 html.tv-mode .dp-remote :is(.sheet-menus, .sheet-tracks, .sheet-transport, .sheet-digits, .remote-colours) .rk { block-size: 66px; min-block-size: 66px; font-size: var(--text-lg); }
 html.tv-mode .dp-remote .sheet-head .rk.round { inline-size: 66px; block-size: 66px; }
 html.tv-mode .dp-remote .sheet-page { min-block-size: 66px; min-inline-size: 66px; font-size: var(--text-md); }

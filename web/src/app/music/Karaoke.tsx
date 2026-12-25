@@ -405,7 +405,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
             </div>
           </header>
           <div className="kar-mid">
-            {(prefs.karArt || (!!lyrics && !wordy)) && <div className="kar-art">{art}</div>}
+            {prefs.karArt && <div className="kar-art">{art}</div>}
             <BigWords lyrics={lyrics} failed={failed} offset={offset} media={media} live={live} reading={reading} findWords={findWords} />
           </div>
           <footer className="kar-foot">
@@ -508,7 +508,7 @@ function BigWords({ lyrics, failed, offset, media, live, reading, findWords }: {
 
   if (failed) return <div className="kar-words"><p role="alert">{why(failed)}</p></div>
   if (!lyrics) return <div className="kar-words"><p className="kar-hint" role="status">{t('Looking for the words…')}</p><Spinner /></div>
-  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <><p className="kar-hint">{t('No lyrics for this song')}</p>{findWords && <Button onClick={findWords}>{t('Search for lyrics')}</Button>}</>}</div>
+  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <><p className="kar-hint">{t('No lyrics for this song')}</p>{findWords && <Button onClick={findWords}>{t('Find lyrics')}</Button>}</>}</div>
   if (reading) return <div className="kar-words"><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain || lyrics.lines.map((l) => l.text).join('\n')}</pre></div>
   const at = ms - offset
   const i = lineAt(lyrics.lines, at)

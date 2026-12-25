@@ -182,6 +182,22 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MusicLoudness' }
         default: { $ref: '#/components/responses/Problem' }
+  /music/libraries/{libraryId}/daily/{number}:
+    get:
+      operationId: getDailyMix
+      tags: [music]
+      summary: One of your mixes for the day, with its songs in the order they play.
+      x-witty-auth: user
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+        - { name: number, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The mix. 404 when there is none of that number.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicDailyMix' }
+        default: { $ref: '#/components/responses/Problem' }
   /music/songs/{songId}/radio:
     get:
       operationId: getSongRadio
@@ -289,9 +305,12 @@ components:
       description: >-
         The rows of the music front page, each made for this account within its library access and limits. A row with
         nothing is an empty list: leave it out.
-      required: [quick, mixes, newest, mostPlayed, recent, liked, yourArtists, albumCount, artistCount, songCount, likedCount]
+      required: [quick, daily, backTo, moreByArtists, mixes, newest, mostPlayed, recent, liked, yourArtists, albumCount, artistCount, songCount, likedCount]
       properties:
         quick: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' }, description: 'For quick tiles: the albums played lately, then those played most; at most eight.' }
+        daily: { type: array, items: { $ref: '#/components/schemas/MusicDaily' }, description: 'Up to three mixes in each library, made ahead in the night from what you play. The songs come from getDailyMix.' }
+        backTo: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' }, description: 'Albums you played and have not heard for three months, the most played first.' }
+        moreByArtists: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' }, description: 'Albums you never played, by the artists you play most.' }
         mixes: { type: array, items: { $ref: '#/components/schemas/MusicMix' }, description: 'Made for you, from your own plays.' }
         newest: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
         mostPlayed: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
@@ -302,6 +321,24 @@ components:
         artistCount: { type: integer, format: int64 }
         songCount: { type: integer, format: int64 }
         likedCount: { type: integer, format: int64 }
+    MusicDaily:
+      type: object
+      description: 'A mix for the day. Name it by its number, such as Daily mix 1.'
+      required: [libraryId, number, day, artists, songs, runtimeMs, covers]
+      properties:
+        libraryId: { type: string }
+        number: { type: integer, format: int32 }
+        day: { type: string, description: 'The day it was made for, such as 2026-12-25.' }
+        artists: { type: array, items: { type: string }, description: 'Up to three artists in it.' }
+        songs: { type: integer, format: int32, description: How many songs. }
+        runtimeMs: { type: integer, format: int64 }
+        covers: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/Pictures' }, description: 'The covers of up to four albums in it, for a picture made of them.' }
+    MusicDailyMix:
+      type: object
+      required: [mix, items]
+      properties:
+        mix: { $ref: '#/components/schemas/MusicDaily' }
+        items: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
     MusicMix:
       type: object
       description: 'To play it, ask getSongRadio for seedSongId and queue what it answers.'

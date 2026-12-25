@@ -22,9 +22,13 @@ pub enum Happened {
     AccountChanged(i64),
     /// What an account may see or do changed: its limits, or which of the modules' own switches are off for it.
     LimitsChanged(i64),
-    /// A title lent for this once or for today is over, by its time or because it was taken back: the request it came
-    /// from.
-    LendingEnded(i64),
+    /// A title lent for this once or for today is over, by its time or because it was taken back.
+    LendingEnded {
+        /// Whom it was lent to.
+        account: i64,
+        /// The request it came from.
+        request: i64,
+    },
     /// A sign-in ended: its person signed out, it was revoked or ran out, or its account is gone.
     SessionEnded(i64),
     /// A library was taken off the server.

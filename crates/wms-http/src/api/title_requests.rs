@@ -340,7 +340,7 @@ impl App {
                 only.lent.items.insert(id)
             };
             if self.library.allowed(&only, vec![item]).await.map_err(library_problem)?.contains(&true)
-                && self.core.play_lent(t.id, length).await.map_err(problem)?
+                && self.core.play_lent(t.account, t.id, length).await.map_err(problem)?
             {
                 return Ok(Some(t.id));
             }

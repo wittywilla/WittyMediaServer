@@ -757,6 +757,58 @@ async fn the_front_pages_own_rows_are_held_to_the_persons_limits() {
 }
 
 #[tokio::test]
+async fn mixes_are_made_ahead_and_held_to_the_persons_limits() {
+    let w = world().await;
+    let (first, _, grown) = shelf(&w).await;
+    let little = w.child().await;
+    let library = w.library.album(&w.admin, first.album).await.unwrap().album.library_id;
+    assert!(w.library.daily_mixes_due(&w.admin, 20_261_225).await.unwrap().is_empty(), "nothing was played");
+    // Songs enough for a mix, half of them by the artist the child may not hear.
+    for (from, times) in [(first.songs[0], 12), (grown.songs[0], 12)] {
+        w.sql(&format!(
+            "WITH RECURSIVE n (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < {times})
+             INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, artist, album_artist, album, genres,
+               min_age, added_at, updated_at)
+             SELECT library_id, parent_id, kind, key || '-more-' || n, title || n, sort_title || n, artist, album_artist,
+               album, genres, min_age, 0, 0 FROM items, n WHERE id = {from}"
+        ))
+        .await;
+    }
+    play(&w, &w.admin, grown.songs[0]).await;
+    play(&w, &w.admin, first.songs[0]).await;
+    w.sql(
+        "INSERT INTO progress (account_id, item_id, position_ms, watched, play_count, updated_at)
+           SELECT a.id, p.item_id, 0, 1, 3, p.updated_at FROM progress p, accounts a WHERE a.name = 'Little'",
+    )
+    .await;
+    for viewer in [&w.admin, &little] {
+        assert_eq!(w.library.daily_mixes_due(viewer, 20_261_225).await.unwrap(), [library]);
+        assert!(w.library.make_daily_mixes(viewer, library, 20_261_225).await.unwrap() > 0);
+        assert!(w.library.daily_mixes_due(viewer, 20_261_225).await.unwrap().is_empty(), "once a day");
+        assert_eq!(w.library.daily_mixes_due(viewer, 20_261_226).await.unwrap(), [library]);
+        let all = w.library.daily_mixes(viewer, None).await.unwrap();
+        let ids: Vec<i64> = all.iter().flat_map(|m| m.songs.iter().map(|s| s.id)).collect();
+        assert_eq!(ids.len(), ids.iter().collect::<std::collections::HashSet<_>>().len(), "no song twice");
+        assert_eq!(w.library.daily_mix(viewer, library, 1).await.unwrap(), all[0]);
+    }
+    let theirs = |all: Vec<wms_library::DailyMix>| all.into_iter().flat_map(|m| m.songs).any(|s| s.artist_id == Some(grown.artist));
+    assert!(theirs(w.library.daily_mixes(&w.admin, None).await.unwrap()));
+    assert!(!theirs(w.library.daily_mixes(&little, None).await.unwrap()));
+    // A mix made before a limit came is held to the limit too.
+    w.sql("UPDATE daily_mixes SET songs = (SELECT songs FROM daily_mixes d WHERE d.number = 1 ORDER BY account_id LIMIT 1)")
+        .await;
+    assert!(!theirs(w.library.daily_mixes(&little, None).await.unwrap()));
+    // Nothing rests yet; after months both do, and what they never played by an artist they play is offered.
+    let now = jiff::Timestamp::now().as_second();
+    assert!(w.library.music_next(&w.admin, None, now).await.unwrap().0.is_empty());
+    let later = now + 100 * 24 * 3600;
+    let back: Vec<i64> = w.library.music_next(&w.admin, None, later).await.unwrap().0.iter().map(|a| a.id).collect();
+    assert!(back.contains(&first.album) && back.contains(&grown.album), "{back:?}");
+    let back = w.library.music_next(&little, None, later).await.unwrap().0;
+    assert!(back.iter().all(|a| a.id != grown.album));
+}
+
+#[tokio::test]
 async fn a_title_says_which_canvas_it_has() {
     let w = world().await;
     let (first, _, _) = shelf(&w).await;

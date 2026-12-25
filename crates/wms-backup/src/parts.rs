@@ -279,6 +279,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("morning_music", HISTORY),
     // The books each account read aloud. Their sound is in the read-aloud folder.
     ("read_alouds", HISTORY),
+    // Mixes made from what each person played.
+    ("daily_mixes", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

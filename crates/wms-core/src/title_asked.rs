@@ -293,7 +293,7 @@ impl Core {
             "a request for a title was answered"
         );
         if taken_back {
-            self.happened(Happened::LendingEnded(request));
+            self.happened(Happened::LendingEnded { account, request });
         }
         self.account_changed(account);
         self.tell(Change::Accounts);
@@ -314,7 +314,7 @@ impl Core {
     /// Notes that something lent is being played. "This once" is over a while after it was begun: when it has run
     /// (`length`), with time for a break. What plays by it then ends, as it does when "today" is over. Says whether it
     /// is still lent.
-    pub async fn play_lent(&self, request: i64, length: Option<Duration>) -> Result<bool, Error> {
+    pub async fn play_lent(&self, account: i64, request: i64, length: Option<Duration>) -> Result<bool, Error> {
         let at = self.asking_now();
         let runs = length
             .filter(|l| !l.is_zero())
@@ -334,7 +334,7 @@ impl Core {
             while let Some(core) = inner.upgrade().map(|inner| Core { inner }) {
                 let left = until - core.asking_now();
                 if left <= 0 {
-                    core.happened(Happened::LendingEnded(request));
+                    core.happened(Happened::LendingEnded { account, request });
                     return;
                 }
                 drop(core);

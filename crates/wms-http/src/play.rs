@@ -828,7 +828,7 @@ impl Playbacks {
         let playbacks = Arc::downgrade(self);
         core.listen(move |h| match (h, playbacks.upgrade()) {
             (wms_core::Happened::LimitsChanged(account), Some(p)) => p.end_account(*account),
-            (wms_core::Happened::LendingEnded(request), Some(p)) => p.end_lent(*request),
+            (wms_core::Happened::LendingEnded { request, .. }, Some(p)) => p.end_lent(*request),
             // A sign-in that ends stops what it was playing at once, not when its address is next used.
             (wms_core::Happened::SessionEnded(session), Some(p)) => {
                 p.end_session(*session);

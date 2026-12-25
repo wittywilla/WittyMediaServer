@@ -92,7 +92,7 @@ pub use browse::{
     credit_group, credit_in_part,
 };
 pub use browse_music::{
-    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, FrontMix, Listing, Mix, MusicHome, Song, SongQuery, SongSort,
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, DailyMix, FrontMix, Listing, Mix, MusicHome, Song, SongQuery, SongSort,
     SongView,
 };
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
@@ -349,6 +349,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0044_large_libraries.sql"),
     include_str!("../migrations/0045_music_names.sql"),
     include_str!("../migrations/0046_read_aloud.sql"),
+    include_str!("../migrations/0049_daily_mixes.sql"),
 ];
 
 /// Seconds since 1970.

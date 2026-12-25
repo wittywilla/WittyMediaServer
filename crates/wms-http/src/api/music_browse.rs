@@ -74,6 +74,18 @@ fn songs(rows: Vec<library::Song>) -> Vec<MusicSong> {
     rows.into_iter().map(song).collect()
 }
 
+fn daily(m: &library::DailyMix) -> MusicDaily {
+    MusicDaily {
+        library_id: m.library.to_string(),
+        number: i32::try_from(m.number).unwrap_or(0),
+        day: super::accounts::day(i32::try_from(m.day).unwrap_or(0)),
+        artists: m.artists.clone(),
+        songs: i32::try_from(m.songs.len()).unwrap_or(i32::MAX),
+        runtime_ms: m.songs.iter().filter_map(|s| s.runtime_ms).sum(),
+        covers: m.covers.iter().filter_map(|c| poster(Some(*c))).collect(),
+    }
+}
+
 fn album(a: library::Album) -> MusicAlbum {
     MusicAlbum {
         id: a.id.to_string(),
@@ -266,6 +278,9 @@ impl MusicApi for App {
     async fn get_music_home(&self, caller: Caller, query: GetMusicHomeQuery) -> Outcome<MusicHome> {
         let library = optional_number(query.library.as_deref())?;
         let home = self.library.music_home(caller.viewer()?, library).await.map_err(library_problem)?;
+        let made = self.library.daily_mixes(caller.viewer()?, library).await.map_err(library_problem)?;
+        let now = jiff::Timestamp::now().as_second();
+        let (back, more) = self.library.music_next(caller.viewer()?, library, now).await.map_err(library_problem)?;
         let mix = |m: library::Mix| MusicMix {
             seed_song_id: m.seed.to_string(),
             artist_id: m.artist_id.to_string(),
@@ -274,6 +289,9 @@ impl MusicApi for App {
         };
         Ok(MusicHome {
             quick: albums(home.quick),
+            daily: made.iter().map(daily).collect(),
+            back_to: albums(back),
+            more_by_artists: albums(more),
             mixes: home.mixes.into_iter().map(mix).collect(),
             newest: albums(home.newest),
             most_played: self.with_videos(caller.viewer()?, songs(home.most_played)).await?,
@@ -286,6 +304,13 @@ impl MusicApi for App {
             liked_count: home.liked_count,
         }
         .into())
+    }
+
+    async fn get_daily_mix(&self, caller: Caller, library_id: String, number: String) -> Outcome<MusicDailyMix> {
+        let (library, number) = (super::number(&library_id)?, super::number(&number)?);
+        let mix = self.library.daily_mix(caller.viewer()?, library, number).await.map_err(library_problem)?;
+        let shown = daily(&mix);
+        Ok(MusicDailyMix { mix: shown, items: self.with_videos(caller.viewer()?, songs(mix.songs)).await? }.into())
     }
 
     async fn list_liked_songs(&self, caller: Caller, query: ListLikedSongsQuery) -> Outcome<MusicLikes> {

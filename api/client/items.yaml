@@ -25,6 +25,25 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ItemPage' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/watched:
+    post:
+      operationId: markManyWatched
+      tags: [items]
+      summary: Mark many titles watched or not watched at once. A show or an album by every title in it.
+      x-witty-auth: user
+      x-witty-max-body: 32768
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManyWatched' }
+      responses:
+        '200':
+          description: How many were marked, and which ids are of no title this profile can see.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManyMarked' }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/motion:
     get:
       operationId: getItemMotion
@@ -340,6 +359,19 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    ManyWatched:
+      type: object
+      additionalProperties: false
+      required: [items, watched]
+      properties:
+        items: { type: array, minItems: 1, maxItems: 500, items: { type: string, maxLength: 40 }, description: Ids of titles. }
+        watched: { type: boolean }
+    ManyMarked:
+      type: object
+      required: [marked, notFound]
+      properties:
+        marked: { type: integer, format: int32 }
+        notFound: { type: array, items: { type: string }, description: 'The ids there is nothing to mark for.' }
     Reading:
       type: object
       required: [format, title, module]
@@ -401,6 +433,7 @@ components:
         positionMs: { type: integer, format: int64, minimum: 0 }
         watched: { type: boolean, description: Set it to mark the title by hand. }
         paused: { type: boolean, description: 'Whether the player is paused. It isn''t kept: home automation is told.' }
+        madeAt: { type: string, format: date-time, description: 'When this was made, for one kept while away and sent later. One older than what is kept changes nothing; a time still to come is taken as now. Left out, it is now.' }
     DiscTitle:
       type: object
       required: [title, episode, positionMs, watched]

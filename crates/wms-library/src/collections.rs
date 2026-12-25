@@ -740,6 +740,17 @@ impl Library {
             .await
     }
 
+    /// Which of these titles a collection holds, among those the viewer may see, in the order asked.
+    pub async fn held_by_collection(&self, viewer: &Viewer, id: i64, items: &[i64]) -> Result<Vec<i64>, Error> {
+        let (viewer, items) = (viewer.clone(), items.to_vec());
+        self.db
+            .read(move |c| {
+                let held: std::collections::HashSet<i64> = all(c, &viewer, id)?.into_iter().map(|i| i.id).collect();
+                Ok(items.into_iter().filter(|id| held.contains(id)).collect())
+            })
+            .await
+    }
+
     /// What a rule would find, before it is saved: the first titles and how many.
     pub async fn preview_rule(&self, viewer: &Viewer, mut rule: CollectionRule) -> Result<(Vec<Item>, i64), Error> {
         rule.clean()?;

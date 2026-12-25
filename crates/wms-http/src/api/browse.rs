@@ -107,8 +107,10 @@ impl BrowseApi for App {
         if library.is_some_and(|l| !viewer.limits.allows_library(l)) {
             return Err(Problem::not_found());
         }
+        let ids_only = matches!(q.fields, Some(BrowseFields::Ids));
         let Some((kinds, on_disc)) = kinds_of(q.titles, q.disc) else {
-            return Ok(BrowsePage { items: Vec::new(), total: 0, offset: q.starts_at.map(|_| 0) }.into());
+            let offset = q.starts_at.map(|_| 0);
+            return Ok(BrowsePage { items: Vec::new(), total: 0, offset, ids: ids_only.then(Vec::new) }.into());
         };
         let some = |text: Option<String>| text.filter(|t| !t.trim().is_empty());
         let pictured = some(q.pictured);
@@ -151,6 +153,16 @@ impl BrowseApi for App {
             query.offset = self.library.starts_at(viewer, query.clone(), letter).await.map_err(library_problem)?;
             began = Some(i64::try_from(query.offset).unwrap_or(i64::MAX));
         }
+        if ids_only {
+            let (found, total) = self.library.browse_ids(viewer, query).await.map_err(library_problem)?;
+            return Ok(BrowsePage {
+                items: Vec::new(),
+                total: i64::try_from(total).unwrap_or(i64::MAX),
+                offset: began,
+                ids: Some(found.into_iter().map(|id| id.to_string()).collect()),
+            }
+            .into());
+        }
         let found = self.library.browse(viewer, query).await.map_err(library_problem)?;
         let told = self.told_modules(viewer);
         let ids: Vec<i64> = found.items.iter().map(|i| i.id).collect();
@@ -164,7 +176,8 @@ impl BrowseApi for App {
                 items::item(items::untold(i, started.as_ref(), secret), started, told.as_deref())
             })
             .collect();
-        Ok(BrowsePage { items, total: i64::try_from(found.total).unwrap_or(i64::MAX), offset: began }.into())
+        let total = i64::try_from(found.total).unwrap_or(i64::MAX);
+        Ok(BrowsePage { items, total, offset: began, ids: None }.into())
     }
 
     async fn get_browse_filters(&self, caller: Caller, q: GetBrowseFiltersQuery) -> Outcome<BrowseFilters> {

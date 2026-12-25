@@ -541,7 +541,7 @@ impl App {
     /// A subtitle track as WebVTT, moved `shift` seconds earlier when asked (LIB-070, LIB-071). A file beside the
     /// title is converted here, from any common text encoding, and kept for the next request; a track inside the file
     /// is made by FFmpeg.
-    async fn webvtt(&self, entry: &Entry, sub: &Subtitle, shift: f64) -> Result<Vec<u8>, Problem> {
+    async fn webvtt(&self, media: &Path, sub: &Subtitle, shift: f64) -> Result<Vec<u8>, Problem> {
         if !sub.text {
             return Err(Problem::not_found());
         }
@@ -552,11 +552,11 @@ impl App {
         let text = match &sub.source {
             Source::File(p) => self.side_vtt(p, shift).await.ok_or_else(cannot)?,
             Source::Stream(n) => {
-                let key = format!("stream:{}:{}:{}", entry.media.display(), n, shift);
+                let key = format!("stream:{}:{}:{}", media.display(), n, shift);
                 if let Some(hit) = self.subtitle_cache.get(&key) {
                     hit
                 } else {
-                    let raw = self.stream_vtt(&entry.media, *n).await.ok_or_else(cannot)?;
+                    let raw = self.stream_vtt(media, *n).await.ok_or_else(cannot)?;
                     let moved = if shift > 0.0 { wms_scan::subtitles::shift(&raw, shift) } else { raw };
                     self.subtitle_cache.put(&key, moved)
                 }
@@ -873,45 +873,15 @@ impl PlaybackApi for App {
         );
         playback.aspect_ratio = (!info.aspect_ratio.is_empty()).then(|| info.aspect_ratio.clone());
         playback.volume_milli_db = info.volume_db.map(|db| (db * 1000.0).round().clamp(-60_000.0, 60_000.0) as i32);
-        // Scenes stand in for the video's chapters when the title has some; otherwise the file's own.
-        if !info.scenes.is_empty() {
-            let end = playback.runtime_ms.unwrap_or(0);
-            playback.chapters = info
-                .scenes
-                .iter()
-                .enumerate()
-                .map(|(n, s)| PlaybackChapter {
-                    start_ms: s.start_ms,
-                    end_ms: info.scenes.get(n + 1).map_or(end.max(s.start_ms), |next| next.start_ms),
-                    title: (!s.title.is_empty()).then(|| s.title.clone()),
-                    thumbnail_ms: Some(s.thumbnail_ms.unwrap_or(s.start_ms)),
-                    picture: None,
-                })
-                .collect();
-        } else if playback.chapters.is_empty() {
-            let file = self.library.info_chapters(item).await.map_err(library_problem)?;
-            let end = playback.runtime_ms.unwrap_or(0);
-            playback.chapters = file
-                .iter()
-                .enumerate()
-                .map(|(n, c)| {
-                    let start = (c.start_sec * 1000.0) as i64;
-                    PlaybackChapter {
-                        start_ms: start,
-                        end_ms: file.get(n + 1).map_or(end.max(start), |next| (next.start_sec * 1000.0) as i64),
-                        title: (!c.title.is_empty()).then(|| c.title.clone()),
-                        thumbnail_ms: Some(start),
-                        picture: None,
-                    }
-                })
-                .collect();
-        }
-        // Each chapter's still, made when someone asks for it (getPicture).
-        if playback.has_video {
-            for (n, chapter) in playback.chapters.iter_mut().enumerate() {
-                chapter.picture = Some(format!("{item}-chapter-{n}"));
-            }
-        }
+        playback.chapters = self
+            .title_chapters(
+                item,
+                &info,
+                std::mem::take(&mut playback.chapters),
+                playback.runtime_ms,
+                playback.has_video,
+            )
+            .await?;
         // What plays after it, so a player can offer it before this one ends.
         if let Some(next) = self
             .library
@@ -942,6 +912,99 @@ impl PlaybackApi for App {
             });
         }
         Ok(playback.into())
+    }
+
+    async fn get_title_tracks(&self, caller: Caller, item_id: String) -> Outcome<TitleTracks> {
+        let (item, files, said) = self.title_looked_at(&caller, &item_id).await?;
+        let viewer = caller.viewer()?;
+        let (mut audio_tracks, mut subtitle_tracks, mut own, mut runtime, mut has_video) =
+            (Vec::new(), Vec::new(), Vec::new(), item.runtime_ms, false);
+        // A disc's folder and a title without a file have no tracks to read here.
+        if let Some(file) = files.first().filter(|f| !f.path.is_dir() && !wms_midi::is_midi_name(&f.path)) {
+            let mut info = self.info_of(file).await?;
+            let song = item.kind == lib::ItemKind::Track;
+            if song {
+                info.streams.retain(|s| s.kind != wms_media::StreamKind::Video);
+            }
+            let found = self.title_subtitles(viewer, item.id, &mut info, &file.path, said.subtitles.clone()).await?;
+            let embedded: Vec<&StreamInfo> = info.subtitles().collect();
+            let url = |n: usize| format!("{}/items/{}/subtitles/{n}.vtt", witty_client_api::BASE_PATH, item.id);
+            subtitle_tracks = subtitle_list(&embedded, &found.sides, &found.real, url).1;
+            audio_tracks = info.audio().enumerate().map(|(n, s)| track(n, s, None)).collect();
+            own = chapters(Some(&info));
+            runtime = runtime.or(info.duration_ms);
+            has_video = !song && info.video().is_some();
+        }
+        let chapters = self.title_chapters(item.id, &said, own, runtime, has_video).await?;
+        Ok(TitleTracks { audio_tracks, subtitle_tracks, chapters }.into())
+    }
+
+    async fn get_title_subtitles(&self, caller: Caller, item_id: String, file: String) -> Outcome<Response> {
+        let (item, files, said) = self.title_looked_at(&caller, &item_id).await?;
+        let viewer = caller.viewer()?;
+        let n: usize = file.strip_suffix(".vtt").and_then(|n| n.parse().ok()).ok_or_else(Problem::not_found)?;
+        let media = files.first().filter(|f| !f.path.is_dir()).ok_or_else(Problem::not_found)?;
+        let mut info = self.info_of(media).await?;
+        // What was written out from a `.wittyinfo` stays until the text is read.
+        let found = self.title_subtitles(viewer, item.id, &mut info, &media.path, said.subtitles).await?;
+        let embedded: Vec<&StreamInfo> = info.subtitles().collect();
+        let (subtitles, _) = subtitle_list(&embedded, &found.sides, &found.real, |_| String::new());
+        let wanted = subtitles.get(n).ok_or_else(Problem::not_found)?;
+        let vtt = self.webvtt(&media.path, wanted, 0.0).await?;
+        drop(found.scratch);
+        let mut response = text_answer("text/vtt; charset=utf-8", vtt);
+        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
+        Ok(response.into())
+    }
+
+    async fn check_original_playable(
+        &self,
+        caller: Caller,
+        item_id: String,
+        body: OriginalPlayableRequest,
+    ) -> Outcome<OriginalPlayable> {
+        let (item, files, _) = self.title_looked_at(&caller, &item_id).await?;
+        let file = files.first().ok_or_else(Problem::not_found)?;
+        let yes = |can_play: bool| OriginalPlayable { can_play, reasons: Vec::new() };
+        // A disc's folder is no file a device can be handed.
+        if file.path.is_dir() {
+            return Ok(yes(false).into());
+        }
+        // A MIDI song is handed out as the sound made of it, as startPlayback sends it.
+        if wms_midi::is_midi_name(&file.path) {
+            return Ok(yes(true).into());
+        }
+        let song = item.kind == lib::ItemKind::Track;
+        let mut info = match self.info_of(file).await {
+            Ok(info) => info,
+            // As in startPlayback: a song nobody can look into, but named as sound, goes as it is.
+            Err(_) if song && sound_type(&file.path) != UNKNOWN_SOUND => return Ok(yes(true).into()),
+            Err(problem) => return Err(problem),
+        };
+        if song {
+            info.streams.retain(|s| s.kind != wms_media::StreamKind::Video);
+        }
+        let device: Option<plan::PlaybackDevice> = same(&body.device);
+        let device = device
+            .ok_or_else(|| {
+                Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device")
+            })?
+            .cleaned();
+        // The device's abilities alone: no limits of a connection, and no subtitles drawn into the picture.
+        let request = PlanRequest {
+            song,
+            subtitle: SubtitleWish::Off,
+            file_parts: u32::try_from(files.len()).unwrap_or(1),
+            ..PlanRequest::default()
+        };
+        let chosen = plan::plan(&info, &device, &request);
+        let words = caller.words(&self.core);
+        let reasons = chosen
+            .reasons
+            .iter()
+            .map(|r| PlaybackReason { code: r.code.as_str().to_owned(), detail: words.say(&r.detail).into_owned() })
+            .collect();
+        Ok(OriginalPlayable { can_play: chosen.method == Method::Direct, reasons }.into())
     }
 
     async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
@@ -1098,7 +1161,7 @@ impl PlaybackApi for App {
         match kind {
             "vtt" => {
                 let shift = f64::from(query.shift_ms.unwrap_or(0).max(0)) / 1000.0;
-                let vtt = self.webvtt(&entry, sub, shift).await?;
+                let vtt = self.webvtt(&entry.media, sub, shift).await?;
                 let mut response = text_answer("text/vtt; charset=utf-8", vtt);
                 response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
                 Ok(response.into())
@@ -1253,6 +1316,104 @@ impl App {
         let request =
             PlanRequest { song: true, force_transcode: body.force_transcode == Some(true), ..PlanRequest::default() };
         Ok(plan::plan(info, &device_of(body)?, &request).method == Method::Direct)
+    }
+
+    /// The scenes of the title's own file stand in for the video's chapters when it has some; otherwise the video's,
+    /// and failing those what its `.wittyinfo` lists. A video's chapters each have a still.
+    async fn title_chapters(
+        &self,
+        item: i64,
+        info: &lib::InfoPlayback,
+        own: Vec<PlaybackChapter>,
+        runtime_ms: Option<i64>,
+        has_video: bool,
+    ) -> Result<Vec<PlaybackChapter>, Problem> {
+        let end = runtime_ms.unwrap_or(0);
+        let mut chapters: Vec<PlaybackChapter> = if !info.scenes.is_empty() {
+            info.scenes
+                .iter()
+                .enumerate()
+                .map(|(n, s)| PlaybackChapter {
+                    start_ms: s.start_ms,
+                    end_ms: info.scenes.get(n + 1).map_or(end.max(s.start_ms), |next| next.start_ms),
+                    title: (!s.title.is_empty()).then(|| s.title.clone()),
+                    thumbnail_ms: Some(s.thumbnail_ms.unwrap_or(s.start_ms)),
+                    picture: None,
+                })
+                .collect()
+        } else if own.is_empty() {
+            let file = self.library.info_chapters(item).await.map_err(library_problem)?;
+            file.iter()
+                .enumerate()
+                .map(|(n, c)| {
+                    let start = (c.start_sec * 1000.0) as i64;
+                    PlaybackChapter {
+                        start_ms: start,
+                        end_ms: file.get(n + 1).map_or(end.max(start), |next| (next.start_sec * 1000.0) as i64),
+                        title: (!c.title.is_empty()).then(|| c.title.clone()),
+                        thumbnail_ms: Some(start),
+                        picture: None,
+                    }
+                })
+                .collect()
+        } else {
+            own
+        };
+        // Each chapter's still, made when someone asks for it (getPicture).
+        if has_video {
+            for (n, chapter) in chapters.iter_mut().enumerate() {
+                chapter.picture = Some(format!("{item}-chapter-{n}"));
+            }
+        }
+        Ok(chapters)
+    }
+
+    /// What subtitles a title has beyond its video's own tracks, as far as this person may see them.
+    async fn title_subtitles(
+        &self,
+        viewer: &wms_core::Viewer,
+        item: i64,
+        info: &mut MediaInfo,
+        media: &Path,
+        inside: Vec<lib::InfoSubtitle>,
+    ) -> Result<TitleSubtitles, Problem> {
+        // For who may not see where it was recorded, a subtitle track or file that says it isn't there.
+        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
+        let held = super::places::place_in(may_see, media).await?;
+        let real = super::places::without_place_subtitles(info, &held);
+        // Subtitle tracks: the file's own, then the files beside it.
+        let mut sides = beside(self.library.side_files(viewer, item, "subtitle").await.map_err(library_problem)?);
+        // Then the ones kept in the title's own `.wittyinfo`, which whoever may play the title may read.
+        let (own, scratch) = written_out(inside).await;
+        sides.extend(own);
+        if !may_see {
+            let looked = tokio::task::spawn_blocking(move || {
+                sides.retain(|b| super::places::says_no_place(&b.path));
+                sides
+            });
+            sides = looked.await.map_err(|e| Problem::internal(&e))?;
+        }
+        Ok(TitleSubtitles { sides, scratch, real, held })
+    }
+
+    /// A title this person may play, its first file, what that file holds, and what the title's own file says.
+    async fn title_looked_at(
+        &self,
+        caller: &Caller,
+        item_id: &str,
+    ) -> Result<(lib::Item, Vec<lib::MediaFile>, lib::InfoPlayback), Problem> {
+        let viewer = caller.viewer()?;
+        let item = self.library.item(viewer, number(item_id)?).await.map_err(library_problem)?;
+        use lib::ItemKind::{Episode, Extra, Movie, Track, Video};
+        if !matches!(item.kind, Track | Movie | Episode | Video | Extra) {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That can't be played")
+                .detail("Only songs, films, episodes and videos play."));
+        }
+        self.check_player(viewer, item.id).await?;
+        let files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        let reads = caller.reads(&self.core);
+        let info = self.library.wittyinfo_playback_in(item.id, &reads).await.map_err(library_problem)?;
+        Ok((item, files, info))
     }
 
     async fn start_one(
@@ -1414,26 +1575,12 @@ impl App {
             // A song's cover or clip isn't asked for here.
             info.streams.retain(|s| s.kind != wms_media::StreamKind::Video);
         }
-        // For who may not see where it was recorded, a subtitle track or file that says it isn't there.
-        let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
-        let held = super::places::place_in(may_see, &file.path).await?;
-        let real = super::places::without_place_subtitles(&mut info, &held);
+        let TitleSubtitles { sides, scratch, real, held } =
+            self.title_subtitles(viewer, item.id, &mut info, &file.path, inside).await?;
         let device = device_of(&body)?;
         // The sizes it could be converted to; left out when there are none.
         let offered = self.engine().ok().map(|_| rungs(&rules, !caller.origin.home, &info)).filter(|r| !r.is_empty());
-        // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
-        let mut sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
-        // Then the ones kept in the title's own `.wittyinfo`, which whoever may play the title may read.
-        let (own, scratch) = written_out(inside).await;
-        sides.extend(own);
-        if !may_see {
-            let looked = tokio::task::spawn_blocking(move || {
-                sides.retain(|b| super::places::says_no_place(&b.path));
-                sides
-            });
-            sides = looked.await.map_err(|e| Problem::internal(&e))?;
-        }
         let mut wished = body.subtitle_track;
         // The disc menus' language is the last word on sound and subtitles, once the owner has chosen one.
         let mut chosen = self.core.stored(vec!["menuLanguage".to_owned()]).await.map_err(problem)?;
@@ -1515,34 +1662,9 @@ impl App {
             }
         }
 
-        // Every subtitle track, as the player will count them.
-        let mut subtitles: Vec<Subtitle> = embedded
-            .iter()
-            .enumerate()
-            .map(|(n, s)| Subtitle { source: Source::Stream(real[n]), text: is_text_subtitle(&s.codec) })
-            .collect();
-        subtitles.extend(sides.iter().map(|b| Subtitle { source: Source::File(b.path.clone()), text: true }));
         self.warm_subtitles(sides.iter().map(|b| b.path.clone()).collect());
-        let url_of = |n: usize, text: bool| text.then(|| address(&id, &format!("subtitles/{n}.vtt")));
-        let mut subtitle_tracks: Vec<Track> =
-            embedded.iter().enumerate().map(|(n, s)| track(n, s, url_of(n, subtitles[n].text))).collect();
-        for (k, b) in sides.iter().enumerate() {
-            let n = embedded.len() + k;
-            let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));
-            let title = title.filter(|t| !t.is_empty());
-            subtitle_tracks.push(Track {
-                sdh: b.sdh || title.as_deref().is_some_and(says_sdh),
-                commentary: b.commentary || title.as_deref().is_some_and(says_commentary),
-                index: i32::try_from(n).unwrap_or(i32::MAX),
-                codec: b.path.extension().and_then(|e| e.to_str()).unwrap_or("subrip").to_ascii_lowercase(),
-                language: b.language.clone(),
-                title,
-                channels: None,
-                default: b.default,
-                forced: b.forced,
-                url: url_of(n, true).map(witty_client_api::Secret::new),
-            });
-        }
+        let (subtitles, subtitle_tracks) =
+            subtitle_list(&embedded, &sides, &real, |n| address(&id, &format!("subtitles/{n}.vtt")));
         let audio_tracks: Vec<Track> = info.audio().enumerate().map(|(n, s)| track(n, s, None)).collect();
         let subtitle_chosen = sidecar_chosen
             .filter(|n| *n < subtitles.len())
@@ -1812,6 +1934,52 @@ impl App {
         }
         .into())
     }
+}
+
+/// The subtitles of a title beyond the video's own tracks, and where the video's own lie in it.
+struct TitleSubtitles {
+    sides: Vec<Beside>,
+    /// Where those from a `.wittyinfo` were written out, for as long as they are read.
+    scratch: Option<tempfile::TempDir>,
+    /// Where each track that stays is in the file.
+    real: Vec<u32>,
+    held: wms_media::places::Found,
+}
+
+/// Every subtitle track as a player counts them, the video's own first: what each is read from, and what is said of
+/// it. `url_of` is where the text of the nth is.
+fn subtitle_list(
+    embedded: &[&StreamInfo],
+    sides: &[Beside],
+    real: &[u32],
+    url_of: impl Fn(usize) -> String,
+) -> (Vec<Subtitle>, Vec<Track>) {
+    let mut subtitles: Vec<Subtitle> = embedded
+        .iter()
+        .enumerate()
+        .map(|(n, s)| Subtitle { source: Source::Stream(real[n]), text: is_text_subtitle(&s.codec) })
+        .collect();
+    subtitles.extend(sides.iter().map(|b| Subtitle { source: Source::File(b.path.clone()), text: true }));
+    let mut tracks: Vec<Track> =
+        embedded.iter().enumerate().map(|(n, s)| track(n, s, subtitles[n].text.then(|| url_of(n)))).collect();
+    for (k, b) in sides.iter().enumerate() {
+        let n = embedded.len() + k;
+        let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));
+        let title = title.filter(|t| !t.is_empty());
+        tracks.push(Track {
+            sdh: b.sdh || title.as_deref().is_some_and(says_sdh),
+            commentary: b.commentary || title.as_deref().is_some_and(says_commentary),
+            index: i32::try_from(n).unwrap_or(i32::MAX),
+            codec: b.path.extension().and_then(|e| e.to_str()).unwrap_or("subrip").to_ascii_lowercase(),
+            language: b.language.clone(),
+            title,
+            channels: None,
+            default: b.default,
+            forced: b.forced,
+            url: Some(witty_client_api::Secret::new(url_of(n))),
+        });
+    }
+    (subtitles, tracks)
 }
 
 /// What the device says it can play, held to a sane range (LIB2-013).

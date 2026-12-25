@@ -193,6 +193,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // The titles a child asked a parent for, and when it asked.
     ("title_asked", HISTORY),
     ("asked_lately", HISTORY),
+    // Which stretches watched away were counted, so that a restore doesn't count one twice.
+    ("screen_time_reports", HISTORY),
     // What each child watched and was refused, for whoever looks after them.
     ("profile_watched", HISTORY),
     ("profile_refused", HISTORY),

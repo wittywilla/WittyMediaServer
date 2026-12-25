@@ -89,6 +89,7 @@ fn copy(here: Where, url: String) -> OfflineCopy {
         url: None,
         bytes: None,
         licence_ends_at: None,
+        reason: None,
     };
     match here {
         Where::Ready(bytes) => OfflineCopy {
@@ -100,6 +101,7 @@ fn copy(here: Where, url: String) -> OfflineCopy {
         },
         Where::Making(progress) => OfflineCopy { state: OfflineState::Making, progress: Some(progress), ..none },
         Where::Queued(n) => OfflineCopy { position: i32::try_from(n).ok(), ..none },
+        Where::Failed(why) => OfflineCopy { state: OfflineState::Failed, reason: Some(why.to_owned()), ..none },
         Where::Nowhere => none,
     }
 }
@@ -299,6 +301,35 @@ impl OfflineApi for App {
         };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
         send_range_written(path, size, caller.range.as_deref(), mime, written)
+    }
+
+    async fn get_offline_copy(&self, caller: Caller, item_id: String, quality: String) -> Outcome<OfflineCopy> {
+        let (id, file) = self.offline_file(&caller, &item_id).await?;
+        let url = url_of(id, &quality);
+        if quality == "original" {
+            // The file as it is needs no making.
+            return Ok(copy(Where::Ready(file.size), url).into());
+        }
+        let here = match quality.chars().all(|c| c.is_ascii_alphanumeric()) {
+            true => self.scan()?.offline().status(id, &quality),
+            false => Where::Nowhere,
+        };
+        if here == Where::Nowhere {
+            return Err(Problem::not_found().detail("That copy isn't made."));
+        }
+        let mut found = copy(here, url);
+        let words = caller.words(&self.core);
+        found.reason.iter_mut().for_each(|r| words.put(r));
+        Ok(found.into())
+    }
+
+    async fn cancel_offline_copy(&self, caller: Caller, item_id: String, quality: String) -> Outcome<()> {
+        let (id, _) = self.offline_file(&caller, &item_id).await?;
+        let viewer = caller.viewer()?;
+        if !self.scan()?.offline().give_up(id, &quality, viewer.account.id, viewer.is_admin()) {
+            return Err(Problem::not_found().detail("That copy isn't being prepared for you."));
+        }
+        Ok(().into())
     }
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {

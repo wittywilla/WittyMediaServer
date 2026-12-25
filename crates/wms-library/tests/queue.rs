@@ -234,7 +234,7 @@ async fn what_plays_next_gives_no_episode_away() {
     })
     .await
     .unwrap();
-    let begun = wms_library::ProgressInput { position_ms: 500, watched: None };
+    let begun = wms_library::ProgressInput { position_ms: 500, watched: None, made_at: None };
     w.library.save_progress(&w.me, first, begun).await.unwrap();
     let start = QueueStart::Items { items: vec![first, second], start: None, shuffle: false };
     let version = w.library.queue(&w.me).await.unwrap().version;

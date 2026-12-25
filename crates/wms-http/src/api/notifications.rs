@@ -93,6 +93,9 @@ fn about(k: notify::Kind) -> &'static str {
     }
 }
 
+/// The page where a device that waits to be let in is decided on. A note that leads there offers only to look.
+pub(super) const WAITING: &str = "/settings/p2p?waiting";
+
 /// What can be done from a notification, the main thing first.
 fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
     let action = |kind, title: &str| NotificationAction {
@@ -140,6 +143,7 @@ fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
         {
             all.push(play());
         }
+        notify::Kind::Signins if n.link == WAITING => all.push(go(NotificationActionKind::Open, "Look")),
         notify::Kind::Signins if has_link => {
             all.push(go(NotificationActionKind::Open, "Look at your sign-ins"));
             all.push(action(NotificationActionKind::Dismiss, "It was me"));
@@ -398,7 +402,6 @@ impl App {
         };
         let mut note = notify::Note::new(notify::Kind::Requests, title);
         note.body = "The answer to what you asked for.".into();
-        note.urgent = true;
         let at = jiff::Timestamp::now().as_second();
         note.expires = at + 6 * 3600;
         let told = async {
@@ -424,7 +427,6 @@ impl App {
         let name = isolate(host.account.display_name.as_deref().unwrap_or(&host.account.name));
         let mut note = notify::Note::new(notify::Kind::Invites, format!("{name} invites you to watch together"));
         note.link = format!("/party?room={room}");
-        note.urgent = true;
         note.expires = until;
         // Asked again, it is said again: the one before is gone or in its place.
         let join = notify::Join::again(format!("party:{room}"));

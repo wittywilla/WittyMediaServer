@@ -269,9 +269,12 @@ async fn world_on(server: Server) -> World {
     let owner = viewer_of(&server, "owner").await;
     // What the owner did: part way through a film, finished the first episode, liked a film, put one on Watch later,
     // and made a list.
-    library.save_progress(&owner, ids.lantern, ProgressInput { position_ms: 1_800_000, watched: None }).await.unwrap();
     library
-        .save_progress(&owner, ids.episodes[0], ProgressInput { position_ms: 0, watched: Some(true) })
+        .save_progress(&owner, ids.lantern, ProgressInput { position_ms: 1_800_000, watched: None, made_at: None })
+        .await
+        .unwrap();
+    library
+        .save_progress(&owner, ids.episodes[0], ProgressInput { position_ms: 0, watched: Some(true), made_at: None })
         .await
         .unwrap();
     library.set_reaction(&owner, ids.kite, 1).await.unwrap();
@@ -983,7 +986,7 @@ async fn library_pages_are_made_for_their_kind() {
     let home = vec![("Zoo trip", of("video", no())), ("Birthday", of("video", no()))];
     let (other, _) = library_of(&w, "videos", "Home videos", home).await;
     let (empty, _) = library_of(&w, "movies", "Nothing yet", vec![]).await;
-    let part_way = ProgressInput { position_ms: 120_000, watched: None };
+    let part_way = ProgressInput { position_ms: 120_000, watched: None, made_at: None };
     w.library.save_progress(&w.ask.viewer, spoken[1], part_way).await.unwrap();
     let page =
         async |library: i64| outline(&page_on(&w, "web", "library", json!({"library": library.to_string()})).await);
@@ -1171,7 +1174,11 @@ async fn the_other_built_in_pages_are_filled() {
     let photo = vec![("beach", json!({"kind": "photo"}))];
     library_of(&w, "photos", "Photos", photo).await;
     w.library
-        .save_progress(&w.ask.viewer, w.ids.tracks[0], ProgressInput { position_ms: 120_000, watched: None })
+        .save_progress(
+            &w.ask.viewer,
+            w.ids.tracks[0],
+            ProgressInput { position_ms: 120_000, watched: None, made_at: None },
+        )
         .await
         .unwrap();
     let page = async |id: &str| outline(&page_on(&w, "web", id, json!({})).await);
@@ -1900,7 +1907,7 @@ async fn music_has_its_own_orders_and_views_of_the_songs() {
     assert!(albums("played").await.is_empty(), "an album nobody played wasn't played last");
     // One is heard twice, then the other once.
     for (song, watched) in [(kites, true), (kites, false), (kites, true), (lamps, true)] {
-        let heard = ProgressInput { position_ms: 0, watched: Some(watched) };
+        let heard = ProgressInput { position_ms: 0, watched: Some(watched), made_at: None };
         w.library.save_progress(&me, song, heard).await.unwrap();
     }
     w.server
@@ -2862,7 +2869,7 @@ async fn songs_on_home_play_and_lead_to_their_song_and_album() {
     let w = world().await;
     let songs = more_artists(&w).await;
     let me = w.ask.viewer.clone();
-    let played = ProgressInput { position_ms: 0, watched: Some(true) };
+    let played = ProgressInput { position_ms: 0, watched: Some(true), made_at: None };
     for song in [songs[0], w.ids.tracks[0]] {
         w.library.save_progress(&me, song, played.clone()).await.unwrap();
         w.library.set_reaction(&me, song, 1).await.unwrap();

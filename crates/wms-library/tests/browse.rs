@@ -220,7 +220,7 @@ async fn songs(w: &World, who: &Viewer, query: SongQuery) -> Vec<String> {
 }
 
 async fn play(w: &World, who: &Viewer, song: i64) {
-    let done = ProgressInput { position_ms: 200_000, watched: Some(true) };
+    let done = ProgressInput { position_ms: 200_000, watched: Some(true), made_at: None };
     w.library.save_progress(who, song, done).await.unwrap();
 }
 

@@ -680,6 +680,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["collections", collection_id])?, None::<&()>).await
     }
 
+    /// Which of these titles are in a collection.
+    pub async fn list_titles_held(&self, collection_id: &str, body: &TitlesAsked) -> Result<TitlesHeld, Error> {
+        self.send(Method::POST, path(&["collections", collection_id, "holds"])?, Some(body)).await
+    }
+
     /// The title that follows another when a collection is played through.
     pub async fn get_next_in_collection(
         &self,
@@ -1192,6 +1197,11 @@ impl<T: Transport> Client<T> {
     /// Titles, filtered and sorted by the server.
     pub async fn list_items(&self, query: &ListItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
+    }
+
+    /// Mark many titles watched or not watched at once. A show or an album by every title in it.
+    pub async fn mark_many_watched(&self, body: &ManyWatched) -> Result<ManyMarked, Error> {
+        self.send(Method::POST, path(&["items", "watched"])?, Some(body)).await
     }
 
     /// The short clip of a live photo, for a page to play muted.
@@ -2168,6 +2178,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// Tell what was watched while the server couldn't be reached, so that it counts into screen time.
+    pub async fn report_offline_time(&self, body: &OfflineTime) -> Result<OfflineTimeCounted, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "offline"])?, Some(body)).await
+    }
+
     /// Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
     pub async fn request_extra_time(&self, body: &ExtraTime) -> Result<TimeAsked, Error> {
         self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
@@ -2731,6 +2746,16 @@ impl<T: Transport> Client<T> {
         path(&["offline", "items", item_id, "copies", quality])
     }
 
+    /// Give up a copy that waits or is being made.
+    pub async fn cancel_offline_copy(&self, item_id: &str, quality: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["offline", "items", item_id, "copies", quality])?, None::<&()>).await
+    }
+
+    /// How far a copy is, without asking for it.
+    pub async fn get_offline_copy(&self, item_id: &str, quality: &str) -> Result<OfflineCopy, Error> {
+        self.send(Method::GET, path(&["offline", "items", item_id, "copies", quality, "status"])?, None::<&()>).await
+    }
+
     /// Extend the licence of the copies a device holds.
     pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
         self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
@@ -3071,6 +3096,27 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_speed_test_path(&self, query: &GetSpeedTestQuery) -> Result<String, Error> {
         with_query(path(&["playback", "speedtest"])?, query)
+    }
+
+    /// A title's sound tracks, subtitles and chapters, without starting a playback.
+    pub async fn get_title_tracks(&self, item_id: &str) -> Result<TitleTracks, Error> {
+        self.send(Method::GET, path(&["items", item_id, "tracks"])?, None::<&()>).await
+    }
+
+    /// The text of one subtitle track of a title as WebVTT (N.vtt), without a playback.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_title_subtitles_path(&self, item_id: &str, file: &str) -> Result<String, Error> {
+        path(&["items", item_id, "subtitles", file])
+    }
+
+    /// Whether this device can play the title's file as it is. Nothing is started.
+    pub async fn check_original_playable(
+        &self,
+        item_id: &str,
+        body: &OriginalPlayableRequest,
+    ) -> Result<OriginalPlayable, Error> {
+        self.send(Method::POST, path(&["items", item_id, "original-playable"])?, Some(body)).await
     }
 
     /// This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.

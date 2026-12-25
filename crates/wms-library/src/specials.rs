@@ -190,10 +190,12 @@ fn numbered(name: &str) -> Option<(i64, i64)> {
         let digits: String = lower[from..].chars().take_while(char::is_ascii_digit).take(4).collect();
         digits.parse::<i64>().ok().map(|n| (n, from + digits.len()))
     };
-    (0..bytes.len()).filter(|i| bytes[*i] == b's' && (*i == 0 || !bytes[*i - 1].is_ascii_alphanumeric())).find_map(|i| {
-        let (season, at) = number(i + 1)?;
-        (bytes.get(at) == Some(&b'e')).then(|| number(at + 1)).flatten().map(|(episode, _)| (season, episode))
-    })
+    (0..bytes.len()).filter(|i| bytes[*i] == b's' && (*i == 0 || !bytes[*i - 1].is_ascii_alphanumeric())).find_map(
+        |i| {
+            let (season, at) = number(i + 1)?;
+            (bytes.get(at) == Some(&b'e')).then(|| number(at + 1)).flatten().map(|(episode, _)| (season, episode))
+        },
+    )
 }
 
 /// A title from a file's name.
@@ -339,11 +341,10 @@ fn record(c: &Connection, on: i64, library: i64, kind: &str, title: &str, kept: 
 /// Links a title to what it is a special of. A photo is only ever one added here, which the item editor's rules don't
 /// know of.
 fn link(c: &Connection, id: i64, on: i64, kind: &str) -> Result<(), Error> {
-    let held: bool = c.query_row(
-        "SELECT json_extract(extra, '$.special') IS NOT NULL FROM items WHERE id = ?1",
-        [id],
-        |r| r.get(0),
-    )?;
+    let held: bool =
+        c.query_row("SELECT json_extract(extra, '$.special') IS NOT NULL FROM items WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })?;
     if !held {
         return attach(c, id, on, Link::Extra, kind, "");
     }
@@ -404,8 +405,7 @@ impl Destination {
     fn open(&self) -> std::io::Result<(PathBuf, bool)> {
         if let Some(root) = &self.inside {
             let good = fs::create_dir_all(&self.folder).is_ok()
-                && fs::canonicalize(&self.folder)
-                    .is_ok_and(|f| fs::canonicalize(root).is_ok_and(|r| f.starts_with(r)))
+                && fs::canonicalize(&self.folder).is_ok_and(|f| fs::canonicalize(root).is_ok_and(|r| f.starts_with(r)))
                 && tempfile::tempfile_in(&self.folder).is_ok();
             if good {
                 return Ok((self.folder.clone(), false));
@@ -444,7 +444,9 @@ fn part_in(folder: &Path) -> std::io::Result<(fs::File, tempfile::TempPath)> {
 
 /// Copies or moves a file into a destination. Answers where it is and whether that is the server's own folder.
 fn bring(from: &Path, to: &Destination, how: How, free: fn(&Path) -> Option<u64>) -> Result<(PathBuf, bool), Error> {
-    let cant = |_: std::io::Error| Error::Conflict("The file couldn't be copied. Is there room, and may the server write there?".into());
+    let cant = |_: std::io::Error| {
+        Error::Conflict("The file couldn't be copied. Is there room, and may the server write there?".into())
+    };
     let (folder, own) = to.open().map_err(cant)?;
     let name = from.file_name().and_then(|n| n.to_str()).map(wms_scan::sidecars::clean::safe_name).unwrap_or_default();
     let (file, part) = part_in(&folder).map_err(cant)?;
@@ -642,7 +644,11 @@ impl Library {
     /// Where a file taken for a title goes.
     async fn destination(&self, viewer: &Viewer, on: i64, kind: &str) -> Result<(i64, Destination), Error> {
         let viewer = viewer.clone();
-        let own = self.specials.get().cloned().ok_or_else(|| Error::Conflict("This server has no folder of its own for them.".into()))?;
+        let own = self
+            .specials
+            .get()
+            .cloned()
+            .ok_or_else(|| Error::Conflict("This server has no folder of its own for them.".into()))?;
         let (library, item_kind, file, roots) = self
             .db
             .read(move |c| {
@@ -711,7 +717,12 @@ impl Library {
             (Some(path), None) => {
                 let path = allowed_file(path, &roots)
                     .filter(|p| p.is_file() && p.file_name().and_then(|n| n.to_str()).is_some_and(is_special_file))
-                    .ok_or_else(|| Error::invalid("path", "Choose a video, sound or picture file in a library's folders or in an allowed folder."))?;
+                    .ok_or_else(|| {
+                        Error::invalid(
+                            "path",
+                            "Choose a video, sound or picture file in a library's folders or in an allowed folder.",
+                        )
+                    })?;
                 Ok(path)
             }
             _ => return Err(Error::invalid("path", "Choose one file or one title.")),
@@ -742,7 +753,9 @@ impl Library {
                 }
             }
             if allowed_file(&path, &read_only).is_some() {
-                return Err(Error::Conflict("That file is in a read-only library. Copy it, or leave it where it is.".into()));
+                return Err(Error::Conflict(
+                    "That file is in a read-only library. Copy it, or leave it where it is.".into(),
+                ));
             }
         }
         let (how, source, to) = (add.how, path.clone(), destination.clone());
@@ -780,9 +793,8 @@ impl Library {
             .db
             .write(move |tx| {
                 let library = taking(tx, &viewer, on)?.0;
-                let held: Option<String> = tx
-                    .query_row("SELECT link FROM item_links WHERE item_id = ?1", [item], |r| r.get(0))
-                    .optional()?;
+                let held: Option<String> =
+                    tx.query_row("SELECT link FROM item_links WHERE item_id = ?1", [item], |r| r.get(0)).optional()?;
                 if held.is_some() && !again {
                     return Err(Error::Conflict("That title is attached to another already.".into()));
                 }
@@ -809,7 +821,14 @@ impl Library {
     }
 
     /// Corrects what a special feature is and what it belongs to. The file stays where it is.
-    pub async fn change_special(&self, viewer: &Viewer, id: i64, on: i64, kind: &str, title: &str) -> Result<(), Error> {
+    pub async fn change_special(
+        &self,
+        viewer: &Viewer,
+        id: i64,
+        on: i64,
+        kind: &str,
+        title: &str,
+    ) -> Result<(), Error> {
         only_admins(viewer)?;
         if id == on {
             return Err(Error::invalid("on", "A title can't belong to itself."));
@@ -869,7 +888,11 @@ impl Library {
             match how.as_str() {
                 "move" if same => {
                     let back = special["from"].as_str().map(PathBuf::from).ok_or(Error::NotFound)?;
-                    let cant = || Error::Conflict("The file can't go back where it was: something is there, or the folder is gone.".into());
+                    let cant = || {
+                        Error::Conflict(
+                            "The file can't go back where it was: something is there, or the folder is gone.".into(),
+                        )
+                    };
                     if !writable || back.symlink_metadata().is_ok() || !back.parent().is_some_and(Path::is_dir) {
                         return Err(cant());
                     }

@@ -184,10 +184,11 @@ pub use scan::{
 };
 pub use search::fts_query;
 pub use sofa::SofaWish;
-pub use stock::TitleExtras;
 pub use specials::{
-    Addition, Guess, How, MOST_AT_ONCE, SPECIAL_GROUPS, Special, SpecialUpload, allowed_file, is_special_file, special_kind,
+    Addition, Guess, How, MOST_AT_ONCE, SPECIAL_GROUPS, Special, SpecialUpload, allowed_file, is_special_file,
+    special_kind,
 };
+pub use stock::TitleExtras;
 pub use timeline::{TimelineCard, TimelinePart};
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;

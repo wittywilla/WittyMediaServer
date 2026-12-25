@@ -15,7 +15,9 @@ use crate::{App, Caller, folders};
 
 fn outside() -> Problem {
     Problem::new(StatusCode::FORBIDDEN, "not_allowed", "That folder isn't allowed")
-        .detail("Choose files in a library's folders, or add the folder to import-folders in the server's configuration.")
+        .detail(
+            "Choose files in a library's folders, or add the folder to import-folders in the server's configuration.",
+        )
         .field("/path")
 }
 
@@ -62,18 +64,24 @@ impl SpecialsApi for App {
             .collect();
         let sep = folders::SEP.to_string();
         let Some(path) = query.path.filter(|p| !p.is_empty()) else {
-            return Ok(FolderListing { path: String::new(), parent: None, sep, entries: Vec::new(), more: None, places }
-                .into());
+            return Ok(FolderListing {
+                path: String::new(),
+                parent: None,
+                sep,
+                entries: Vec::new(),
+                more: None,
+                places,
+            }
+            .into());
         };
         self.admin_path(&caller, &path, "/path")?;
         let allowed = wms_library::allowed_file(Path::new(&path), &roots).ok_or_else(outside)?;
         let shown = allowed.clone();
-        let found = tokio::task::spawn_blocking(move || {
-            folders::list(&shown.to_string_lossy(), folders::Mode::All, false)
-        })
-        .await
-        .map_err(|e| Problem::internal(&e))?
-        .map_err(super::fs::refused)?;
+        let found =
+            tokio::task::spawn_blocking(move || folders::list(&shown.to_string_lossy(), folders::Mode::All, false))
+                .await
+                .map_err(|e| Problem::internal(&e))?
+                .map_err(super::fs::refused)?;
         let entries = found
             .entries
             .into_iter()
@@ -246,11 +254,8 @@ impl SpecialsApi for App {
             let name = query.name.rsplit(['/', '\\']).next().unwrap_or_default();
             name.rsplit_once('.').map_or(name, |(stem, _)| stem).replace(['_', '.'], " ")
         });
-        let id = self
-            .library
-            .keep_upload(viewer, file, &query.extra_type, &title, probe)
-            .await
-            .map_err(library_problem)?;
+        let id =
+            self.library.keep_upload(viewer, file, &query.extra_type, &title, probe).await.map_err(library_problem)?;
         tracing::info!(by = viewer.account.id, size, "a special feature was sent");
         Ok(SpecialMade { id: id.to_string() }.into())
     }

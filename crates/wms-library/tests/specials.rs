@@ -99,7 +99,7 @@ impl World {
     }
 
     async fn path_of(&self, id: i64) -> PathBuf {
-        PathBuf::from(self.library.media_files(&self.admin, id).await.unwrap()[0].path.clone())
+        self.library.media_files(&self.admin, id).await.unwrap()[0].path.clone()
     }
 
     async fn listed(&self, viewer: &Viewer, on: i64) -> Vec<(i64, String)> {
@@ -197,13 +197,14 @@ async fn a_special_is_seen_no_further_than_its_title_and_goes_with_it() {
     let file = put(&w.elsewhere.join("teaser.mkv"));
     let id = w.add(w.movie, &file, "trailer", How::Leave).await.unwrap();
     let mut child = w.admin.clone();
-    child.limits =
-        wms_core::Limits { ages: Some(wms_core::AgeLimit { age: 12, unrated: true }), ..Default::default() };
+    child.limits = wms_core::Limits { ages: Some(wms_core::AgeLimit { age: 12, unrated: true }), ..Default::default() };
     assert_eq!(w.listed(&child, w.movie).await.len(), 1);
     let movie = w.movie;
-    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET min_age = 16 WHERE id = ?1", [movie])?))
-        .await
-        .unwrap();
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET min_age = 16 WHERE id = ?1", [movie])?)
+    })
+    .await
+    .unwrap();
     assert!(w.listed(&child, w.movie).await.is_empty());
     assert!(w.library.item(&child, id).await.is_err(), "not even by its own number");
 

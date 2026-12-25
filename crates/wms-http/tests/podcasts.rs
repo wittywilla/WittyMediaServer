@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use axum::{body::Bytes, routing::get};
 use http::{HeaderMap, StatusCode, header};
-use support::{IntoSecret, PASSWORD, Server};
-use witty_client_api::{Error, types::*};
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
 
 /// Bytes no player could take for anything: only that they arrive matters.
 fn sound() -> Vec<u8> {
@@ -63,10 +63,9 @@ fn follow(url: &str) -> PodcastFollow {
     PodcastFollow { url: url.into_secret(), keep: None }
 }
 
-async fn library(server: &Server) -> String {
+async fn library(server: &Server, owner: &Client<Wire>) -> String {
     let folder = server.data.join("casts");
     std::fs::create_dir_all(&folder).unwrap();
-    let owner = server.owner().await;
     let input: LibraryInput = serde_json::from_value(
         serde_json::json!({"name": "Casts", "kind": "podcasts", "folders": [folder.to_string_lossy()]}),
     )
@@ -79,7 +78,7 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
     let site = site().await;
     let server = Server::start_built(|app| app.podcasts_from(|ip| ip.is_loopback())).await;
     let owner = server.owner().await;
-    let casts = library(&server).await;
+    let casts = library(&server, &owner).await;
     for (name, role) in [("sam", Role::Adult), ("kit", Role::Kids)] {
         let password = Some(PASSWORD.into_secret());
         owner.create_account(&NewAccount { name: name.into(), password, role, picture: None }).await.unwrap();
@@ -149,7 +148,7 @@ async fn a_feed_in_the_house_is_refused_and_nothing_is_said_of_what_is_there() {
     let site = site().await;
     let server = Server::start().await;
     let owner = server.owner().await;
-    let casts = library(&server).await;
+    let casts = library(&server, &owner).await;
     match owner.follow_podcast(&casts, &follow(&format!("{site}/feed/a-password"))).await {
         Err(Error::Problem(p)) => {
             assert_eq!(p.status, 400);

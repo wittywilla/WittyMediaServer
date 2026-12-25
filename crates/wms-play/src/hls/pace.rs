@@ -42,6 +42,18 @@ pub fn keep_every(rate: (u32, u32)) -> Option<u32> {
     (every > 1).then_some(every)
 }
 
+/// The piece length the counts below are meant for. Shorter pieces take more of them to cover the same time.
+pub const COUNTED_PIECE_SEC: f64 = 4.0;
+
+/// `count` pieces of [`COUNTED_PIECE_SEC`], as a number of pieces of `seg_sec`.
+pub fn pieces(count: u32, seg_sec: f64) -> u32 {
+    if seg_sec > 0.0 && seg_sec < COUNTED_PIECE_SEC {
+        (f64::from(count) * COUNTED_PIECE_SEC / seg_sec).ceil() as u32
+    } else {
+        count
+    }
+}
+
 /// FFmpeg stops when it is this many segments ahead of the viewer (LIB2-047).
 pub const MAX_AHEAD_SEGS: u32 = 90;
 /// ... and starts again as the viewer nears this many.
@@ -145,7 +157,9 @@ pub struct Pace {
 
 /// What the player sees of the pace: the speed against the rate, with the lead that excuses a slow job.
 pub fn judge(speed: f64, rate: f64, lead_sec: f64, seg_sec: f64) -> bool {
-    speed == 0.0 || speed >= rate * KEEP_UP_MARGIN || lead_sec >= f64::from(wake_ahead(rate)) * seg_sec
+    speed == 0.0
+        || speed >= rate * KEEP_UP_MARGIN
+        || lead_sec >= f64::from(wake_ahead(rate)) * seg_sec.max(COUNTED_PIECE_SEC)
 }
 
 /// The libx264 presets from slowest to fastest.
@@ -271,6 +285,13 @@ mod tests {
         let mut s = Spec::new("v-a", input, 60.0);
         s.height = Some(height);
         s
+    }
+
+    #[test]
+    fn shorter_pieces_cover_the_same_time() {
+        assert_eq!((pieces(90, 4.0), pieces(90, 2.0), pieces(6, 2.0)), (90, 180, 12));
+        assert_eq!(pieces(30, 10.0), 30, "longer pieces are counted as they were");
+        assert!(judge(0.6, 1.0, 120.0, 2.0) && !judge(0.6, 1.0, 118.0, 2.0));
     }
 
     /// Port of TestSmallMachineConvertsTo1080.

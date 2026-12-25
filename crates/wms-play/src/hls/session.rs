@@ -551,11 +551,11 @@ impl Session {
     }
 
     fn wake_ahead(&self) -> u32 {
-        pace::wake_ahead(self.rate())
+        pace::pieces(pace::wake_ahead(self.rate()), self.seg_sec())
     }
 
     fn rest_ahead(&self) -> u32 {
-        pace::rest_ahead(self.rate())
+        pace::pieces(pace::rest_ahead(self.rate()), self.seg_sec())
     }
 
     /// The faster setting this stream's jobs use: the steps it took itself, or, on a small machine, the first one from the
@@ -902,7 +902,12 @@ impl Session {
     fn wants_start(&self, st: &State, n: u32) -> bool {
         match &st.job {
             None => true,
-            Some(j) => j.finished() || n < j.start_seg || (!self.spec.hold_last_frame && i64::from(n) > j.last() + 6),
+            Some(j) => {
+                j.finished()
+                    || n < j.start_seg
+                    || (!self.spec.hold_last_frame
+                        && i64::from(n) > j.last() + i64::from(pace::pieces(6, self.seg_sec())))
+            }
         }
     }
 
@@ -1026,7 +1031,7 @@ impl Session {
                 return;
             }
             st.last_prune = Some(Instant::now());
-            let to = n.saturating_sub(KEEP_BEHIND_SEGS);
+            let to = n.saturating_sub(pace::pieces(KEEP_BEHIND_SEGS, self.seg_sec()));
             let from = st.pruned_to;
             st.pruned_to = st.pruned_to.max(to);
             (from, to)

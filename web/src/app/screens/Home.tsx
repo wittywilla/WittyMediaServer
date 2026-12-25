@@ -151,7 +151,7 @@ function useScanning(libraries: string[]) {
 /** Titles are on Home already, and more are on the way. */
 export function ScanningLine({ libraries }: { libraries: string[] }) {
   const scanning = useScanning(libraries)
-  return <p className="screen-scanning muted" role="status">{scanning ? t('Still reading your files. More will appear.') : ''}</p>
+  return <p className="screen-scanning" role="status">{scanning ? t('Still reading your files. More will appear.') : ''}</p>
 }
 
 /** Libraries, but nothing on Home yet. The words differ while a scan runs. */

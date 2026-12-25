@@ -27,7 +27,7 @@ use crate::{
     feed::Feed,
     rolling::{Rolling, run_dir, written},
     source::{End, Origin, Piece, Squeeze, What, gated},
-    tracks::{Tracks, cues},
+    tracks::{self, Tracks, cues},
 };
 
 /// How often a run's new segments are looked for.
@@ -170,8 +170,19 @@ struct Offer {
     sound: Vec<Rolling>,
 }
 
+/// The subtitles of a stream: the languages there have been, and those of each run's own files.
+#[derive(Default)]
+struct Words {
+    named: Vec<String>,
+    runs: std::collections::BTreeMap<u32, Vec<String>>,
+}
+
+/// The most runs whose subtitles are remembered: far more than a playlist holds.
+const RUNS_KEPT: usize = 64;
+
 /// A live stream.
 pub struct Live {
+    words: Mutex<Words>,
     rolling: Mutex<Rolling>,
     /// Decided by the first source that plays; taken after `rolling`, never before it.
     offer: Mutex<Option<Offer>>,
@@ -206,17 +217,26 @@ impl Live {
 
     /// The playlist that names the picture's and every sound track and subtitle there is to choose from.
     ///
+    /// `wanted` is a language to offer whether or not anything has had it yet: the viewer's own.
+    ///
     /// # Errors
     /// As [`Live::playlist`].
-    pub async fn master(&self) -> Result<String, NotYet> {
+    pub async fn master(&self, wanted: Option<&str>) -> Result<String, NotYet> {
         self.once(|r| {
-            (!r.is_empty()).then(|| lock(&self.offer).as_ref().map(|o| o.tracks.clone()).unwrap_or_default().master())
+            (!r.is_empty()).then(|| {
+                let mut named = lock(&self.words).named.clone();
+                if let Some(wanted) = wanted {
+                    tracks::name_language(&mut named, wanted);
+                }
+                lock(&self.offer).as_ref().map(|o| o.tracks.clone()).unwrap_or_default().master(&named)
+            })
         })
         .await
     }
 
     /// The playlist of a sound track (`a0.m3u8`) or a subtitle (`s0.m3u8`), or a subtitle's words for one segment
-    /// (`s0-r1-2.vtt`). None when the name is none of these.
+    /// (`s-eng-r1-2.vtt`). `subtitles.json` names the languages of what is being made now, none when it has no
+    /// subtitles. None when the name is none of these.
     ///
     /// # Errors
     /// As [`Live::playlist`].
@@ -230,19 +250,28 @@ impl Live {
             });
             return Some(list.await);
         }
-        let rest = name.strip_prefix('s')?;
-        let offered = |n: usize| lock(&self.offer).as_ref().is_some_and(|o| n < o.tracks.subtitles.len());
-        if let Some(n) = rest.strip_suffix(".m3u8").and_then(number) {
-            if !offered(n) {
-                return None;
-            }
-            return Some(self.once(|r| (!r.is_empty()).then(|| r.words(&format!("s{n}-")))).await);
+        if name == "subtitles.json" {
+            self.see();
+            let words = lock(&self.words);
+            let now = words.runs.values().next_back().cloned().unwrap_or_default();
+            return Some(Ok(serde_json::json!({ "now": now }).to_string()));
         }
-        let (n, segment) = rest.split_once("-r")?;
-        let n = number(n).filter(|n| offered(*n))?;
+        let rest = name.strip_prefix("s-")?;
+        let plain = |l: &str| !l.is_empty() && l.len() <= 20 && l.bytes().all(|b| b.is_ascii_alphabetic());
+        if let Some(language) = rest.strip_suffix(".m3u8").filter(|l| plain(l)) {
+            let prefix = format!("s-{language}-");
+            return Some(self.once(|r| (!r.is_empty()).then(|| r.words(&prefix))).await);
+        }
+        let (language, segment) = rest.split_once("-r")?;
+        if !plain(language) {
+            return None;
+        }
         self.see();
         let (run, from, to) = lock(&self.rolling).span(segment)?;
-        Some(Ok(cues(&run_dir(&self.dir, run).join(format!("s{n}.vtt")), from, to)))
+        let file = lock(&self.words).runs.get(&run).and_then(|have| tracks::words_of(have, language));
+        let file = file.map(|n| run_dir(&self.dir, run).join(format!("s{n}.vtt")));
+        // No file, no cues: the programme has no words in this language.
+        Some(Ok(cues(file.as_deref().unwrap_or(Path::new("")), from, to)))
     }
 
     /// What `read` makes of the picture's playlist, once it makes something.
@@ -315,6 +344,7 @@ impl Engine {
         let live = Arc::new(Live {
             rolling: Mutex::new(Rolling::new(dir.clone(), s.window, 2)),
             offer: Mutex::default(),
+            words: Mutex::default(),
             dir: dir.clone(),
             window: s.window,
             news: Notify::new(),
@@ -642,7 +672,8 @@ impl Maker {
             self.at = self.at.max(self.elapsed());
             let before = self.at;
             self.radio = head.radio;
-            let chosen = lock(&self.live.offer).as_ref().is_some_and(|o| !o.tracks.choice());
+            let chosen = lock(&self.live.offer).as_ref().is_some_and(|o| o.tracks.audio.is_empty())
+                && lock(&self.live.words).named.is_empty();
             let info = if head.hevc || !chosen { self.look_at(&head.bytes).await } else { None };
             let facts = match &info {
                 Some(i) if head.hevc => Facts::of_head(i),
@@ -848,8 +879,28 @@ impl Maker {
                 offer.iter_mut().flat_map(|o| &mut o.sound).for_each(|r| r.expect(segment));
             }
             let none = Tracks::default();
-            offer.as_ref().filter(|o| o.tracks.choice()).map(|o| o.tracks.picks(have.unwrap_or(&none)))
+            offer.as_ref().map(|o| o.tracks.picks(have.unwrap_or(&none)))
         };
+        // The words of this run: those inside its source, then those beside it.
+        let mut languages: Vec<String> = have.map_or_else(Vec::new, |h| h.languages().map(str::to_owned).collect());
+        if let Work::File { over, start, .. } = &work {
+            for beside in &over.beside {
+                let path = dir.join(format!("s{}.vtt", languages.len()));
+                let words = tracks::moved(&beside.vtt, *start, self.made, length);
+                tokio::fs::write(path, words).await.map_err(|_| End::Disk)?;
+                languages.push(beside.language.clone());
+            }
+        }
+        {
+            let mut words = lock(&self.live.words);
+            for l in &languages {
+                tracks::name_language(&mut words.named, l);
+            }
+            words.runs.insert(run, languages);
+            while words.runs.len() > RUNS_KEPT {
+                words.runs.pop_first();
+            }
+        }
         let sounds = picks.as_ref().map_or(0, |p| p.audio.len());
         for n in 0..sounds {
             tokio::fs::create_dir_all(sound_dir(&dir, n)).await.map_err(|_| End::Disk)?;

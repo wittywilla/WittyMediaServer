@@ -468,6 +468,7 @@ async fn every_source_type_gives_the_titles_it_names() {
         "playlists",
         "musicVideos",
         "brands",
+        "server.timeline",
     ]
     .into_iter()
     .collect();
@@ -3186,4 +3187,107 @@ async fn page_menu(w: &World, who: &str) -> String {
     let (status, _, menu) = w.server.json("/api/v2/menu", &auth, &body.to_string()).await;
     assert!(status.is_success(), "{status} {menu}");
     menu
+}
+
+/// The words of every section of a page, its addresses and what its sources are asked, as one text.
+fn everything(page: &Value) -> String {
+    page.to_string()
+}
+
+#[tokio::test]
+async fn a_timeline_is_each_persons_own_and_keeps_to_what_they_may_see() {
+    let w = world().await;
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    owner
+        .set_limits(
+            &made.id,
+            &Limits {
+                ages: Some(AgeLimit { age: 7, unrated: false }),
+                library_ids: Some(["1", "2", "3", "4"].map(String::from).to_vec()),
+                ..Limits::default()
+            },
+        )
+        .await
+        .unwrap();
+    let kid = viewer_of(&w.server, "Little").await;
+    let (me, little) = (w.ask.viewer.account.id, kid.account.id);
+    // Everything came in during March 2024. The owner watched a film and the film a child may not see, and listened to
+    // two songs; the child watched another film.
+    let march = jiff::civil::date(2024, 3, 10)
+        .at(12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
+        .timestamp()
+        .as_second();
+    let plays = [
+        (me, w.ids.lantern, 20_240_311, 600.0),
+        (me, w.ids.heron, 20_240_312, 900.0),
+        (me, w.ids.tracks[0], 20_240_313, 120.0),
+        (me, w.ids.tracks[1], 20_240_313, 60.0),
+        (little, w.ids.kite, 20_240_314, 300.0),
+        // Left from before the child's limits were set.
+        (little, w.ids.heron, 20_240_315, 5000.0),
+    ];
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET added_at = ?1", [march])?;
+            for (account, item, day, seconds) in plays {
+                tx.execute(
+                    "INSERT INTO play_log (account_id, item_id, day, seconds) VALUES (?1, ?2, ?3, ?4)",
+                    wms_db::rusqlite::params![account, item, day, seconds],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let kid_ask = ask_for(kid.clone(), &[]);
+    let part = async |ask: &Ask, part: &str| {
+        let got = ask_source(&w, ask, json!({"type": "server.timeline", "year": 2024, "month": 3, "part": part})).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    // The latest first, an album standing for its songs.
+    assert_eq!(part(&w.ask, "watched").await, ["Night Heron", "Paper Lantern"]);
+    assert_eq!(part(&w.ask, "listened").await, ["Quiet Rooms"]);
+    // Neither sees what the other watched, and the child doesn't see what is above their age, even in their own record.
+    assert_eq!(part(&kid_ask, "watched").await, ["Kite Flyers"]);
+    assert!(part(&kid_ask, "listened").await.is_empty());
+    let added = part(&kid_ask, "titles").await;
+    assert!(added.contains(&"Paper Lantern".to_owned()), "{added:?}");
+    assert!(!added.contains(&"Night Heron".to_owned()), "{added:?}");
+    assert!(part(&w.ask, "titles").await.contains(&"Night Heron".to_owned()));
+    // A title kept off the menus is in nobody's.
+    let lantern = w.ids.lantern;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET hidden = 1 WHERE id = ?1", [lantern])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(part(&w.ask, "watched").await, ["Night Heron"]);
+    assert!(!part(&w.ask, "titles").await.contains(&"Paper Lantern".to_owned()));
+    // Year in review counts the same record: nothing a child may no longer see is in its totals.
+    let review = w.library.year_in_review(&kid, 2024).await.unwrap();
+    assert_eq!((review.days, review.items, review.seconds, review.busiest_day), (1, 1, 300.0, 20_240_314));
+    // The pages: a year, a month of it, and the child's, which names nothing of anyone else's.
+    let child = person(&w, "Little").await;
+    let year = child.page("timeline%2Flatest", json!({})).await;
+    let said = everything(&year);
+    assert!(said.contains("March") && said.contains("timeline%2F2024-03"), "{said}");
+    assert!(!said.contains("Night Heron"), "{said}");
+    let month = child.page("timeline%2F2024-03", json!({})).await;
+    let said = everything(&month);
+    assert!(said.contains("Kite Flyers") && !said.contains("Night Heron"), "{said}");
 }

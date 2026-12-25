@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { date, num, t, tn } from '../../i18n'
+import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
 import { getYearInReview, type ReviewEntry, type YearReview } from '../api/client.generated'
@@ -38,6 +39,7 @@ function Review({ year, choose, http }: { year?: number; choose: (y: number) => 
   return (
     <>
       {years.length > 1 && <p><Select aria-label={t('Year')} value={String(r.year)} onChange={(e) => choose(Number(e.target.value))} options={years.map((y) => ({ value: String(y), label: String(y) }))} /></p>}
+      <p><LinkButton to={'/page/' + encodeURIComponent('timeline/' + r.year)}>{t('Month by month with pictures')}</LinkButton></p>
       {r.items === 0 ? <EmptyState title={t('Nothing watched in {year}', { year: String(r.year) })} text={t('What you watch and listen to adds up here.')} /> : <Full r={r} />}
     </>
   )

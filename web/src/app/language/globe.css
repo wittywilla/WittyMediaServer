@@ -17,3 +17,5 @@ html.tv-mode .lang-globe { min-block-size: calc(var(--tvu) * 72); font-size: var
 .app-switch-lang { align-self: stretch; display: flex; justify-content: flex-end; inline-size: 100%; }
 /* On a phone the server's name takes the whole row: the globe has a row of its own above it. */
 @media (max-width: 760px) { .oobe:has(> .lang-globe) .oobe-shell { padding-block-start: calc(3.75rem + env(safe-area-inset-top, 0px)); } }
+/* Where the setup card reaches the corner, the link beside the step count keeps clear of the globe. */
+@media (min-width: 761px) and (max-width: 1500px) { .oobe:has(> .lang-globe) .su-progress-line { padding-inline-end: 9rem; } }

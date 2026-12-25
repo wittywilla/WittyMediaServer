@@ -2,13 +2,15 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // This browser as a device that is told things: the system's permission, the service worker (public/sw.js) and Web Push.
 // The permission is only ever asked for by allow(), which a press calls.
+import { elsewhere } from '../../elsewhere'
 import { getNotificationDevice, setNotificationDevice, type NotificationDevice, type NotificationPermission as Said, type NotificationPushAddress } from '../api/client.generated'
 import type { Http } from '../api/http'
 
 const WORKER = '/sw.js'
 
 /** Web Push needs a secure address, a service worker and the browser's push service. */
-export const pushSupported = () => typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+// Not on the Connect page: its one worker carries the requests, and a browser there is told nothing while closed.
+export const pushSupported = () => !elsewhere() && typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 /** What the system says, in the server's words; null where there is nothing to ask. */
 export function systemPermission(): Said | null {

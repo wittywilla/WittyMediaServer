@@ -42,6 +42,7 @@ export const GROUPS: GuideGroup[] = [
     { file: 'PLAYING', title: tk('Watching and listening'), about: tk('The player, its shortcuts, subtitles and TV remotes.') },
     { file: 'SYNCPLAY', title: tk('Watch parties'), about: tk('Watching together, in step, from different places.') },
     { file: 'SETTINGS', title: tk('Settings tour'), about: tk('Where to change what, page by page.') },
+    { file: 'HOME-AUTOMATION', title: tk('Home automation'), about: tk('Lights and more that follow what is playing, through a hub in your house.') },
     { file: 'PAGES', title: tk('Pages and the menu'), about: tk('Customise a page for yourself, and change Home, the libraries and the menu for everyone.') },
     { file: 'TROUBLESHOOTING', title: tk('Troubleshooting'), about: tk('Something’s wrong: find it by what you’re seeing.') },
   ] },

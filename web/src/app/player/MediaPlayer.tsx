@@ -470,7 +470,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     const keep = (force: boolean) => {
       if (!itemId || !current.current || v.readyState === 0 || (!force && Date.now() - lastSave.current < SAVE_EVERY_MS)) return
       lastSave.current = Date.now()
-      void saveProgress(http, itemId, progressOf(placeOf(v), lengthOf(v))).catch(() => {})
+      // Paused or not goes with it, for what follows along in the house (the lights).
+      void saveProgress(http, itemId, { ...progressOf(placeOf(v), lengthOf(v)), paused: v.paused }).catch(() => {})
     }
     // While another place is being fetched the element is empty: the place asked for stays on show.
     const upd = () => {
@@ -490,7 +491,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       else if (itemId) lost.current()
       else setFailed(new Error(t('This browser couldn’t play it.')))
     }
-    const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
+    const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', paused], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
     events.forEach(([e, f]) => v.addEventListener(e, f))
     return () => events.forEach(([e, f]) => v.removeEventListener(e, f))
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps

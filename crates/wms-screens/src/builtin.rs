@@ -110,12 +110,27 @@ const NO_BOOKS: &str = "No audiobooks here.";
 const NO_AUTHORS: &str = "No authors here.";
 const BY_PLAYS: &str = "Most played";
 
+const IN_BREAKS: &str = "These play in the breaks of your channels. They aren't shown anywhere else.";
+const FIND_COMMERCIAL: &str = "Find a commercial";
+const NO_COMMERCIALS: &str = "No commercials here yet. Put video files into this library's folders, then scan it.";
+const NO_COMMERCIAL_FOUND: &str = "No commercial here is called that.";
+const ITS_FOLDERS: &str = "Check its folders";
+const NOTHING_TO_WATCH: &str = "Nothing to watch here";
+const ONLY_IN_BREAKS: &str = "What this library holds plays between the programmes of the channels.";
+
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
     ADD_LIBRARY,
     ADD_LIBRARY_BUTTON,
     FINISH_SETUP,
     NOTHING_SHARED,
+    IN_BREAKS,
+    FIND_COMMERCIAL,
+    NO_COMMERCIALS,
+    NO_COMMERCIAL_FOUND,
+    ITS_FOLDERS,
+    NOTHING_TO_WATCH,
+    ONLY_IN_BREAKS,
     NEEDS_MODULE,
     NEEDS_MODULE_ADMIN,
     NEEDS_MODULE_ASK,
@@ -234,6 +249,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             ),
             source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
+            source("commercials", "Commercials", "video", "landscape", &["library", "filterable"]),
             source("notesForMe", LEFT_FOR_YOU, "view", "tile", &[]),
         ],
         ..ws::ModuleUi::default()
@@ -325,6 +341,44 @@ pub(crate) fn needs_module(page: &mut ws::Page, admin: bool) {
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
         sections.insert(0, section("needs-module", "Notice", props.clone(), Value::Null));
     }
+}
+
+/// Draws a library of commercials that is kept off the menus: to an administrator what is in it, as a plain list, and
+/// to anyone else nothing. The usual page would say that nothing was found in its folders.
+pub(crate) fn commercials(page: &mut ws::Page, admin: bool, nothing: bool) {
+    page.variants.clear();
+    page.sections.clear();
+    if admin && nothing {
+        let button = |id: &str, props: Value| section(id, "Button", props, Value::Null);
+        page.sections = vec![
+            section("none-yet", "Text", json!({"text": NO_COMMERCIALS}), Value::Null),
+            ws::Section {
+                children: vec![
+                    button("scan", json!({"label": SCAN, "icon": "refresh", "op": "library.scan", "item": "$library"})),
+                    button(
+                        "folders",
+                        json!({"label": ITS_FOLDERS, "variant": "secondary", "to": "/settings/libraries"}),
+                    ),
+                ],
+                ..section("fill-it", "Stack", json!({"direction": "row", "gap": "s", "wrap": true}), Value::Null)
+            },
+        ];
+    } else if admin {
+        let source = json!({"type": "server.commercials", "library": "$library", "filterable": true});
+        let list = json!({"empty": "message", "emptyText": NO_COMMERCIAL_FOUND});
+        page.sections = vec![search_box("commercials", FIND_COMMERCIAL), section("commercials", "List", list, source)];
+    }
+}
+
+/// Says above it where they play.
+pub(crate) fn about_commercials(page: &mut ws::Page, admin: bool) {
+    let about = if admin {
+        section("in-breaks", "Text", json!({"text": IN_BREAKS}), Value::Null)
+    } else {
+        let notice = json!({"tone": "info", "title": NOTHING_TO_WATCH, "text": ONLY_IN_BREAKS});
+        section("in-breaks", "Notice", notice, Value::Null)
+    };
+    page.sections.insert(0, about);
 }
 
 /// Text as it goes into an address.

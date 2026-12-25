@@ -75,6 +75,7 @@ pub(crate) const TYPES: &[&str] = &[
     "server.musicSongs",
     "server.musicRediscover",
     "server.musicYourArtists",
+    "server.commercials",
 ];
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
@@ -346,6 +347,7 @@ impl LibrarySources {
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
+            "server.commercials" => Box::pin(self.commercials(ask, req)),
             "brands" => Box::pin(self.brands(ask, req)),
             "creators" => Box::pin(self.creators(ask, req)),
             "comments" => Box::pin(self.comments(ask, req)),
@@ -672,6 +674,37 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await
+    }
+
+    /// What a library of commercials that is kept off the menus holds, for whoever looks after the server: each with its
+    /// length, and played when it is chosen. Nobody else is told of any.
+    async fn commercials(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let library = self.library_of(ask, &req.source).await;
+        let Some((library, wms_core::LibraryKind::Commercials)) = library.filter(|_| ask.viewer.is_admin()) else {
+            return Ok(ws::SourceResult::default());
+        };
+        let all = merged(&req.source, &req.filter);
+        let query = Browse {
+            library: Some(library),
+            kinds: kinds_for(wms_core::LibraryKind::Commercials),
+            search: Some(all.text("search").to_owned()).filter(|t| !t.is_empty()),
+            off_the_menus: true,
+            sort: BrowseSort::Title,
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        let mut result = self.browsed(ask, query, &req).await?;
+        for item in &mut result.items {
+            item.kind = "video".into();
+            item.icon = "play".into();
+            item.trailing =
+                if item.runtime_sec > 0.0 { clock((item.runtime_sec * 1000.0) as i64) } else { String::new() };
+            // A look at it, from its start: it isn't something to go on with, and it has no page worth opening.
+            (item.progress, item.resume_sec) = (0.0, 0.0);
+            item.route.clear();
+        }
+        Ok(result)
     }
 
     async fn libraries(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {

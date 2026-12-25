@@ -147,6 +147,8 @@ pub struct Browse {
     pub with_poster: bool,
     /// Without this title.
     pub exclude: Option<i64>,
+    /// What is kept off the menus instead of what is on them: a library's commercials, for an administrator alone.
+    pub off_the_menus: bool,
     /// The order.
     pub sort: BrowseSort,
     /// The other way round.
@@ -312,7 +314,7 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     let mut a = Args(limit_args);
     let mut filters: Vec<String> = vec![
         "i.missing = 0".into(),
-        "i.hidden = 0".into(),
+        if b.off_the_menus && viewer.is_admin() { "i.hidden = 1" } else { "i.hidden = 0" }.into(),
         format!("({limits_sql})"),
         "i.id NOT IN (SELECT item_id FROM item_links)".into(),
     ];

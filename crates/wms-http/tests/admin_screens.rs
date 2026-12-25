@@ -181,7 +181,7 @@ async fn a_setting_is_found_by_an_everyday_word_and_only_by_whom_it_is_for() {
     assert!(none.contains("Nothing here matches that."), "{none}");
 
     server
-        .owner()
+        .sign_in("owner")
         .await
         .create_account(&NewAccount {
             name: "adult".into(),

@@ -145,7 +145,8 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
     let screen = format!("podcasts/one/{}", made.id);
     for (on, there) in [(true, 2), (false, 1)] {
         // A command is taken from a page that offered it.
-        let device = r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
+        let device =
+            r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
         let to = format!("/api/v2/screens/{}", screen.replace('/', "%2F"));
         let (code, _, page) = server.json(&to, &[("authorization", bearer.as_str())], device).await;
         assert_eq!(code, StatusCode::OK, "{page}");

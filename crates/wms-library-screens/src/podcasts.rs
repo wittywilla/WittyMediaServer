@@ -242,7 +242,8 @@ impl LibrarySources {
                     self.library.podcasts(&ask.viewer, item).await.map_err(failed)?.iter().map(followed).collect()
                 }
                 "server.podcastFind" => {
-                    let typed: String = req.source.text("search").trim().chars().take(100).collect();
+                    let all = crate::sources::merged(&req.source, &req.filter);
+                    let typed: String = all.text("search").trim().chars().take(100).collect();
                     match &self.podcasts {
                         Some(finder) if typed.chars().count() >= 2 => {
                             let known = self.library.podcasts(&ask.viewer, item).await.map_err(failed)?;

@@ -72,7 +72,7 @@ html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tab].active {
 html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tab] svg { inline-size: calc(var(--tvu) * 40); block-size: calc(var(--tvu) * 40); padding: calc(var(--tvu) * 20); }
 html.tv-mode .app[data-experience="crossbar"] .sdui-crossbar [role=tablist] { gap: calc(var(--tvu) * 48); padding-inline-start: calc(var(--tvu) * 16); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle { gap: calc(var(--tvu) * 32); padding: calc(var(--tvu) * 24); }
-html.tv-mode .app[data-experience="crossbar"] .screen-shuffle img { inline-size: calc(var(--tvu) * 150); }
+html.tv-mode .app[data-experience="crossbar"] .screen-shuffle img { inline-size: calc(var(--tvu) * 90); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle h3 { font-size: var(--tvm-title); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle p { font-size: var(--tvm-caption); }
 /* Crossbar in a light theme: the clear backdrop of a title's page is the shared light-scheme rule now (finish.css, html[data-scheme="light"]). */

@@ -89,7 +89,8 @@
 
 /* TV mode: the rows are tiles of their own, as Android TV and Apple TV draw them, sized in TV units. */
 html.tv-mode .sm-home.tv { grid-template-columns: 1fr 2fr; align-items: start; gap: calc(var(--tvu) * 64); max-width: none; }
-html.tv-mode .sm-home.tv .sm-left { min-height: calc(100vh - var(--tvu) * 200); display: flex; align-items: center; justify-content: center; }
+/* In the middle between the menu, however tall it is, and the key hints: Sign out is on the first screen. */
+html.tv-mode .sm-home.tv .sm-left { min-height: calc(100vh - var(--frame-top, 0px) - var(--tvu) * 40 - var(--tvm-clear)); display: flex; align-items: center; justify-content: center; }
 html.tv-mode .sm-home.tv .avatar-tile.big { width: calc(var(--tvu) * 200); height: calc(var(--tvu) * 200); font-size: calc(var(--tvu) * 86); }
 html.tv-mode .sm-home.tv .sm-person-name { font-size: var(--tvm-title); }
 html.tv-mode .sm-home.tv .sm-person-sub { font-size: var(--tvm-secondary); }

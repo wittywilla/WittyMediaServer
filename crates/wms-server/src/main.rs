@@ -565,6 +565,11 @@ async fn start(
             };
             app.enable_karaoke(wms_http::KaraokeSetup { tools: found, ..karaoke });
             app.karaoke_sweep().await;
+            // Songs chosen to be ready to sing to, one after another while nobody plays anything.
+            loop {
+                let more = app.karaoke_ahead_step().await;
+                tokio::time::sleep(std::time::Duration::from_secs(if more { 2 } else { 30 })).await;
+            }
         }
     });
     let hearing = tokio::spawn(tell_home(home, app.playback_events()));

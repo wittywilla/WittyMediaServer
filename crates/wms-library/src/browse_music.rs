@@ -16,6 +16,7 @@ use crate::{Error, Library, canvases, items, loudness};
 
 mod daily;
 mod front;
+pub(crate) use daily::heard;
 pub use daily::DailyMix;
 pub use front::FrontMix;
 

@@ -281,6 +281,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("read_alouds", HISTORY),
     // Mixes made from what each person played.
     ("daily_mixes", HISTORY),
+    // The songs people chose to have ready to sing to.
+    ("karaoke_ahead", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

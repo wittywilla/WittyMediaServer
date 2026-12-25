@@ -17,6 +17,8 @@ use crate::{Answer, LibrarySources, failed};
 
 /// The fewest cards a row that needs no history is shown with.
 const FEWEST: usize = 4;
+/// The most albums in the row of those to come back to.
+const MOST_BACK: usize = 24;
 
 /// The source types this answers.
 pub(crate) const TYPES: &[&str] = &[
@@ -75,6 +77,7 @@ pub(crate) const TYPES: &[&str] = &[
     "server.musicNewest",
     "server.musicSongs",
     "server.musicRediscover",
+    "server.musicMoreBy",
     "server.musicYourArtists",
     "server.commercials",
 ];
@@ -348,7 +351,7 @@ impl LibrarySources {
             }
             "server.musicMixes" | "server.musicGenreMixes" => Box::pin(self.music_mixes(ask, req, kind.clone())),
             "server.musicSongs" => Box::pin(self.music_songs(ask, req)),
-            "server.musicRediscover" => Box::pin(self.music_row(ask, req, kind.clone())),
+            "server.musicRediscover" | "server.musicMoreBy" => Box::pin(self.music_row(ask, req, kind.clone())),
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
@@ -894,7 +897,19 @@ impl LibrarySources {
             "server.musicRediscover" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
                 let now = now.map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-                self.library.music_rediscover(&ask.viewer, Some(library), now).await
+                // What they played most and then left comes first.
+                let (back, _) = self.library.music_next(&ask.viewer, Some(library), now).await.map_err(failed)?;
+                let mut ids: Vec<i64> = back.into_iter().map(|a| a.id).collect();
+                self.library.music_rediscover(&ask.viewer, Some(library), now).await.map(|more| {
+                    let more: Vec<i64> = more.into_iter().filter(|id| !ids.contains(id)).collect();
+                    ids.extend(more);
+                    ids.truncate(MOST_BACK);
+                    ids
+                })
+            }
+            "server.musicMoreBy" => {
+                let next = self.library.music_next(&ask.viewer, Some(library), 0).await;
+                next.map(|(_, more)| more.into_iter().map(|a| a.id).collect())
             }
             _ => self.library.music_your_artists(&ask.viewer, Some(library)).await,
         }
@@ -929,6 +944,38 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         }
         let no_play = self.shown(ask).no_play().await;
+        // The mixes made ahead for the day come first; pressing one plays its songs in their order.
+        let daily = match own {
+            true => self.library.daily_mixes(&ask.viewer, Some(library)).await.map_err(failed)?,
+            false => Vec::new(),
+        };
+        let daily = daily.into_iter().filter_map(|mix| {
+            let ids: Vec<String> = mix.songs.iter().map(|s| s.id.to_string()).collect();
+            let mut item = ws::Item {
+                id: format!("daily-{}", mix.number),
+                kind: "mix".into(),
+                title: format!("Daily mix {}", mix.number),
+                subtitle: mix.artists.join(", "),
+                ..ws::Item::default()
+            };
+            if let Some(picture) = mix.covers.first() {
+                let url = format!("/api/v2/pictures/{picture}-poster");
+                item.images.insert("poster".into(), url.clone());
+                item.images.insert("square".into(), url);
+            }
+            if !no_play {
+                let action = ws::Action::play(ids.first()?.clone()).with("queue", ids).with("start", 0);
+                item.action = Some(action.clone());
+                item.actions = vec![ws::ItemAction {
+                    id: "play".into(),
+                    label: "Play".into(),
+                    action: Some(action),
+                    ..ws::ItemAction::default()
+                }];
+            }
+            Some(item)
+        });
+        let daily: Vec<ws::Item> = daily.collect();
         let shown = mixes
             .into_iter()
             .map(|mix| {
@@ -956,9 +1003,8 @@ impl LibrarySources {
                     }];
                 }
                 item
-            })
-            .collect();
-        Ok(cut(shown, &req))
+            });
+        Ok(cut(daily.into_iter().chain(shown).collect(), &req))
     }
 
     /// The songs of a front page's row. Pressing one plays it; its song and album pages are among its actions, and it

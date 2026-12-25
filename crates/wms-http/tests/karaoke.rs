@@ -415,3 +415,25 @@ async fn a_midi_song_says_why_it_has_no_karaoke() {
     assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "audio/wav"));
     assert_eq!(&wav[..4], b"RIFF");
 }
+
+#[tokio::test]
+async fn songs_are_made_ready_ahead_of_time() {
+    let rig = rig(|_| None).await;
+    let (status, all) = rig.call("POST", "/me/karaoke", &rig.token, Some(json!({ "itemIds": [rig.reef] }))).await;
+    assert_eq!((status, &all["waiting"], &all["mayChoose"]), (StatusCode::OK, &json!(1), &json!(true)), "{all}");
+    // Chosen twice is chosen once.
+    let (_, all) = rig.call("POST", "/me/karaoke", &rig.token, Some(json!({ "itemIds": [rig.reef, rig.lantern] }))).await;
+    assert_eq!((&all["waiting"], all["songs"].as_array().unwrap().len()), (&json!(2), 2), "{all}");
+    assert!(rig.server.app.karaoke_ahead_step().await && rig.server.app.karaoke_ahead_step().await);
+    assert!(!rig.server.app.karaoke_ahead_step().await, "nothing is left");
+    let (_, all) = rig.get("/me/karaoke").await;
+    assert_eq!((&all["waiting"], &all["ready"]), (&json!(0), &json!(2)), "{all}");
+    let (_, state) = rig.get(&format!("/items/{}/karaoke", rig.reef)).await;
+    assert_eq!((&state["state"], &state["quality"]), (&json!("ready"), &json!("approximate")), "{state}");
+    // Another person's list is their own, and an unknown title is no song.
+    let (status, _) = rig.call("POST", "/me/karaoke", &rig.token, Some(json!({ "itemIds": ["999999"] }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = rig.call("DELETE", &format!("/me/karaoke/{}", rig.reef), &rig.token, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(rig.get("/me/karaoke").await.1["songs"].as_array().unwrap().len(), 1);
+}

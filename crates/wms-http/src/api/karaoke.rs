@@ -5,7 +5,10 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, PoisonError, RwLock},
+    sync::{
+        Arc, PoisonError, RwLock,
+        atomic::{AtomicBool, AtomicI64, Ordering},
+    },
 };
 
 use axum::response::Response;
@@ -37,6 +40,10 @@ pub(crate) struct Karaoke {
     service: kk::Karaoke,
     /// The settings as last read; the service asks for them without waiting.
     settings: Arc<RwLock<kk::Settings>>,
+    /// The song being made ahead of time; 0 when none is.
+    making: AtomicI64,
+    /// What waits has no room.
+    full: AtomicBool,
 }
 
 impl std::fmt::Debug for Karaoke {
@@ -58,7 +65,7 @@ impl Karaoke {
             settings: Arc::new(move || read.read().unwrap_or_else(PoisonError::into_inner).clone()),
             busy: setup.busy,
         });
-        Karaoke { service, settings }
+        Karaoke { service, settings, making: AtomicI64::new(0), full: AtomicBool::new(false) }
     }
 }
 
@@ -155,6 +162,93 @@ impl App {
         let read = kk::Settings::read(|key| kept.get(key).cloned());
         held.settings.write().unwrap_or_else(PoisonError::into_inner).clone_from(&read);
         Ok(read)
+    }
+
+    /// Makes the next song somebody chose to have ready, when nobody plays anything. True when there may be more to do
+    /// at once.
+    #[doc(hidden)]
+    pub async fn karaoke_ahead_step(&self) -> bool {
+        let Some(held) = self.karaoke.get() else { return false };
+        if self.core.playing_now() > 0 {
+            return false;
+        }
+        let done = async {
+            let Some((id, account)) = self.library.karaoke_next().await.map_err(|e| e.to_string())? else {
+                held.full.store(false, Ordering::Relaxed);
+                return Ok(false);
+            };
+            self.read_karaoke_settings(held).await.map_err(|e| e.to_string())?;
+            // As they are now: neither for who may no longer hear the song, nor for who may no longer ask.
+            let viewer = self.core.viewer_for(account).await.map_err(|e| e.to_string())?;
+            let song = match &viewer {
+                Some(v) if held.service.may_make(v.is_admin()) => self.song_on_disk(v, &id.to_string()).await.ok(),
+                Some(_) => return Ok(false),
+                None => None,
+            };
+            let made = match song {
+                None => kk::Made::Failed("not-a-file"),
+                Some(song) => {
+                    held.making.store(id, Ordering::Relaxed);
+                    let made = held.service.make_ahead(&song).await;
+                    held.making.store(0, Ordering::Relaxed);
+                    made.map_err(|e| e.to_string())?
+                }
+            };
+            held.full.store(made == kk::Made::Full, Ordering::Relaxed);
+            let (state, reason) = match made {
+                kk::Made::Later | kk::Made::Full => return Ok(false),
+                kk::Made::Ready => (library::Ahead::Ready, ""),
+                kk::Made::Failed(reason) => (library::Ahead::Failed, reason),
+            };
+            self.library.karaoke_note(id, state, reason).await.map_err(|e| e.to_string())?;
+            Ok::<_, String>(true)
+        };
+        done.await.unwrap_or_else(|error| {
+            tracing::warn!(cat = "extras", %error, "a song couldn't be made ready to sing to");
+            false
+        })
+    }
+
+    async fn karaoke_ahead_of(&self, viewer: &Viewer) -> Result<KaraokeAhead, Problem> {
+        let service = self.karaoke_now().await?;
+        let held = self.karaoke_held()?;
+        let chosen = self.library.karaoke_chosen(viewer).await.map_err(library_problem)?;
+        let making = held.making.load(Ordering::Relaxed);
+        let ids = chosen.iter().filter(|c| c.state == library::Ahead::Ready || c.song.id == making);
+        let paths = self.library.song_paths(ids.map(|c| c.song.id).collect()).await.map_err(library_problem)?;
+        let files: Vec<kk::Song> = paths.into_iter().map(|(id, path)| kk::Song { id, path }).collect();
+        let progress = files.iter().find(|s| s.id == making).and_then(|s| service.progress(s));
+        let there = service.have(files).await.map_err(karaoke_problem)?;
+        let mut all = KaraokeAhead {
+            songs: Vec::with_capacity(chosen.len()),
+            waiting: 0,
+            ready: 0,
+            failed: 0,
+            most: i32::try_from(library::MAX_AHEAD).unwrap_or(i32::MAX),
+            full: held.full.load(Ordering::Relaxed),
+            may_choose: service.may_make(viewer.is_admin()),
+        };
+        for c in chosen {
+            let id = c.song.id;
+            let state = match c.state {
+                library::Ahead::Waiting if id == making => "making",
+                library::Ahead::Ready if !there.contains(&id) => "cleared",
+                other => other.word(),
+            };
+            match state {
+                "waiting" | "making" => all.waiting += 1,
+                "ready" => all.ready += 1,
+                "failed" => all.failed += 1,
+                _ => {}
+            }
+            all.songs.push(KaraokeAheadSong {
+                song: super::music_browse::song(c.song),
+                state: state.into(),
+                progress: progress.filter(|_| state == "making").map(i32::from),
+                message: if state == "failed" { kk::Karaoke::why(&c.reason).into() } else { String::new() },
+            });
+        }
+        Ok(all)
     }
 
     /// Clears what was made for songs that are gone. Uploads stay, and a song whose file is only missing is still a
@@ -330,6 +424,32 @@ impl KaraokeApi for App {
         if !service.delete_upload(&song, &stem).await.map_err(karaoke_problem)? {
             return Err(Problem::not_found());
         }
+        Ok(().into())
+    }
+
+    async fn get_karaoke_ahead(&self, caller: Caller) -> Outcome<KaraokeAhead> {
+        Ok(self.karaoke_ahead_of(caller.viewer()?).await?.into())
+    }
+
+    async fn choose_karaoke_ahead(&self, caller: Caller, body: KaraokeChoice) -> Outcome<KaraokeAhead> {
+        let viewer = caller.viewer()?;
+        if !self.karaoke_now().await?.may_make(viewer.is_admin()) {
+            let words = "This server doesn't let you have karaoke versions made. Ask an administrator.";
+            return Err(Problem::new(StatusCode::FORBIDDEN, "not_allowed", "You can't have these made").detail(words));
+        }
+        let ids = body.item_ids.iter().map(|i| number(i)).collect::<Result<Vec<_>, _>>()?;
+        self.library.karaoke_choose(viewer, ids).await.map_err(library_problem)?;
+        Ok(self.karaoke_ahead_of(viewer).await?.into())
+    }
+
+    async fn clear_karaoke_ahead(&self, caller: Caller) -> Outcome<()> {
+        self.library.karaoke_unchoose(caller.viewer()?.account.id, None).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
+    async fn remove_karaoke_ahead(&self, caller: Caller, item_id: String) -> Outcome<()> {
+        let id = Some(number(&item_id)?);
+        self.library.karaoke_unchoose(caller.viewer()?.account.id, id).await.map_err(library_problem)?;
         Ok(().into())
     }
 

@@ -25,5 +25,5 @@ pub mod stems;
 
 pub use command::CommandLine;
 pub use error::{Error, Result};
-pub use service::{Ask, Config, Karaoke, Pick, SettingError, Settings, Song, State, Status, Way, check_setting};
+pub use service::{Ask, Config, Karaoke, Made, Pick, SettingError, Settings, Song, State, Status, Way, check_setting};
 pub use stems::{Source, Stem};

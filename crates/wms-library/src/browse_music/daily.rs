@@ -96,7 +96,7 @@ fn make(c: &Connection, viewer: &Viewer, library: i64) -> Result<Vec<Vec<i64>>, 
 }
 
 /// The songs of these that the viewer may hear now, in the same order.
-fn heard(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Song>, Error> {
+pub(crate) fn heard(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Song>, Error> {
     let seen = song_seen(viewer);
     let sql =
         format!("SELECT i.id FROM {} WHERE {} AND i.id IN (SELECT value FROM json_each(?))", items::FROM, seen.text);

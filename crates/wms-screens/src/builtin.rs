@@ -75,6 +75,7 @@ const YOUR_ARTISTS: &str = "Your artists";
 pub(crate) const ARTISTS: &str = "Artists";
 const MIXES: &str = "Mixes";
 const REDISCOVER: &str = "Rediscover";
+const MORE_BY: &str = "More by artists you play";
 const HOME_TAB: &str = "Home";
 /// What a song's card offers besides playing it.
 const GO_TO_SONG: &str = "Go to song";
@@ -165,6 +166,7 @@ pub(crate) const WORDS: &[&str] = &[
     ARTISTS,
     MIXES,
     REDISCOVER,
+    MORE_BY,
     HOME_TAB,
     GO_TO_SONG,
     GO_TO_ALBUM,
@@ -247,6 +249,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 ..source("musicYourArtists", YOUR_ARTISTS, "artist", "circle", &["library"])
             },
             source("musicRediscover", REDISCOVER, "album", "album", &["library"]),
+            source("musicMoreBy", MORE_BY, "album", "album", &["library"]),
             source("artistTop", TOP_SONGS, "track", "square", &["library", "artist"]),
             source(
                 "artistAlbums",
@@ -553,6 +556,23 @@ pub(crate) fn to_watch_first(page: &mut ws::Page) {
     }
 }
 
+/// Home as a child has it: a few rows of large pictures. What is read rather than looked at, such as notes and offers of
+/// something to press, isn't there; what modules offer a child stays, below what is new.
+pub(crate) fn for_a_child(page: &mut ws::Page) {
+    if page.id != "home" {
+        return;
+    }
+    const GONE: [&str; 6] = ["left-for-you", "photos-then", "foryou", "shuffle", "view", "new-music-videos"];
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.retain(|s| !GONE.contains(&s.id.as_str()) && !(s.component == "List" && !s.source.is_empty()));
+        for row in sections.iter_mut().filter(|s| s.component == "Shelf") {
+            row.props.insert("cardSize".into(), "l".into());
+            // The way to a whole library is its own large card.
+            row.props.insert("seeAll".into(), "never".into());
+        }
+    }
+}
+
 /// Home with no library: an administrator is taken to where one is added, and anyone else is told whom to ask.
 fn welcomes(page: &mut ws::Page) {
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
@@ -656,6 +676,7 @@ fn music_rows(page: &mut ws::Page) {
         row("liked", LIKED_SONGS, "square", songs("liked", "liked-songs")),
         row("your-artists", YOUR_ARTISTS, "circle", own("musicYourArtists")),
         row("rediscover", REDISCOVER, "album", own("musicRediscover")),
+        row("more-by", MORE_BY, "album", own("musicMoreBy")),
     ];
     // A library with nothing in it says so.
     says_when_empty(&mut rows[0], EMPTY_MUSIC, FILL_AND_SCAN);

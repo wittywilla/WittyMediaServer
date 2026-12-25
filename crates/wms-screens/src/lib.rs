@@ -1076,6 +1076,9 @@ impl Screens {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));
             builtin::on_tv_now(&mut page, &ui.set);
             builtin::to_watch_first(&mut page);
+            if modules::is_child(&ask.viewer) {
+                builtin::for_a_child(&mut page);
+            }
             if ask.viewer.account.role.is_adult() {
                 builtin::what_to_watch(&mut page);
             }

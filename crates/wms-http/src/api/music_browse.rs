@@ -44,7 +44,7 @@ fn known(l: library::Loudness) -> Option<MusicLoudness> {
     (!l.is_empty()).then(|| loudness(l))
 }
 
-fn song(s: library::Song) -> MusicSong {
+pub(super) fn song(s: library::Song) -> MusicSong {
     MusicSong {
         id: s.id.to_string(),
         library_id: s.library_id.to_string(),

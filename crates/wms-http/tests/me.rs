@@ -610,10 +610,7 @@ async fn a_parent_answers_with_one_press() {
     let (first, second) = (waiting(&owner).await.remove(0), waiting(&parent).await.remove(0));
     assert_eq!(answers(&first), ["yes", "no"]);
     let yes = press("yes");
-    let both = tokio::join!(
-        owner.answer_notification(&first.id, &yes),
-        parent.answer_notification(&second.id, &yes)
-    );
+    let both = tokio::join!(owner.answer_notification(&first.id, &yes), parent.answer_notification(&second.id, &yes));
     assert!(both.0.is_ok() != both.1.is_ok(), "{both:?}");
     assert_eq!(child.get_my_limits().await.unwrap().screen_time.extra_seconds, 1800);
 }

@@ -5,7 +5,7 @@ import type { RouteRule } from '../../sdui/routes'
 // The screens of the app's own that a server page or menu asks for by name (witty-screens' nativeScreens, and the
 // settings menu's), as what this app does for each; and addresses the web answers with a page of its own. Pure.
 
-export type Missing = 'download' | 'downloads' | 'nowPlaying' | 'liveTv' | 'other'
+export type Missing = 'download' | 'nowPlaying' | 'liveTv' | 'other'
 
 export type Native =
   | { do: 'go'; to: string }
@@ -17,7 +17,7 @@ const PLACES: Record<string, string> = {
   settings: '/settings', guide: '/tv/guide', profiles: '/you', pair: '/pair', signInTv: '/pair', collections: '/collections',
   remote: '/remote', signOut: '/sign-out', away: '/away', licences: '/settings/licenses', modules: '/settings/modules',
   names: '/settings/account', password: '/settings/account', twoStep: '/settings/account', devices: '/settings/account',
-  remoteControl: '/settings/remote-control',
+  remoteControl: '/settings/remote-control', downloads: '/downloads',
 }
 
 export function nativeScreen(screen: string, item?: string): Native {
@@ -29,7 +29,7 @@ export function nativeScreen(screen: string, item?: string): Native {
     case 'reader': return item ? { do: 'read', item } : { do: 'say', what: 'other' }
     case 'watchParty': return { do: 'go', to: item ? '/party?item=' + encodeURIComponent(item) : '/party' }
     case 'livePlayer': return { do: 'say', what: 'liveTv' }
-    case 'download': case 'downloads': case 'nowPlaying': return { do: 'say', what: screen }
+    case 'download': case 'nowPlaying': return { do: 'say', what: screen }
   }
   return { do: 'say', what: 'other' }
 }

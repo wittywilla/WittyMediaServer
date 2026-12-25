@@ -133,6 +133,38 @@ export function words(entries: string[] = ['src/app/main.tsx']): Plugin {
   }
 }
 
+// What the app takes to open and play what is kept on this device with no network (src/app/kept/shell.ts): the page's own
+// scripts and styles, those of what is drawn then, and each language's words. Written as kept-files.json.
+export function keptFiles(roots: string[] = ['src/app/main.tsx', 'src/app/kept/Unreachable.tsx', 'src/app/offlinePage.ts']): Plugin {
+  return {
+    name: 'kept-files',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const chunks = Object.values(bundle).flatMap((c) => (c.type === 'chunk' ? [c] : []))
+      const from = (id: string | null | undefined) => (id ? path.relative(here, id.split('?')[0]).split(path.sep).join('/') : '')
+      const seen = new Set<string>(), files = new Set<string>()
+      const add = (name: string) => {
+        const c = bundle[name]
+        if (seen.has(name) || c?.type !== 'chunk') return
+        seen.add(name)
+        files.add('/' + name)
+        for (const css of (c as { viteMetadata?: { importedCss: Set<string> } }).viteMetadata?.importedCss ?? []) files.add('/' + css)
+        c.imports.forEach(add)
+      }
+      const at = (root: string) => chunks.filter((c) => c.isEntry ? root === 'src/app/main.tsx' : from(c.facadeModuleId) === root)
+      if (!at('src/app/kept/Unreachable.tsx').length) return
+      for (const root of roots) at(root).forEach((c) => add(c.fileName))
+      for (const c of chunks) if (from(c.facadeModuleId) === 'src/i18n/server-plurals.json') add(c.fileName)
+      // TV mode's styles are fetched by their address.
+      for (const a of Object.values(bundle)) if (a.type === 'asset' && a.names.includes('tv-mode.css')) files.add('/' + a.fileName)
+      const words: Record<string, string> = {}
+      for (const c of chunks) { const m = /^src\/i18n\/locales\/([^/]+)\/server\.json$/.exec(from(c.facadeModuleId)); if (m) words[m[1]] = '/' + c.fileName }
+      this.emitFile({ type: 'asset', fileName: 'kept-files.json', source: JSON.stringify({ files: [...files], words }) })
+    },
+  }
+}
+
 // Help carries the changelog's newest releases only: the whole history is too big to send (bundle-budget.json).
 export function changelog(): Plugin {
   return {
@@ -153,7 +185,7 @@ export default defineConfig(({ command }) => ({
   // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
   // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
   // element. A change to main.tsx loads the page again. The build has no refresh.
-  plugins: [pinned(), words(), changelog(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
+  plugins: [pinned(), words(), changelog(), keptFiles(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
   build: {
     outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     // React and the router are files of their own: no one script is too big (bundle-budget.json), and they stay in the

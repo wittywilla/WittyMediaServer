@@ -12,6 +12,7 @@ import { Reporting } from './report/Reporting'
 import { ToastHost } from '../ui/Toast'
 import { Failed } from './api/http'
 import Frame from './Frame'
+import { keptHere } from './kept/flag'
 import { setupLeft } from './setup/left'
 import { SessionProvider, useSession } from './session'
 import SignIn from './SignIn'
@@ -32,19 +33,29 @@ const PublicHelp = lazy(() => import('./help/Help').then((m) => ({ default: m.Pu
 // What a share link opens, for whoever has it.
 const SharedPage = lazy(() => import('./share/SharedPage'))
 
+// With titles kept on this device: what there is to watch while the server can't be reached.
+const Unreachable = lazy(() => import('./kept/Unreachable'))
+const SLOW_MS = 6000
+
 // The first thing a visit sees: the server isn't known yet, or can't be reached.
 function Waiting({ failed, retry }: { failed: unknown; retry: () => void }) {
+  // A network that answers nothing, as on a train, says no more than none.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const timer = window.setTimeout(() => setSlow(true), SLOW_MS); return () => window.clearTimeout(timer) }, [])
+  // A gateway in front of a server that is off answers in its place (502 to 504).
+  const kept = (failed ? failed instanceof Failed && (failed.code === 'unreachable' || (failed.status >= 502 && failed.status <= 504)) : slow) && keptHere()
   useTitle(failed ? t('Can’t reach your server.') : t('Loading'))
   useHeadingFocus(failed ? 'failed' : 'waiting', !!failed)
   // The network coming back is worth a try at once, without waiting to be asked.
   // It is also asked again every five seconds: a server that is starting again comes back by itself. Quietly, so what is
   // on the page stays until there is an answer.
   useEffect(() => {
-    if (!failed) return
+    if (!failed || kept) return
     const timer = window.setTimeout(retry, 5000)
     window.addEventListener('online', retry)
     return () => { window.clearTimeout(timer); window.removeEventListener('online', retry) }
-  }, [failed, retry])
+  }, [failed, kept, retry])
+  if (kept) return <Suspense fallback={null}><Unreachable retry={retry} /></Suspense>
   if (!failed) return <StandaloneCard><h1 className="sr-only">{t('Loading')}</h1><Spinner /></StandaloneCard>
   const unreachable = failed instanceof Failed && failed.code === 'unreachable'
   return (

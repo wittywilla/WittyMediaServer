@@ -1139,7 +1139,8 @@ impl Session {
         } else {
             tracing::info!(target: "transcode", session = %id, segment = from, encoder = %cmd.encoder, height = self.spec.max_height.unwrap_or(0), gpu_pipeline = hw.on_gpu(), gpu_tone_map = hw.placebo, level = ?hw.level, "transcode started");
         }
-        let cmdline = redact_args(&cmd.args);
+        // The folder is named by the stream's id, which for a playback is its address: it is not written out.
+        let cmdline = hide_stream_name(redact_args(&cmd.args), &self.dir);
         tracing::debug!(target: "transcode", session = %id, args = %cmdline, "ffmpeg command");
         let job = Job::new(from, hw, cmd.encoder.clone());
         let child = Child::spawn(&mgr.cfg.ffmpeg, &cmd.args, true, Stdio::null(), Stdio::piped()).map_err(|e| {
@@ -1415,6 +1416,14 @@ impl ChipWait {
 
 /// Owns one run of FFmpeg: reads what it says, looks at the segments it makes, rests it when it is far enough ahead, and
 /// sees it out. Ends with the process; while nothing runs, nothing runs here.
+/// The text with the stream folder's own name taken out; where the folder lies stays readable.
+fn hide_stream_name(text: String, dir: &std::path::Path) -> String {
+    match dir.file_name() {
+        Some(name) => text.replace(&*name.to_string_lossy(), "(stream)"),
+        None => text,
+    }
+}
+
 async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: Child, cmdline: String, from: u32) {
     let started = Instant::now();
     let err_task = child.inner_mut().stderr.take().map(|mut r| {
@@ -1521,7 +1530,7 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
         });
     }
     let stopped = stuck || job.stopped.load(Ordering::Relaxed);
-    let said = job.said(1500);
+    let said = hide_stream_name(job.said(1500), &s.dir);
     let reason =
         status.as_ref().map_or_else(|| "could not be waited for".to_string(), wms_media::proc::describe_status);
     let id = s.log_session();

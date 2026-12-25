@@ -1044,6 +1044,7 @@ async fn library_pages_are_made_for_their_kind() {
             "views Tabs \"\"",
             "home Tab \"\"",
             "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
+            "continue Shelf \"Continue listening\" square: Chapter one",
             "newest Shelf \"New in your library\" album: Quiet Rooms",
             "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",

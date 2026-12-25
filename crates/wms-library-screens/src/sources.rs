@@ -72,6 +72,7 @@ pub(crate) const TYPES: &[&str] = &[
     "statistics",
     "server.musicPlaylists",
     "server.musicBuiltInLists",
+    "server.newPlaylistName",
     "server.musicVideos",
     "server.musicQuick",
     "server.musicMixes",
@@ -343,7 +344,7 @@ impl LibrarySources {
             "similar" => Box::pin(self.similar(ask, req)),
             "versions" => Box::pin(self.versions(ask, req)),
             "listsFor" => Box::pin(self.lists_for(ask, req)),
-            "newList" => Box::pin(async {
+            "newList" | "server.newPlaylistName" => Box::pin(async {
                 Ok(cut(vec![field_row()], &ws::SourceRequest { limit: 1, ..ws::SourceRequest::default() }))
             }),
             "year" => Box::pin(self.year(ask, req)),

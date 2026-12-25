@@ -246,7 +246,8 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("photoPeople", "People named in photos", "view", "circle", &["library"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicBuiltInLists", BUILT_IN_LISTS, "collection", "tile", &["library"]),
-            source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
+            source("newPlaylistName", NEW_PLAYLIST, "view", "tile", &[]),
+            source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["library", "filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
             source("musicMixes", MADE_FOR_YOU, "track", "square", &["library"]),
             source("musicGenreMixes", MIXES, "track", "square", &["library"]),
@@ -725,7 +726,7 @@ fn music_rows(page: &mut ws::Page) {
         row("made-for-you", MADE_FOR_YOU, "square", own("musicMixes")),
         row("mixes", MIXES, "square", own("musicGenreMixes")),
         row("newest", NEW_MUSIC, "album", newest),
-        row("new-music-videos", NEWEST_VIDEOS, "landscape", videos),
+        row("latest-videos", NEWEST_VIDEOS, "landscape", videos),
         row("most-played", MOST_PLAYED, "square", songs("played", "most-played-songs")),
         row("played-lately", PLAYED_LATELY, "square", songs("recent", "played-lately-songs")),
         row("liked", LIKED_SONGS, "square", songs("liked", "liked-songs")),
@@ -885,7 +886,7 @@ fn playlist_tools(page: &mut ws::Page) {
     let makers = serde_json::from_value(json!({"not": {"profileKind": ["kids", "guest"]}})).ok();
     let props = json!({"op": "collection.create", "submitLabel": MAKE_PLAYLIST, "title": NEW_PLAYLIST});
     let mut form = section("new-playlist", "Form", props, Value::Null);
-    form.children = vec![section("new-playlist-name", "List", json!({}), json!({"type": "newList"}))];
+    form.children = vec![section("new-playlist-name", "List", json!({}), json!({"type": format!("{}.newPlaylistName", crate::SERVER)}))];
     let props = json!({"label": MAKE_SMART_PLAYLIST, "icon": "filter", "variant": "secondary", "to": "/smart-list"});
     let smart = section("new-smart-playlist", "Button", props, Value::Null);
     for mut made in [form, smart] {

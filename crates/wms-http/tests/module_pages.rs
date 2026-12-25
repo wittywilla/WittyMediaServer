@@ -150,7 +150,18 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
     };
     let list =
         |id: &str, source: Value| json!({"id": id, "component": "List", "props": {"title": id}, "source": source});
-    let screens = json!({"sdui": witty_screens::VERSION, "module": "echo",
+    let look = |id: &str, background: Value| {
+        json!({"id": id, "label": id, "scheme": "dark", "background": background,
+            "seeds": {"bg": "#0b1024", "bg2": "#141b38", "bg3": "#1d274d", "bg4": "#2a3767", "fg": "#f2f5ff",
+                "fg2": "#c6cff0", "fg3": "#a9b4de", "accent": "#5ce0b8", "danger": "#ff9aa4", "ok": "#5ce0b8", "warn": "#ffc861"}})
+    };
+    let world = json!({"id": "hall", "title": "The hall", "icon": "tv", "home": "/page/echo-hall", "themeSetting": "theme",
+        "menu": [{"id": "hall", "label": "Hall", "icon": "home", "route": "/page/echo-hall"},
+            {"id": "loud", "label": "Loud hall", "icon": "tv", "route": "/page/echo-loud", "parental": "loud"},
+            {"id": "unknown", "label": "Nobody's", "icon": "tv", "route": "/page/echo-loud", "parental": "undeclared"}],
+        "themes": [look("light", json!({"kind": "plain"})),
+            look("dark", json!({"kind": "picture", "picture": "art/night sky.webp"}))]});
+    let screens = json!({"sdui": witty_screens::VERSION, "module": "echo", "worlds": [world],
         "sources": [{"type": "echo.rows", "label": "Rows", "topShelf": true, "yields": [rows], "cardStyle": "tile", "paged": true},
             {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.broken", "label": "Broken", "yields": ["view"], "cardStyle": "tile"},
@@ -179,6 +190,8 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
                 list("broken", json!({"type": "echo.broken"})), list("mixed", json!({"type": "echo.mixed"}))]},
             {"id": "echo-games", "kind": "custom", "title": "Games", "sections": [
                 list("games", json!({"type": "echo.mixed"}))]},
+            {"id": "echo-hall", "kind": "custom", "title": "Hall", "world": "hall", "sections": []},
+            {"id": "echo-loud", "kind": "custom", "title": "Loud hall", "world": "hall", "sections": []},
             {"id": "echo-admin", "kind": "custom", "title": "Echo admin", "when": {"admin": true}, "sections": []},
             {"id": "echo-setup", "kind": "custom", "title": "Set up", "sections": [
                 button("finish", "setup.done", json!({"module": "echo", "step": "first"}))]}],
@@ -195,6 +208,8 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
     let files = BTreeMap::from([
         ("api.json".to_owned(), api.to_string().into_bytes()),
+        ("art/night sky.webp".to_owned(), b"a night sky".to_vec()),
+        ("art/unnamed.webp".to_owned(), b"a picture no world names".to_vec()),
         (program, b"started from the test's own program".to_vec()),
         ("screens.json".to_owned(), screens.to_string().replace("echo", id).into_bytes()),
         ("settings.json".to_owned(), settings.to_string().into_bytes()),
@@ -312,6 +327,59 @@ async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
     let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
     assert!(!menu.to_string().contains("Echoes"), "{menu}");
     assert_eq!(sam.press("echo", "echo:add", json!({})).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_world_has_the_look_a_person_chose_and_a_way_back() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    let (status, page) = sam.page("echo-hall").await;
+    assert_eq!((status, &page["page"]["frame"]), (200, &json!("world")), "{page}");
+    let world = &page["layout"]["shell"]["world"];
+    assert!(world["back"]["label"].is_string(), "{world}");
+    let entries = |page: &Value| -> Vec<String> {
+        let menu = page["layout"]["shell"]["world"]["menu"].as_array().cloned().unwrap_or_default();
+        menu.iter().filter_map(|e| e["id"].as_str().map(str::to_owned)).collect()
+    };
+    assert_eq!(entries(&page), ["hall", "loud"]);
+    assert_eq!(page["theme"]["world"]["id"], "light");
+
+    // Their own choice, and the picture behind it.
+    sam.page("echo").await;
+    assert_eq!(
+        sam.press(
+            "echo",
+            "settings.save",
+            json!({"module": "echo", "page": "main", "scope": "profile",
+        "values": {"theme": "dark"}})
+        )
+        .await
+        .0,
+        200
+    );
+    let (_, page) = sam.page("echo-hall").await;
+    let look = &page["theme"]["world"];
+    assert_eq!(look["id"], "dark", "{look}");
+    let url = look["background"]["url"].as_str().unwrap().to_owned();
+    let get = async |path: &str| server.raw("GET", path, sam.auth.strip_prefix("Bearer "), None).await;
+    let (status, headers, body) = get(&url).await;
+    assert_eq!((status.as_u16(), body.as_str()), (200, "a night sky"), "{url}");
+    assert_eq!(headers["content-type"], "image/webp");
+    // No other file of the package.
+    for file in ["art%2Funnamed.webp", "screens.json", "..%2F1.0.0%2Fart%2Fnight%20sky.webp"] {
+        let path = format!("/api/v2/store/installed/echo/world-picture?file={file}");
+        assert_eq!(get(&path).await.0.as_u16(), 404, "{file}");
+    }
+
+    // A place in it that is off for someone isn't in their menu, and without the module there is nothing.
+    let owner = server.sign_in("owner").await;
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let id = accounts.iter().find(|a| a.name == "sam").unwrap().id.clone();
+    let off = vec![ModuleSwitchChoice { id: "echo.loud".into(), off: true }];
+    owner.set_module_switches(&id, &ModuleSwitchesChange { switches: off }).await.unwrap();
+    assert_eq!(entries(&sam.page("echo-hall").await.1), ["hall"]);
+    server.modules.set("echo", false, vec![], &by()).await.unwrap();
+    assert_eq!(get(&url).await.0.as_u16(), 404);
 }
 
 #[tokio::test(flavor = "multi_thread")]

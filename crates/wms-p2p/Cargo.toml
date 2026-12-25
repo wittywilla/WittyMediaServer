@@ -26,6 +26,9 @@ tracing.workspace = true
 wms-db.workspace = true
 # What is in a relay code, without the relay.
 wittyrelay-code.workspace = true
+# .wittyrelay files, and how hard a person's own password for one is to guess.
+wittyrelay-file.workspace = true
+zxcvbn.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

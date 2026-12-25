@@ -5862,6 +5862,110 @@ export interface P2pInvite {
   idEnding: string
 }
 
+/** link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it. */
+export type P2pWay = 'link' | 'code' | 'file' | 'tv' | (string & {})
+
+/** used means that nobody else gets in with it. */
+export type P2pInvitationState = 'open' | 'used' | 'expired' | (string & {})
+
+export interface P2pInvitation {
+  id: string
+  way: P2pWay
+  /** What its maker called it; may be empty. */
+  name: string
+  /** The name of the profile a device is signed in as. */
+  user: string
+  /** The name of whoever made it. */
+  by: string
+  madeAt: string
+  until: string
+  /** How many devices it lets in. */
+  uses: number
+  used: number
+  /** Each device waits for a yes. */
+  asks: boolean
+  state: P2pInvitationState
+  /** How many more devices showed it after it was used up. Above 0, somebody else has it too: say so, and offer to take back all of it. */
+  others: number
+  devices: P2pInvitationDevice[]
+  /** More than one on an invitation for one means that two devices have it: say so. */
+  waiting: P2pInvitationDevice[]
+}
+
+export interface P2pInvitationDevice {
+  id: string
+  /** What the device calls itself. */
+  name: string
+  platform: string
+  at: string
+}
+
+export interface P2pInvitationList {
+  invitations: P2pInvitation[]
+}
+
+export interface P2pInvitationAnswer {
+  device: string
+  /** The six digits that the device shows. Left out, the device is turned away. */
+  number?: string
+}
+
+/** made is six words the server makes, own is the password sent along, none is no password. */
+export type P2pFileLock = 'made' | 'own' | 'none' | (string & {})
+
+export interface P2pInvitationFileNew {
+  /** The profile a device will sign in as. Left out for your own. */
+  userId?: string
+  /** Your password again, when the device will sign in as an administrator. */
+  password?: string
+  twoFactorCode?: string
+  /** Who or what it is for, as you will find it in the list. */
+  name?: string
+  /** How long it works. 24 when left out. */
+  hours?: number
+  /** How many devices it lets in. 1 when left out. */
+  uses?: number
+  /** Ask before each device is let in. On when left out. */
+  asks?: boolean
+  lock?: P2pFileLock
+  /** For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it. */
+  tv?: boolean
+  /** For lock own. At least 12 characters, and hard to guess. */
+  filePassword?: string
+}
+
+export interface P2pInvitationFile {
+  id: string
+  fileName: string
+  /** The file, base64. */
+  file: string
+  /** The words that were made for it. Shown once. */
+  filePassword?: string
+  until: string
+}
+
+export interface P2pRelayFile {
+  fileName: string
+  /** The file, base64. */
+  file: string
+  /** The words that were made for it. Shown once. */
+  filePassword: string
+}
+
+export interface P2pRelayFileOpen {
+  /** The file, base64. */
+  file: string
+  filePassword?: string
+}
+
+export interface P2pRelayFileContents {
+  code: string
+  /** The name of the server it is from. */
+  server: string
+  /** Who made it; may be empty. */
+  from: string
+}
+
 export interface P2pJoinRequest {
   /** What the device shows: eight letters and digits, in either case, with or without the dash. */
   code: string
@@ -5973,6 +6077,10 @@ export interface P2pSettings {
   devicesOnly: boolean
   /** The most sent through a relay, in kilobits a second. 0 for no limit. */
   relayKbps: number
+  /** People may make .wittyrelay files. */
+  inviteFiles: boolean
+  /** Every device that comes with a file waits for an administrator. */
+  inviteAsks: boolean
   /** This server is a relay for whoever has one of its relay codes. */
   relayOn: boolean
   staticRelays: string[]
@@ -5990,6 +6098,8 @@ export interface P2pSettingsChange {
   devicesOnly?: boolean
   /** 0, or 250 to 1000000. */
   relayKbps?: number
+  inviteFiles?: boolean
+  inviteAsks?: boolean
   relayOn?: boolean
   /** Each ends in /p2p/ and the relay's ID. */
   staticRelays?: string[]
@@ -9823,6 +9933,22 @@ export const LIMITS = {
     password: { maxLength: 256 },
     twoFactorCode: { maxLength: 32 },
   },
+  P2pInvitationAnswer: {
+    device: { maxLength: 100 },
+    number: { maxLength: 12 },
+  },
+  P2pInvitationFileNew: {
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+    name: { maxLength: 80 },
+    hours: { minimum: 1, maximum: 720 },
+    uses: { minimum: 1, maximum: 20 },
+    filePassword: { maxLength: 256 },
+  },
+  P2pRelayFileOpen: {
+    file: { maxLength: 180000 },
+    filePassword: { maxLength: 256 },
+  },
   P2pJoinRequest: {
     code: { maxLength: 40 },
     password: { maxLength: 256 },
@@ -11105,6 +11231,18 @@ export interface ListP2pDevicesQuery {
   all?: boolean
 }
 
+/** What `removeP2pDevice` can be asked. */
+export interface RemoveP2pDeviceQuery {
+  /** Also remove every device it let in, and end every invitation made on it: for one that was taken over. */
+  added?: boolean
+}
+
+/** What `endP2pInvitation` can be asked. */
+export interface EndP2pInvitationQuery {
+  /** Also remove the devices it let in. They are cut off at once, also while something plays. */
+  devices?: boolean
+}
+
 /** What `listP2pAttempts` can be asked. */
 export interface ListP2pAttemptsQuery {
   /** Only this device's tries. */
@@ -11346,6 +11484,11 @@ export interface GetStorePictureQuery {
 export interface RemoveModuleQuery {
   /** Whether its data stays, for when it comes back. It does unless this says not. */
   keepData?: boolean
+}
+
+/** What `getModuleWorldPicture` can be asked. */
+export interface GetModuleWorldPictureQuery {
+  file: string
 }
 
 /** What `listModuleEvents` can be asked. */
@@ -13053,10 +13196,25 @@ export const listP2pDevices = (http: Http, query?: ListP2pDevicesQuery, options?
 export const addP2pDevice = (http: Http, body: P2pDeviceNew, options?: Options): Promise<P2pDevice> => http.json('POST', '/p2p/devices', body, options)
 
 /** Take a device off the list. Its connections close at once. */
-export const removeP2pDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}`, undefined, options)
+export const removeP2pDevice = (http: Http, deviceId: string, query?: RemoveP2pDeviceQuery, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}${search(query)}`, undefined, options)
 
 /** Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in. */
 export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Options): Promise<P2pInvite> => http.json('POST', '/p2p/invite', body, options)
+
+/** Every way in that was made and is still kept, whatever its kind, with who used it and who waits for a yes. */
+export const listP2pInvitations = (http: Http, options?: Options): Promise<P2pInvitationList> => http.json('GET', '/p2p/invitations', undefined, options)
+
+/** Take back every invitation that is still open. Devices that are in stay in. */
+export const endP2pInvitations = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/p2p/invitations', undefined, options)
+
+/** Make a .wittyrelay file, an invitation that can be sent or put on a USB stick. */
+export const createP2pInvitationFile = (http: Http, body: P2pInvitationFileNew, options?: Options): Promise<P2pInvitationFile> => http.json('POST', '/p2p/invitations/file', body, options)
+
+/** Take an invitation back. Nobody gets in with it from now on. */
+export const endP2pInvitation = (http: Http, invitationId: string, query?: EndP2pInvitationQuery, options?: Options): Promise<void> => http.none('DELETE', `/p2p/invitations/${segment(invitationId)}${search(query)}`, undefined, options)
+
+/** Let in a device that waits, with the number it shows, or turn it away. */
+export const answerP2pInvitation = (http: Http, invitationId: string, body: P2pInvitationAnswer, options?: Options): Promise<void> => http.none('POST', `/p2p/invitations/${segment(invitationId)}/answer`, body, options)
 
 /** Type in the code a device away from home is showing, to sign that device in. */
 export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
@@ -13102,6 +13260,12 @@ export const getP2pRelayCode = (http: Http, codeId: string, options?: Options): 
 
 /** Take a relay code back. The servers that came in with it are cut off now. */
 export const takeBackP2pRelayCode = (http: Http, codeId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relay/codes/${segment(codeId)}`, undefined, options)
+
+/** The relay code as a .wittyrelay file, locked with words the server makes. */
+export const createP2pRelayCodeFile = (http: Http, codeId: string, options?: Options): Promise<P2pRelayFile> => http.json('POST', `/p2p/relay/codes/${segment(codeId)}/file`, undefined, options)
+
+/** Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes. */
+export const openP2pRelayFile = (http: Http, body: P2pRelayFileOpen, options?: Options): Promise<P2pRelayFileContents> => http.json('POST', '/p2p/relays/file', body, options)
 
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */
 export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
@@ -13792,6 +13956,16 @@ export const getModuleIconPath = (moduleId: string): string => `/store/installed
 
 /** A module's icon. */
 export const getModuleIcon = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', getModuleIconPath(moduleId), undefined, options)
+
+/**
+ * A picture behind the pages of a world of a module's.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModuleWorldPicturePath = (moduleId: string, query: GetModuleWorldPictureQuery): string => `/store/installed/${segment(moduleId)}/world-picture${search(query)}`
+
+/** A picture behind the pages of a world of a module's. */
+export const getModuleWorldPicture = (http: Http, moduleId: string, query: GetModuleWorldPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getModuleWorldPicturePath(moduleId, query), undefined, options)
 
 /** The licences of a module, and of what it is made of. */
 export const getModuleNotices = (http: Http, moduleId: string, options?: Options): Promise<ModuleNotices> => http.json('GET', `/store/installed/${segment(moduleId)}/notices`, undefined, options)

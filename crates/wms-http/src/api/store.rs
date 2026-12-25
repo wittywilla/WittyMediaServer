@@ -238,6 +238,26 @@ impl StoreApi for App {
         Ok(answer.into())
     }
 
+    async fn get_module_world_picture(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: GetModuleWorldPictureQuery,
+    ) -> Outcome<Response> {
+        // Only what a world names, and only for a person the module is on for.
+        let named = self.screens.names_world_picture(caller.viewer()?, &module_id, &query.file).await;
+        if !named.map_err(super::screens::screen_problem)? {
+            return Err(Problem::not_found());
+        }
+        let found = self.running_modules()?.picture(&module_id, &query.file).await.map_err(trouble)?;
+        let (kind, bytes) = found.ok_or_else(Problem::not_found)?;
+        let mut answer = super::screens::kept_picture(&caller, kind, bytes);
+        let headers = answer.headers_mut();
+        headers.insert(header::CONTENT_SECURITY_POLICY, PICTURE_RULES);
+        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        Ok(answer.into())
+    }
+
     async fn get_module_notices(&self, _: Caller, module_id: String) -> Outcome<ModuleNotices> {
         let text = self.running_modules()?.notices(&module_id).await.map_err(trouble)?;
         Ok(ModuleNotices { text: text.unwrap_or_default() }.into())

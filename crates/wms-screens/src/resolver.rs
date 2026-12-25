@@ -3,9 +3,11 @@
 
 //! Answers a page's data sources while it renders, on its blocking thread.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use serde_json::Value;
 use tokio::runtime::Handle;
 use witty_screens as ws;
 use wms_core::{Library, Viewer};
@@ -59,6 +61,8 @@ pub(crate) struct Bridge<'a> {
     /// What modules add to titles' pages.
     pub offers: &'a [ItemOffer],
     pub libraries: &'a [Library],
+    /// What this person set in modules, read once for a page.
+    pub own: RefCell<HashMap<String, BTreeMap<String, Value>>>,
 }
 
 impl Bridge<'_> {
@@ -146,6 +150,23 @@ impl ws::Resolver for Bridge<'_> {
         let mut facets = self.handle.block_on(titles.facets(self.ask, library.to_owned(), fields.to_vec()))?;
         facets.iter_mut().for_each(|f| facet_texts(f, &mut |s| self.words.put(s)));
         Ok(facets)
+    }
+
+    fn setting(&self, module: &str, key: &str) -> Option<Value> {
+        let settings = self.settings?;
+        let mut own = self.own.borrow_mut();
+        let values = own.entry(module.to_owned()).or_insert_with(|| {
+            let sheet = self.handle.block_on(settings.sheet(self.ask, module, true));
+            // The world then has its first theme, and the page is shown.
+            let sheet = sheet.inspect_err(|error| tracing::warn!(module, %error, "a person's settings can't be read"));
+            sheet.map(|s| s.values).unwrap_or_default()
+        });
+        values.get(key).cloned()
+    }
+
+    fn world_picture(&self, module: &str, file: &str) -> String {
+        let file = percent_encoding::utf8_percent_encode(file, percent_encoding::NON_ALPHANUMERIC);
+        format!("/api/v2/store/installed/{module}/world-picture?file={file}")
     }
 }
 

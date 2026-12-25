@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Invites: a link, and so a QR code, that puts one device on the list. It works once, for fifteen minutes, and only
-//! while whoever made it stays signed in. Only the ID derived from its secret is kept, never the secret.
+//! What an invitation holds: its secret, the ID it is kept by, and the link with it.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 
 use crate::codes::hex;
 
-/// How long an invite lasts, in seconds.
+/// How long a link or a code works, in seconds.
 pub const TTL: i64 = 15 * 60;
-/// How many invites may be open at once.
+/// How many one account may have open at once.
 pub const MAX_OPEN: usize = 16;
 /// How many addresses a link holds: more would not fit a QR code a phone can read.
 pub const MAX_LINK_ADDRS: usize = 6;

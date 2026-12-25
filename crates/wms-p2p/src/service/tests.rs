@@ -7,8 +7,12 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 use super::*;
 use crate::{
-    control::{Addrs, Connected, Failure, Ready, RelayJoined, RelaySettings, TestStep, Tested},
+    control::{
+        Addrs, Connected, EnrolAnswer, EnrolEvent, Failure, Ready, RelayJoined, RelaySettings, TestStep, Tested,
+    },
     helper::FakeHelper,
+    invitations::{FileWish, Lock, MadeFile, Maker, News, What},
+    invites,
 };
 
 struct Rig {
@@ -53,6 +57,10 @@ async fn turn_on(rig: &Rig) {
     let done = rig.service.change_settings(change(), "Home").await.unwrap();
     assert_eq!(done.error, None);
     assert!(rig.service.running());
+}
+
+fn maker(by: i64, session: i64, account: i64) -> Maker {
+    Maker { by, session, device: String::new(), account }
 }
 
 fn a_device() -> String {
@@ -189,7 +197,7 @@ async fn an_open_invite_outlives_a_restart() {
     let rig = rig().await;
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     turn_on(&rig).await;
-    let invite = rig.service.make_invite(ann, session, ann).await.unwrap();
+    let invite = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
     let Rig { service, db, _dir, .. } = rig;
     drop(service);
 
@@ -280,7 +288,7 @@ async fn only_listed_devices_get_in() {
     let rig = rig().await;
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     let (listed, stranger) = (a_device(), a_device());
-    rig.service.add_device(ann, &listed, "TV", "desktop").await.unwrap();
+    rig.service.add_device(ann, &listed, "TV", "desktop", "").await.unwrap();
     assert_eq!(rig.service.admit(&listed), Admit::Off, "nothing comes this way while it's off");
     turn_on(&rig).await;
     assert_eq!(rig.service.admit(&listed), Admit::Listed);
@@ -303,23 +311,27 @@ async fn the_device_list_has_rules() {
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     let (bob, _) = account(&rig.db, "bob", "adult").await;
     let id = a_device();
-    let added = rig.service.add_device(ann, &id, "  Living room\u{202e} ", "apple").await.unwrap();
+    let added = rig.service.add_device(ann, &id, "  Living room\u{202e} ", "apple", "").await.unwrap();
     assert_eq!(
         (added.name.as_str(), added.platform.as_str(), added.how.as_str()),
         ("Living room", "apple", "signed-in")
     );
     // A key already listed stays with the account that has it, and naming it again renames it.
-    assert!(matches!(rig.service.add_device(bob, &id, "Mine now", "x").await, Err(Error::Conflict(_))));
-    assert_eq!(rig.service.add_device(ann, &id, "Den", "apple").await.unwrap().name, "Den");
+    assert!(matches!(rig.service.add_device(bob, &id, "Mine now", "x", "").await, Err(Error::Conflict(_))));
+    assert_eq!(rig.service.add_device(ann, &id, "Den", "apple", "").await.unwrap().name, "Den");
     assert_eq!(rig.service.devices(ann, false).len(), 1);
     // Not a key, or the server's own.
     assert!(
-        matches!(rig.service.add_device(ann, "nonsense", "x", "x").await, Err(Error::Invalid { field, .. }) if field == "/id")
+        matches!(rig.service.add_device(ann, "nonsense", "x", "x", "").await, Err(Error::Invalid { field, .. }) if field == "/id")
     );
     turn_on(&rig).await;
     let own = rig.service.server_id().await.unwrap().unwrap();
-    assert!(matches!(rig.service.add_device(ann, &own, "x", "x").await, Err(Error::Invalid { .. })));
-    assert_eq!(rig.service.add_device(ann, &a_device(), "", "").await.unwrap().name, "A device", "a name is made up");
+    assert!(matches!(rig.service.add_device(ann, &own, "x", "x", "").await, Err(Error::Invalid { .. })));
+    assert_eq!(
+        rig.service.add_device(ann, &a_device(), "", "", "").await.unwrap().name,
+        "A device",
+        "a name is made up"
+    );
     // Each sees their own, and the owner sees all.
     assert_eq!((rig.service.devices(bob, false).len(), rig.service.devices(ann, false).len()), (0, 2));
     let all = rig.service.devices(bob, true);
@@ -327,9 +339,9 @@ async fn the_device_list_has_rules() {
     // The helper is told about every change.
     assert_eq!(rig.helper.last_settings().unwrap().devices.len(), 2);
     // Someone else's device looks like none, and the owner may remove any.
-    assert!(matches!(rig.service.remove_device(&id, bob, false).await, Err(Error::NotFound)));
-    assert!(matches!(rig.service.remove_device("nobody", ann, true).await, Err(Error::NotFound)));
-    rig.service.remove_device(&id, bob, true).await.unwrap();
+    assert!(matches!(rig.service.remove_device(&id, bob, false, false).await, Err(Error::NotFound)));
+    assert!(matches!(rig.service.remove_device("nobody", ann, true, false).await, Err(Error::NotFound)));
+    rig.service.remove_device(&id, bob, true, false).await.unwrap();
     assert_eq!(rig.helper.last_settings().unwrap().devices.len(), 1);
     assert_eq!(rig.service.admit(&id), Admit::NotListed);
 }
@@ -339,11 +351,11 @@ async fn a_device_list_has_room_for_so_many() {
     let rig = rig().await;
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     for _ in 0..DEVICES_EACH {
-        rig.service.add_device(ann, &a_device(), "x", "x").await.unwrap();
+        rig.service.add_device(ann, &a_device(), "x", "x", "").await.unwrap();
     }
-    assert!(matches!(rig.service.add_device(ann, &a_device(), "x", "x").await, Err(Error::Conflict(_))));
+    assert!(matches!(rig.service.add_device(ann, &a_device(), "x", "x", "").await, Err(Error::Conflict(_))));
     let (bob, _) = account(&rig.db, "bob", "adult").await;
-    rig.service.add_device(bob, &a_device(), "x", "x").await.unwrap();
+    rig.service.add_device(bob, &a_device(), "x", "x", "").await.unwrap();
 }
 
 #[tokio::test]
@@ -352,7 +364,7 @@ async fn deleting_an_account_takes_its_devices_off_the_list() {
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     let (bob, _) = account(&rig.db, "bob", "adult").await;
     let id = a_device();
-    rig.service.add_device(bob, &id, "x", "x").await.unwrap();
+    rig.service.add_device(bob, &id, "x", "x", "").await.unwrap();
     turn_on(&rig).await;
     rig.db
         .write(move |tx| {
@@ -372,15 +384,15 @@ async fn deleting_an_account_takes_its_devices_off_the_list() {
 async fn an_invite_puts_one_device_on_the_list_once() {
     let rig = rig().await;
     let (ann, session) = account(&rig.db, "ann", "admin").await;
-    assert!(matches!(rig.service.make_invite(ann, session, ann).await, Err(Error::Off)), "needs it on");
+    assert!(matches!(rig.service.make_invite(maker(ann, session, ann)).await, Err(Error::Off)), "needs it on");
     turn_on(&rig).await;
-    let invite = rig.service.make_invite(ann, session, ann).await.unwrap();
+    let invite = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
     // Only the ID derived from the secret is kept.
     let dump = rig
         .db
         .read(|c| {
             let mut all = String::new();
-            for table in ["p2p_invites", "p2p_joins", "p2p_devices", "p2p_identity", "p2p_settings"] {
+            for table in ["p2p_invites", "p2p_arrivals", "p2p_joins", "p2p_devices", "p2p_identity", "p2p_settings"] {
                 let mut s = c.prepare(&format!("SELECT * FROM {table}"))?;
                 let n = s.column_count();
                 let mut rows = s.query([])?;
@@ -453,7 +465,7 @@ async fn an_invite_that_is_wrong_expired_or_orphaned_is_refused_in_words() {
     kind.kind = "something".into();
     assert_eq!(show(&rig, kind).await.reason, "wrong");
 
-    let expired = rig.service.make_invite(ann, session, ann).await.unwrap();
+    let expired = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
     rig.db
         .write(|tx| {
             tx.execute("UPDATE p2p_invites SET expires_at = 1", [])?;
@@ -465,7 +477,7 @@ async fn an_invite_that_is_wrong_expired_or_orphaned_is_refused_in_words() {
     assert_eq!((answer.ok, answer.reason.as_str()), (false, "expired"));
 
     // An invite ends when the sign-in that made it does.
-    let gone = rig.service.make_invite(ann, session, ann).await.unwrap();
+    let gone = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
     rig.db
         .write(move |tx| {
             tx.execute("DELETE FROM sessions WHERE id = ?1", [session])?;
@@ -484,9 +496,9 @@ async fn an_invite_is_only_good_for_profiles_its_maker_may_sign_in() {
     let (adult, adult_session) = account(&rig.db, "adult", "adult").await;
     let (admin, _) = account(&rig.db, "admin", "admin").await;
     turn_on(&rig).await;
-    let own = rig.service.make_invite(adult, adult_session, adult).await.unwrap();
-    let theirs = rig.service.make_invite(adult, adult_session, kid).await.unwrap();
-    let boss = rig.service.make_invite(adult, adult_session, admin).await.unwrap();
+    let own = rig.service.make_invite(maker(adult, adult_session, adult)).await.unwrap();
+    let theirs = rig.service.make_invite(maker(adult, adult_session, kid)).await.unwrap();
+    let boss = rig.service.make_invite(maker(adult, adult_session, admin)).await.unwrap();
     assert!(show(&rig, invite_event(&a_device(), &own.secret)).await.ok);
     assert!(show(&rig, invite_event(&a_device(), &theirs.secret)).await.ok);
     let answer = show(&rig, invite_event(&a_device(), &boss.secret)).await;
@@ -499,9 +511,9 @@ async fn only_so_many_invites_wait_and_an_account_makes_only_so_many() {
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     turn_on(&rig).await;
     for _ in 0..invites::MAX_OPEN {
-        rig.service.make_invite(ann, session, ann).await.unwrap();
+        rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
     }
-    assert!(matches!(rig.service.make_invite(ann, session, ann).await, Err(Error::Busy { .. })));
+    assert!(matches!(rig.service.make_invite(maker(ann, session, ann)).await, Err(Error::Busy { .. })));
     let rig = self::rig().await;
     for n in 0..10 {
         assert!(rig.service.pair_allowed(1).is_ok(), "{n}");
@@ -516,7 +528,7 @@ async fn an_invite_shown_through_the_relay_names_the_device_with_its_signature()
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     turn_on(&rig).await;
     let server = rig.service.server_id().await.unwrap().unwrap();
-    let invite = rig.service.make_invite(ann, session, ann).await.unwrap();
+    let invite = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
     let device = Seed::generate().unwrap();
     // The invite's own key shows it, for the device, which signs that it may.
     let signed = STANDARD.encode(device.sign(&identity::enrol_binding(&server, &invite.enrol_id)));
@@ -540,13 +552,13 @@ async fn an_invite_shown_through_the_relay_names_the_device_with_its_signature()
 async fn a_code_typed_in_waits_for_its_device() {
     let rig = rig().await;
     let (ann, session) = account(&rig.db, "ann", "admin").await;
-    assert!(matches!(rig.service.offer_code(ann, session, ann, "K7QM-2XHD").await, Err(Error::Off)));
+    assert!(matches!(rig.service.offer_code(maker(ann, session, ann), "K7QM-2XHD").await, Err(Error::Off)));
     turn_on(&rig).await;
-    let nonsense = rig.service.offer_code(ann, session, ann, "not a code!").await;
+    let nonsense = rig.service.offer_code(maker(ann, session, ann), "not a code!").await;
     assert!(matches!(nonsense, Err(Error::Invalid { field, .. }) if field == "/code"));
-    let offer = rig.service.offer_code(ann, session, ann, "k7qm 2xhd").await.unwrap();
+    let offer = rig.service.offer_code(maker(ann, session, ann), "k7qm 2xhd").await.unwrap();
     assert_eq!(offer.expires_in_secs, 900);
-    let keys = codes::keys("K7QM2XHD").unwrap();
+    let keys = codes::keys("K7QM2XHD", codes::hour(super::now())).unwrap();
     let sent = rig.helper.last_settings().unwrap();
     assert_eq!(sent.joins.len(), 1);
     assert_eq!((sent.joins[0].find.as_str(), sent.joins[0].proof.as_str()), (keys.find.as_str(), keys.proof.as_str()));
@@ -591,8 +603,8 @@ async fn a_code_shown_with_its_proof_puts_the_device_on_the_list() {
     let rig = rig().await;
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     turn_on(&rig).await;
-    rig.service.offer_code(ann, session, ann, "K7QM-2XHD").await.unwrap();
-    let keys = codes::keys("K7QM2XHD").unwrap();
+    rig.service.offer_code(maker(ann, session, ann), "K7QM-2XHD").await.unwrap();
+    let keys = codes::keys("K7QM2XHD", codes::hour(super::now())).unwrap();
     let device = a_device();
     let event = EnrolEvent {
         kind: "code".into(),
@@ -617,16 +629,16 @@ async fn codes_need_the_address_book_and_only_so_many_wait() {
     for n in 0..codes::MAX_WAITING {
         // Eight symbols that differ: 2 to the 5th each.
         let code = format!("{:04X}0000", 0x1000 + n);
-        rig.service.offer_code(ann, session, ann, &code).await.unwrap();
+        rig.service.offer_code(maker(ann, session, ann), &code).await.unwrap();
     }
-    assert!(matches!(rig.service.offer_code(ann, session, ann, "ZZZZ-ZZZZ").await, Err(Error::Busy { .. })));
+    assert!(matches!(rig.service.offer_code(maker(ann, session, ann), "ZZZZ-ZZZZ").await, Err(Error::Busy { .. })));
     let rig = self::rig().await;
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     turn_on(&rig).await;
     let off = SettingsChange { layers: Some(Layers { dht: false, ..Layers::default() }), ..Default::default() };
     rig.service.change_settings(off, "Home").await.unwrap();
     assert!(
-        matches!(rig.service.offer_code(ann, session, ann, "K7QM-2XHD").await, Err(Error::Conflict(m)) if m.contains("address book"))
+        matches!(rig.service.offer_code(maker(ann, session, ann), "K7QM-2XHD").await, Err(Error::Conflict(m)) if m.contains("address book"))
     );
 }
 
@@ -635,7 +647,7 @@ async fn what_the_helper_reports_is_kept_and_served() {
     let rig = rig().await;
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     let id = a_device();
-    rig.service.add_device(ann, &id, "TV", "x").await.unwrap();
+    rig.service.add_device(ann, &id, "TV", "x", "").await.unwrap();
     // A line from a run that has ended is dropped.
     rig.service.event(Event::Addrs(Addrs { addrs: vec!["/ip4/8.8.8.8/tcp/1".into()] })).await;
     turn_on(&rig).await;
@@ -714,6 +726,21 @@ async fn a_relay_code_lets_servers_in_until_it_is_taken_back() {
     assert!(rig.service.make_relay_code("Sam", 21).await.is_err());
 
     let made = rig.service.make_relay_code("Sam", 2).await.unwrap();
+    // As a file: locked, and read back only with its words.
+    let file = rig.service.relay_file(&made.id, "Ann").await.unwrap();
+    let words = file.password.unwrap();
+    let field = |e: Result<(String, String, String), Error>| match e {
+        Err(Error::Invalid { field, .. }) => field,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(field(rig.service.open_relay_file(file.bytes.clone(), String::new()).await), "/filePassword");
+    assert_eq!(field(rig.service.open_relay_file(file.bytes.clone(), "wrong".into()).await), "/filePassword");
+    assert_eq!(field(rig.service.open_relay_file(b"no".to_vec(), String::new()).await), "/file");
+    let (text, server, from) = rig.service.open_relay_file(file.bytes, words).await.unwrap();
+    assert_eq!(
+        (text, server.as_str(), from.as_str()),
+        (rig.service.relay_code(&made.id).await.unwrap(), "Home", "Ann")
+    );
     let text = rig.service.relay_code(&made.id).await.unwrap();
     let code = RelayCode::read(&text).unwrap();
     let me = rig.service.server_id().await.unwrap().unwrap();
@@ -768,7 +795,7 @@ async fn the_last_connection_is_written_down_at_most_once_a_minute() {
     let rig = rig().await;
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     let id = a_device();
-    rig.service.add_device(ann, &id, "TV", "x").await.unwrap();
+    rig.service.add_device(ann, &id, "TV", "x", "").await.unwrap();
     turn_on(&rig).await;
     rig.service.seen(&id, "relayed");
     rig.service.seen(&id, "direct");
@@ -794,8 +821,8 @@ async fn a_new_key_ends_every_invite_and_every_address() {
     turn_on(&rig).await;
     let before = rig.service.server_id().await.unwrap().unwrap();
     let old = rig.helper.secrets().remove(0);
-    let invite = rig.service.make_invite(ann, session, ann).await.unwrap();
-    rig.service.offer_code(ann, session, ann, "K7QM-2XHD").await.unwrap();
+    let invite = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
+    rig.service.offer_code(maker(ann, session, ann), "K7QM-2XHD").await.unwrap();
     assert_eq!(rig.service.rotate("Home").await.unwrap(), None);
     let after = rig.service.server_id().await.unwrap().unwrap();
     assert_ne!(before, after);
@@ -816,8 +843,8 @@ async fn devices_that_knew_a_lost_key_wait_for_a_new_invite() {
     let rig = rig().await;
     let (ann, _) = account(&rig.db, "ann", "admin").await;
     let (used, idle) = (a_device(), a_device());
-    rig.service.add_device(ann, &used, "TV", "x").await.unwrap();
-    rig.service.add_device(ann, &idle, "Never connected", "x").await.unwrap();
+    rig.service.add_device(ann, &used, "TV", "x", "").await.unwrap();
+    rig.service.add_device(ann, &idle, "Never connected", "x", "").await.unwrap();
     turn_on(&rig).await;
     assert_eq!(rig.service.to_invite_again(), None);
     let Rig { service, db, _dir, .. } = rig;
@@ -928,4 +955,145 @@ async fn the_tests_are_off_while_peer_to_peer_is_off_and_end_when_it_stops() {
     assert!(matches!(result, Err(Error::Helper(_))), "{result:?}");
     // An answer that comes after the run ended is dropped.
     rig.service.event(Event::Tested(Tested::default())).await;
+}
+
+fn a_file(by: i64, session: i64) -> FileWish {
+    FileWish {
+        maker: maker(by, session, by),
+        profile: "Ann".into(),
+        administrator: false,
+        from: "Ann".into(),
+        color: String::new(),
+        name: "For the cabin".into(),
+        hours: 24,
+        uses: 1,
+        asks: true,
+        lock: Lock::None,
+        tv: false,
+    }
+}
+
+/// What a program does with a file: opens it, with its words when it has any, and takes the secret out.
+fn secret_of(made: &MadeFile) -> String {
+    let contents = match wittyrelay_file::open(&made.bytes).unwrap() {
+        wittyrelay_file::Opened::Open(contents) => contents,
+        wittyrelay_file::Opened::Locked(locked) => Box::new(locked.unlock(made.password.as_ref().unwrap()).unwrap()),
+    };
+    contents.invite.unwrap().secret
+}
+
+#[tokio::test]
+async fn a_file_that_nobody_watches_over_is_locked_with_words() {
+    let rig = rig().await;
+    let (ann, session) = account(&rig.db, "ann", "adult").await;
+    turn_on(&rig).await;
+    let field = |e: Result<MadeFile, Error>| match e {
+        Err(Error::Invalid { field, .. }) => field,
+        _ => panic!("expected a refusal"),
+    };
+    let make = |wish: FileWish| rig.service.make_file(wish);
+    for loose in [
+        FileWish { hours: 25, ..a_file(ann, session) },
+        FileWish { uses: 2, ..a_file(ann, session) },
+        FileWish { asks: false, ..a_file(ann, session) },
+        FileWish { administrator: true, ..a_file(ann, session) },
+        FileWish { hours: 25, lock: Lock::Own("crabgrass velocity 81 tundra".into()), ..a_file(ann, session) },
+    ] {
+        assert_eq!(field(make(loose).await), "/lock");
+    }
+    for weak in ["short", "password1234", "aaaaaaaaaaaaaaaaaaaa"] {
+        assert_eq!(
+            field(make(FileWish { lock: Lock::Own(weak.into()), ..a_file(ann, session) }).await),
+            "/filePassword"
+        );
+    }
+    let open = make(a_file(ann, session)).await.unwrap();
+    assert!(open.password.is_none() && !secret_of(&open).is_empty());
+    let own = Lock::Own("crabgrass velocity 81 tundra".into());
+    assert!(
+        make(FileWish { lock: own, ..a_file(ann, session) }).await.unwrap().password.is_none(),
+        "theirs isn't said back"
+    );
+    let long =
+        make(FileWish { hours: 720, uses: 20, asks: false, lock: Lock::Made, ..a_file(ann, session) }).await.unwrap();
+    assert_eq!(long.password.as_ref().unwrap().split(' ').count(), 6);
+    // For a TV beside the phone: open and at once, for five minutes, whatever else was asked for.
+    let tv = make(FileWish { tv: true, hours: 720, uses: 20, ..a_file(ann, session) }).await.unwrap();
+    assert!(tv.password.is_none() && tv.until <= super::now() + 300);
+    let device = a_device();
+    assert!(show(&rig, invite_event(&device, &secret_of(&tv))).await.ok);
+    assert!(!show(&rig, invite_event(&a_device(), &secret_of(&tv))).await.ok);
+    let off = SettingsChange { invite_files: Some(false), ..SettingsChange::default() };
+    rig.service.change_settings(off, "Home").await.unwrap();
+    assert!(matches!(make(a_file(ann, session)).await, Err(Error::Conflict(_))));
+}
+
+#[tokio::test]
+async fn a_device_waits_until_its_number_is_typed() {
+    let rig = rig().await;
+    let (ann, session) = account(&rig.db, "ann", "adult").await;
+    let (bob, _) = account(&rig.db, "bob", "adult").await;
+    turn_on(&rig).await;
+    let heard = Arc::new(Mutex::new(Vec::<News>::new()));
+    let hears = Arc::clone(&heard);
+    rig.service.tells_with(Arc::new(move |n| lock(&hears).push(n)));
+    let made = rig.service.make_file(a_file(ann, session)).await.unwrap();
+    let secret = secret_of(&made);
+    let (phone, stranger) = (a_device(), a_device());
+    let first = show(&rig, invite_event(&phone, &secret)).await;
+    assert_eq!((first.ok, first.reason.as_str(), first.number.len()), (false, "waiting", 6));
+    assert!(rig.service.device(&phone).is_none(), "not on the list yet");
+    let other = show(&rig, invite_event(&stranger, &secret)).await;
+    assert_ne!(first.number, other.number);
+
+    let answer = |device: &str, number: Option<String>, by: i64| {
+        let (service, id, device) = (rig.service.clone(), made.id.clone(), device.to_owned());
+        async move { service.answer_invitation(&id, &device, number.as_deref(), by, false).await }
+    };
+    let right = Some(first.number.clone());
+    assert!(matches!(answer(&phone, right.clone(), bob).await, Err(Error::NotFound)), "not his invitation");
+    // The stranger's number doesn't let the phone in, nor the phone's the stranger; three wrong ones end it.
+    for _ in 0..3 {
+        assert!(matches!(answer(&stranger, right.clone(), ann).await, Err(Error::Invalid { .. })));
+    }
+    assert!(matches!(answer(&stranger, Some(other.number), ann).await, Err(Error::NotFound)), "turned away");
+    answer(&phone, right, ann).await.unwrap();
+    // The stranger, turned away, stays out; the phone comes in by itself.
+    assert_eq!(show(&rig, invite_event(&stranger, &secret)).await.reason, "refused");
+    assert!(show(&rig, invite_event(&phone, &secret)).await.ok);
+    // Somebody else with the same file is told, and so are they.
+    assert_eq!(show(&rig, invite_event(&a_device(), &secret)).await.reason, "used");
+    let what: Vec<What> = lock(&heard).iter().map(|n| n.what).collect();
+    assert_eq!(what, [What::Waits, What::Waits, What::CameIn, What::AlsoHadIt]);
+    let list = rig.service.invitations(ann, false).await.unwrap();
+    assert_eq!((list.len(), list[0].devices.len(), list[0].others, list[0].waiting.len()), (1, 1, 1, 0));
+    assert!(rig.service.invitations(bob, false).await.unwrap().is_empty());
+
+    // Taking it back with its device cuts that off, and the file is worth nothing.
+    let gone = rig.service.end_invitation(&made.id, ann, false, true).await.unwrap();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(rig.service.admit(&phone), Admit::NotListed);
+    assert_eq!(show(&rig, invite_event(&phone, &secret)).await.reason, "wrong");
+}
+
+#[tokio::test]
+async fn a_device_that_is_removed_takes_what_it_let_in_with_it() {
+    let rig = rig().await;
+    let (boss, _) = account(&rig.db, "boss", "admin").await;
+    let (ann, session) = account(&rig.db, "ann", "adult").await;
+    turn_on(&rig).await;
+    let phone = a_device();
+    rig.service.add_device(ann, &phone, "Phone", "android", "").await.unwrap();
+    let on_phone = || Maker { device: phone.clone(), ..maker(ann, session, ann) };
+    let used = rig.service.make_invite(on_phone()).await.unwrap();
+    let open = rig.service.make_invite(on_phone()).await.unwrap();
+    let tablet = a_device();
+    assert!(show(&rig, invite_event(&tablet, &used.secret)).await.ok);
+    let gone = rig.service.remove_device(&phone, boss, true, true).await.unwrap();
+    assert_eq!(gone.len(), 2, "the tablet too");
+    assert_eq!(show(&rig, invite_event(&a_device(), &open.secret)).await.reason, "wrong");
+    // It doesn't come back by itself, nor with an invitation of its own account.
+    assert!(matches!(rig.service.add_device(ann, &phone, "Phone", "android", "").await, Err(Error::Conflict(_))));
+    let again = rig.service.make_invite(maker(ann, session, ann)).await.unwrap();
+    assert_eq!(show(&rig, invite_event(&phone, &again.secret)).await.reason, "refused");
 }

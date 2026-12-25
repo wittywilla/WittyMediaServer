@@ -81,3 +81,15 @@ export function countIn(text: string, min: number, max: number): number | undefi
 /** Which one to let try again: its name, else its address; nothing for one with neither, which can't be let go alone. */
 export const lockoutChoice = (l: { name?: string; address?: string }): { name: string } | { address: string } | null =>
   l.name ? { name: l.name } : l.address ? { address: l.address } : null
+
+/** Whether a file has to be locked with words the server makes: whoever has it can guess at its password unseen. The
+ * server decides the same. */
+export const fileNeedsWords = (f: { administrator: boolean; hours: number; uses: number; asks: boolean }) =>
+  f.administrator || f.hours > 24 || f.uses > 1 || !f.asks
+
+/** What is plainly wrong with a person's own password for a file; the server judges how easy it is to guess. */
+export function ownPasswordProblem(password: string, names: string[]): '' | 'short' | 'name' {
+  if ([...password].length < 12) return 'short'
+  const low = password.trim().toLowerCase()
+  return names.some((n) => n.trim() && low === n.trim().toLowerCase()) ? 'name' : ''
+}

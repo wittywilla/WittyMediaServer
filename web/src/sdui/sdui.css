@@ -615,7 +615,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 [data-look=compact] .sdui-guide-slot:not([data-kind]) { --s-ink: var(--g-text); --s-soft: var(--g-soft); background: none; }
 .sdui-guide:is([data-edges=bevel], [data-edges=rules], [data-edges=none]) .sdui-guide-slot { inset-block: 0; background-clip: border-box; }
 [data-edges=rules] :is(.sdui-guide-slot, .sdui-guide-channel) { border: 0 solid var(--g-second-panel); border-block-end-width: 1px; border-inline-end-width: 1px; }
-[data-look=listings] :is(.sdui-guide-slot, .sdui-guide-channel) { border-color: var(--g-line); }
+[data-look=newspaper] :is(.sdui-guide-slot, .sdui-guide-channel) { border-color: var(--g-line); }
 [data-edges=bevel] :is(.sdui-guide-slot, .sdui-guide-channel) { border: 0; box-shadow: inset 2px 2px color-mix(in srgb, white 28%, transparent), inset -2px -2px color-mix(in srgb, black 40%, transparent); } /* design-ok: a raised edge is light above and dark below in every theme, as witty-screens draws it */
 [data-edges=outline] .sdui-guide-slot { --s-ink: var(--g-text); --s-soft: var(--g-soft); inset-block: 3px; border-color: var(--g-line); background: none; }
 [data-edges=outline] .sdui-guide-slot:is([data-kind=gap], [data-kind=past]) { --s-ink: var(--g-soft); }

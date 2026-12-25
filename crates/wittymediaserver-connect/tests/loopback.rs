@@ -33,7 +33,7 @@ use wms_connect::{
     frame::{REGISTER, SMALL, read_message, write_message},
     joiner,
     node::{Handle, Node, NodeConfig},
-    server,
+    server, tv,
     wire::{EnrolRequest, Offer, PROTO_HTTP, PROTO_REGISTER, PROTO_RELAY_INFO, RegisterRequest, RegisterResponse},
 };
 use wms_p2p::{
@@ -368,6 +368,7 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
     assert!(!event.from.is_empty());
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -390,6 +391,7 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
         let asked = helper.maybe(3, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
         if let Some(e) = asked {
             let no = EnrolAnswer {
+                number: String::new(),
                 reference: e.reference,
                 ok: false,
                 reason: "wrong".into(),
@@ -406,13 +408,49 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
 }
 
 #[tokio::test]
+async fn a_device_that_waits_for_a_yes_goes_on_by_itself() {
+    let (http, _seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let mut helper = start_helper("s", true).await;
+    let addr = helper.up(settings(&server_seed, http, Vec::new())).await;
+
+    let (mut input, theirs) = tokio::io::duplex(1 << 16);
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let options = client::ClientOptions { version: "test".into(), local: true, bootstrap: Vec::new() };
+    let app = tokio::spawn(client::run(BufReader::new(theirs), ours, options));
+    let hello = serde_json::json!({
+        "key": seed_of(7).text(), "server": server_seed.id(), "addrs": [addr.to_string()], "layers": off(),
+    });
+    let show = serde_json::json!({
+        "type": "enrol", "secret": "an-invite-secret-0123", "name": "Phone", "platform": "android",
+    });
+    input.write_all(format!("{hello}\n{show}\n").as_bytes()).await.expect("writes");
+    for n in 0..3 {
+        let event = helper.wait_for(20, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
+        let answer = EnrolAnswer { number: "123456".into(), ..EnrolAnswer::no(event.reference, "waiting", "Wait.") };
+        let yes =
+            EnrolAnswer { reference: event.reference, ok: true, code: "ABCDEFGH".into(), ..EnrolAnswer::default() };
+        helper.send(&Command::Enrol(if n < 2 { answer } else { yes })).await;
+        if n == 0 {
+            let waits = next_of(&mut out, "enrol", 20).await;
+            assert_eq!((waits["ok"].as_bool(), waits["number"].as_str()), (Some(false), Some("123456")));
+        }
+    }
+    // The number is said once, and then the yes.
+    let done = next_of(&mut out, "enrol", 20).await;
+    assert_eq!((done["ok"].as_bool(), done["code"].as_str()), (Some(true), Some("ABCDEFGH")));
+    app.abort();
+}
+
+#[tokio::test]
 async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
     let (http, _seen) = tiny_http().await;
     let server_seed = seed_of(1);
     let server = server_seed.id().parse::<PeerId>().expect("an id");
     let (_node, device, _) = device_node(6);
     let code = codes::clean("K7QM-2XHD").expect("a code");
-    let keys = codes::keys(&code).expect("keys");
+    let keys = codes::keys(&code, codes::hour(unix())).expect("keys");
     let mut s = settings(&server_seed, http, Vec::new());
     s.joins = vec![wms_p2p::control::Join {
         find: keys.find.clone(),
@@ -425,7 +463,7 @@ async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
     client::connect(&device, server, &[addr], Duration::from_secs(10)).await.expect("connects");
 
     // Somebody who doesn't know the code gets nowhere: the server's own proof doesn't fit theirs.
-    let wrong = codes::keys(&codes::clean("0000-0000").expect("a code")).expect("keys");
+    let wrong = codes::keys(&codes::clean("0000-0000").expect("a code"), codes::hour(unix())).expect("keys");
     let wrong = codes::Keys { find: keys.find.clone(), proof: wrong.proof };
     assert_eq!(client::join_with(&device, server, &wrong, "Phone", "android", None).await, Joined::NotIt);
 
@@ -437,6 +475,7 @@ async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
     assert_eq!((event.kind.as_str(), event.find.as_str(), event.proved), ("code", keys.find.as_str(), true));
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -451,7 +490,7 @@ async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
         other => panic!("{other:?}"),
     }
     // A code nobody waits for is refused before any proof.
-    let unknown = codes::keys(&codes::clean("1234-5678").expect("a code")).expect("keys");
+    let unknown = codes::keys(&codes::clean("1234-5678").expect("a code"), codes::hour(unix())).expect("keys");
     assert_eq!(client::join_with(&device, server, &unknown, "TV", "apple", None).await, Joined::NotIt);
 }
 
@@ -589,7 +628,7 @@ async fn the_owners_relay_is_registered_with_first() {
         (request.v, request.key.as_str(), request.name.as_str()),
         (1, wittyrelay::code::key_text(&RELAY_KEY).as_str(), "Home")
     );
-    assert!(request.devices.contains(&seed_of(2).id()) && request.devices.contains(&seed_of(3).id()), "{request:?}");
+    assert!(request.devices.contains(&seed_of(2).id()) && request.invites == [seed_of(3).id()], "{request:?}");
 
     let state = helper
         .wait_for(30, |e| {
@@ -681,6 +720,7 @@ async fn an_answer_waits_until_the_owners_relays_have_the_new_list() {
     helper.send(&Command::Settings(Box::new(s))).await;
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -935,6 +975,10 @@ async fn a_relay_that_moved_is_found_by_its_id() {
         .await;
 }
 
+fn unix() -> i64 {
+    jiff::Timestamp::now().as_second()
+}
+
 /// Reads JSON lines from a pipe into a channel.
 fn json_lines(output: DuplexStream) -> mpsc::UnboundedReceiver<serde_json::Value> {
     let (tx, rx) = mpsc::unbounded_channel();
@@ -980,7 +1024,7 @@ async fn a_code_is_found_through_the_address_book_and_taken() {
     input.write_all(format!("{hello}\n").as_bytes()).await.expect("writes");
     let shown = next_of(&mut out, "code", 20).await;
     let code = codes::clean(shown["code"].as_str().expect("a code")).expect("a code");
-    let keys = codes::keys(&code).expect("keys");
+    let keys = codes::keys(&code, codes::hour(unix())).expect("keys");
 
     // The owner types the code in: the server waits for it.
     s.joins = vec![wms_p2p::control::Join {
@@ -994,6 +1038,7 @@ async fn a_code_is_found_through_the_address_book_and_taken() {
     assert_eq!((event.kind.as_str(), event.id.as_str(), event.proved), ("code", device.id().as_str(), true));
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),
@@ -1031,6 +1076,77 @@ async fn join_wants_a_request_it_can_read() {
     assert_eq!(ended.expect("no error"), 1);
     next_of(&mut out, "code", 5).await;
     assert_eq!(next_of(&mut out, "error", 5).await["message"], "expired");
+}
+
+/// A TV that shows a code, or a phone that has one: what it is told, what it says, and how it ended.
+type Side = (DuplexStream, mpsc::UnboundedReceiver<serde_json::Value>, tokio::task::JoinHandle<std::io::Result<u8>>);
+
+async fn a_tv(byte: u8) -> Side {
+    let (mut input, theirs) = tokio::io::duplex(1 << 18);
+    let (ours, output) = tokio::io::duplex(1 << 18);
+    let options = joiner::JoinOptions { local: true, ..Default::default() };
+    let running = tokio::spawn(joiner::run(BufReader::new(theirs), ours, options));
+    let hello = serde_json::json!({ "key": seed_of(byte).text(), "name": "Living room", "platform": "android", "layers": dht_only() });
+    input.write_all(format!("{hello}\n").as_bytes()).await.expect("writes");
+    (input, json_lines(output), running)
+}
+
+async fn a_phone(request: serde_json::Value) -> Side {
+    let (mut input, theirs) = tokio::io::duplex(1 << 18);
+    let (ours, output) = tokio::io::duplex(1 << 18);
+    let running = tokio::spawn(tv::give(BufReader::new(theirs), ours, tv::GiveOptions { local: true }));
+    input.write_all(format!("{request}\n").as_bytes()).await.expect("writes");
+    (input, json_lines(output), running)
+}
+
+#[tokio::test]
+async fn a_phone_hands_an_invitation_to_a_tv_nearby() {
+    let (mut tv_in, mut tv, tv_ends) = a_tv(44).await;
+    let link = next_of(&mut tv, "code", 20).await["link"].as_str().expect("a link").to_owned();
+
+    // The person sees two different pictures, and stops: the TV shows its code again.
+    let (mut phone_in, mut phone, _) = a_phone(serde_json::json!({ "link": link })).await;
+    next_of(&mut phone, "compare", 20).await;
+    next_of(&mut tv, "compare", 5).await;
+    phone_in.write_all(b"{\"type\":\"stop\"}\n").await.expect("writes");
+    next_of(&mut tv, "stopped", 5).await;
+
+    let file = "A".repeat(170_000);
+    let gift = format!("{}\n", serde_json::json!({ "type": "give", "file": file }));
+    for yes in [false, true] {
+        let (mut phone_in, mut phone, phone_ends) = a_phone(serde_json::json!({ "link": link })).await;
+        let (p, t) = (next_of(&mut phone, "compare", 20).await, next_of(&mut tv, "compare", 5).await);
+        assert_eq!((&p["picture"], &p["digits"]), (&t["picture"], &t["digits"]));
+        assert_eq!(p["name"], "Living room");
+        phone_in.write_all(gift.as_bytes()).await.expect("writes");
+        assert_eq!(next_of(&mut tv, "offered", 5).await["file"], file.as_str());
+        tv_in.write_all(format!("{{\"type\":\"answer\",\"ok\":{yes}}}\n").as_bytes()).await.expect("writes");
+        if yes {
+            next_of(&mut phone, "done", 5).await;
+            next_of(&mut tv, "taken", 5).await;
+        } else {
+            assert_eq!(next_of(&mut phone, "error", 5).await["reason"], "refused");
+        }
+        assert_eq!(phone_ends.await.expect("ends").expect("no error"), u8::from(!yes));
+    }
+    assert_eq!(timeout(Duration::from_secs(5), tv_ends).await.expect("ends").expect("ends").expect("no error"), 0);
+}
+
+#[tokio::test]
+async fn a_wrong_code_gets_ten_tries_and_nothing_else() {
+    let (_tv_in, mut tv, _) = a_tv(45).await;
+    let shown = next_of(&mut tv, "code", 20).await;
+    let (link, code) = (shown["link"].as_str().expect("a link"), shown["code"].as_str().expect("a code"));
+    let wrong = if code.starts_with('0') { "1111-1111" } else { "0000-0000" };
+    let wrong = link.replace(&code.replace('-', ""), &wrong.replace('-', ""));
+    for n in 0..=tv::MOST_TRIES {
+        let (_phone_in, mut phone, _) = a_phone(serde_json::json!({ "link": wrong })).await;
+        let want = if n < tv::MOST_TRIES { "wrong" } else { "closed" };
+        assert_eq!(next_of(&mut phone, "error", 20).await["reason"], want, "try {n}");
+    }
+    next_of(&mut tv, "nearbyOff", 5).await;
+    let (_phone_in, mut phone, _) = a_phone(serde_json::json!({ "link": link })).await;
+    assert_eq!(next_of(&mut phone, "error", 20).await["reason"], "closed");
 }
 
 // ---------------------------------------------------------------- client mode: the desktop app's connection
@@ -1121,6 +1237,7 @@ async fn client_mode_carries_the_apps_requests_and_turns_others_away() {
     assert_eq!((event.id.as_str(), event.name.as_str()), (device.id().as_str(), "Laptop"));
     helper
         .send(&Command::Enrol(EnrolAnswer {
+            number: String::new(),
             reference: event.reference,
             ok: true,
             reason: String::new(),

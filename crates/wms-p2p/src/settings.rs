@@ -72,6 +72,10 @@ pub struct Settings {
     /// The codes of the owner's WittyRelays: registered with, and given a place before any other relay. At most 4.
     /// Secret.
     pub own_relays: Vec<String>,
+    /// People may make `.wittyrelay` files.
+    pub invite_files: bool,
+    /// Every device that comes with a file waits for an administrator.
+    pub invite_asks: bool,
 }
 
 /// Without the relays' codes.
@@ -100,6 +104,8 @@ impl Default for Settings {
             share_kbps: 8000,
             share_max_height: 720,
             own_relays: Vec::new(),
+            invite_files: true,
+            invite_asks: false,
         }
     }
 }
@@ -193,7 +199,7 @@ impl Settings {
 
     pub(crate) fn read(c: &Connection) -> Result<Settings, Error> {
         let sql = "SELECT enabled, port, dht, relay, hole_punch, port_map, ipv6, devices_only, relay_kbps, \
-                   relay_on, share_kbps, share_max_height, static_relays, own_relays FROM p2p_settings WHERE id = 1";
+                   relay_on, share_kbps, share_max_height, static_relays, own_relays, invite_files, invite_asks FROM p2p_settings WHERE id = 1";
         let (mut settings, static_relays, own_relays) = c.query_row(sql, [], |r| {
             let on = |i: usize| r.get::<_, i64>(i).map(|v| v != 0);
             let settings = Settings {
@@ -207,6 +213,8 @@ impl Settings {
                 share_max_height: u32::try_from(r.get::<_, i64>(11)?).unwrap_or(0),
                 static_relays: Vec::new(),
                 own_relays: Vec::new(),
+                invite_files: on(14)?,
+                invite_asks: on(15)?,
             };
             Ok((settings, r.get::<_, String>(12)?, r.get::<_, String>(13)?))
         })?;
@@ -219,7 +227,7 @@ impl Settings {
     pub(crate) fn write(&self, c: &Connection) -> Result<(), Error> {
         let sql = "UPDATE p2p_settings SET enabled = ?1, port = ?2, dht = ?3, relay = ?4, hole_punch = ?5, port_map = ?6, \
                    ipv6 = ?7, devices_only = ?8, relay_kbps = ?9, relay_on = ?10, share_kbps = ?11, \
-                   share_max_height = ?12, static_relays = ?13, own_relays = ?14 WHERE id = 1";
+                   share_max_height = ?12, static_relays = ?13, own_relays = ?14, invite_files = ?15, invite_asks = ?16 WHERE id = 1";
         let l = self.layers;
         c.execute(
             sql,
@@ -238,6 +246,8 @@ impl Settings {
                 self.share_max_height,
                 serde_json::to_string(&self.static_relays).map_err(|e| Error::Kept(e.to_string()))?,
                 serde_json::to_string(&self.own_relays).map_err(|e| Error::Kept(e.to_string()))?,
+                self.invite_files,
+                self.invite_asks,
             ],
         )?;
         Ok(())

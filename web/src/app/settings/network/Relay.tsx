@@ -12,8 +12,8 @@ import { Field, Input, Select, Switch } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  createP2pRelayCode, getP2pRelay, getP2pRelayCode, getP2pSettings, restartP2pRelay, takeBackP2pRelayCode, updateP2pSettings, LIMITS,
-  type P2pRelay, type P2pRelayCode, type P2pRelayHappened, type P2pSettingsChange,
+  createP2pRelayCode, createP2pRelayCodeFile, getP2pRelay, getP2pRelayCode, getP2pSettings, restartP2pRelay, takeBackP2pRelayCode, updateP2pSettings, LIMITS,
+  type P2pRelay, type P2pRelayCode, type P2pRelayFile, type P2pRelayHappened, type P2pSettingsChange,
 } from '../../api/client.generated'
 import { useFormState, useReload } from '../../forms'
 import { useSession } from '../../session'
@@ -22,8 +22,10 @@ import { why } from '../../words'
 import { fileSizeText } from '../../../sizeText'
 import { State } from './AwayFromHome'
 import { choicesWith, relaySays, speedWord } from './relayModel'
-import { CopyLine } from './parts'
+import { CopyLine, saveBytes } from './parts'
 import './network.css'
+
+type Shown = { id: string; name: string; code: string }
 
 const AWAY = '/settings/p2p'
 const EVERY = 5000
@@ -35,7 +37,7 @@ export function RelayPage() {
   const settings = useReload(() => getP2pSettings(http))
   const [busy, setBusy] = useState(false)
   const [making, setMaking] = useState(false)
-  const [shown, setShown] = useState<{ name: string; code: string } | null>(null)
+  const [shown, setShown] = useState<Shown | null>(null)
   const again = useRef(relay.reload)
   again.current = relay.reload
   useEffect(() => {
@@ -70,7 +72,7 @@ export function RelayPage() {
   }
   const says = relaySays(r, s.enabled)
   const live = r.on && s.enabled
-  const made = (name: string, code: string) => { setMaking(false); setShown({ name, code }); relay.reload() }
+  const made = (c: Shown) => { setMaking(false); setShown(c); relay.reload() }
 
   return (
     <>
@@ -113,12 +115,12 @@ export function RelayPage() {
   )
 }
 
-function Codes({ relay, make, show, reload }: { relay: P2pRelay; make: () => void; show: (c: { name: string; code: string }) => void; reload: () => void }) {
+function Codes({ relay, make, show, reload }: { relay: P2pRelay; make: () => void; show: (c: Shown) => void; reload: () => void }) {
   const { http } = useSession()
   const [busy, setBusy] = useState('')
   const open = async (c: P2pRelayCode) => {
     setBusy(c.id)
-    try { show({ name: c.name, code: (await getP2pRelayCode(http, c.id)).code }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
+    try { show({ id: c.id, name: c.name, code: (await getP2pRelayCode(http, c.id)).code }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
   const back = async (c: P2pRelayCode) => {
     if (!await ask({
@@ -187,7 +189,7 @@ function Happened({ list }: { list: P2pRelayHappened[] }) {
   )
 }
 
-function MakeCode({ close, made }: { close: () => void; made: (name: string, code: string) => void }) {
+function MakeCode({ close, made }: { close: () => void; made: (c: Shown) => void }) {
   const { http } = useSession()
   const [name, setName] = useState('')
   const [servers, setServers] = useState('1')
@@ -198,7 +200,7 @@ function MakeCode({ close, made }: { close: () => void; made: (name: string, cod
     e.preventDefault()
     if (busy || !check(name.trim() ? {} : { name: t('Say who it is for.') })) return
     setBusy(true); setFailure('')
-    try { made(name.trim(), (await createP2pRelayCode(http, { name: name.trim(), servers: Number(servers) })).code) } catch (err) { setFailure(why(err)); setBusy(false) }
+    try { made({ name: name.trim(), ...await createP2pRelayCode(http, { name: name.trim(), servers: Number(servers) }) }) } catch (err) { setFailure(why(err)); setBusy(false) }
   }
   return (
     <Dialog title={t('Make a relay code')} size="sm" onClose={close}>
@@ -219,14 +221,29 @@ function MakeCode({ close, made }: { close: () => void; made: (name: string, cod
   )
 }
 
-function ShowCode({ name, code, close }: { name: string; code: string; close: () => void }) {
+function ShowCode({ id, name, code, close }: Shown & { close: () => void }) {
+  const { http } = useSession()
+  const [file, setFile] = useState<P2pRelayFile | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    try { const made = file ?? await createP2pRelayCodeFile(http, id); saveBytes(made.file, made.fileName); setFile(made) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
   return (
     <Dialog title={t('The code for {name}', { name })} onClose={close} actions={<Button variant="primary" autoFocus onClick={close}>{t('Done')}</Button>}>
       <div className="away-code">
-        <p>{t('On your friend’s server: Settings, Away from home, Add a relay. Scan this there, or paste the code.')}</p>
-        <div className="app-qr"><QrCode text={code} label={t('QR code of the relay code')} /></div>
-        <CopyLine value={code} block />
-        <p className="muted">{t('Send it only to them: whoever has it can use your relay until you take it back.')}</p>
+        {file ? <p>{t('On your friend’s server: Settings, Away from home, Add a relay, Open a file.')}</p> : <>
+          <p>{t('On your friend’s server: Settings, Away from home, Add a relay. Scan this there, or paste the code.')}</p>
+          <div className="app-qr"><QrCode text={code} label={t('QR code of the relay code')} /></div>
+          <CopyLine value={code} block />
+          <p className="muted">{t('Send it only to them: whoever has it can use your relay until you take it back.')}</p>
+        </>}
+        <div className="inv-secret">
+          <p>{file ? t('The file’s password. It is shown only now:') : t('Or save it as a file. A password is made for it.')}</p>
+          {file && <CopyLine value={file.filePassword} block copyWord={t('Copy the password')} />}
+          {file && <p className="inv-warn">{t('Send the password another way than the file, for example by phone. Don’t put both in one message.')}</p>}
+          <Button busy={busy} onClick={() => void save()}>{file ? t('Save it again') : t('Save as a file')}</Button>
+        </div>
       </div>
     </Dialog>
   )

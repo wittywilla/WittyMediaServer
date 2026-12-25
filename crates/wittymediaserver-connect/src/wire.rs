@@ -60,12 +60,16 @@ pub struct EnrolRequest {
 pub struct EnrolResponse {
     /// The device was put on the list.
     pub ok: bool,
-    /// Why not, for apps: `wrong`, `expired`, `used`, `refused`, `too-many-tries` or `off`.
+    /// Why not, for apps: `waiting` (for a yes: the device shows it again by itself), `wrong`, `expired`, `used`,
+    /// `refused`, `too-many-tries` or `off`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// Why not, in words.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// While it waits: what this device shows, for whoever says yes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub number: String,
     /// A code that signs the device in as the profile the invite was for, once, within a few minutes.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub code: String,
@@ -175,6 +179,9 @@ pub struct RegisterRequest {
     pub name: String,
     /// The IDs that may reach this server through the relay.
     pub devices: Vec<String>,
+    /// The keys of open invitations and waiting codes: the relay lets them through on tight limits, only to show one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invites: Vec<String>,
 }
 
 /// A WittyRelay's answer.

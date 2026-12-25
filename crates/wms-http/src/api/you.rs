@@ -297,7 +297,7 @@ impl App {
                 Ok(Answer::go(copy(made.link)).with_replace([shown]).with_message(words, "success"))
             }
             "you.away.remove" => {
-                self.remove_p2p_device(c, id_of(&form, request, "id")?).await?;
+                self.remove_p2p_device(c, id_of(&form, request, "id")?, RemoveP2pDeviceQuery::default()).await?;
                 Ok(done("The device was removed."))
             }
             "you.pair.check" => {

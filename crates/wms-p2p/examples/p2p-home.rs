@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The home end of `scripts/p2p-networks.sh`: the server's private connection service with its helper, over a database
-//! of its own, and a small web server with one large file. It reads `invite`, `status`, `remove <id>` and `quit`.
+//! of its own, and a small web server with one large file. It reads `invite`, `file` (makes a
+//! .wittyrelay file, opens it as an app does and says what it holds), `let-in <number>`, `status`, `remove <id>` and `quit`.
 //!
 //!   p2p-home <data folder> <helper program> [<relay address> <relay key>]
 
@@ -71,11 +72,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (word, rest) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         match word {
             "invite" => {
-                let invite = service.make_invite(account, session, account).await?;
+                let invite = service
+                    .make_invite(wms_p2p::Maker { by: account, session, device: String::new(), account })
+                    .await?;
                 let status = service.status().await?;
                 let own: Vec<String> = rest_relay.clone();
                 let addrs = wms_p2p::invite_addrs(&status.addrs, &own);
                 println!("invite {}", invite.link(&status.server_id, "Home", &addrs));
+            }
+            "file" => {
+                let made = service
+                    .make_file(wms_p2p::FileWish {
+                        maker: wms_p2p::Maker { by: account, session, device: String::new(), account },
+                        profile: "home".into(),
+                        administrator: true,
+                        from: "home".into(),
+                        color: String::new(),
+                        name: "A try".into(),
+                        hours: 24,
+                        uses: 1,
+                        asks: true,
+                        lock: wms_p2p::Lock::Made,
+                        tv: false,
+                    })
+                    .await?;
+                let words = made.password.unwrap_or_default();
+                let wittyrelay_file::Opened::Locked(locked) = wittyrelay_file::open(&made.bytes)? else {
+                    return Err("a file for an administrator wasn't locked".into());
+                };
+                let held = locked.unlock(&words)?;
+                let secret = held.invite.map(|i| i.secret).unwrap_or_default();
+                let said = serde_json::json!({
+                    "server": held.server.id, "addrs": held.addrs, "secret": secret, "bytes": made.bytes.len(),
+                });
+                println!("file {said}");
+            }
+            "let-in" => {
+                for i in service.invitations(account, true).await? {
+                    for d in i.waiting {
+                        let done = service.answer_invitation(&i.id, &d.device, Some(rest), account, true).await;
+                        println!("let-in {} {}", d.name, done.is_ok());
+                    }
+                }
             }
             "status" => {
                 let status = service.status().await?;
@@ -93,7 +131,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("status {said}");
             }
             "remove" => {
-                let removed = service.remove_device(rest, account, true).await.is_ok();
+                let removed = service.remove_device(rest, account, true, false).await.is_ok();
                 println!("removed {removed}");
             }
             "quit" => break,

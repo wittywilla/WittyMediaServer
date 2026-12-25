@@ -99,3 +99,5 @@ html.tv-mode .help {
 }
 html.tv-mode .help h1 { font-size: var(--tvm-pagetitle); }
 html.tv-mode .help :is(.help-row, .help-side-link) { min-block-size: calc(var(--tvu) * 64); }
+html.tv-mode .ui-dialog .su-tick-words b, html.tv-mode .ui-dialog .ui-dialog-desc { font-size: var(--tvm-body); }
+html.tv-mode .ui-dialog .su-tick-text { font-size: var(--text-md); }

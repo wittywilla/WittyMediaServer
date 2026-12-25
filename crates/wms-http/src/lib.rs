@@ -695,6 +695,17 @@ impl App {
                 }
             }
         }));
+        if let Some(notes) = self.notify.clone() {
+            let core = self.core.clone();
+            service.tells_with(std::sync::Arc::new(move |news| {
+                let (core, notes) = (core.clone(), notes.clone());
+                tokio::spawn(async move {
+                    if let Err(error) = api::p2p::tell_of_arrival(&core, &notes, news).await {
+                        tracing::warn!(target: "p2p", %error, "nobody could be told of a device");
+                    }
+                });
+            }));
+        }
         App { p2p: Some(service), ..self }
     }
 

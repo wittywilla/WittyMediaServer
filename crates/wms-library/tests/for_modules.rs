@@ -657,7 +657,8 @@ async fn a_commercial_off_the_menus_is_told_by_number_and_still_held_to_limits()
     let film = w.library.put_entries(1, "shelf", vec![entry("2", "Hidden film", None)]).await.unwrap();
     w.run("UPDATE items SET hidden = 1").await;
     assert!(w.told_to(&Limits::default()).await.is_empty(), "off every list");
-    let by_number = |limits: Limits| Asked { limits: Some(limits), ids: Some(vec![ids[0], film[0]]), limit: 2, ..Asked::default() };
+    let by_number =
+        |limits: Limits| Asked { limits: Some(limits), ids: Some(vec![ids[0], film[0]]), limit: 2, ..Asked::default() };
     let told = w.library.told(by_number(Limits::default())).await.unwrap();
     assert_eq!(told.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["A break"], "nothing else that is hidden");
     let strict = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };

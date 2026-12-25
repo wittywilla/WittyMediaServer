@@ -2569,13 +2569,39 @@ impl<T: Transport> Client<T> {
     }
 
     /// Take a device off the list. Its connections close at once.
-    pub async fn remove_p2p_device(&self, device_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["p2p", "devices", device_id])?, None::<&()>).await
+    pub async fn remove_p2p_device(&self, device_id: &str, query: &RemoveP2pDeviceQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["p2p", "devices", device_id])?, query)?, None::<&()>).await
     }
 
     /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
     pub async fn create_p2p_invite(&self, body: &P2pInviteRequest) -> Result<P2pInvite, Error> {
         self.send(Method::POST, path(&["p2p", "invite"])?, Some(body)).await
+    }
+
+    /// Every way in that was made and is still kept, whatever its kind, with who used it and who waits for a yes.
+    pub async fn list_p2p_invitations(&self) -> Result<P2pInvitationList, Error> {
+        self.send(Method::GET, path(&["p2p", "invitations"])?, None::<&()>).await
+    }
+
+    /// Take back every invitation that is still open. Devices that are in stay in.
+    pub async fn end_p2p_invitations(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "invitations"])?, None::<&()>).await
+    }
+
+    /// Make a .wittyrelay file, an invitation that can be sent or put on a USB stick.
+    pub async fn create_p2p_invitation_file(&self, body: &P2pInvitationFileNew) -> Result<P2pInvitationFile, Error> {
+        self.send(Method::POST, path(&["p2p", "invitations", "file"])?, Some(body)).await
+    }
+
+    /// Take an invitation back. Nobody gets in with it from now on.
+    pub async fn end_p2p_invitation(&self, invitation_id: &str, query: &EndP2pInvitationQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["p2p", "invitations", invitation_id])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Let in a device that waits, with the number it shows, or turn it away.
+    pub async fn answer_p2p_invitation(&self, invitation_id: &str, body: &P2pInvitationAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "invitations", invitation_id, "answer"])?, Some(body)).await
     }
 
     /// Type in the code a device away from home is showing, to sign that device in.
@@ -2651,6 +2677,16 @@ impl<T: Transport> Client<T> {
     /// Take a relay code back. The servers that came in with it are cut off now.
     pub async fn take_back_p2p_relay_code(&self, code_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["p2p", "relay", "codes", code_id])?, None::<&()>).await
+    }
+
+    /// The relay code as a .wittyrelay file, locked with words the server makes.
+    pub async fn create_p2p_relay_code_file(&self, code_id: &str) -> Result<P2pRelayFile, Error> {
+        self.send(Method::POST, path(&["p2p", "relay", "codes", code_id, "file"])?, None::<&()>).await
+    }
+
+    /// Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes.
+    pub async fn open_p2p_relay_file(&self, body: &P2pRelayFileOpen) -> Result<P2pRelayFileContents, Error> {
+        self.send(Method::POST, path(&["p2p", "relays", "file"])?, Some(body)).await
     }
 
     /// The tries devices made at connecting from away, the newest first, with the step where each failed.
@@ -3634,6 +3670,17 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_module_icon_path(&self, module_id: &str) -> Result<String, Error> {
         path(&["store", "installed", module_id, "icon"])
+    }
+
+    /// A picture behind the pages of a world of a module's.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_module_world_picture_path(
+        &self,
+        module_id: &str,
+        query: &GetModuleWorldPictureQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["store", "installed", module_id, "world-picture"])?, query)
     }
 
     /// The licences of a module, and of what it is made of.

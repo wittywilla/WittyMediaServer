@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The area's SQL: the server's key, the devices, the invites and the codes. Nothing here decides anything.
+//! The area's SQL: the server's key, the devices and the codes. Nothing here decides anything.
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
@@ -118,7 +118,8 @@ pub fn can_add(c: &Connection, account: i64, id: &str) -> Result<Result<(), Refu
 }
 
 /// Puts a device on the list for an account. A key already listed stays with the account that has it: nobody takes over
-/// someone else's device by naming its key.
+/// someone else's device by naming its key. `from` is the listed device that let it in, or nothing.
+#[allow(clippy::too_many_arguments)]
 pub fn add_device(
     c: &Connection,
     account: i64,
@@ -126,6 +127,7 @@ pub fn add_device(
     name: &str,
     platform: &str,
     how: &str,
+    from: &str,
     now: i64,
 ) -> Result<Result<Device, Refusal>, Error> {
     let name = clean_name(name, 60);
@@ -140,8 +142,8 @@ pub fn add_device(
         return Ok(Ok(Device { name, platform, ..have }));
     }
     c.execute(
-        "INSERT INTO p2p_devices (id, account_id, name, platform, how, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![id, account, name, platform, how, now],
+        "INSERT INTO p2p_devices (id, account_id, name, platform, how, created_at, added_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![id, account, name, platform, how, now, from],
     )?;
     Ok(Ok(Device {
         id: id.into(),
@@ -164,72 +166,6 @@ pub fn key_made(c: &Connection) -> Result<i64, Error> {
     Ok(c.query_row("SELECT made_at FROM p2p_identity WHERE id = 1", [], |r| r.get(0)).optional()?.unwrap_or(0))
 }
 
-/// An invite waiting for its device.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InviteRow {
-    pub hash: String,
-    pub made_by: i64,
-    pub session_id: i64,
-    pub account_id: i64,
-    pub enrol_id: String,
-    pub expires_at: i64,
-    pub used_by: String,
-    pub reshows: i64,
-}
-
-const INVITE: &str = "hash, made_by, session_id, account_id, enrol_id, expires_at, used_by, reshows";
-
-fn invite(r: &wms_db::rusqlite::Row<'_>) -> wms_db::rusqlite::Result<InviteRow> {
-    Ok(InviteRow {
-        hash: r.get(0)?,
-        made_by: r.get(1)?,
-        session_id: r.get(2)?,
-        account_id: r.get(3)?,
-        enrol_id: r.get(4)?,
-        expires_at: r.get(5)?,
-        used_by: r.get(6)?,
-        reshows: r.get(7)?,
-    })
-}
-
-pub fn invite_get(c: &Connection, hash: &str) -> Result<Option<InviteRow>, Error> {
-    Ok(c.query_row(&format!("SELECT {INVITE} FROM p2p_invites WHERE hash = ?1"), [hash], invite).optional()?)
-}
-
-pub fn invite_insert(c: &Connection, row: &InviteRow) -> Result<(), Error> {
-    c.execute(
-        &format!("INSERT INTO p2p_invites ({INVITE}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
-        params![
-            row.hash,
-            row.made_by,
-            row.session_id,
-            row.account_id,
-            row.enrol_id,
-            row.expires_at,
-            row.used_by,
-            row.reshows
-        ],
-    )?;
-    Ok(())
-}
-
-/// Forgets invites that ran out a minute ago or more, and the codes that stood for them.
-pub fn invites_purge(c: &Connection, now: i64) -> Result<(), Error> {
-    c.execute("DELETE FROM p2p_invites WHERE expires_at < ?1", [now - 60])?;
-    Ok(())
-}
-
-pub fn invites_open(c: &Connection, now: i64) -> Result<usize, Error> {
-    let n: i64 = c.query_row("SELECT count(*) FROM p2p_invites WHERE expires_at >= ?1", [now], |r| r.get(0))?;
-    Ok(n as usize)
-}
-
-/// The enrol keys of the invites still open: not used, not run out.
-pub fn invite_enrol_ids(c: &Connection, now: i64) -> Result<Vec<String>, Error> {
-    let mut statement = c.prepare("SELECT enrol_id FROM p2p_invites WHERE used_by = '' AND expires_at >= ?1")?;
-    Ok(statement.query_map([now], |r| r.get(0))?.collect::<Result<_, _>>()?)
-}
-
 /// A code waiting for its device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JoinRow {
@@ -242,7 +178,7 @@ pub struct JoinRow {
 
 pub fn joins_live(c: &Connection, now: i64) -> Result<Vec<JoinRow>, Error> {
     let sql = "SELECT j.find, j.proof, j.invite, j.expires_at, j.wrong FROM p2p_joins j JOIN p2p_invites i ON i.hash = j.invite \
-               WHERE j.expires_at >= ?1 AND i.used_by = ''";
+               WHERE j.expires_at >= ?1 AND NOT EXISTS (SELECT 1 FROM p2p_arrivals a WHERE a.invite = i.hash AND a.state = 'in')";
     let mut statement = c.prepare(sql)?;
     let rows = statement.query_map([now], |r| {
         Ok(JoinRow { find: r.get(0)?, proof: r.get(1)?, invite: r.get(2)?, expires_at: r.get(3)?, wrong: r.get(4)? })

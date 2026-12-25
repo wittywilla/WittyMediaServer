@@ -321,10 +321,15 @@ fn gives(brought: &[Brought]) -> BTreeSet<String> {
     kinds
 }
 
-/// The parental switches that these modules' sources are behind, as `<module>.<switch>`, less the ones that are `off`.
+/// The parental switches that these modules' sources, pages and worlds' menus are behind, as `<module>.<switch>`, less
+/// the ones that are `off`.
 fn switches_on(brought: &[Brought], off: &[String]) -> Vec<String> {
     let screens = brought.iter().flat_map(|b| b.screens.iter().filter(|ui| ui.module == b.module));
-    let behind = screens.flat_map(|ui| ui.sources.iter().map(move |s| (&ui.module, &s.parental)));
+    let behind = screens.flat_map(|ui| {
+        let sources = ui.sources.iter().map(|s| &s.parental);
+        let entries = ui.worlds.iter().flat_map(|w| &w.menu).map(|e| &e.parental);
+        sources.chain(ui.pages.iter().map(|p| &p.parental)).chain(entries).map(move |switch| (&ui.module, switch))
+    });
     let named = behind.filter(|(_, switch)| !switch.is_empty()).map(|(module, switch)| format!("{module}.{switch}"));
     named.filter(|s| !off.contains(s)).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -508,6 +513,14 @@ impl Screens {
         let switches = limits.modules_off.iter().cloned().collect();
         let channels = (!limits.allows_channels(false), !limits.allows_channels(true));
         self.ui_without(Off { features: limits.off.clone(), channels, switches }).await
+    }
+
+    /// Whether a theme of one of a module's worlds has this picture behind it, for a person the module is on for.
+    pub async fn names_world_picture(&self, viewer: &Viewer, module: &str, file: &str) -> Result<bool, crate::Error> {
+        let ui = self.ui_for(viewer).await?;
+        let of = ui.set.modules().iter().filter(|u| u.module == module);
+        let mut themes = of.flat_map(|u| &u.worlds).flat_map(|w| &w.themes);
+        Ok(!file.is_empty() && themes.any(|t| t.background.picture == file))
     }
 
     /// It is made when a page first needs it, and again once a module was turned on or off.
@@ -886,15 +899,19 @@ mod tests {
         let ui = json!({"sdui": ws::VERSION, "module": "aerial", "sources": [
             {"type": "aerial.now", "label": "Now", "yields": ["channel"], "parental": "live", "cardStyle": "poster"},
             {"type": "aerial.kept", "label": "Kept", "yields": ["recording"], "parental": "keep", "cardStyle": "poster"},
-            {"type": "aerial.all", "label": "All", "yields": ["channel"], "cardStyle": "poster"}]});
+            {"type": "aerial.all", "label": "All", "yields": ["channel"], "cardStyle": "poster"}],
+            "pages": [{"id": "aerial", "kind": "custom", "title": "Aerial", "parental": "page", "sections": []}],
+            "worlds": [{"id": "sky", "title": "Sky", "icon": "tv", "home": "/page/aerial", "menu": [
+                {"id": "one", "label": "One", "icon": "tv", "route": "/page/aerial", "parental": "entry"}]}]});
         let brought = Brought {
             module: "aerial".into(),
             screens: vec![serde_json::from_value(ui).expect("a module's screens")],
             ..Brought::default()
         };
         let brought = [brought];
-        assert_eq!(switches_on(&brought, &[]), ["aerial.keep", "aerial.live"]);
-        assert_eq!(switches_on(&brought, &["aerial.live".to_owned()]), ["aerial.keep"]);
+        assert_eq!(switches_on(&brought, &[]), ["aerial.entry", "aerial.keep", "aerial.live", "aerial.page"]);
+        let off = ["aerial.live".to_owned(), "aerial.entry".to_owned()];
+        assert_eq!(switches_on(&brought, &off), ["aerial.keep", "aerial.page"]);
     }
 
     #[test]

@@ -30,7 +30,7 @@
   .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero .dots { inset-block-end: auto; inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2)); }
 }
 /* A title's page: its picture runs up under the menu too, and is a step taller. */
-.app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare) { margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); block-size: calc(56vh + var(--frame-top, 0px)); max-block-size: none; }
+.app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare) { margin-block-start: calc(-1 * (var(--page-top) + var(--frame-top, 0px))); block-size: calc(var(--hero-h, 56vh) + var(--frame-top, 0px)); max-block-size: none; }
 .app[data-experience="stage"] .sdui.ff-phone > .sdui-detail > .detail-hero:not(.bare) { block-size: calc(38vh + var(--frame-top, 0px)); }
 /* The menu's words read over any picture: the page's colour falls from the window's top to just under the menu. */
 .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero::after, .app[data-experience="stage"] .sdui:not(.ff-tv) > .sdui-detail > .detail-hero:not(.bare)::after { content: ''; position: absolute; inset: 0 0 auto; block-size: calc(var(--frame-top, 0px) + var(--sp-12)); z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgb(var(--bg-rgb) / .88), rgb(var(--bg-rgb) / .66) 50%, rgb(var(--bg-rgb) / 0)); }

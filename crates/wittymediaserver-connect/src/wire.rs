@@ -179,6 +179,9 @@ pub struct RegisterRequest {
     pub name: String,
     /// The IDs that may reach this server through the relay.
     pub devices: Vec<String>,
+    /// The keys of open invitations and waiting codes: the relay lets them through on tight limits, only to show one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invites: Vec<String>,
 }
 
 /// A WittyRelay's answer.

@@ -286,6 +286,7 @@ fn invitation(i: p2p::invitations::Listed, names: &[core::Account]) -> P2pInvita
             p2p::Way::Link => P2pWay::Link,
             p2p::Way::Code => P2pWay::Code,
             p2p::Way::File => P2pWay::File,
+            p2p::Way::Tv => P2pWay::Tv,
         },
         name: i.name,
         user: name(i.account_id),
@@ -458,6 +459,7 @@ impl P2pApi for App {
                 uses: body.uses.map(unsigned).transpose()?.unwrap_or(1),
                 asks: body.asks.unwrap_or(true),
                 lock,
+                tv: body.tv.unwrap_or(false),
             })
             .await
             .map_err(failed)?;

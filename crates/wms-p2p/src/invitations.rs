@@ -42,6 +42,9 @@ const MAX_WRONG: i64 = 3;
 /// How hard a person's own file password has to be to guess: as a power of ten.
 const GUESSES: f64 = 12.0;
 
+/// How long an invitation handed to a TV works, in seconds.
+const TV_LIFE: i64 = 300;
+
 /// How an invitation is handed over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {
@@ -51,6 +54,8 @@ pub enum Way {
     Code,
     /// A `.wittyrelay` file.
     File,
+    /// Handed to a TV by a phone beside it.
+    Tv,
 }
 
 impl Way {
@@ -59,12 +64,14 @@ impl Way {
             Way::Link => "link",
             Way::Code => "code",
             Way::File => "file",
+            Way::Tv => "tv",
         }
     }
 
     fn of(text: &str) -> Way {
         match text {
             "file" => Way::File,
+            "tv" => Way::Tv,
             "code" => Way::Code,
             _ => Way::Link,
         }
@@ -118,6 +125,9 @@ pub struct FileWish {
     pub asks: bool,
     /// How it is locked.
     pub lock: Lock,
+    /// It goes straight to a TV over an encrypted connection: open, once, for five minutes, and nothing above about
+    /// time, uses, asking and locks counts.
+    pub tv: bool,
 }
 
 /// A file that was made. It and its password are kept nowhere.
@@ -449,7 +459,7 @@ impl Service {
         let clean = codes::clean(typed).ok_or_else(|| Error::invalid("/code", codes::NOT_A_CODE))?;
         self.can_take_codes()?;
         // Argon2id costs 32 MiB and some tens of milliseconds, so it doesn't run on the executor.
-        let keys = tokio::task::spawn_blocking(move || codes::keys(&clean))
+        let keys = tokio::task::spawn_blocking(move || codes::keys(&clean, codes::hour(now())))
             .await
             .map_err(|_| Error::Crypto("the code couldn't be worked on".into()))?
             .ok_or_else(|| Error::Crypto("the code couldn't be worked on".into()))?;
@@ -462,21 +472,23 @@ impl Service {
     pub async fn make_file(&self, wish: FileWish) -> Result<MadeFile, Error> {
         self.require_running()?;
         let settings = self.settings().await?;
-        if !settings.invite_files {
+        if !settings.invite_files && !wish.tv {
             return Err(Error::Conflict("An administrator turned .wittyrelay files off on this server.".into()));
         }
         if !(1..=MAX_HOURS).contains(&wish.hours) {
             return Err(Error::invalid("/hours", "A file works for 1 hour to 30 days."));
         }
-        let uses = if wish.administrator { 1 } else { wish.uses };
+        let uses = if wish.administrator || wish.tv { 1 } else { wish.uses };
         if !(1..=MAX_USES).contains(&uses) {
             return Err(Error::invalid("/uses", "A file lets in 1 to 20 devices."));
         }
-        let asks = wish.asks || wish.administrator || settings.invite_asks;
+        // Whoever holds the phone just compared the pictures and pressed OK on the TV.
+        let asks = settings.invite_asks || (!wish.tv && (wish.asks || wish.administrator));
         // Who has a file can guess at its password for as long as the file works, and nobody notices.
         let needs_words = wish.administrator || wish.hours > 24 || uses > 1 || !asks;
         let server_name = lock(&self.inner.name).clone();
         let password = match &wish.lock {
+            _ if wish.tv => None,
             Lock::Made => Some(wittyrelay_file::made_words().map_err(|e| Error::Crypto(e.to_string()))?),
             _ if needs_words => {
                 return Err(Error::invalid(
@@ -491,8 +503,8 @@ impl Service {
             Lock::None => None,
         };
         let name = store::clean_name(&wish.name, 80);
-        let life = i64::from(wish.hours) * 3600;
-        let (invite, id) = self.keep(wish.maker, Way::File, name, life, uses, asks, None).await?;
+        let (way, life) = if wish.tv { (Way::Tv, TV_LIFE) } else { (Way::File, i64::from(wish.hours) * 3600) };
+        let (invite, id) = self.keep(wish.maker, way, name, life, uses, asks, None).await?;
         let own: Vec<String> = settings.own().into_iter().map(|r| r.id).collect();
         let contents = Contents {
             kind: Kind::Invite,

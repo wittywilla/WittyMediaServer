@@ -550,8 +550,8 @@ components:
         idEnding: { type: string, description: 'The end of the server''s ID, to compare by eye with what the device shows.' }
     P2pWay:
       type: string
-      description: link is a QR code or a link, code is one a device showed, file is a .wittyrelay file.
-      enum: [link, code, file]
+      description: link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it.
+      enum: [link, code, file, tv]
     P2pInvitationState:
       type: string
       description: used means that nobody else gets in with it.
@@ -610,6 +610,7 @@ components:
         uses: { type: integer, format: int32, minimum: 1, maximum: 20, description: 'How many devices it lets in. 1 when left out.' }
         asks: { type: boolean, description: 'Ask before each device is let in. On when left out.' }
         lock: { $ref: '#/components/schemas/P2pFileLock' }
+        tv: { type: boolean, description: 'For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it.' }
         filePassword: { type: string, format: password, maxLength: 256, description: 'For lock own. At least 12 characters, and hard to guess.' }
     P2pInvitationFile:
       type: object

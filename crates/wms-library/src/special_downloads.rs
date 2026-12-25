@@ -146,9 +146,7 @@ impl Library {
 
     /// One entry, while it is in the queue.
     pub async fn special_download(&self, id: i64) -> Result<Option<SpecialDownload>, Error> {
-        self.db
-            .read(move |c| Ok(c.query_row(&format!("{SELECT} WHERE d.id = ?1"), [id], read).optional()?))
-            .await
+        self.db.read(move |c| Ok(c.query_row(&format!("{SELECT} WHERE d.id = ?1"), [id], read).optional()?)).await
     }
 
     /// Pauses, resumes or retries an entry: `pause`, `resume` or `retry`.
@@ -162,9 +160,8 @@ impl Library {
         };
         self.db
             .write(move |tx| {
-                let sql = format!(
-                    "UPDATE special_downloads SET state = ?2, error = '' WHERE id = ?1 AND state IN ({from})"
-                );
+                let sql =
+                    format!("UPDATE special_downloads SET state = ?2, error = '' WHERE id = ?1 AND state IN ({from})");
                 if tx.execute(&sql, params![id, to])? > 0 {
                     return Ok(());
                 }
@@ -213,13 +210,7 @@ impl Library {
     }
 
     /// Says how far a running one is. `false` when it is no longer running.
-    pub async fn note_special_download(
-        &self,
-        id: i64,
-        got: i64,
-        size: Option<i64>,
-        mark: &str,
-    ) -> Result<bool, Error> {
+    pub async fn note_special_download(&self, id: i64, got: i64, size: Option<i64>, mark: &str) -> Result<bool, Error> {
         let mark = mark.to_owned();
         self.db
             .write(move |tx| {
@@ -237,7 +228,8 @@ impl Library {
         let why = why.to_owned();
         self.db
             .write(move |tx| {
-                let sql = "UPDATE special_downloads SET state = 'failed', error = ?2 WHERE id = ?1 AND state = 'running'";
+                let sql =
+                    "UPDATE special_downloads SET state = 'failed', error = ?2 WHERE id = ?1 AND state = 'running'";
                 tx.execute(sql, params![id, why])?;
                 Ok::<_, Error>(())
             })

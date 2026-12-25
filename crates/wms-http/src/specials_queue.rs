@@ -10,7 +10,7 @@
 //!   read it. A stop, a pause or a lost connection keeps what arrived, and the next try carries on from there.
 
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -161,15 +161,17 @@ impl App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_free", "This can't be downloaded").detail(NOT_FREE));
         }
         let too_large = || Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "This file is too large");
-        if details.size.is_some_and(|s| s > self.most_bytes().await.unwrap_or(0)) {
+        let most = self.most_bytes().await?;
+        if details.size.is_some_and(|s| s > most) {
             return Err(too_large().detail(TOO_LARGE));
         }
         let dir = self.library.special_downloads_dir().ok_or_else(|| conflict(NOT_WRITTEN))?;
         tokio::fs::create_dir_all(&dir).await.map_err(|_| conflict(NOT_WRITTEN))?;
         let needed = details.size.unwrap_or(0).saturating_add(LEFT_FREE);
         if wms_diag::machine::free_bytes(&dir).is_some_and(|free| free < needed) {
-            return Err(Problem::new(StatusCode::INSUFFICIENT_STORAGE, "no_room", "The disk is nearly full")
-                .detail(NO_ROOM));
+            return Err(
+                Problem::new(StatusCode::INSUFFICIENT_STORAGE, "no_room", "The disk is nearly full").detail(NO_ROOM)
+            );
         }
         let kind = matched(&title.title, title.year, &details.title, None).map_or("other", |m| m.0);
         let id = self
@@ -359,7 +361,7 @@ impl App {
         next: &SpecialDownload,
         site: Site,
         details: &Details,
-        part: &PathBuf,
+        part: &Path,
     ) -> Result<(), Short> {
         let pull = self.downloads.pull.clone().ok_or_else(|| later("This server can't make secure connections."))?;
         let most = self.most_bytes().await.map_err(|_| later(CUT))?;

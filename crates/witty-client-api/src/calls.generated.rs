@@ -3944,6 +3944,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "specials", "find"])?, None::<&()>).await
     }
 
+    /// Put a find in the queue of downloads, as a special feature of a title.
+    pub async fn download_special(&self, item_id: &str, body: &SpecialWanted) -> Result<SpecialMade, Error> {
+        self.send(Method::POST, path(&["items", item_id, "specials", "downloads"])?, Some(body)).await
+    }
+
+    /// The queue of downloads, oldest first, finished ones included.
+    pub async fn list_special_downloads(&self) -> Result<DownloadQueue, Error> {
+        self.send(Method::GET, path(&["specials", "downloads"])?, None::<&()>).await
+    }
+
+    /// Pause, resume or retry a download. What had arrived is kept.
+    pub async fn steer_special_download(&self, download_id: &str, body: &DownloadSteer) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["specials", "downloads", download_id])?, Some(body)).await
+    }
+
+    /// Cancel a download, or take a finished or failed one out of the list. A finished special feature stays.
+    pub async fn remove_special_download(&self, download_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["specials", "downloads", download_id])?, None::<&()>).await
+    }
+
     /// The picture of something a search found, fetched by the server, so a browser never talks to the source.
     ///
     /// This only makes the address, for the app to open with its own reader.

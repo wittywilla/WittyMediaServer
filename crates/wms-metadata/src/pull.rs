@@ -46,12 +46,7 @@ impl std::fmt::Debug for Pulled {
 pub trait Pull: Send + Sync {
     /// One GET, from byte `from` on when it isn't 0, only if the file still is what `mark` says (an `ETag` or a date).
     /// Redirects are not followed: the caller looks at each.
-    fn pull<'a>(
-        &'a self,
-        url: &'a Url,
-        from: u64,
-        mark: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<Pulled, FetchError>>;
+    fn pull<'a>(&'a self, url: &'a Url, from: u64, mark: Option<&'a str>) -> BoxFuture<'a, Result<Pulled, FetchError>>;
 }
 
 struct NetBody(wms_net::Body);
@@ -68,12 +63,7 @@ impl Chunks for NetBody {
 }
 
 impl Pull for crate::http::HttpFetch {
-    fn pull<'a>(
-        &'a self,
-        url: &'a Url,
-        from: u64,
-        mark: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<Pulled, FetchError>> {
+    fn pull<'a>(&'a self, url: &'a Url, from: u64, mark: Option<&'a str>) -> BoxFuture<'a, Result<Pulled, FetchError>> {
         Box::pin(async move {
             let uri: http::Uri = url.as_str().parse().map_err(|_| FetchError::Refused)?;
             let mut ask = wms_net::Request::get(uri).header("Accept-Encoding", "identity");

@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use support::Server;
 use url::Url;
 use witty_client_api::types::*;
-use wms_metadata::pull::{Chunks, Pull, Pulled};
 use wms_metadata::fetch::BoxFuture;
+use wms_metadata::pull::{Chunks, Pull, Pulled};
 use wms_metadata::{FetchError, FixtureFetch, Response};
 
 const FREE: &str = "https://creativecommons.org/licenses/by/4.0/";
@@ -135,8 +135,7 @@ async fn world(fetch: Arc<FixtureFetch>, host: Arc<Host>, tools: Option<wms_medi
         .unwrap();
     let token = server.token("owner").await.expose().to_owned();
     let on = r#"{"values":{"specialsArchive":true}}"#;
-    let (status, _, text) =
-        server.raw("PATCH", "/api/v2/settings", Some(&token), Some(("application/json", on))).await;
+    let (status, _, text) = server.raw("PATCH", "/api/v2/settings", Some(&token), Some(("application/json", on))).await;
     assert!(status.is_success(), "{text}");
     World { server, token, movie, folder }
 }
@@ -163,8 +162,7 @@ impl World {
     }
 
     fn library_untouched(&self) {
-        let names: Vec<_> =
-            std::fs::read_dir(self.folder.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let names: Vec<_> = std::fs::read_dir(self.folder.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, ["keep.txt"]);
     }
 }

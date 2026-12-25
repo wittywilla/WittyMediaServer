@@ -34288,12 +34288,29 @@ pub struct Special {
     /// `onTitle`
     #[serde(rename = "onTitle")]
     pub on_title: String,
-    /// leave, copy, move, upload, linked (a title of the library) or folder (found in the title's own folder).
+    /// leave, copy, move, upload, download, linked (a title of the library) or folder (found in the title's own folder).
     pub how: String,
     /// `runtimeMs`
     #[serde(rename = "runtimeMs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_ms: Option<i64>,
+    /// Where a downloaded one came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// A downloaded one's license, as SpecialHit says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    /// `licenseUrl`
+    #[serde(rename = "licenseUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_url: Option<String>,
+    /// Who made it, as the source says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+    /// Its own page at the source.
+    #[serde(rename = "pageUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_url: Option<String>,
 }
 
 impl Validate for Special {
@@ -34511,6 +34528,111 @@ pub struct SpecialMade {
 
 impl Validate for SpecialMade {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SpecialWanted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialWanted {
+    /// `source`
+    pub source: String,
+    /// `ref`
+    pub r#ref: String,
+    /// `file`
+    pub file: String,
+}
+
+impl Validate for SpecialWanted {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.source;
+        check::length(v, None, Some(40), &format!("{at}/source"))?;
+
+        let v = &self.r#ref;
+        check::length(v, None, Some(300), &format!("{at}/ref"))?;
+
+        let v = &self.file;
+        check::length(v, None, Some(300), &format!("{at}/file"))?;
+
+        Ok(())
+    }
+}
+
+/// `QueuedDownload`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueuedDownload {
+    /// `id`
+    pub id: String,
+    /// `onId`
+    #[serde(rename = "onId")]
+    pub on_id: String,
+    /// `onTitle`
+    #[serde(rename = "onTitle")]
+    pub on_title: String,
+    /// `source`
+    pub source: String,
+    /// `ref`
+    pub r#ref: String,
+    /// `title`
+    pub title: String,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    pub extra_type: String,
+    /// waiting, running, paused, failed or done.
+    pub state: String,
+    /// `gotBytes`
+    #[serde(rename = "gotBytes")]
+    pub got_bytes: i64,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<i64>,
+    /// Why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for QueuedDownload {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DownloadQueue`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DownloadQueue {
+    /// `downloads`
+    pub downloads: Vec<QueuedDownload>,
+}
+
+impl Validate for DownloadQueue {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.downloads;
+        {
+            let at = &format!("{at}/downloads");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DownloadSteer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DownloadSteer {
+    /// pause, resume or retry.
+    pub action: String,
+}
+
+impl Validate for DownloadSteer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.action;
+        check::length(v, None, Some(10), &format!("{at}/action"))?;
+
         Ok(())
     }
 }

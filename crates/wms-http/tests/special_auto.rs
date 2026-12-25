@@ -169,7 +169,7 @@ async fn only_new_titles_are_searched_once_and_only_sure_free_finds_are_queued()
     let mut refs: Vec<&str> = queue.iter().map(|d| d["ref"].as_str().unwrap()).collect();
     refs.sort_unstable();
     assert_eq!(refs, ["interview", "trailer"], "{queue:?}");
-    assert!(queue.iter().all(|d| d["onId"] == new.to_string()), "{queue:?}");
+    assert!(queue.iter().all(|d| d["onId"].as_str() == Some(new.to_string().as_str())), "{queue:?}");
 
     // Taken out of the queue, it still isn't searched again.
     for d in &queue {
@@ -223,6 +223,6 @@ async fn a_run_is_small_and_turning_it_off_removes_what_waits() {
     assert!(!w.chosen().await);
     let queue = w.queue().await;
     assert_eq!(queue.len(), 1, "{queue:?}");
-    assert_eq!(queue[0]["onId"], own.to_string());
+    assert_eq!(queue[0]["onId"].as_str(), Some(own.to_string().as_str()));
     assert_eq!((w.run().await, w.searched()), (0, 5));
 }

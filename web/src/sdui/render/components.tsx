@@ -105,7 +105,7 @@ const coverOf = (p: ComponentProps['Card']) =>
 
 // Without a picture, a titled thing gets the colour of its own the app's other pages give
 // it (Placeholder); a thing with an icon, or no title, gets that icon on a plain ground.
-function Picture({ image, kind, icon, contain, title, whole }: { image: PictureRef | undefined; kind?: string; icon?: string; contain?: boolean; title?: string; whole?: boolean }) {
+function Picture({ image, kind, icon, contain, title, whole, onFail }: { image: PictureRef | undefined; kind?: string; icon?: string; contain?: boolean; title?: string; whole?: boolean; onFail?: (src: string) => void }) {
   const src = picture(image)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
@@ -116,7 +116,7 @@ function Picture({ image, kind, icon, contain, title, whole }: { image: PictureR
   // Someone with no picture is shown by their initials.
   const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' || kind === 'artist' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
   if (!src || failed) return fill
-  return <>{fill}<img className={contain ? 'sdui-contain' : whole && upright ? 'sdui-whole' : undefined} src={src} alt="" loading="lazy" decoding="async" onLoad={(e) => setUpright(e.currentTarget.naturalWidth < e.currentTarget.naturalHeight * 1.2)} onError={() => setFailed(true)} /></>
+  return <>{fill}<img className={contain ? 'sdui-contain' : whole && upright ? 'sdui-whole' : undefined} src={src} alt="" loading="lazy" decoding="async" onLoad={(e) => setUpright(e.currentTarget.naturalWidth < e.currentTarget.naturalHeight * 1.2)} onError={() => { setFailed(true); onFail?.(src) }} /></>
 }
 
 const guidePicture = (image: PictureRef | undefined, title?: string, contain?: boolean) => <Picture image={image} title={title} contain={contain} icon={contain ? 'channel' : undefined} />
@@ -264,6 +264,9 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const [titlePref] = useGameTitlePref()
   const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: p.titles }, titlePref) : null
   const home = useContext(MusicHomeContext)
+  // A poster with its title painted in by the server (`titled`) says it already: the line below keeps its place and its
+  // words for a screen reader, unseen. A picture that fails to load gets the title as usual.
+  const [failedPoster, setFailedPoster] = useState('')
   if (home && style !== 'person') return home === 'quick' ? <QuickTile view={view} /> : <HomeCard view={view} />
   if (shape === 'chip') {
     return <Pressable view={view} className="chip sdui-chip">{p.icon ? sduiIcon(p.icon) : null}<span className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</span></Pressable>
@@ -312,7 +315,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
           : faced
           // A channel with no picture of what is on says who it is in words: never an empty box. What is on is below.
           ? <span className="sdui-ch-face" aria-hidden="true">{text.number && <small>{text.number}</small>}<b className="sdui-clamp" style={clamp(3)}>{text.title}</b></span>
-          : <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} whole={shape === 'landscape'} title={channel ? undefined : gameName?.main || p.title} />)}
+          : <Picture image={p.image} kind={p.kind} icon={p.icon} onFail={setFailedPoster} contain={p.image?.kind === 'logo'} whole={shape === 'landscape'} title={channel ? undefined : gameName?.main || p.title} />)}
         {badges.length > 0 && <span className="sdui-badges" data-part="badges">{badges}</span>}
         {text.unwatched && <span className="badge count" aria-hidden="true" data-part="unwatched">{text.unwatched}</span>}
         {text.count && <span className="badge count" aria-hidden="true" data-part="count" data-value={text.count}>{text.count}</span>}
@@ -323,7 +326,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
       {/* A long name gets a second line: names that begin alike are told apart by their ends. */}
       {(text.title || text.number) && (
         <div className={'title sdui-clamp' + (faced ? ' sr-only' : '')} style={clamp(lines.title && (text.title?.length ?? 0) > 22 ? Math.max(2, lines.title) : lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
-          {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title">{gameName ? gameName.main : text.title}</span>}
+          {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title" style={(p as { titled?: boolean }).titled && picture(p.image) && failedPoster !== picture(p.image) && !art && !p.form && !faced ? { opacity: 0 } : undefined}>{gameName ? gameName.main : text.title}</span>}
         </div>
       )}
       {gameName?.sub && <div className="sub game-title-sub" lang={titleLang(gameName.sub)}>{gameName.sub}</div>}

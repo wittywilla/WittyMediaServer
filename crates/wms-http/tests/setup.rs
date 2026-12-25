@@ -14,7 +14,6 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
-use wms_modules::Modules;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -186,7 +185,6 @@ async fn the_first_account_records_the_notice() {
     }
 }
 
-/// Installs a signed package of a module that has a setup step, turned on.
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
 async fn child() {
@@ -195,6 +193,7 @@ async fn child() {
     }
 }
 
+/// Installs a signed package of a module that has a setup step, turned on.
 async fn install(server: &Server, id: &str, name: &str) {
     let dir = tempfile::tempdir().unwrap();
     let manifest = json!({"id":id,"name":name,"version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",

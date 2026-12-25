@@ -81,7 +81,7 @@ async fn a_picture_comes_by_the_id_the_title_tells() {
     let owner = server.sign_in("owner").await;
     let item = owner.get_item(&s.open.to_string()).await.unwrap();
     let id = item.pictures.unwrap().poster.unwrap();
-    assert_eq!(id, format!("{}-poster", s.open));
+    assert!(id.starts_with(&format!("{}-poster.", s.open)), "{id}");
     let token = server.token("owner").await;
     let (status, headers, body) = server.fetch_bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
@@ -90,6 +90,51 @@ async fn a_picture_comes_by_the_id_the_title_tells() {
     assert_eq!(headers["content-type"], "image/jpeg");
     assert_eq!(headers["x-content-type-options"], "nosniff");
     assert!(headers["content-security-policy"].to_str().unwrap().contains("sandbox"));
+}
+
+#[tokio::test]
+async fn another_picture_has_another_address_on_every_page() {
+    let server = Server::start_scanning().await;
+    let s = seed(&server).await;
+    let owner = server.sign_in("owner").await;
+    let token = format!("Bearer {}", server.token("owner").await.expose());
+    let body = serde_json::json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800,
+        "scalePercent": 100, "locale": "en-GB", "params": {"item": s.open.to_string()}})
+    .to_string();
+    let page = async || {
+        let sent = [("authorization", token.as_str())];
+        let (status, headers, page) = server.json("/api/v2/screens/detail", &sent, &body).await;
+        assert!(status.is_success(), "{status} {page}");
+        let page = page.to_string();
+        let start = page.find(&format!("/api/v2/pictures/{}-poster.", s.open)).expect("the poster's address");
+        (page[start..].split('"').next().unwrap().to_owned(), headers["etag"].clone())
+    };
+    let (before, tag) = page().await;
+    assert_eq!(page().await, (before.clone(), tag.clone()), "nothing changed");
+    let id = owner.get_item(&s.open.to_string()).await.unwrap().pictures.unwrap().poster.unwrap();
+    assert!(before.contains(&id), "one id everywhere: {before} {id}");
+
+    let title = TitlePoster { title: "Another".into(), line: "2012".into(), hue: None, frame: false };
+    let new = render_title_poster(&title, None).unwrap();
+    let location = server.images().put(&new).unwrap().reference();
+    let open = s.open;
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "UPDATE item_pictures SET location = ?1 WHERE item_id = ?2",
+                wms_db::rusqlite::params![location, open],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let (after, new_tag) = page().await;
+    assert!(after != before && new_tag != tag, "{after}");
+    // The old address, still held somewhere, gives the picture the title has now.
+    let (status, _, sent) = server.fetch_bytes("GET", &before, token.trim_start_matches("Bearer ")).await;
+    let (_, _, now) = server.fetch_bytes("GET", &after, token.trim_start_matches("Bearer ")).await;
+    assert_eq!((status, sent), (StatusCode::OK, now));
 }
 
 #[tokio::test]

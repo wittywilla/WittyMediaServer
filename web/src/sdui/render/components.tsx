@@ -1682,7 +1682,8 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
       {words}
       {badges.length > 0 && <span className="sdui-row-badges">{badges.slice(0, 2).map((b) => <span key={b} className="badge">{tx(b)}</span>)}</span>}
       {text.trailing && <span className="muted sdui-row-end" data-part="trailing">{text.trailing}</span>}
-      {view.node.action && <span className="sdui-row-go" aria-hidden="true"><IconRight /></span>}
+      {/* A chevron says "opens a page": a row that plays doesn't. */}
+      {view.node.action && view.node.action.type !== 'play' && <span className="sdui-row-go" aria-hidden="true"><IconRight /></span>}
     </Pressable>
   )
 }

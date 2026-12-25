@@ -296,7 +296,7 @@ test('setup goes on to the people, the network and what was made, and back, also
   await kept(false)
   await a.press('Continue')
   await a.see('Your home network')
-  await a.see('Right now it answers only on this computer.')
+  await a.see('Phones and TVs can’t reach this server yet.')
   await a.see('The port browsers and apps')
   same(await a.field('Port', 'value'), String(port), 'the port')
   await a.go('/')
@@ -467,7 +467,7 @@ test('a profile’s limits are saved, or left alone with Cancel', async () => {
 })
 
 test('a kid’s screen time today is shown, and more is given', async () => {
-  await a.press('Screen time for Robin R')
+  await a.press('More time today for Robin R')
   await a.see('Used today')
   await a.press('30 more minutes')
   await a.told('Robin R has 30 more minutes today')
@@ -519,10 +519,10 @@ test('a kid signs in with a tap, and is offered only their own account', async (
   await a.go('/settings/account')
   await a.see('Ask whoever looks after your account to change your password.')
   ok(!await a.offers('People') && !await a.offers('General'), 'a kid is offered more than their own account')
-  ok(!await a.has('Approve a device') && !await a.has('Two-factor sign-in'), 'a kid is offered what only an adult has')
+  ok(!await a.has('Approve a device') && !await a.has('Two-step sign-in'), 'a kid is offered what only an adult has')
 })
 
-test('two-factor sign-in is turned on, asked for, and turned off', async () => {
+test('two-step sign-in is turned on, asked for, and turned off', async () => {
   await a.go('/sign-out')
   await a.press('alex')
   await a.type('Password', ownWord)
@@ -561,7 +561,7 @@ test('two-factor sign-in is turned on, asked for, and turned off', async () => {
   await a.type('Your password', ownWord)
   await a.type('Code', digits(secret, 1))
   await a.press('Confirm')
-  await a.told('Two-factor sign-in is off')
+  await a.told('Two-step sign-in is off')
   await a.see('Recommended for administrators.')
 })
 
@@ -1811,7 +1811,7 @@ test('a port set when the server started can’t be changed in Settings, and the
   await a.see('Set when the server starts, by a flag or a variable.')
   same(await a.field('Port', 'disabled'), true, 'the port is off')
   await a.see('Addresses at home')
-  await a.see('Right now it answers only on this computer.')
+  await a.see('Phones and TVs can’t reach this server yet.')
 })
 
 const asked = (method, path, body) => a.page.eval(`fetch('/api/v2${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => { const t = await r.text(); if (!r.ok) throw new Error('${method} ${path}: ' + r.status + ' ' + t); return t ? JSON.parse(t) : null })`)

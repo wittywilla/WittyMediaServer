@@ -85,7 +85,7 @@
   "Add a Kids profile": "बच्चों की प्रोफ़ाइल जोड़ें",
   "Also here when you want them": "जब चाहें, ये भी यहीं हैं",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} आपकी फ़ाइलों को पहले से बदल देता है, ताकि वे कहीं भी चलें और सर्वर पर ज़्यादा ज़ोर न पड़े। यह आपकी फ़ाइलें दोबारा लिखता है, इसलिए यह तब तक बंद रहता है जब तक आप इसे सेटिंग्स, लाइब्रेरी ट्रांसकोडिंग में चालू न करें।",
-  "Library transcoding": "लाइब्रेरी ट्रांसकोडिंग",
+  "Converting your library": "लाइब्रेरी ट्रांसकोडिंग",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "लाइब्रेरी स्कैन होने के बाद, गाइड के चैनल पेज ({button}) पर एक बटन दबाकर आपकी लाइब्रेरी से {name} बनते हैं।",
   "TV channels": "टीवी चैनल",
   "Edit channels": "चैनल बदलें",

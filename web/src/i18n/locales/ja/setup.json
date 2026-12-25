@@ -85,7 +85,7 @@
   "Add a Kids profile": "キッズプロフィールを追加",
   "Also here when you want them": "必要なときに使えるもの",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} はファイルを前もって変換しておくので、サーバーに負担をかけずにどこでも再生できます。ファイルを書き換えるため、「設定 > ライブラリのトランスコード」でオンにするまではオフのままです。",
-  "Library transcoding": "ライブラリのトランスコード",
+  "Converting your library": "ライブラリのトランスコード",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name} は、スキャンが終わったライブラリから、番組表の「チャンネル」ページ（{button}）でワンタップで作れます。",
   "TV channels": "テレビチャンネル",
   "Edit channels": "チャンネルを編集",

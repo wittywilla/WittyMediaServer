@@ -34,7 +34,7 @@ const AFTER: Entry[] = [
   ['details', 'media', 'Posters and details', 'advanced'],
   ['logos', 'media', 'Logos', 'advanced'],
   ['music', 'media', 'Lyrics and karaoke', 'advanced'],
-  ['listings', 'media', 'Streaming listings', 'advanced'],
+  ['listings', 'media', 'Where to watch', 'advanced'],
   ['look', 'look', 'Look'],
   ['network', 'ready', 'Network', 'advanced'],
   ['remote', 'ready', 'Away from home', 'advanced'],

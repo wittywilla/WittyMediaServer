@@ -657,9 +657,13 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "convert_manager") {
         c.execute("UPDATE convert_manager SET api_key = ''", [])?;
     }
+    // The relays' codes hold the keys that let this server in to them.
+    if tables.iter().any(|t| t == "p2p_settings") {
+        c.execute("UPDATE p2p_settings SET own_relays = '[]'", [])?;
+    }
     // Without a password nothing that lets someone in is kept: links, whose rows go first as they point at them, and
     // the identity. The key other devices know this server by would let its holder stand in for it.
-    for table in ["share_link_items", "share_links", "p2p_identity"] {
+    for table in ["share_link_items", "share_links", "p2p_relay_servers", "p2p_relay_codes", "p2p_identity"] {
         if tables.iter().any(|t| t == table) {
             c.execute_batch(&format!("DELETE FROM {table}"))?;
         }

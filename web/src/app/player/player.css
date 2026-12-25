@@ -18,6 +18,9 @@
 .ap-sub-yellow::cue { background: linear-gradient(#000, #000); color: #ffe94a; } /* design-ok: captions */
 .ap-sub-outline::cue { background: transparent; text-shadow: 0 0 .12em #000, .07em .07em 0 #000, -.07em .07em 0 #000, .07em -.07em 0 #000, -.07em -.07em 0 #000, 0 .08em .3em #000; } /* design-ok: captions */
 .ap-wait, .ap-failed { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.ap-wait { place-content: center; gap: var(--sp-3); padding-inline: var(--sp-4); text-align: center; }
+.ap-wait-words { margin: 0; max-inline-size: 32rem; color: var(--on-image); font-weight: 600; text-shadow: 0 0 4px var(--picture-bg); }
+.ap-wait-words:empty { display: none; }
 .ap-failed { pointer-events: auto; background: var(--scrim); }
 
 .ap-pill {

@@ -22,7 +22,7 @@ import type { ViewOf } from '../model'
 import { plan, serverStream } from '../routes'
 import type { Action, ChannelPreview, GuideLook, Node, GuidePreview, Picture as PictureRef } from '../screens'
 import { slotLabel } from '../model'
-import { across, isOn, MARKS, place, samePage, shiftAction, shiftTo, windowOf, type Window } from '../timeGrid'
+import { across, isOn, MARKS, place, samePage, shiftAction, shiftTo, sliverEnd, windowOf, type Window } from '../timeGrid'
 import { ActionMenu } from './CardMenu'
 import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
@@ -185,13 +185,13 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
           {w && <div className="sdui-guide-head">
             {p.shift && <Tools w={w} now={now} go={go} inert={!!page.inert} box={box} act={act} preview={!!p.preview && !p.preview.corner && !compact} narrow={compact} />}
             <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>
-            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < 0.04 ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
+            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < (compact ? 0.16 : 0.04) ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
           </div>}
           <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
             id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { mark(null); if (e.relatedTarget) barBack(false) } }}
             onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
             {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
-              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} second={second} />)}
+              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} second={second} narrow={compact} />)}
           </div>
           </div>
         </div>
@@ -409,7 +409,8 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
   const page = usePage()
   const [menu, setMenu] = useState<{ x: number; y: number; entries: { key: string; label: string; action: Action }[] } | null>(null)
   const day = 86_400
-  const name = new Intl.DateTimeFormat(page.device.locale || undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  // Short enough for the tools' column: nine days never hold two with the same weekday and date.
+  const name = new Intl.DateTimeFormat(page.device.locale || undefined, { weekday: 'short', day: 'numeric' })
   const dayOf = (at: number) => new Date(at * 1000).toDateString()
   const days = Array.from({ length: 9 }, (_, i) => i - 1).map((k) => ({ value: String(k), label: k === 0 ? t('Today') : name.format(new Date((now + k * day) * 1000)) }))
   const shown = days.find((d) => dayOf(now + Number(d.value) * day) === dayOf(w.start))?.value ?? ''
@@ -453,10 +454,11 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
 
 type Second = 'details' | 'subtitle' | null
 
-const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second }) {
+const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second; narrow: boolean }) {
   const p = view.node.props || {}
   const page = usePress()
   const play = page.inert ? undefined : p.play
+  const cut = narrow ? sliverEnd(view.children.map((c) => (c.type === 'TimeSlot' ? c.node.props || {} : {})), w) : null
   return (
     <div {...drawn(view)} role="row" aria-label={view.label} className={'sdui-guide-row' + (p.dim ? ' dim' : '')} data-striped={striped ? '' : undefined}>
       <div role="rowheader" className="sdui-guide-channel" data-plays={play ? '' : undefined} onClick={play ? () => page.act(play, view) : undefined}>
@@ -465,7 +467,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
         <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
-        {view.children.map((c) => (c.type === 'TimeSlot' ? <Slot key={c.id} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
+        {view.children.map((c) => (c.type === 'TimeSlot' && !(cut && (c.node.props?.end ?? 0) === cut) ? <Slot key={c.id} from={cut && c.node.props?.start === cut ? w.start : undefined} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
       </div>
     </div>
   )
@@ -482,7 +484,7 @@ function monogram(title: string | undefined, number: string | undefined): string
 const HOLD_MS = 500
 
 // now: the moment it is while the slot is on, else 0, so that the others aren't drawn again as time passes.
-const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: Second }) {
+const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second, from }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: Second; from?: number }) {
   const page = usePress()
   const p = view.node.props || {}
   const { action, focus } = view.node
@@ -490,7 +492,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
   const hold = useRef<number | undefined>(undefined)
   const held = useRef(false)
   useEffect(() => () => window.clearTimeout(hold.current), [])
-  const at = place(p, w)
+  const at = place(from === undefined ? p : { ...p, start: from }, w)
   if (!at) return null
   const does = !page.inert && plan(action, { externalLinks: page.externalLinks }).do !== 'nothing'
   const more = !page.inert && p.actions?.length ? p.actions : null
@@ -691,6 +693,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
       <div className="sdui-guide-about">
         {compact && channel}
         <b dir="auto">{p.title}</b>
+        {/* A phone's words have no grid cell beside them to say how far along it is. */}
+        {compact && slot_?.progress !== undefined && slot_.start && slot_.end && <span className="progress" aria-hidden="true"><i style={{ width: Math.min(100, Math.max(0, ((Date.now() / 1000 - slot_.start) / (slot_.end - slot_.start)) * 100)) + '%' }} /></span>}
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
         {about && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{about}</p>}
         {(facts || then) && <p className="sdui-guide-small sdui-guide-facts">{facts && <span dir="auto">{facts}</span>}{then && <span dir="auto">{then}</span>}</p>}

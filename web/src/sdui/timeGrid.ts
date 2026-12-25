@@ -31,6 +31,13 @@ export function place(p: TimeSlotProps, w: Window): { at: number; wide: number }
   return to > at ? { at, wide: to - at } : null
 }
 
+/** Where the sliver ends at a narrow grid's left edge: what began before the window and has under `least` of it left
+ *  is too thin for a word. null: there is none. The cell is left out and the next one takes its room. */
+export function sliverEnd(slots: TimeSlotProps[], w: Window, least = 0.16): number | null {
+  const s = slots.find((p) => (p.start ?? 0) < w.start && (p.end ?? 0) > w.start && (p.end ?? 0) - w.start < (w.end - w.start) * least)
+  return s && slots.some((p) => p.start === s.end) ? s.end ?? null : null
+}
+
 /** The marks a slot can carry: the icon each is drawn as. A mark this app doesn't know is not drawn. */
 export const MARKS: Record<string, string> = { new: 'sparkles', live: 'live', recording: 'record', reminder: 'clock', favourite: 'star', encrypted: 'warning' }
 

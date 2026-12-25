@@ -14,7 +14,7 @@ import { useHeadingFocus } from './ui/a11y'
 import { why } from './words'
 
 /** Signs in to an account: its name, its password when it has one, the parents' PIN when leaving needs it, and a
- * two-factor code when the account has that. */
+ * two-step sign-in code when the account has that. */
 export type Send = (name: string, proof: { password?: string; pin?: string; code?: string }) => Promise<SignedIn>
 
 type Problems = { password?: string; pin?: string; code?: string }

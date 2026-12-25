@@ -150,7 +150,7 @@ html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster 
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) { display: grid; position: relative; }
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > :is(.poster, .title) { grid-area: 1 / 1; }
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .sub { display: none; }
-:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .title { position: static; align-self: end; z-index: 1; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 78%, transparent)); border-radius: 0 0 var(--r-md) var(--r-md); text-shadow: 0 1px 2px var(--picture-bg); }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .title { position: static; align-self: end; z-index: 1; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 94%, transparent) var(--space-xl)); border-radius: 0 0 var(--r-md) var(--r-md); text-shadow: 0 1px 2px var(--picture-bg); }
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster):is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
 html[data-card-set="plate"] .card > .title { font-size: var(--text-sm); }
 .card.sdui-plate .poster::after { display: none; }

@@ -159,7 +159,7 @@
   "FFmpeg isn't installed": "FFmpeg غير مثبّت",
   "FFmpeg stopped with {status}: {last}": "توقف FFmpeg برمز {status}: {last}",
   "FFmpeg was not found: install it or give its path": "لم يُعثر على FFmpeg: ثبّته أو حدد مساره",
-  "FFmpeg wasn't found, or the server is still looking for it.": "لم يُعثر على FFmpeg، أو ما زال الخادم يبحث عنه.",
+  "The video converter isn't ready. Wait a minute and try again. If it still fails, ask whoever runs the server to check Settings, Repair.": "لم يُعثر على FFmpeg، أو ما زال الخادم يبحث عنه.",
   "FFmpeg, or another program the server runs, isn't where it was expected.": "FFmpeg، أو برنامج آخر يشغّله الخادم، ليس في المكان المتوقع.",
   "FFmpeg: what it was asked to do, including file paths, and what it said when it stopped.": "FFmpeg: ما طُلب منه القيام به، بما في ذلك مسارات الملفات، وما قاله عند التوقف.",
   "FFmpeg: {read}: {decoder_said}": "FFmpeg: {read}: {decoder_said}",

@@ -85,7 +85,7 @@
   "Add a Kids profile": "Kinderprofil hinzufügen",
   "Also here when you want them": "Auch hier, wenn du sie brauchst",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} wandelt deine Dateien vorab um, damit sie überall laufen, ohne dass der Server so viel arbeiten muss. Dabei werden deine Dateien neu geschrieben, deshalb bleibt es aus, bis du es unter Einstellungen, Mediatheken-Transkodierung einschaltest.",
-  "Library transcoding": "Mediathek-Transcoding",
+  "Converting your library": "Mediathek-Transcoding",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name} entstehen mit einem Klick aus deinen Mediatheken, auf der Seite Sender im Guide ({button}), sobald sie gescannt sind.",
   "TV channels": "TV-Sender",
   "Edit channels": "Sender bearbeiten",

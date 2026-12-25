@@ -85,7 +85,7 @@
   "Add a Kids profile": "添加儿童个人资料",
   "Also here when you want them": "需要时也在这里",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} 会提前转换你的文件，让它们在任何地方都能播放，减轻服务器负担。由于它会改写文件，在你于“设置 > 媒体库转码”中开启之前，它保持关闭。",
-  "Library transcoding": "媒体库转码",
+  "Converting your library": "媒体库转码",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "媒体库扫描完成后，可在节目指南的“频道”页面（{button}）一键从媒体库生成{name}。",
   "TV channels": "电视频道",
   "Edit channels": "编辑频道",

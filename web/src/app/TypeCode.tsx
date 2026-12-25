@@ -14,8 +14,8 @@ import { useHeadingFocus, useTitle } from './ui/a11y'
 import { StandaloneCard } from './ui/parts'
 import { why } from './words'
 
-// Sign in by typing a code that someone who is already signed in made for this device, under Settings, Your account, Sign
-// in another device.
+// Sign in by typing a code that someone who is already signed in made for this device, under Settings, Your account, Show
+// a code.
 export default function TypeCode({ back }: { back: () => void }) {
   const { http, server, keep } = useSession()
   const [code, setCode] = useState('')
@@ -52,7 +52,7 @@ export default function TypeCode({ back }: { back: () => void }) {
   return (
     <StandaloneCard server={server}>
       <h1>{t('Type a code')}</h1>
-      <p className="sa-lead">{t('On a device that is already signed in, open Settings, then Your account, then Sign in another device, and make a code.')}</p>
+      <p className="sa-lead">{t('On a device that is already signed in, open Settings, then Your account. Under Show a code, make a code.')}</p>
       <form ref={form} className="sa-form" noValidate onSubmit={submit}>
         <Field label={t('Code')} required error={problem}>
           <Input className="mono" value={code} onChange={(e) => setCode(e.target.value)} maxLength={LIMITS.InviteCode.code.maxLength} autoComplete="off" autoCapitalize="characters" spellCheck={false} />

@@ -18,7 +18,7 @@ import { Addresses } from '../settings/Addresses'
 import { AddDialog } from '../settings/People'
 import { Port } from '../settings/Port'
 import { TwoStep } from '../settings/YourAccount'
-import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
+import { Brand, LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import '../appearance/appearance.css'
 import '../shared/settings/settings.css'
@@ -29,18 +29,25 @@ export type StepProps = { head: ReactNode; actions: ReactNode }
 
 /** The server's name and its colours. */
 export function NameStep({ head, actions }: StepProps) {
+  const { server } = useSession()
   const device = useDevice()
   const looks = useLooks(device.formFactor)
   return (
     <section className="su-narrow">
       {head}
-      {looks.value ? <NameSection themes={looks.value.themes} /> : looks.failed ? <LoadFailed what={t('The name')} why={why(looks.failed)} retry={looks.reload} /> : <Spinner />}
+      <p className="su-name-now"><Brand server={server} /></p>
+      {looks.value ? (
+        <details className="su-more">
+          <summary>{t('Change the name, colours and logo')}</summary>
+          <NameSection themes={looks.value.themes} />
+        </details>
+      ) : looks.failed ? <LoadFailed what={t('The name')} why={why(looks.failed)} retry={looks.reload} /> : <Spinner />}
       {actions}
     </section>
   )
 }
 
-/** The people who will use the server, adding more, and in advanced setup what look each kind of profile gets. */
+/** The people who will use the server, adding more, and what look each kind of them gets; in advanced setup, what may be chosen. */
 export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: boolean }) {
   const { http } = useSession()
   const me = useMe()
@@ -59,7 +66,13 @@ export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: 
           <Button onClick={() => setAdding(true)}>{t('Add a person')}</Button>
         </>
       )}
-      {advanced && looks.value && <><RequiredCard looks={looks.value.looks.looks} themes={looks.value.themes} /><PolicyCard looks={looks.value.looks.looks} /></>}
+      {looks.value && (
+        <details className="su-more">
+          <summary>{t('Set looks by age')}</summary>
+          <RequiredCard setup looks={looks.value.looks.looks} themes={looks.value.themes} />
+          {advanced && <PolicyCard looks={looks.value.looks.looks} />}
+        </details>
+      )}
       {adding && <AddDialog close={() => setAdding(false)} done={people.reload} />}
       {actions}
     </section>
@@ -144,9 +157,9 @@ export function ReadyStep({ head, actions }: StepProps) {
       {head}
       {libraries && people && modules && (
         <ul className="app-setup-libs" aria-label={t('What you’ve set up')}>
-          <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b>{libraries.map((l) => <div key={l.id} className="muted"><bdi>{l.name}</bdi></div>)}</div></li>
-          <li><div><b>{tn('{count} person', '{count} people', people.length)}</b>{people.map((p) => <div key={p.id} className="muted"><bdi>{p.displayName || p.name}</bdi></div>)}</div></li>
-          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b>{modules.map((m) => <div key={m.id} className="muted"><bdi>{m.name}</bdi></div>)}</div></li>}
+          <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b><div className="muted su-names">{libraries.map((l) => <bdi key={l.id}>{l.name}</bdi>)}</div></div></li>
+          <li><div><b>{tn('{count} person', '{count} people', people.length)}</b><div className="muted su-names">{people.map((p) => <bdi key={p.id}>{p.displayName || p.name}</bdi>)}</div></div></li>
+          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b><div className="muted su-names">{modules.map((m) => <bdi key={m.id}>{m.name}</bdi>)}</div></div></li>}
         </ul>
       )}
       <Addresses />

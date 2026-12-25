@@ -85,7 +85,7 @@
   "Add a Kids profile": "Thêm hồ sơ trẻ em",
   "Also here when you want them": "Cũng có ở đây khi bạn cần",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} chuyển đổi tệp của bạn trước, để chúng phát được ở mọi nơi mà máy chủ không phải làm việc vất vả. Nó ghi lại tệp của bạn, nên sẽ tắt cho đến khi bạn bật trong Cài đặt, Chuyển mã thư viện.",
-  "Library transcoding": "Chuyển mã thư viện",
+  "Converting your library": "Chuyển mã thư viện",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name} được tạo từ thư viện của bạn chỉ với một lần bấm, trên trang Kênh của lịch phát sóng ({button}), sau khi đã quét xong.",
   "TV channels": "Kênh TV",
   "Edit channels": "Sửa kênh",

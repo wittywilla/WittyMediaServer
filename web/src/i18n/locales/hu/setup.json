@@ -85,7 +85,7 @@
   "Add a Kids profile": "Gyerekprofil hozzáadása",
   "Also here when you want them": "Ezek is itt vannak, ha kellenek",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name}: előre átalakítja a fájlokat, hogy bárhol lejátszhatók legyenek, és a szervernek ne kelljen annyit dolgoznia. Átírja a fájljaidat, ezért kikapcsolva marad, amíg be nem kapcsolod a Beállítások, Könyvtár-átkódolás menüpontban.",
-  "Library transcoding": "Könyvtár-átkódolás",
+  "Converting your library": "Könyvtár-átkódolás",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name}: egy gombnyomással készülnek a könyvtáraidból a műsorújság Csatornák oldalán ({button}), miután beolvastad őket.",
   "TV channels": "TV-csatornák",
   "Edit channels": "Csatornák szerkesztése",

@@ -115,7 +115,7 @@ impl LibrarySources {
                 value: Some(value.into()),
                 min: Some(min as f64),
                 max: Some(max as f64),
-                step: Some(step as f64),
+                step: step as f64,
                 unit: unit.into(),
                 ..ws::Control::default()
             };

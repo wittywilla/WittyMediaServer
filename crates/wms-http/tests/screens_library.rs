@@ -473,7 +473,9 @@ async fn every_source_type_gives_the_titles_it_names() {
     .collect();
     for t in w.sources.types() {
         assert!(
-            t.starts_with("server.") || asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
+            t.starts_with("server.")
+                || asked.contains(t)
+                || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
             "{t} isn't asked"
         );
     }

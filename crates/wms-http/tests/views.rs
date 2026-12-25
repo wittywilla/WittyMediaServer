@@ -484,7 +484,10 @@ async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
     assert_eq!(code(ada.save_module_settings("echo", &now, &change(json!({"folder": "/y"}))).await), "forbidden");
     let all = change(json!({"folder": "/y", "key": PASSWORD}));
     let kept = owner.save_module_settings("echo", &now, &all).await.unwrap();
-    assert_eq!((kept.values, kept.set), (map(json!({"folder": "/y", "maps": ""})), vec!["folder".to_owned(), "key".to_owned()]));
+    assert_eq!(
+        (kept.values, kept.set),
+        (map(json!({"folder": "/y", "maps": ""})), vec!["folder".to_owned(), "key".to_owned()])
+    );
     assert!(!wms_log::redact::redact(&format!("it said {PASSWORD}")).contains(PASSWORD), "nor is it in the log");
     let kept = owner.save_module_settings("echo", &now, &change(json!({"key": null, "folder": null}))).await.unwrap();
     assert_eq!((kept.values, kept.set.len()), (map(json!({"folder": "/x", "maps": ""})), 0));

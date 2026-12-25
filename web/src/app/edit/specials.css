@@ -17,5 +17,5 @@
 .sp-sources > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3); min-block-size: 44px; }
 .sp-rows > li.sp-hit { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-4); }
 .sp-hit > img { inline-size: min(100%, 160px); aspect-ratio: 16 / 9; object-fit: contain; border-radius: var(--r-lg); }
-.sp-link { display: inline-flex; align-items: center; min-block-size: 44px; }
+.sp-link { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--accent-text, var(--accent)); text-decoration: underline; }
 .sp-get { margin-block-start: var(--sp-3); }

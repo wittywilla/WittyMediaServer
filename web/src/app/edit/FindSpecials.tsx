@@ -80,7 +80,7 @@ export function FindSpecials({ itemId, kindName, done }: { itemId: string; kindN
   return (
     <>
     <Section id="specials-find" title={t('Find special features')}>
-      <p>{t('Only the title you search for is sent, and only to the places you turn on. Nothing is downloaded unless you ask.')}</p>
+      <p>{t('Only the title you search for is sent, and only to the places you turn on. Nothing is downloaded unless you ask, or turn on getting them by itself for a library.')}</p>
       {!settings.value ? (settings.failed ? <LoadFailed what={t('Find special features')} why={why(settings.failed)} retry={settings.reload} /> : <Spinner />) : (
         <>
           <ul className="sp-sources">
@@ -100,7 +100,9 @@ export function FindSpecials({ itemId, kindName, done }: { itemId: string; kindN
         {busy && <p className="muted">{t('Searching. This can take a little while.')}</p>}
         {found && <p className="muted">{t('Searched for: {title}', { title: found.searched })}</p>}
         {found?.failed.map((source) => <p key={source}>{t('{source} didn’t answer.', { source: sourceName(source) })}</p>)}
+        {!!found?.failed.length && <Button onClick={() => void find()}>{t('Try again')}</Button>}
         {found && !found.hits.length && <p className="muted">{t('Nothing found.')}</p>}
+        {found?.hits.some((h) => !h.sure) && <p>{t('Check that each one is this title, unless it says it is a sure match.')}</p>}
       </div>
       {!!found?.hits.length && <ul className="sp-rows">{found.hits.map((h) => <HitRow key={h.source + ' ' + h.ref} hit={h} kind={kindName(h.extraType)} queued={queued(h)} download={download} />)}</ul>}
     </Section>
@@ -123,11 +125,8 @@ function HitRow({ hit, kind, queued, download }: { hit: SpecialHit; kind: string
       <div className="sp-what">
         <b><bdi>{hit.title}</bdi></b>
         <span className="muted">{facts.filter(Boolean).join(' · ')}</span>
-        <span>{hit.sure ? t('Sure match') : t('Maybe: check that it is this title')}</span>
-        <span>
-          {licenseWords(hit.license)}
-          {hit.licenseUrl && <> (<a href={hit.licenseUrl} target="_blank" rel="noopener noreferrer">{t('the license')}</a>)</>}
-        </span>
+        {hit.sure && <span>{t('Sure match')}</span>}
+        <span>{licenseWords(hit.license)}</span>
         <span><b>{hit.downloadable ? t('Free to download') : t('Link only')}</b></span>
         {hit.downloadable && (
           <div className="sp-get">

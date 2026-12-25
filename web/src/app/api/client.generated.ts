@@ -4355,6 +4355,12 @@ export interface LibrarySwitches {
   watch: boolean
   /** It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them. */
   showMain: boolean
+  /** Special features of newly added movies and series are searched for and downloaded by themselves. */
+  autoSpecials: boolean
+}
+
+export interface AutoSpecialsChoice {
+  on: boolean
 }
 
 export interface MainChoice {
@@ -13834,6 +13840,9 @@ export const setLibraryMain = (http: Http, libraryId: string, body: MainChoice, 
 
 /** Mark a library read-only or writable. */
 export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)
+
+/** Get special features for new titles of this library by itself, or stop. */
+export const setLibraryAutoSpecials = (http: Http, libraryId: string, body: AutoSpecialsChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/auto-specials`, body, options)
 
 /** Whether a library's folders are watched, and if not, why. */
 export const getLibraryWatch = (http: Http, libraryId: string, options?: Options): Promise<WatchStatus> => http.json('GET', `/libraries/${segment(libraryId)}/watch`, undefined, options)

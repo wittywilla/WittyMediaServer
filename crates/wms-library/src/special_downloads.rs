@@ -37,6 +37,8 @@ pub struct NewDownload {
     pub kind: String,
     /// Its size, when the source says it.
     pub size: Option<i64>,
+    /// The server asked for it by itself, for a library that has that turned on.
+    pub automatic: bool,
 }
 
 /// An entry of the queue.
@@ -101,7 +103,11 @@ impl Library {
         let viewer = viewer.clone();
         self.db
             .write(move |tx| {
-                taking(tx, &viewer, new.on)?;
+                let (library, _) = taking(tx, &viewer, new.on)?;
+                // Turned off while it was being searched: nothing more is taken.
+                if new.automatic && !crate::special_auto::is_on(tx, library)? {
+                    return Err(Error::Conflict("That is turned off for this library.".into()));
+                }
                 let twice = "SELECT EXISTS (SELECT 1 FROM special_downloads WHERE item_id = ?1 AND source = ?2
                     AND ref = ?3 AND file = ?4 AND (state != 'done'
                     OR EXISTS (SELECT 1 FROM item_links l WHERE l.item_id = special_id)))";
@@ -113,8 +119,9 @@ impl Library {
                     return Err(Error::Conflict("The list of downloads is full. Take some out first.".into()));
                 }
                 tx.execute(
-                    "INSERT INTO special_downloads (item_id, account_id, source, ref, file, title, kind, size, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    "INSERT INTO special_downloads
+                       (item_id, account_id, source, ref, file, title, kind, size, created_at, automatic)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                     params![
                         new.on,
                         viewer.account.id,
@@ -124,7 +131,8 @@ impl Library {
                         clean_title(&new.title),
                         special_kind(&new.kind),
                         new.size,
-                        now()
+                        now(),
+                        new.automatic
                     ],
                 )?;
                 Ok(tx.last_insert_rowid())

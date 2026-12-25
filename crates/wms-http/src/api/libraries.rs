@@ -575,6 +575,7 @@ impl LibrariesApi for App {
             use_nfo: now.read_nfo,
             watch: now.watch,
             show_main: now.show_main || kind != core::LibraryKind::Commercials,
+            auto_specials: now.auto_specials,
         }
         .into())
     }
@@ -586,6 +587,16 @@ impl LibrariesApi for App {
 
     async fn set_library_read_only(&self, _: Caller, library_id: String, body: ReadOnlyChoice) -> Outcome<()> {
         self.choose_read_only(&library_id, body.read_only).await?;
+        Ok(().into())
+    }
+
+    async fn set_library_auto_specials(
+        &self,
+        caller: Caller,
+        library_id: String,
+        body: AutoSpecialsChoice,
+    ) -> Outcome<()> {
+        self.choose_auto_specials(caller.viewer()?, number(&library_id)?, body.on).await?;
         Ok(().into())
     }
 

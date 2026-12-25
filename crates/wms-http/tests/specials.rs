@@ -33,7 +33,7 @@ async fn only_an_administrator_adds_and_only_from_allowed_folders() {
         tokens.push(server.token(name).await);
     }
     type Ask<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>);
-    let asks: [Ask<'_>; 13] = [
+    let asks: [Ask<'_>; 14] = [
         (
             "POST",
             "/api/v2/items/1/specials/downloads",
@@ -43,6 +43,7 @@ async fn only_an_administrator_adds_and_only_from_allowed_folders() {
         ("PUT", "/api/v2/specials/downloads/1", Some(("application/json", r#"{"action":"pause"}"#))),
         ("DELETE", "/api/v2/specials/downloads/1", None),
         ("GET", "/api/v2/specials/files", None),
+        ("PUT", "/api/v2/libraries/1/auto-specials", Some(("application/json", r#"{"on":true}"#))),
         ("POST", "/api/v2/items/1/specials/find", None),
         ("GET", "/api/v2/specials/find/picture?source=internet-archive&ref=a", None),
         ("GET", "/api/v2/items/1/specials", None),

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Downloading the special features an administrator asked for, one at a time.
+//! Downloading the special features an administrator asked for, one at a time; and, for a library that has it turned
+//! on, finding those of newly added movies and series.
 //!
 //! * Only the source's names for a file come from whoever asks. Its address and its license are asked of the source
 //!   again, and again when its turn comes: what isn't free then isn't downloaded.
 //! * Requests go through the guarded client, and are redirected only within the source's own hosts.
+//! * By itself the server only queues sure matches that are free to download, a few titles at a time, each title once,
+//!   and only while a source is turned on.
 //! * The file is written into the server's own folder, never a library's, until it is whole and the media check has
 //!   read it. A stop, a pause or a lost connection keeps what arrived, and the next try carries on from there.
 
@@ -35,6 +38,15 @@ const BETWEEN: Duration = Duration::from_secs(2);
 const NOTED_EVERY: Duration = Duration::from_millis(500);
 /// The task's name among what the server is doing.
 const TASK: &str = "specials.download";
+const FINDING: &str = "specials.find";
+/// The most titles searched in one run, and of one title, the most queued.
+const TITLES_PER_RUN: usize = 5;
+const MOST_PER_TITLE: usize = 3;
+/// The rest between two titles.
+const BETWEEN_TITLES: Duration = Duration::from_secs(5);
+/// How long after the start it first looks, and how often then.
+const FIRST_LOOK: Duration = Duration::from_secs(10 * 60);
+const LOOK_EVERY: Duration = Duration::from_secs(30 * 60);
 
 pub(crate) struct Downloads {
     pub(crate) pull: Option<Arc<dyn Pull>>,
@@ -43,11 +55,18 @@ pub(crate) struct Downloads {
     wake: Notify,
     /// The number of one that was just paused or taken out.
     stop: watch::Sender<i64>,
+    between_titles: Duration,
 }
 
 impl Downloads {
     pub(crate) fn new(pull: Option<Arc<dyn Pull>>) -> Downloads {
-        Downloads { pull, turn: tokio::sync::Mutex::new(()), wake: Notify::new(), stop: watch::Sender::new(0) }
+        Downloads {
+            pull,
+            turn: tokio::sync::Mutex::new(()),
+            wake: Notify::new(),
+            stop: watch::Sender::new(0),
+            between_titles: BETWEEN_TITLES,
+        }
     }
 }
 
@@ -130,7 +149,8 @@ impl App {
     #[doc(hidden)]
     #[must_use]
     pub fn download_specials_with(self, pull: Arc<dyn Pull>) -> App {
-        App { downloads: Arc::new(Downloads::new(Some(pull))), ..self }
+        let downloads = Downloads { between_titles: Duration::ZERO, ..Downloads::new(Some(pull)) };
+        App { downloads: Arc::new(downloads), ..self }
     }
 
     /// Puts a file of a source in the queue, after asking the source what it is.
@@ -141,6 +161,7 @@ impl App {
         source: &str,
         r#ref: &str,
         file: &str,
+        automatic: bool,
     ) -> Result<i64, Problem> {
         let site = Site::from_word(source).ok_or_else(Problem::not_found)?;
         let item = self.library.item(viewer, on).await.map_err(library_problem)?;
@@ -186,6 +207,7 @@ impl App {
                     title: details.title,
                     kind: kind.into(),
                     size: details.size.and_then(|s| i64::try_from(s).ok()),
+                    automatic,
                 },
             )
             .await
@@ -214,6 +236,81 @@ impl App {
             let _ = tokio::fs::remove_file(dir.join(part_name(id))).await;
         }
         Ok(())
+    }
+
+    /// Turns getting special features by itself on or off for a library.
+    pub(crate) async fn choose_auto_specials(&self, viewer: &Viewer, library: i64, on: bool) -> Result<(), Problem> {
+        let gone = self.library.set_auto_specials(viewer, library, on).await.map_err(library_problem)?;
+        if let Some(dir) = self.library.special_downloads_dir() {
+            for id in gone {
+                let _ = tokio::fs::remove_file(dir.join(part_name(id))).await;
+            }
+        }
+        Ok(())
+    }
+
+    /// Looks now and then for special features of newly added titles, for as long as the server runs. Not while
+    /// something plays.
+    pub async fn find_new_specials(self) {
+        tokio::time::sleep(FIRST_LOOK).await;
+        loop {
+            if self.core.playing_now() == 0 {
+                self.find_new_specials_step().await;
+            }
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+    }
+
+    /// One run: searches a few new titles, and queues what is surely theirs and free. Answers how many titles were
+    /// searched.
+    #[doc(hidden)]
+    pub async fn find_new_specials_step(&self) -> usize {
+        let searched = self.search_new_titles().await.unwrap_or_else(|error| {
+            tracing::warn!(cat = "specials", error = %error.words(), "new titles couldn't be searched");
+            0
+        });
+        self.core.show_task(FINDING, None);
+        searched
+    }
+
+    async fn search_new_titles(&self) -> Result<usize, Problem> {
+        let (mut searched, mut after) = (0, 0);
+        while searched < TITLES_PER_RUN {
+            // Asked again for each title: a source or a library may have been turned off meanwhile.
+            let sources = self.special_sources().await?;
+            if sources.is_empty() || self.library.auto_special_room().await.map_err(library_problem)? == 0 {
+                break;
+            }
+            let Some(next) = self.library.next_auto_special(after).await.map_err(library_problem)? else { break };
+            after = next.id;
+            let viewer = self.core.viewer_for(next.by).await.map_err(problem)?.filter(Viewer::is_admin);
+            let Some(viewer) = viewer else { continue };
+            if searched > 0 {
+                tokio::time::sleep(self.downloads.between_titles).await;
+            }
+            let showing = Showing {
+                title: "Looking for special features".into(),
+                percent: None,
+                detail: Some(next.title.clone()),
+            };
+            self.core.show_task(FINDING, Some(showing));
+            let found = self.extras_finder()?.search(&sources, &next.title, Some(next.year)).await;
+            // No source answered: it wasn't searched, and the others wait for the next run.
+            if found.failed.len() == sources.len() {
+                break;
+            }
+            searched += 1;
+            self.library.note_special_search(next.id).await.map_err(library_problem)?;
+            let room = self.library.auto_special_room().await.map_err(library_problem)?;
+            let wanted = found.hits.iter().filter(|h| h.sure && h.downloadable()).take(room.min(MOST_PER_TITLE));
+            for hit in wanted {
+                let Some(file) = &hit.file else { continue };
+                if let Err(error) = self.want_special(&viewer, next.id, hit.site.word(), &hit.id, file, true).await {
+                    tracing::info!(cat = "specials", item = next.id, why = %error.words(), "a find wasn't queued");
+                }
+            }
+        }
+        Ok(searched)
     }
 
     /// Downloads what is in the queue, one after another, for as long as the server runs. What a stop of the server

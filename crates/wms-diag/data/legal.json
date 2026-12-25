@@ -480,7 +480,7 @@
         "thumb.wikimedia.org"
       ],
       "gets": "The title searched for, and requests for the pictures and files of what is found. Nothing about you or your files.",
-      "when": "Off until an administrator turns it on. Only when an administrator searches for special features or downloads one.",
+      "when": "Off until an administrator turns it on. When an administrator searches for special features or downloads one; and, only for a library where an administrator turned on getting them by itself, for each newly added movie or series of it, once.",
       "control": "Settings, Titles and artwork",
       "setting": "/settings/metadata"
     },

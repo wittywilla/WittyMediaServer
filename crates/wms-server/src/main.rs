@@ -582,6 +582,7 @@ async fn start(
     let scanning = app.keep_scanning();
     let podcasts = tokio::spawn(app.clone().follow_podcasts());
     let downloads = tokio::spawn(app.clone().download_specials());
+    let finding = tokio::spawn(app.clone().find_new_specials());
     let looking_after = app.clone();
     let looking_after_karaoke = app.clone();
     let stop = async move {
@@ -594,6 +595,7 @@ async fn start(
     scanning.abort();
     podcasts.abort();
     downloads.abort();
+    finding.abort();
     converting.abort();
     hearing.abort();
     if let Some(telling) = telling {

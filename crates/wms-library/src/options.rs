@@ -18,6 +18,9 @@ pub struct LibrarySwitches {
     pub watch: bool,
     /// A library of commercials is shown in the menus, on Home and in searches, as the others always are.
     pub show_main: bool,
+    /// Special features of newly added movies and series are searched for and downloaded by themselves (off unless
+    /// turned on).
+    pub auto_specials: bool,
 }
 
 /// Keeps one switch among a library's options.
@@ -63,6 +66,7 @@ impl Library {
                     read_nfo: flag("readNfo", true),
                     watch: flag("watch", true),
                     show_main: flag("showMain", false),
+                    auto_specials: json.get(crate::special_auto::KEY).is_some_and(serde_json::Value::is_object),
                 })
             })
             .await

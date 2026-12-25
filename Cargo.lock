@@ -8475,6 +8475,7 @@ dependencies = [
  "data-encoding",
  "hmac",
  "http",
+ "if-addrs 0.16.0",
  "jiff",
  "rcgen 0.14.12",
  "ring",

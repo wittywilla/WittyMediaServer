@@ -482,6 +482,9 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
 fn sanitize_unproven(c: &Connection, said: &mut Said) -> Result<(), Error> {
     let tables = names(c, "table", "main")?;
     let has = |table: &str| tables.iter().any(|t| t == table);
+    if has("notify_home") {
+        c.execute("DELETE FROM notify_home", [])?;
+    }
     if has("notify_channels") {
         // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;

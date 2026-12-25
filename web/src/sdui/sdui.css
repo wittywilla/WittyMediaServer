@@ -1013,10 +1013,10 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
 @keyframes sdui-skeleton-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sdui-skeleton { animation-duration: 1ms; } .sdui-skeleton .skel::after { animation: none; } }
 
-/* A computer's Home: the spotlight and the libraries are low enough that what is being watched, with how far, stands
-   above the player. The picture takes the end of the spotlight, not its whole width, so less of it is cut away. */
+/* A computer's Home: the spotlight is tall enough to show who is in its picture, and low enough that the first row stands
+   under it. The picture takes the end of the spotlight, not its whole width, so less of it is cut away. */
 @media (min-width: 701px) and (max-width: 2500px) {
-  html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(16rem, 28vh); }
+  html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero { max-block-size: max(20rem, 44vh); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .info { bottom: var(--sp-5); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .dots { bottom: var(--sp-4); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .info > [data-part="synopsis"] { -webkit-line-clamp: 2 !important; margin-block-end: var(--sp-3); }
@@ -1049,3 +1049,20 @@ html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-p
   html:not(.tv-mode) .sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * clamp(112px, 13vw, 208px)) minmax(0, 1fr); gap: var(--sp-4); }
   html:not(.tv-mode) .sdui-episode-list .episode.compact p { max-width: 100ch; }
 }
+
+/* A film or show with a wide picture, where there is width: the story on one side, the facts beside it. */
+@media (min-width: 1100px) {
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); column-gap: var(--sp-8); align-content: start; }
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > * { grid-column: 1 / -1; min-inline-size: 0; }
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > .sdui-detail { grid-row: 1; }
+  html:not(.tv-mode) .sdui.sdui.sdui.kind-detail:has(> .sdui-detail.layout-backdrop):has(> .sdui-table) > .sdui-detail > .detail { box-sizing: border-box; padding-inline-end: calc(22rem + var(--sp-8)); }
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table { grid-column: 2; grid-row: 1; align-self: end; z-index: 1; }
+  html:not(.tv-mode) .sdui.kind-detail:has(> .sdui-detail.layout-backdrop) > .sdui-table table { inline-size: 100%; }
+}
+
+/* A cast of a few: small rows, a face beside each name, not one huge circle. */
+html:not(.tv-mode) .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person { flex-direction: row; align-items: center; gap: var(--sp-3); inline-size: auto; min-inline-size: 12rem; text-align: start; --card-w: 3.5rem; }
+html:not(.tv-mode) .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person-text { justify-items: start; text-align: start; }
+html:not(.tv-mode) .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-item { inline-size: auto; }
+html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person .art-ph { justify-content: center; align-items: center; padding: 0; }
+html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([data-total="1"], [data-total="2"], [data-total="3"]))) .sdui-person .art-ph b { display: block; font-size: var(--text-md); }

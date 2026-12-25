@@ -1,0 +1,12 @@
+{
+  "Usual region": "Gebruikelijke regio",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Hoe datums, tijden en getallen worden geschreven voor wie zelf niets heeft gekozen.",
+  "Posters and descriptions": "Posters en beschrijvingen",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Ontbreekt een tekst in deze taal, dan wordt de Engelse getoond. Titels die al in je bibliotheken staan houden wat ze hebben tot het opnieuw wordt opgehaald.",
+  "The server’s language": "De taal van de server",
+  "A code such as de. Empty uses the server's language.": "Een code zoals de. Leeg gebruikt de taal van de server.",
+  "That isn't one of the choices.": "Dat is niet een van de keuzes.",
+  "Use a two-letter country code, or nothing.": "Gebruik een landcode van twee letters, of niets.",
+  "Use a whole number from 0 to 7.": "Gebruik een geheel getal van 0 tot en met 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Gebruik een zonenaam zoals Europe/London, of niets."
+}

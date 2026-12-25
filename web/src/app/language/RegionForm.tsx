@@ -25,8 +25,9 @@ function useNow() {
 }
 
 /** "Friday, December 25 · 4:42 PM · week starts Sunday", as things are written now. */
-export function RegionExample() {
-  const r = useRegion()
+export function RegionExample({ of }: { of?: Resolved }) {
+  const mine = useRegion()
+  const r = of ?? mine
   const now = useNow()
   const day = r.date
     ? `${date(now, { weekday: 'long' }, r)} ${date(now, { dateStyle: 'medium' }, r)}`
@@ -44,15 +45,19 @@ function useWho() {
   return session?.me ? { http: session.http, id: session.me.id } : undefined
 }
 
-/** "Match this device", and under it, when it's off, every choice of its own. Each option is its own example. */
-export function RegionForm() {
+/**
+ * "Match this device", and under it, when it's off, every choice of its own. Each option is its own example. With
+ * `house` it edits that choice (the server's usual one) instead of the person's own.
+ */
+export function RegionForm({ house }: { house?: { value: RegionChoice; change: (next: RegionChoice) => void } }) {
   const language = useLanguage()
   useRegion()
   const who = useWho()
   const now = useNow()
-  const choice = regionChoice()
+  const choice = house?.value ?? regionChoice()
   const device = deviceRegion()
   const save = (change: Partial<RegionChoice>) => {
+    if (house) return house.change(readChoice({ ...choice, ...change }))
     void chooseRegion(readChoice({ ...choice, ...change }), who).catch((e) => toast(why(e), { tone: 'danger' }))
   }
   // What each option would write, with the rest as they are.
@@ -68,7 +73,7 @@ export function RegionForm() {
   return (
     <div className="region-form">
       <div className="region-match">
-        <span><b>{t('Match this device')}</b><RegionExample /></span>
+        <span><b>{t('Match this device')}</b><RegionExample of={house && resolve(choice, language, device)} /></span>
         <Switch label={t('Match this device')} checked={choice.match} onChange={(match) => save(match ? { match } : { match, region: own.region })} />
       </div>
       {!choice.match && (

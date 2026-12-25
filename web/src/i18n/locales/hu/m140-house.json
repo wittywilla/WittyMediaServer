@@ -1,0 +1,12 @@
+{
+  "Usual region": "Szokásos régió",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Így jelennek meg a dátumok, időpontok és számok azoknak, akik nem választottak sajátot.",
+  "Posters and descriptions": "Poszterek és leírások",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Ha egy szöveg nincs meg ezen a nyelven, az angol jelenik meg. A könyvtárakban már meglévő címek megtartják, amijük van, amíg újra le nem kéri őket a kiszolgáló.",
+  "The server’s language": "A kiszolgáló nyelve",
+  "A code such as de. Empty uses the server's language.": "Kód, például de. Üresen a kiszolgáló nyelve érvényes.",
+  "That isn't one of the choices.": "Ez nem szerepel a választható lehetőségek között.",
+  "Use a two-letter country code, or nothing.": "Adj meg kétbetűs országkódot, vagy hagyd üresen.",
+  "Use a whole number from 0 to 7.": "Adj meg egy egész számot 0 és 7 között.",
+  "Use a zone name such as Europe/London, or nothing.": "Adj meg időzónanevet, például Europe/London, vagy hagyd üresen."
+}

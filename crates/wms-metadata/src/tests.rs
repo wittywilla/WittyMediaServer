@@ -79,6 +79,37 @@ fn a_failing_source_is_a_warning() {
     assert!(crate::sources::pick_suggestions(&res).is_err());
 }
 
+// Descriptions and posters in another language lie over the English ones; what is missing stays English.
+#[test]
+fn another_language_lies_over_the_english() {
+    let english = json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01", "overview": "A lamp.",
+        "tagline": "Light.", "poster_path": "/a.jpg"});
+    let german = json!({"overview": "Eine Lampe.", "tagline": "",
+        "images": {"posters": [{"iso_639_1": "de", "file_path": "/de.jpg"}]}});
+    let f = FixtureFetch::new().json("language=de", german).json("/movie/11", english.clone());
+    let mut c = cfg();
+    c.language = "de".into();
+    let (s, _) = sources(c, f);
+    let d = run(s.details(&Source::Tmdb, "11")).expect("details");
+    assert_eq!(
+        (d.title.as_str(), d.overview.as_str(), d.tagline.as_str()),
+        ("The Paper Lantern", "Eine Lampe.", "Light.")
+    );
+    assert!(d.poster.ends_with("/de.jpg") && d.posters[0] == d.poster);
+    let mut c = cfg();
+    c.language = "en".into();
+    let (s, f) = sources(c, FixtureFetch::new().json("/movie/11", english));
+    assert_eq!(run(s.details(&Source::Tmdb, "11")).expect("details").overview, "A lamp.");
+    assert_eq!(f.requests().len(), 1);
+}
+
+#[test]
+fn a_numbered_stand_in_is_not_an_episode_name() {
+    use crate::language::placeholder;
+    assert!(placeholder("Folge 3", 3, "The Lamp") && !placeholder("Die Lampe", 3, "The Lamp"));
+    assert!(!placeholder("Teil 3", 3, "Part 3"));
+}
+
 // LIB-041: an exact id finds exactly that.
 #[test]
 fn an_exact_id_scores_a_hundred() {

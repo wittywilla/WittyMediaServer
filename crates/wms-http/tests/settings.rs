@@ -73,6 +73,7 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("menuLanguage", json!("de"), json!("not a code!")),
         ("audioLanguage", json!("ja"), json!("x".repeat(13))),
         ("subtitleLanguage", json!("pt-BR"), json!("\u{e9}")),
+        ("metadataLanguage", json!("pt-BR"), json!("not a code!")),
         ("timeZone", json!("Europe/London"), json!("Mars/Olympus")),
         ("maxHeight", json!(1080), json!(4321)),
         ("maxSpeed", json!(8), json!(17)),
@@ -244,6 +245,23 @@ async fn one_refused_value_leaves_the_rest_unsaved() {
     assert_eq!(now.values["saveMetadata"], json!(true));
     assert_ne!(now.server_name, "Elsewhere");
     assert_eq!(kept(&server, "saveMetadata").await, None);
+}
+
+#[tokio::test]
+async fn the_houses_region_is_told_before_signing_in_and_checked() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(server.client().get_server().await.unwrap().region, None, "each device as it is set up");
+    let mut choice = owner.get_settings().await.unwrap().region;
+    assert!(choice.r#match);
+    (choice.r#match, choice.region, choice.hours) = (false, "DE".into(), "24".into());
+    let to = SettingsChange { region: Some(choice.clone()), ..Default::default() };
+    assert_eq!(owner.change_settings(&to).await.unwrap().region, choice);
+    assert_eq!(server.client().get_server().await.unwrap().region, Some(choice.clone()));
+    choice.region = "Germany".into();
+    let bad = SettingsChange { region: Some(choice), ..Default::default() };
+    assert!(owner.change_settings(&bad).await.is_err());
+    assert!(server.client().change_settings(&to).await.is_err(), "only an administrator");
 }
 
 #[tokio::test]

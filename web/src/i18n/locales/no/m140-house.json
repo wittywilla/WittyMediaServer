@@ -1,0 +1,12 @@
+{
+  "Usual region": "Vanlig region",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Slik skrives datoer, klokkeslett og tall for dem som ikke har valgt selv.",
+  "Posters and descriptions": "Plakater og beskrivelser",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Mangler en tekst på dette språket, vises den engelske. Titler som allerede er i bibliotekene dine, beholder det de har til det hentes på nytt.",
+  "The server’s language": "Tjenerens språk",
+  "A code such as de. Empty uses the server's language.": "En kode som de. Tomt bruker tjenerens språk.",
+  "That isn't one of the choices.": "Det er ikke et av valgene.",
+  "Use a two-letter country code, or nothing.": "Bruk en landkode på to bokstaver, eller ingenting.",
+  "Use a whole number from 0 to 7.": "Bruk et helt tall fra 0 til 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Bruk et sonenavn som Europe/London, eller ingenting."
+}

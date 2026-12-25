@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deleteSession, getMe, getMySecurity, getServer, keepInBrowser, type Account, type ServerInfo, type SignedIn } from './api/client.generated'
 import { connect, Failed, onHeld, type Held, type Http } from './api/http'
-import { loadRegion } from './language/kept'
+import { loadRegion, setHouseRegion } from './language/kept'
 import { chosenLanguage, language, setLanguage, startingLanguage } from '../i18n'
 import { askForPassword } from './Confirm'
 import { stopEvents } from './events'
@@ -93,6 +93,7 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
       if (me) held = (await getMySecurity(http)).setupNeeded ? 'setup' : 'away'
     }
     signedIn.current = !!me
+    setHouseRegion(server.region)
     // How this person writes dates and numbers. What can't be read now stays as this device has it.
     if (me && !held) await loadRegion(http, me.id, limit).catch(() => undefined)
     // What someone chose on this device comes first; else the server's usual language, else the device's own.

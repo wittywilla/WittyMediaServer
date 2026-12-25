@@ -1,0 +1,12 @@
+{
+  "Usual region": "기본 지역",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "직접 선택하지 않은 사람에게 날짜, 시간, 숫자를 표시하는 방식입니다.",
+  "Posters and descriptions": "포스터와 설명",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "이 언어의 글이 없으면 영어로 표시됩니다. 라이브러리에 이미 있는 작품은 다시 가져올 때까지 기존 내용을 유지합니다.",
+  "The server’s language": "서버 언어",
+  "A code such as de. Empty uses the server's language.": "de 같은 코드입니다. 비우면 서버 언어를 사용합니다.",
+  "That isn't one of the choices.": "선택 항목에 없는 값입니다.",
+  "Use a two-letter country code, or nothing.": "두 글자 국가 코드를 입력하거나 비워 두세요.",
+  "Use a whole number from 0 to 7.": "0에서 7까지의 정수를 입력하세요.",
+  "Use a zone name such as Europe/London, or nothing.": "Europe/London 같은 시간대 이름을 입력하거나 비워 두세요."
+}

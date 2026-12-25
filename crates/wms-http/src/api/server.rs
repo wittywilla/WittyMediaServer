@@ -64,6 +64,7 @@ impl ServerApi for App {
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
         let settings = self.core.settings().await.map_err(problem)?;
         let setup_required = self.core.setup_required().await.map_err(problem)?;
+        let region = super::settings::house_region(&self.core).await.map_err(problem)?;
         let admin = caller.viewer.as_ref().is_some_and(wms_core::Viewer::is_admin);
         let open = admin
             && self.remote.as_ref().is_some_and(|remote| {
@@ -95,6 +96,7 @@ impl ServerApi for App {
             unencrypted: caller.origin.plain_away().then_some(true),
             open_unencrypted: open.then_some(true),
             ui_language: settings.ui_language.into(),
+            region: (!region.r#match).then_some(region),
             after_update: held_up.then_some(true),
             features,
         };

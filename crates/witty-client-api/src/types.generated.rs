@@ -31925,6 +31925,9 @@ pub struct ServerInfo {
     /// The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own.
     #[serde(rename = "uiLanguage")]
     pub ui_language: String,
+    /// `region`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<RegionChoices>,
     /// True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.
     #[serde(rename = "afterUpdate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -31946,6 +31949,9 @@ impl Validate for ServerInfo {
         let v = &self.mark;
         v.validate(&format!("{at}/mark"))?;
 
+        if let Some(v) = &self.region {
+            v.validate(&format!("{at}/region"))?;
+        }
         Ok(())
     }
 }
@@ -32313,6 +32319,8 @@ pub struct Settings {
     /// The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own.
     #[serde(rename = "uiLanguage")]
     pub ui_language: String,
+    /// `region`
+    pub region: RegionChoices,
     /// What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.
     #[serde(rename = "ownerNotice")]
     pub owner_notice: String,
@@ -32376,6 +32384,9 @@ impl Validate for Settings {
 
         let v = &self.activity_viewers;
         v.validate(&format!("{at}/activityViewers"))?;
+
+        let v = &self.region;
+        v.validate(&format!("{at}/region"))?;
 
         let v = &self.playback;
         v.validate(&format!("{at}/playback"))?;
@@ -32863,6 +32874,9 @@ pub struct SettingsChange {
     #[serde(rename = "uiLanguage")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_language: Option<String>,
+    /// `region`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<RegionChoices>,
     /// Empty takes it away.
     #[serde(rename = "ownerNotice")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -32949,6 +32963,9 @@ impl Validate for SettingsChange {
         if let Some(v) = &self.ui_language {
             check::length(v, None, Some(5), &format!("{at}/uiLanguage"))?;
         }
+        if let Some(v) = &self.region {
+            v.validate(&format!("{at}/region"))?;
+        }
         if let Some(v) = &self.owner_notice {
             check::length(v, None, Some(4000), &format!("{at}/ownerNotice"))?;
         }
@@ -32961,6 +32978,56 @@ impl Validate for SettingsChange {
         if let Some(v) = &self.episode_layout {
             v.validate(&format!("{at}/episodeLayout"))?;
         }
+        Ok(())
+    }
+}
+
+/// How dates, times, numbers and sizes are written, with the fields of `region` in `/me/ui`. An empty value is as the region writes it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RegionChoices {
+    /// Each device as it is set up. The other fields then count for nothing.
+    pub r#match: bool,
+    /// A two-letter country code, or empty.
+    pub region: String,
+    /// short, medium, long, iso or empty.
+    pub date: String,
+    /// 12, 24 or empty.
+    pub hours: String,
+    /// 1 is Monday, 7 Sunday, 0 the region's own.
+    #[serde(rename = "weekStart")]
+    pub week_start: i32,
+    /// point, comma, space or empty.
+    pub numbers: String,
+    /// decimal, binary or empty.
+    pub size: String,
+    /// A zone such as Europe/London, or empty for each device's own.
+    #[serde(rename = "timeZone")]
+    pub time_zone: String,
+}
+
+impl Validate for RegionChoices {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.region;
+        check::length(v, None, Some(2), &format!("{at}/region"))?;
+
+        let v = &self.date;
+        check::length(v, None, Some(6), &format!("{at}/date"))?;
+
+        let v = &self.hours;
+        check::length(v, None, Some(2), &format!("{at}/hours"))?;
+
+        let v = &self.week_start;
+        check::range(i64::from(*v), Some(0), Some(7), &format!("{at}/weekStart"))?;
+
+        let v = &self.numbers;
+        check::length(v, None, Some(5), &format!("{at}/numbers"))?;
+
+        let v = &self.size;
+        check::length(v, None, Some(7), &format!("{at}/size"))?;
+
+        let v = &self.time_zone;
+        check::length(v, None, Some(64), &format!("{at}/timeZone"))?;
+
         Ok(())
     }
 }

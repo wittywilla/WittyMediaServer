@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState } from 'react'
 import { languageNameHere, t, useLanguage, useRegion } from '../../i18n'
-import { LANGUAGES, trackLanguage } from '../../languages'
+import { LANGUAGES, trackLanguage, UI_LANGUAGES } from '../../languages'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import { changeSettings, getRatings, getSettings, type SettingsChange } from '../api/client.generated'
@@ -18,7 +18,7 @@ const suggested = () => { try { return localStorage.getItem(DONE) === '1' } catc
 const remember = () => { try { localStorage.setItem(DONE, '1') } catch { /* storage off */ } }
 
 /**
- * Setup, once there is an account: the sound, subtitle and disc menu language and the age ratings' country, suggested
+ * Setup, once there is an account: the sound, subtitle, disc menu and description language and the age ratings' country, suggested
  * from the language and region chosen, each changeable here. Only what was never chosen is filled in.
  */
 export default function MediaLanguage() {
@@ -43,11 +43,14 @@ export default function MediaLanguage() {
     const untouched = !value.playback.audioLanguage && !value.playback.subtitleLanguage
     if (known && untouched) change.playback = { audioLanguage: code, subtitleLanguage: code }
     if (known && (value.values.menuLanguage ?? 'en') === 'en' && code !== 'en') change.values = { menuLanguage: code }
+    // Posters and descriptions in the language chosen on the first screen.
+    if (!value.values.metadataLanguage && language) change.values = { ...change.values, metadataLanguage: language }
     if (value.ratingCountry === 'US' && region !== 'US' && countries.some((c) => c.code === region)) change.ratingCountry = region
     if (Object.keys(change).length) void save(change)
   }, [value, countries])
   if (!value) return null
   const menu = typeof value.values.menuLanguage === 'string' ? value.values.menuLanguage : ''
+  const described = typeof value.values.metadataLanguage === 'string' ? value.values.metadataLanguage : ''
   const languages = (none: string, now: string) => [{ value: '', label: none },
     ...[...new Set([...LANGUAGES.map(([c]) => c), ...(now ? [now] : [])])].map((c) => ({ value: c, label: languageNameHere(c) }))]
   const pick = (label: string, now: string, none: string, change: (v: string) => SettingsChange) => (
@@ -60,6 +63,10 @@ export default function MediaLanguage() {
       {pick(t('Sound language'), value.playback.audioLanguage, t('The original language'), (v) => ({ playback: { audioLanguage: v } }))}
       {pick(t('Subtitle language'), value.playback.subtitleLanguage, t('Show none'), (v) => ({ playback: { subtitleLanguage: v } }))}
       {pick(t('Disc menus'), menu, t('The disc’s own first language'), (v) => ({ values: { menuLanguage: v } }))}
+      <Row label={t('Posters and descriptions')}>
+        <Select aria-label={t('Posters and descriptions')} disabled={busy} value={described} onChange={(e) => void save({ values: { metadataLanguage: e.target.value } })}
+          options={[{ value: '', label: t('The server’s language') }, ...[...new Set([...UI_LANGUAGES, ...(described ? [described] : [])])].map((c) => ({ value: c, label: languageNameHere(c) }))]} />
+      </Row>
       {countries && (
         <Row label={t('Age ratings')} desc={t('Whose age ratings titles are given, and how letters such as M are read. Age limits go by them.')}>
           <Select aria-label={t('Country')} disabled={busy} value={value.ratingCountry} onChange={(e) => void save({ ratingCountry: e.target.value })}

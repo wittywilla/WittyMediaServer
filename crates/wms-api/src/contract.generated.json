@@ -1505,6 +1505,67 @@
         }
       }
     },
+    "/accounts/{accountId}/screen-time/request": {
+      "get": {
+        "operationId": "getTimeRequest",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The extra time an account asked for today. 404 when it asked for none.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked, and the answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAsked"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "refuseExtraTime",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is told."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/activity": {
       "get": {
         "operationId": "getActivity",
@@ -4533,6 +4594,118 @@
         }
       }
     },
+    "/collections/file": {
+      "post": {
+        "operationId": "importCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Make a collection of your own from a file that exportCollection gave, here or on another server.",
+        "description": "It keeps the file's order. Titles that aren't here, or that your limits hide, are named in the answer. With none here, no collection is made.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8388608,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/file": {
+      "get": {
+        "operationId": "exportCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "A collection as a small file, to keep or give to someone with a server of their own.",
+        "description": "Its titles in their order, told by their numbers in the open catalogues and by their names. Nothing in it says who watched what. Those your limits hide are left out. A smart playlist gives what it finds now.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/order": {
+      "put": {
+        "operationId": "orderCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Put one of your own collections in this order, such as the order a story is told in.",
+        "description": "What it holds and isn't named comes after, as it stood. A smart playlist's order is part of its rule, so it refuses.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Put in order."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections/{collectionId}/items": {
       "post": {
         "operationId": "addToCollection",
@@ -7240,6 +7413,16 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "As width: a page asks for each of its pictures by this name."
           }
         ],
         "responses": {
@@ -7439,6 +7622,25 @@
         }
       }
     },
+    "/me/history/nfo": {
+      "post": {
+        "operationId": "readWatchedFromNfo",
+        "tags": [
+          "history"
+        ],
+        "summary": "Mark as watched, for you, the films and episodes whose NFO files say they were watched.",
+        "description": "Another media server may have written that beside the files. The server looks in the background, for the titles your limits let you see, and sends a notification with how many it marked. What was watched here stays. 409 while it is looking for you already. Sends the event progress.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "It is looking."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/history": {
       "get": {
         "operationId": "getAccountHistory",
@@ -7619,6 +7821,197 @@
         "responses": {
           "204": {
             "description": "It was taken."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list": {
+      "get": {
+        "operationId": "getHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "The house's list, the most voted first.",
+        "description": "One list of films and shows for everyone here. A person is given only the titles their limits allow.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The list, as this account sees it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list/watched": {
+      "delete": {
+        "operationId": "clearWatchedFromHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "How many were taken off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseCleared"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list/items/{itemId}": {
+      "get": {
+        "operationId": "getHouseListTitle",
+        "tags": [
+          "house"
+        ],
+        "summary": "Where a title stands on the house's list.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A film or a show, \"show-5\" too."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether it is on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "addToHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Put a film or a show on the house's list, with this account's vote. Guests can't.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It is on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Take a title off the house's list, for whoever added it or an administrator.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken off."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/house-list/items/{itemId}/vote": {
+      "put": {
+        "operationId": "voteOnHouseList",
+        "tags": [
+          "house"
+        ],
+        "summary": "Give or take back this account's vote for a title on the list. Guests can't.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseVote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where it stands now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseState"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -10602,7 +10995,7 @@
           "libraries"
         ],
         "summary": "Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).",
-        "description": "One made for another cut is kept, and the answer says so.",
+        "description": "One made for another cut is kept, and the answer says so. With preview, nothing is changed: the answer shows what the uploaded file holds and what is set aside in it.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 67108864,
         "parameters": [
@@ -10633,6 +11026,13 @@
               "maximum": 9999
             },
             "description": "With a show: this season of it."
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -13991,6 +14391,42 @@
         }
       }
     },
+    "/me/screen-time/request": {
+      "post": {
+        "operationId": "requestExtraTime",
+        "tags": [
+          "me"
+        ],
+        "summary": "Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.",
+        "description": "Nothing is given by asking. The request and its answer are in timeAsked of getMyLimits. 409 without time rules, when nobody else here can answer, and for half an hour after a no.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtraTime"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAsked"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/streaming": {
       "get": {
         "operationId": "getMyStreaming",
@@ -17056,6 +17492,133 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MusicSongList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/details/{kind}": {
+      "get": {
+        "operationId": "getMusicDetails",
+        "tags": [
+          "musicEdit"
+        ],
+        "summary": "The details of songs, an album or an artist, for editing.",
+        "description": "For several songs, a field they don't share is mixed.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "song, album or artist."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 12000
+            },
+            "description": "One id, or up to 500 songs of one library with commas between them."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fields, in the order to show them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "editMusicDetails",
+        "tags": [
+          "musicEdit"
+        ],
+        "summary": "Change the details or the picture of songs, an album or an artist.",
+        "description": "Only the fields sent change. A change to an album or an artist reaches every song in it, and one renamed to a name another has joins it. The music files are never written to. Undo it with undoMetaBatch.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "song, album or artist."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MusicEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicEdited"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/details-picture": {
+      "put": {
+        "operationId": "stageMusicPicture",
+        "tags": [
+          "musicEdit"
+        ],
+        "summary": "Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 20971520,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {},
+            "image/gif": {},
+            "image/webp": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedPicture"
                 }
               }
             }
@@ -20568,6 +21131,265 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QueueAdvance"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/read-aloud": {
+      "get": {
+        "operationId": "listReadAlouds",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "What this profile can hear of a book or comic, its own first.",
+        "description": "Its own, and those for everyone. One of its own without durationMs waits for its sound (sendReadAloudSound). 404 for titles that aren't read.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The books read aloud.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloudList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "beginReadAloud",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Begin a book read aloud. Its sound is sent next, with sendReadAloudSound.",
+        "description": "At most 50 of one book (409 after that). forEveryone takes a profile that may write comments. One whose sound never comes is forgotten after a day.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1048576,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAloudEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It, without its sound.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloud"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/read-aloud/{readAloudId}": {
+      "put": {
+        "operationId": "changeReadAloud",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Change one of this profile's own. What isn't given stays.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1048576,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAloudEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloud"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteReadAloud",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Delete one with its sound.",
+        "description": "This profile's own. An administrator also deletes one that is for everyone.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/read-aloud/{readAloudId}/sound": {
+      "get": {
+        "operationId": "getReadAloudSound",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "The sound, in pieces when a Range header asks for them.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound, or with a Range header the piece asked for (206).",
+            "content": {
+              "audio/mp4": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "sendReadAloudSound",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Send the sound of one of this profile's own, once.",
+        "description": "Any sound this server can read, as a browser or phone records it: at most 1 GB and 6 hours. It is kept as an MP4 every device plays, at an even loudness, without what the recorder wrote about itself. 409 when it is here already.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1073741824,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It with its sound.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloud"
                 }
               }
             }
@@ -30988,6 +31810,56 @@
           }
         }
       },
+      "CollectionFile": {
+        "type": "object",
+        "required": [
+          "format",
+          "name",
+          "titles"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/CollectionFormat"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "titles": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/HistoryTitle"
+            },
+            "description": "In their order. Only what tells a title is filled in, never what anybody watched."
+          }
+        }
+      },
+      "CollectionFormat": {
+        "type": "string",
+        "description": "What the file is.",
+        "enum": [
+          "witty-list-1"
+        ]
+      },
+      "CollectionRead": {
+        "type": "object",
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/Collection"
+          },
+          "read": {
+            "$ref": "#/components/schemas/HistoryRead"
+          }
+        }
+      },
       "CollectionKind": {
         "type": "string",
         "enum": [
@@ -35430,6 +36302,103 @@
           }
         }
       },
+      "HouseList": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HouseEntry"
+            }
+          }
+        }
+      },
+      "HouseEntry": {
+        "type": "object",
+        "required": [
+          "item",
+          "votes",
+          "voted",
+          "mayRemove",
+          "watched"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "addedBy": {
+            "type": "string",
+            "description": "Who put it there; left out when their account is gone."
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voted": {
+            "type": "boolean",
+            "description": "Whether this account voted for it."
+          },
+          "mayRemove": {
+            "type": "boolean",
+            "description": "Whether this account may take it off."
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Whether this account has watched it: for a show, every episode it may see."
+          }
+        }
+      },
+      "HouseState": {
+        "type": "object",
+        "required": [
+          "listed",
+          "votes",
+          "voted",
+          "mayRemove"
+        ],
+        "properties": {
+          "listed": {
+            "type": "boolean"
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voted": {
+            "type": "boolean"
+          },
+          "mayRemove": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HouseVote": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HouseCleared": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Reading": {
         "type": "object",
         "required": [
@@ -38335,6 +39304,10 @@
               "$ref": "#/components/schemas/WittyInfoChapter"
             },
             "description": "The video file's own chapters, to copy into the file's."
+          },
+          "own": {
+            "type": "object",
+            "description": "For an item or a show: title, overview and tagline as the server has them in the title's own language, with no translation, to translate from."
           }
         }
       },
@@ -40888,6 +41861,9 @@
           "screenTime": {
             "$ref": "#/components/schemas/ScreenTime"
           },
+          "timeAsked": {
+            "$ref": "#/components/schemas/TimeAsked"
+          },
           "stream": {
             "$ref": "#/components/schemas/MyStreamCap"
           },
@@ -40897,6 +41873,31 @@
           "pinToLeave": {
             "type": "boolean",
             "description": "Whether leaving this profile on a device takes the parents' PIN."
+          }
+        }
+      },
+      "TimeAsked": {
+        "type": "object",
+        "description": "A request for more screen time today.",
+        "additionalProperties": false,
+        "required": [
+          "minutes",
+          "askedAt"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many minutes more were asked for."
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "given": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The answer: how many minutes were given, 0 for no. Left out while nobody has answered."
           }
         }
       },
@@ -44201,9 +45202,165 @@
           }
         }
       },
+      "MusicDetails": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ids",
+          "songs",
+          "name",
+          "artist",
+          "libraryId",
+          "pictureYours",
+          "fields"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "song, album or artist."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many songs a change reaches."
+          },
+          "name": {
+            "type": "string",
+            "description": "Empty for several songs."
+          },
+          "artist": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "picture": {
+            "type": "string",
+            "description": "The address of the picture it has. Missing without one, and for songs whose pictures differ."
+          },
+          "pictureYours": {
+            "type": "boolean",
+            "description": "An administrator chose the picture."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicField"
+            }
+          }
+        }
+      },
+      "MusicField": {
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "mixed",
+          "yours"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "title, sortTitle, artist, albumArtist, album, track, disc, year, genres or composer."
+          },
+          "value": {
+            "type": "string",
+            "description": "Genres have | between them. Empty when mixed."
+          },
+          "mixed": {
+            "type": "boolean",
+            "description": "The songs don't all have the same."
+          },
+          "yours": {
+            "type": "boolean",
+            "description": "An administrator set it."
+          },
+          "original": {
+            "type": "string",
+            "description": "What putting it back gives, when that is one thing."
+          }
+        }
+      },
+      "MusicEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            }
+          },
+          "set": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "The fields to change, by name. picture takes a web address, a picture from stageMusicPicture, or a file in a library.",
+            "items": {
+              "$ref": "#/components/schemas/FieldValue"
+            }
+          },
+          "revert": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "The fields to put back to what the files say. picture too.",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            }
+          }
+        }
+      },
+      "MusicEdited": {
+        "type": "object",
+        "required": [
+          "batch",
+          "songs",
+          "libraryId",
+          "id",
+          "artist",
+          "album"
+        ],
+        "properties": {
+          "batch": {
+            "type": "string",
+            "description": "The name of the change, for undoMetaBatch."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The song, album or artist as it is now: a renamed album may have joined another."
+          },
+          "artist": {
+            "type": "string",
+            "description": "The artist it is under now."
+          },
+          "album": {
+            "type": "string",
+            "description": "The album; empty for an artist."
+          }
+        }
+      },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
+        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen.",
         "enum": [
           "titles",
           "episodes",
@@ -44216,7 +45373,8 @@
           "scans",
           "modules",
           "server",
-          "messages"
+          "messages",
+          "weekly"
         ]
       },
       "NotificationShow": {
@@ -47850,7 +49008,8 @@
           "ratePercent",
           "leadSeconds",
           "keepingUp",
-          "fastest"
+          "fastest",
+          "preparing"
         ],
         "properties": {
           "speedPercent": {
@@ -47874,6 +49033,10 @@
           "fastest": {
             "type": "boolean",
             "description": "The fastest setting is already in use, so only a lower quality would help."
+          },
+          "preparing": {
+            "type": "boolean",
+            "description": "The first piece from where the player is is still being made. The player should go on waiting."
           }
         }
       },
@@ -48755,6 +49918,114 @@
           }
         }
       },
+      "PageTurn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "atMs",
+          "positionMs"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "When in the sound."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Where the book is from then on, counted as saveProgress counts it: the reader's own number."
+          }
+        }
+      },
+      "ReadAloud": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mine",
+          "forEveryone",
+          "turns",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called, such as who reads."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether this profile made it."
+          },
+          "forEveryone": {
+            "type": "boolean",
+            "description": "Whether everyone who may open the book hears it."
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it is. Left out until its sound was sent."
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageTurn"
+            },
+            "description": "When the pages turn, in order."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReadAloudList": {
+        "type": "object",
+        "required": [
+          "readAlouds",
+          "mayShare"
+        ],
+        "properties": {
+          "readAlouds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadAloud"
+            }
+          },
+          "mayShare": {
+            "type": "boolean",
+            "description": "Whether this profile may make one for everyone."
+          }
+        }
+      },
+      "ReadAloudEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The profile's name when a new one has none."
+          },
+          "forEveryone": {
+            "type": "boolean",
+            "description": "Off for a new one."
+          },
+          "turns": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+              "$ref": "#/components/schemas/PageTurn"
+            }
+          }
+        }
+      },
       "RemoteControlInfo": {
         "type": "object",
         "required": [
@@ -49319,7 +50590,7 @@
           },
           "level": {
             "type": "number",
-            "description": "volume: 0 to 1."
+            "description": "volume: 0 to 1. play: how loud it begins, for a device that can change its volume."
           },
           "muted": {
             "type": "boolean",

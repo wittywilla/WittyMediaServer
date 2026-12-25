@@ -205,7 +205,7 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
       {can.start && !starts && !item && (
         <Section title={t('Start a party')} desc={t('A party starts from what you want to watch or hear.')}>
           <ol className="app-steps">
-            <li>{t('Open a film, a show or an album.')}</li>
+            <li>{t('Open a movie, a show or an album.')}</li>
             <li>{t('Open its menu and choose Watch party.')}</li>
             <li>{t('Give the others the code you see, or send them an invitation.')}</li>
           </ol>

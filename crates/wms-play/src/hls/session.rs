@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use tokio::sync::{Notify, watch};
@@ -41,6 +41,7 @@ use super::playlist::{
     LadderEntry, ladder_playlist, master_playlist, rewrite_growing, segment_count, subtitle_playlist, vod_playlist,
 };
 use super::spec::Spec;
+use super::stuck::{self, processor_has_room};
 
 /// Every duration the engine waits for; tests shorten them.
 #[derive(Debug, Clone)]
@@ -222,6 +223,8 @@ struct Job {
     failed: AtomicBool,
     meter: Mutex<Meter>,
     slow_since: Mutex<Option<Instant>>,
+    /// Given up because the graphics chip kept it waiting: the stream's next run is the processor's.
+    chip_stuck: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -243,6 +246,7 @@ impl Job {
             failed: AtomicBool::new(false),
             meter: Mutex::new(Meter::new(Instant::now())),
             slow_since: Mutex::new(None),
+            chip_stuck: AtomicBool::new(false),
         })
     }
 
@@ -362,6 +366,9 @@ pub struct Session {
     starts: AtomicU64,
     /// How much of the graphics chip this stream's next jobs use ([`Level`] as a number).
     fallback: AtomicU32,
+    /// The encoder that kept this stream waiting, and for how long, until the processor's first piece says whose fault it
+    /// was.
+    waited_for: Mutex<Option<(String, Duration)>>,
     /// The player's playback rate as f64 bits (0 = never said, which is 1x).
     rate: AtomicU64,
     /// How many times the stream went to a faster setting to keep up with its player.
@@ -644,8 +651,16 @@ impl Session {
     pub fn pace(&self) -> Pace {
         let job = self.st().job.clone();
         let rate = self.rate();
-        let mut p =
-            Pace { speed: 0.0, rate, lead_sec: 0.0, keeping_up: true, fastest: self.step() >= self.last_step() };
+        let mut p = Pace {
+            speed: 0.0,
+            rate,
+            lead_sec: 0.0,
+            keeping_up: true,
+            fastest: self.step() >= self.last_step(),
+            preparing: job.as_ref().is_some_and(|j| {
+                j.last() < i64::from(j.start_seg) && (!j.finished() || j.chip_stuck.load(Ordering::Relaxed))
+            }),
+        };
         if self.spec.growing || self.spec.copy_video {
             return p;
         }
@@ -930,7 +945,8 @@ impl Session {
             // is already leaving costs more than this short wait.
             tokio::time::sleep(t.burst_settle).await;
         }
-        // Without the session's lock: make_room looks at the other sessions.
+        // Without the session's lock: both look at the other sessions.
+        self.spare_slow_chip(&mgr);
         mgr.make_room(self)?;
         loop {
             let running = {
@@ -1172,6 +1188,57 @@ impl Session {
         tracing::warn!(target: "transcode", session = %self.log_session(), encoder = %j.hw.encoder.codec, gpu_pipeline = j.hw.on_gpu(), gpu_tone_map = j.hw.placebo, level = ?next, for_all = forget, ffmpeg = %tail, "FFmpeg failed using the graphics chip: the stream goes on with less of it");
     }
 
+    /// Whether the processor could make this stream as fast as it plays, beside what it makes now. Call without a session's
+    /// lock.
+    fn processor_could(&self, mgr: &Manager) -> bool {
+        let cores = usize::try_from(mgr.cfg.cpus).unwrap_or(1);
+        let small = (mgr.cfg.small_machine)();
+        !self.known_too_much() && processor_has_room(small, cores, mgr.on_processor(self), self.load())
+    }
+
+    /// The run uses the graphics chip and nothing of it came for `waited` beyond the time the file takes to read. If the
+    /// processor can do it, the stream goes on with that: true, and the run is to end.
+    fn chip_is_stuck(&self, mgr: &Manager, j: &Job, waited: Duration) -> bool {
+        if !self.processor_could(mgr) {
+            return false;
+        }
+        self.fallback.store(level_to(Level::Software), Ordering::SeqCst);
+        *lock(&self.waited_for) = Some((j.encoder.clone(), waited));
+        j.chip_stuck.store(true, Ordering::Relaxed);
+        tracing::warn!(target: "transcode", session = %self.log_session(), segment = j.start_seg, encoder = %j.hw.encoder.codec, waited_ms = waited.as_millis() as u64, "the graphics chip gave nothing in time: the stream goes on with the processor");
+        true
+    }
+
+    /// The processor's first piece after a chip that gave none in time: when it came sooner, the chip was what was slow,
+    /// and other streams the processor can make don't wait for it for a while.
+    fn judge_chip(&self, mgr: &Manager, took: Duration) {
+        if let Some((encoder, waited)) = lock(&self.waited_for).take()
+            && took < waited
+        {
+            lock(&mgr.slow_chips).insert(encoder, Instant::now());
+        }
+    }
+
+    /// Before a run: a chip that kept another stream waiting a moment ago isn't asked when the processor can do it.
+    fn spare_slow_chip(&self, mgr: &Manager) {
+        if self.fallback.load(Ordering::Relaxed) == level_to(Level::Software)
+            || self.spec.copy_video
+            || self.spec.no_video
+            || self.spec.growing
+        {
+            return;
+        }
+        let encoder = self.choose(mgr, self.spec.preset.clone()).encoder.codec;
+        let slow = {
+            let mut chips = lock(&mgr.slow_chips);
+            chips.retain(|_, at| at.elapsed() < stuck::REMEMBER);
+            chips.contains_key(&encoder)
+        };
+        if slow && self.processor_could(mgr) {
+            self.fallback.store(level_to(Level::Software), Ordering::SeqCst);
+        }
+    }
+
     /// The watch's look at a running job's speed: a job that is slower than the player while the player is close behind it
     /// is restarted with the faster setting, once (LIB2-050).
     fn check_pace(self: &Arc<Self>, j: &Arc<Job>, now: Instant) {
@@ -1310,6 +1377,42 @@ fn poll_every(deadline: Instant) -> Duration {
     }
 }
 
+/// The wait for a run's first piece from the graphics chip.
+struct ChipWait {
+    started: Instant,
+    /// How long the file takes to give what the piece needs, once that is known.
+    needs: Arc<OnceLock<Duration>>,
+}
+
+impl ChipWait {
+    /// None for a run the chip has no part in, and for one whose source can't be timed: nothing is concluded then.
+    fn new(s: &Session, job: &Job, started: Instant) -> Option<ChipWait> {
+        let spec = &s.spec;
+        let chip = job.hw.encoder.is_hardware() || job.hw.pipe.is_some() || job.hw.placebo;
+        if !chip || spec.copy_video || spec.no_video || spec.growing || job.hw.level == Level::Software {
+            return None;
+        }
+        let [input] = spec.inputs.as_slice() else { return None };
+        let path = input.single_file()?.to_path_buf();
+        let (length, duration) = (s.seg_sec(), spec.duration);
+        let at = f64::from(job.start_seg) * length;
+        let needs = Arc::new(OnceLock::new());
+        let told = needs.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Some(d) = stuck::reading(&path, at, length, duration) {
+                let _ = told.set(d);
+            }
+        });
+        Some(ChipWait { started, needs })
+    }
+
+    /// How long it has been, once that is too long.
+    fn over(&self) -> Option<Duration> {
+        let waited = self.started.elapsed();
+        (waited > self.needs.get()?.saturating_add(stuck::PATIENCE)).then_some(waited)
+    }
+}
+
 /// Owns one run of FFmpeg: reads what it says, looks at the segments it makes, rests it when it is far enough ahead, and
 /// sees it out. Ends with the process; while nothing runs, nothing runs here.
 async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: Child, cmdline: String, from: u32) {
@@ -1328,6 +1431,7 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
         })
     });
     let count = s.segment_count();
+    let mut chip = ChipWait::new(&s, &job, started);
     let status = loop {
         let wait =
             if s.asking.load(Ordering::Relaxed) > 0 { Duration::from_millis(25) } else { Duration::from_millis(250) };
@@ -1347,8 +1451,20 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
             n += 1;
         }
         if last != job.last() {
+            if job.last() < i64::from(job.start_seg) {
+                s.judge_chip(&mgr, started.elapsed());
+            }
             job.last_seg.store(last, Ordering::Relaxed);
             job.progress.send_replace(last);
+        }
+        if last >= i64::from(job.start_seg) {
+            chip = None;
+        } else if let Some(waited) = chip.as_ref().and_then(ChipWait::over) {
+            chip = None;
+            if s.chip_is_stuck(&mgr, &job, waited) {
+                let _ = child.kill().await;
+                break child.wait().await.ok();
+            }
         }
         let moved = i64::from(s.news.borrow().ready) != last + 1;
         s.check_pace(&job, Instant::now());
@@ -1394,7 +1510,17 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
         n.running = false;
     });
     job.done.send_replace(true);
-    let stopped = job.stopped.load(Ordering::Relaxed);
+    let stuck = job.chip_stuck.load(Ordering::Relaxed);
+    if stuck && s.asking.load(Ordering::Relaxed) == 0 {
+        // Nobody waits on it this moment (a request that does starts the next run itself): go on for the next one.
+        let me = s.clone();
+        tokio::spawn(async move {
+            if let Err(e) = me.start_for(from, from).await {
+                me.log_failed_start("could not go on with the processor", &e);
+            }
+        });
+    }
+    let stopped = stuck || job.stopped.load(Ordering::Relaxed);
     let said = job.said(1500);
     let reason =
         status.as_ref().map_or_else(|| "could not be waited for".to_string(), wms_media::proc::describe_status);
@@ -1421,6 +1547,8 @@ struct Manager {
     dir_seq: AtomicU64,
     /// Pixels a second that a stream fell behind with, and when.
     too_much: Mutex<Option<(f64, Instant)>>,
+    /// The graphics chips' encoders that kept a stream waiting which the processor then made at once, and when.
+    slow_chips: Mutex<HashMap<String, Instant>>,
     /// Conversions running outside the sessions.
     outside: Arc<AtomicUsize>,
     sweep_wake: Arc<Notify>,
@@ -1453,6 +1581,7 @@ impl Sessions {
             map: Mutex::new(HashMap::new()),
             dir_seq: AtomicU64::new(0),
             too_much: Mutex::new(None),
+            slow_chips: Mutex::default(),
             outside: Arc::default(),
             sweep_wake: Arc::new(Notify::new()),
         });
@@ -1783,6 +1912,7 @@ impl Manager {
             asking: AtomicU32::new(0),
             starts: AtomicU64::new(0),
             fallback: AtomicU32::new(0),
+            waited_for: Mutex::new(None),
             rate: AtomicU64::new(rate),
             pace_step: AtomicU32::new(0),
             bitrate: Mutex::new(None),
@@ -1856,6 +1986,17 @@ impl Manager {
         let load = Load { chip: chip_of(&s.work()), ..s.load() };
         let mut map = lock(&self.map);
         if s.held() || self.room(&mut map, Some(s), load) { Ok(()) } else { Err(HlsError::Busy) }
+    }
+
+    /// What the processor converts now for others than `me`, in halves of a place.
+    fn on_processor(&self, me: &Session) -> usize {
+        let map = lock(&self.map);
+        let others = map.values().filter(|o| !std::ptr::eq(o.as_ref(), me));
+        others
+            .filter(|o| o.st().job.as_ref().is_some_and(|j| !j.finished() && !j.hw.encoder.is_hardware()))
+            .map(|o| o.load().halves())
+            .sum::<usize>()
+            + self.outside.load(Ordering::SeqCst)
     }
 
     /// What `load` takes of the limit: one of so many, or its size when the limit grows with the computer.

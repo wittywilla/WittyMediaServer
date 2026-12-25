@@ -3,6 +3,7 @@
 /* The TV themes over a channel's picture: banner, mini guide, info and options. The guide draws its own. */
 :root { --cb-app-accent: var(--accent); } /* the app's own, kept from a theme that gives the page another */
 .cb-swatch[data-look="modern"] { --tv-panel: #0c0e14; --tv-second: #262932; --tv-text: #fff; --tv-soft: #b9bbc2; --tv-line: #3a3d46; --tv-highlight: #fff; --tv-on-highlight: #0c0e14; --tv-accent: var(--cb-app-accent); --tv-head: #0c0e14; } /* design-ok: a theme's own colours */
+.cb[data-look="own"] { --tv-panel: #0c0e14; --tv-second: #262932; --tv-text: #fff; --tv-soft: #b9bbc2; --tv-line: #3a3d46; --tv-highlight: #fff; --tv-on-highlight: #0c0e14; --tv-accent: var(--cb-app-accent); --tv-head: #0c0e14; } /* design-ok: modern's own colours, under a person's */
 :is(.cb, .cb-swatch)[data-look="classic"] { --tv-panel: #0b2472; --tv-second: #12318f; --tv-text: #ffffff; --tv-soft: #cfdcff; --tv-line: #6f94f2; --tv-highlight: #ffd60a; --tv-on-highlight: #10121a; --tv-accent: #ffd60a; --tv-head: #12318f; } /* design-ok: a theme's own colours */
 :is(.cb, .cb-swatch)[data-look="satellite"] { --tv-panel: #0c0e13; --tv-second: #1d2028; --tv-text: #f4f1ea; --tv-soft: #bdb9ae; --tv-line: #6a6f7c; --tv-highlight: #ffb300; --tv-on-highlight: #10121a; --tv-accent: #ffb300; --tv-head: #0c0e13; } /* design-ok: a theme's own colours */
 :is(.cb, .cb-swatch)[data-look="teletext"] { --tv-panel: #000000; --tv-second: #0000ff; --tv-text: #ffffff; --tv-soft: #00ffff; --tv-line: #00ffff; --tv-highlight: #ffff00; --tv-on-highlight: #000000; --tv-accent: #ffff00; --tv-head: #0000ff; } /* design-ok: a theme's own colours */
@@ -114,6 +115,13 @@
 /* Read from three metres: no words of the mini guide or Info under 24 px (the box is drawn 1.35 times). */
 .cb-tv :is(.cb-mini, .cb-info) :is(.cb-head, .cb-head span, .cb-row, .cb-row b, .cb-row bdi, .cb-row small, .cb-channel, p, .cb-next, .ap-pill) { font-size: max(1.125rem, 1em); }
 .cb-looks-back > .cb-item { grid-column: 1 / -1; text-align: center; }
+/* The options scroll and are never squeezed to fit; a choice's title stays whole above them as they do. */
+/* (A column, not a grid: in a grid a sticky title is held to its own row and leaves with it.) */
+.cb-low > .cb-options { display: flex; flex-direction: column; scroll-padding-block-start: 3.5rem; }
+.cb-low > .cb-options > * { flex: none; }
+/* As many choices beside each other as fit, so the whole sheet is mostly in view. */
+.cb-menu.cb-looks, .cb-menu.cb-swatches { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
+.cb-options > .cb-title { position: sticky; z-index: 1; inset-block-start: calc(-1 * var(--sp-3)); margin: calc(-1 * var(--sp-3)) 0 0; padding-block: var(--sp-3) var(--sp-2); background: var(--tv-panel, #0c0e14); } /* design-ok: the panel over a picture, solid under its title */
 
 /* While the banner, controls, mini guide, Info or a list is up, the channel's own graphic steps aside softly; it is
    there again afterwards if it still has time. */
@@ -124,3 +132,18 @@
 .cb.cb[data-look="satellite"] .cb-row:is(:hover, :focus) .cb-line > span { background: var(--tv-accent); }
 .cb-tv .cb-info h2 { font-size: 1.75rem; }
 .cb-tv .cb-mini { max-block-size: calc(58vh / 1.35); }
+
+/* A person's own ground and "on now", over whatever a look paints there. */
+.cb.cb.cb.cb[data-own-bg] :is(.cb-panel, .cb-dial, .cb-sleep) { background: var(--tv-panel); }
+.cb.cb.cb.cb[data-own-live] .cb-row[aria-current]:not(:hover, :focus) { background: var(--tv-live); box-shadow: none; }
+
+/* Size: compact draws the lists closer (never smaller words on a television), large draws everything larger. */
+.cb[data-size="compact"] :is(.cb-item, .cb-row) { min-block-size: 2.4rem; padding-block: 0.15rem; }
+.cb[data-size="compact"] .cb-menu { gap: 0.3rem; }
+.cb[data-size="compact"]:not(.cb-tv) .cb-low > * { zoom: 0.9; }
+.cb[data-size="large"]:not(.cb-tv) .cb-low > * { zoom: 1.15; }
+.cb.cb-tv[data-size="large"] .cb-low > * { zoom: 1.5; }
+.cb-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-block: var(--sp-2); }
+.cb-sizes .cb-item { justify-items: center; }
+.cb-sizes .cb-item[aria-pressed="true"] > span::before, .cb-swatches .cb-item[aria-pressed="true"] > span::before { content: "\2713" / ""; margin-inline-end: 0.35em; }
+.cb-dot { display: inline-block; inline-size: 1em; block-size: 1em; margin-inline-end: 0.4em; border-radius: 50%; border: 1px solid currentColor; vertical-align: -0.15em; }

@@ -23,7 +23,7 @@ use std::{borrow::Cow, sync::Arc};
 use catalogue::Catalogue;
 
 pub use kept::loaded;
-pub use language::{LANGUAGES, accepted, chosen, language_for};
+pub use language::{LANGUAGES, accepted, chosen, language_for, wanted};
 
 /// First strong isolate: from here to [`PDI`] a text keeps its own direction, whatever the sentence around it.
 pub const FSI: char = '\u{2068}';

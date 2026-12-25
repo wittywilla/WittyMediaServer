@@ -656,6 +656,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScreenTime' }
         default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/screen-time/request:
+    get:
+      operationId: getTimeRequest
+      tags: [accounts]
+      summary: The extra time an account asked for today. 404 when it asked for none.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: What was asked, and the answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeAsked' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: refuseExtraTime
+      tags: [accounts]
+      summary: Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: It is told. }
+        default: { $ref: '#/components/responses/Problem' }
   /accounts/{accountId}/activity:
     get:
       operationId: getActivity

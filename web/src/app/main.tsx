@@ -27,11 +27,13 @@ import '../ultrawide.css'
 // A TV remote, a game controller and the arrow keys move the focus, and Back goes back, as in every Witty app.
 installTVInput()
 // TV mode, if this device is in it or the address asks for it (?tv=1): before the first page, which is asked for by it.
-installTvMode()
+const tvReady = installTvMode()
 
 // After the server is updated, a page that was open asks for parts that are gone. Load the new app instead, once: a second
 // failure within a minute is a real fault, and the page says so.
 window.addEventListener('vite:preloadError', (e) => {
+  // With no network there is no newer app to load, and a movie may be playing from this device.
+  if (!navigator.onLine) return
   try {
     const last = Number(sessionStorage.getItem('wms.staleReload') || 0)
     if (Date.now() - last < 60_000) return
@@ -52,7 +54,10 @@ function InLanguage({ children }: { children: ReactNode }) {
 // This app's server says its pages in the app's language itself.
 serverSpeaks()
 
-// The words come before the first page.
-void setLanguage(startingLanguage()).catch(() => undefined).finally(() => {
+// The words come before the first page, and in TV mode its stylesheet.
+void Promise.all([setLanguage(startingLanguage()).catch(() => undefined), tvReady]).finally(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><InLanguage><App /></InLanguage></StrictMode>)
 })
+
+// Once the app is up and quiet: what it shows with no network.
+setTimeout(() => void import('./offlinePage').then((m) => m.keepOfflinePage()).catch(() => {}), 6000)

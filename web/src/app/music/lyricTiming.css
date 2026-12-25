@@ -14,7 +14,7 @@
 .lt-next { font-weight: 700; }
 .lt-label { display: block; font-size: var(--text-md); font-weight: 400; color: var(--fg-3); }
 .lt-big { inline-size: 100%; min-block-size: 6rem; justify-content: center; font-size: var(--text-xl); white-space: normal; touch-action: manipulation; }
-.lt-from summary { cursor: pointer; text-align: center; }
+.lt-from summary { cursor: pointer; text-align: center; min-block-size: 44px; align-content: center; }
 .lt-from ol { margin: var(--sp-2) 0 0; padding: 0; list-style: none; max-block-size: 30vh; overflow: auto; }
 .lt-from .btn { inline-size: 100%; justify-content: flex-start; white-space: normal; text-align: start; block-size: auto; }
 .lt-time { font-variant-numeric: tabular-nums; color: var(--fg-3); }

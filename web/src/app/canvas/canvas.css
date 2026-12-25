@@ -3,6 +3,7 @@
 .cv-loop { overflow: hidden; pointer-events: none; }
 .cv-loop video { inline-size: 100%; block-size: 100%; object-fit: cover; opacity: 0; }
 .cv-loop.on video { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .cv-loop video { transition: opacity var(--dur-backdrop) var(--ease-standard); } }
 .cv-behind { position: absolute; inset: 0; }
 .cv-studio { display: grid; gap: var(--sp-3); text-align: start; }
 .cv-pick, .cv-check { display: flex; align-items: center; gap: var(--sp-2); }
@@ -10,8 +11,11 @@
 .cv-task { display: grid; gap: var(--sp-2); justify-items: start; }
 .cv-now { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .cv-now video { inline-size: min(100%, 20rem); border-radius: var(--r-md); background: var(--picture-bg); }
-.cv-drop { padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--r-md); }
-.cv-drop input { display: block; margin-block-start: var(--sp-2); }
+.cv-page { inline-size: 100%; max-inline-size: 48rem; margin-inline: auto; }
+.cv-studio section { padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
+.cv-studio section h3 { margin-block: 0 var(--sp-3); }
+.cv-studio .cv-drop { border-style: dashed; }
+.cv-choose { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .cv-list { margin: 0; padding: 0; list-style: none; max-block-size: 30vh; overflow: auto; }
 .cv-editor { display: grid; gap: var(--sp-2); }
 .cv-preview { inline-size: 100%; max-block-size: 40vh; background: var(--picture-bg); border-radius: var(--r-md); }

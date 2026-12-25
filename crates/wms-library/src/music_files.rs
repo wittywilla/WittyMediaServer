@@ -362,6 +362,8 @@ pub(crate) struct ArtistPlaces {
     song: Option<SongFile>,
     /// An album's cover: where from and where.
     covers: Vec<(String, String)>,
+    /// The picture an administrator chose for them.
+    chosen: Option<String>,
 }
 
 fn places(c: &Connection, viewer: &Viewer, artist: i64) -> Result<ArtistPlaces, Error> {
@@ -396,10 +398,26 @@ fn places(c: &Connection, viewer: &Viewer, artist: i64) -> Result<ArtistPlaces, 
             .optional()?;
         covers.extend(cover);
     }
-    Ok(ArtistPlaces { name, song: Some(song), covers })
+    let chosen = c
+        .query_row(
+            "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'cover' AND source = 'you'",
+            [artist],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(ArtistPlaces { name, song: Some(song), covers, chosen })
 }
 
 impl ArtistPlaces {
+    /// The picture an administrator chose.
+    pub(crate) fn chosen_picture(&self, images: &ImageCache) -> Option<PictureData> {
+        let location = self.chosen.as_deref()?;
+        if location.starts_with("cache:") {
+            return cached_picture(images, location);
+        }
+        picture_at(&inside(Path::new(location), &self.song.as_ref()?.roots)?)
+    }
+
     /// A picture in the artist's folder, or in the folder of one of their albums.
     pub(crate) fn folder_picture(&self) -> Option<PictureData> {
         let song = self.song.as_ref()?;

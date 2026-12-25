@@ -7,10 +7,12 @@ import { num, t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { Field, Input, Textarea } from '../../ui/Field'
-import { ask, Dialog } from '../../ui/Overlay'
+import { ask } from '../../ui/Overlay'
+import { Frame } from '../edit/Frame'
 import { toast } from '../../ui/Toast'
 import '../edit/edit.css'
 import { DraftOffer } from '../edit/DraftOffer'
+import { keptWords } from '../edit/keptWords.ts'
 import { useDraft } from '../edit/useDraft'
 import { forgetLyrics, getLyrics, getWittyinfo, putWittyinfo, setLyricsOffset, startPlayback, stopPlayback, useWittyinfoAnyway as forceWittyinfo } from '../api/client.generated'
 import type { Http } from '../api/http'
@@ -132,10 +134,7 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
       await setLyricsOffset(http, songId, { shared: true })
       await setLyricsOffset(http, songId, {})
       base.current = picture(all)
-      const kept = put.keptBecause === 'readOnlyLibrary' ? t('This library is read-only, so the server keeps this itself. It still shows in the player.')
-        : put.keptBecause === 'off' ? t('Writing beside media is turned off in Settings, so the server keeps this itself. It still shows in the player.')
-          : put.keptBecause === 'folder' ? t('The song’s folder can’t be written to, so the server keeps this itself. It still shows in the player.')
-            : t('Saved. The server keeps it: it was not written beside the song.')
+      const kept = keptWords(put.keptBecause, 'song') ?? t('Saved. The server keeps it: it was not written beside the song.')
       setNotice(put.origin === 'file' && put.path ? t('Saved beside the song: {path}', { path: put.path }) : kept)
       saved?.()
     } catch (e) { setFailed(e) }
@@ -145,7 +144,7 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
   const steps: [Step, string][] = [['words', t('1. Words')], ['tap', t('2. Tap along')], ['check', t('3. Check')]]
 
   return (
-    <Dialog title={t('Time the lyrics')} description={<bdi>{title}</bdi>} onClose={() => void tryClose()} size="wide" className="lt">
+    <Frame title={t('Time the lyrics')} description={<bdi>{title}</bdi>} onClose={() => void tryClose()} size="wide" className="lt">
       {!keeper.found && <Segmented<Step> className="lt-steps" label={t('Steps')} value={step} onChange={go}
         options={steps.map(([id, label]) => ({ value: id, label, disabled: !lines || (id !== 'words' && !lines.length && !draft.trim()) }))} />}
       <audio ref={audio} className="lt-audio" controls preload="auto" hidden={step === 'words' || !!keeper.found} onPlay={hush} aria-label={t('The song')} />
@@ -167,7 +166,7 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
           <Button variant="primary" busy={busy} disabled={!dirty && !!notice} onClick={() => void save()}>{t('Save')}</Button>
         </div>
       </>}
-    </Dialog>
+    </Frame>
   )
 }
 
@@ -304,8 +303,15 @@ function Check({ lines, change, audio, now, playFrom }: { lines: Line[]; change:
     list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
   }, [current, audio])
 
-  const put = (i: number, line: Line) => change(lines.map((l, n) => (n === i ? line : l)))
-  const add = (at: number) => change([...lines.slice(0, at), newLine(''), ...lines.slice(at)])
+  // What a press changed can be taken back; typing has the field's own undo.
+  const [before, setBefore] = useState<Line[][]>([])
+  const step = (next: Line[]) => { setBefore([...before.slice(-30), lines]); change(next) }
+  const undo = () => { const last = before[before.length - 1]; if (last) { setBefore(before.slice(0, -1)); change(last) } }
+  const put = (i: number, line: Line) => step(lines.map((l, n) => (n === i ? line : l)))
+  const type = (i: number, line: Line) => change(lines.map((l, n) => (n === i ? line : l)))
+  const add = (at: number) => step([...lines.slice(0, at), newLine(''), ...lines.slice(at)])
+  // Only the line being worked on shows its buttons: two stops a line for a keyboard or a remote, not eight.
+  const [open, setOpen] = useState<number | null>(() => lines[0]?.key ?? null)
 
   const worded = lines.findIndex((l) => l.key === wordsFor)
   if (worded >= 0) return <WordTimes line={lines[worded]} audio={audio} playFrom={playFrom} keep={(l) => put(worded, l)} done={() => setWordsFor(null)} />
@@ -313,24 +319,27 @@ function Check({ lines, change, audio, now, playFrom }: { lines: Line[]; change:
   return (
     <>
       <div className="lt-row-tools" role="group" aria-label={t('All lines')}>
-        <Button size="sm" onClick={() => change(shiftAll(lines, -NUDGE))}>{t('All lines 0.2 s earlier')}</Button>
-        <Button size="sm" onClick={() => change(shiftAll(lines, NUDGE))}>{t('All lines 0.2 s later')}</Button>
+        <Button size="sm" onClick={() => step(shiftAll(lines, -NUDGE))}>{t('All lines 0.2 s earlier')}</Button>
+        <Button size="sm" onClick={() => step(shiftAll(lines, NUDGE))}>{t('All lines 0.2 s later')}</Button>
+        <Button size="sm" disabled={!before.length} onClick={undo}>{t('Undo')}</Button>
       </div>
       <ol className="lt-lines" ref={list}>
         {lines.map((l, i) => {
           const n = num(i + 1)
           return (
-            <li key={l.key} className={i === current ? 'lt-now' : undefined} aria-current={i === current ? 'true' : undefined}>
-              <Input className="lt-text" dir="auto" maxLength={1000} aria-label={t('Words of line {n}', { n })} value={l.text} onChange={(e) => put(i, retext(l, e.target.value))} />
+            <li key={l.key} className={i === current ? 'lt-now' : undefined} aria-current={i === current ? 'true' : undefined} onFocus={() => setOpen(l.key)}>
+              <Input className="lt-text" dir="auto" maxLength={1000} aria-label={t('Words of line {n}', { n })} value={l.text} onChange={(e) => type(i, retext(l, e.target.value))} />
               <div className="lt-row-tools">
                 <TimeBox ms={l.start} label={t('Time of line {n}', { n })} set={(ms) => put(i, moveTo(l, ms))} />
+                {open === l.key && <>
                 <Button size="sm" disabled={l.start === null} aria-label={t('Line {n} 0.2 s earlier', { n })} onClick={() => put(i, nudge(l, -NUDGE))}>−0.2</Button>
                 <Button size="sm" disabled={l.start === null} aria-label={t('Line {n} 0.2 s later', { n })} onClick={() => put(i, nudge(l, NUDGE))}>+0.2</Button>
                 <Button size="sm" onClick={() => put(i, moveTo(l, now()))}>{t('Set to now')}</Button>
                 <Button size="sm" disabled={l.start === null} onClick={() => playFrom(l.start!)}>{t('Play from here')}</Button>
                 <Button size="sm" variant="ghost" disabled={!wordsOf(l.text).length} onClick={() => setWordsFor(l.key)}>{t('Word times')}</Button>
                 <Button size="sm" variant="ghost" onClick={() => add(i + 1)}>{t('Add a line below')}</Button>
-                <Button size="sm" variant="ghost" aria-label={t('Remove line {n}', { n })} onClick={() => change(lines.filter((_, k) => k !== i))}>{t('Remove')}</Button>
+                <Button size="sm" variant="ghost" aria-label={t('Remove line {n}', { n })} onClick={() => step(lines.filter((_, k) => k !== i))}>{t('Remove')}</Button>
+                </>}
               </div>
             </li>
           )

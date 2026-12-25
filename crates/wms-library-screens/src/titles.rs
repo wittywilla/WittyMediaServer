@@ -106,7 +106,10 @@ impl LibrarySources {
             return Ok(subject(item, library));
         }
         let id = if param("item").is_empty() { number("show") } else { number("item") }.ok_or(SourceError::NotFound)?;
-        let found = self.library.item(viewer, id).await.map_err(failed)?;
+        let mut found = self.library.item(viewer, id).await.map_err(failed)?;
+        // The title's own words in the device's language, before the page's rules about spoilers.
+        let reads = wms_words::wanted(self.core.ui_language(), &ask.locale);
+        self.library.translate_item(&mut found, &reads).await;
         let library = found.library_id;
         // The word of the module that claimed it, which its own buttons and pages are for.
         let claimed = found.module_kind.clone();
@@ -314,12 +317,32 @@ impl LibrarySources {
             let page = ws::Action::navigate(format!("/page/together%2Fseen%2F{id}"));
             out.push(button("together", "users", "We watched it together", page));
         }
+        // The house's list, which a guest only reads. Here, so that every app offers it, TV apps included.
+        if matches!(item.kind.as_str(), "movie" | "show") && viewer.account.role != wms_core::Role::Guest {
+            let at = self.library.house_state(viewer, id).await.map_err(failed)?;
+            let command = |name: &str| ws::Action::command(name, id.to_string());
+            if !at.listed {
+                out.push(button("house", "plus", "Add to the house's list", command("house.add")));
+            } else if !at.voted {
+                out.push(button("house", "plus", "Vote for it on the house's list", command("house.vote")));
+            }
+            if at.listed && at.may_remove {
+                out.push(button("houseRemove", "trash", "Take off the house's list", command("house.remove")));
+            }
+        }
         // When there is someone to leave it for. It shows on their Home.
         if matches!(item.kind.as_str(), "movie" | "video" | "episode" | "show")
             && !self.library.note_people(viewer, id).await.map_err(failed)?.is_empty()
         {
             let page = ws::Action::navigate(format!("/page/note%2F{id}"));
             out.push(button("sendTo", "users", "Send to someone here", page));
+        }
+        // Administrators may always write it down; other adults see it once it is.
+        if matches!(item.kind.as_str(), "movie" | "video" | "show" | "album")
+            && (viewer.is_admin() || self.library.disc_place(viewer, id).await.map_err(failed)?.is_some())
+        {
+            let page = ws::Action::navigate(format!("/page/discs%2F{id}"));
+            out.push(button("disc", "disc", "Where the disc is", page));
         }
         if viewer.is_admin() {
             let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
@@ -468,7 +491,8 @@ impl LibrarySources {
         let Some(kind) = kinds.get(&id) else {
             return Ok(Vec::new());
         };
-        let found = self.library.facets(&ask.viewer, Some(id)).await.map_err(failed)?;
+        let work = self.library.facets(&ask.viewer, Some(id));
+        let found = ask.kept.once(format!("filters {id}"), work).await.map_err(failed)?;
         let list = |values: &[wms_library::Facet], most: usize| -> Vec<ws::EnumOption> {
             values.iter().take(most).map(|v| option(&v.value, &v.label)).collect()
         };
@@ -535,8 +559,8 @@ impl LibrarySources {
                 let Some(library) = ask.params.get("library").and_then(|l| l.parse().ok()) else {
                     return Ok(Vec::new());
                 };
-                let found = match self.library.categories(viewer, library, false).await {
-                    Ok(found) => found,
+                let found = match self.page_of(ask, library).await {
+                    Ok(shelves) => shelves.categories.clone(),
                     Err(wms_library::Error::NotFound) => Vec::new(),
                     Err(e) => return Err(failed(e)),
                 };
@@ -592,9 +616,18 @@ impl LibrarySources {
         Ok(out)
     }
 
+    /// A library's shelves, looked up once for the whole page.
+    pub(crate) async fn page_of(
+        &self,
+        ask: &Ask,
+        library: i64,
+    ) -> Result<std::sync::Arc<wms_library::Shelves>, wms_library::Error> {
+        ask.kept.once(format!("library {library}"), self.library.shelves(&ask.viewer, Some(library), false)).await
+    }
+
     /// Whether a library has categories, studios, networks or services this person can open something of.
     async fn has_shelves(&self, ask: &Ask, library: i64) -> bool {
-        self.library.shelves(&ask.viewer, Some(library), false).await.is_ok_and(|s| {
+        self.page_of(ask, library).await.is_ok_and(|s| {
             s.categories.iter().any(|c| c.count > 0)
                 || !s.studios.is_empty()
                 || !s.networks.is_empty()

@@ -47,7 +47,7 @@ export function ConvertLibrary({ saveMetadata }: { saveMetadata: boolean }) {
     <Section id="metadata-convert" title={t('Convert a library')} desc={t('Gather NFO files, posters and lyrics into .wittyinfo and .wittyaudio files, or write them back out as the usual files.')}>
       {!c ? (counts.failed ? <LoadFailed what={t('Convert a library')} why={why(counts.failed)} retry={counts.reload} /> : <Spinner />) : (
         <>
-          <p className="srv-muted">{t('Films and episodes: {titles}, with NFO files: {nfo}, with pictures: {art}. Shows: {shows}. Songs: {songs}, albums: {albums}.', { titles: num(c.counts.titles), nfo: num(c.counts.withNfo), art: num(c.counts.withArt), shows: num(c.counts.shows), songs: num(c.counts.songs), albums: num(c.counts.albums) })}</p>
+          <p className="srv-muted">{t('Movies and episodes: {titles}, with NFO files: {nfo}, with pictures: {art}. Shows: {shows}. Songs: {songs}, albums: {albums}.', { titles: num(c.counts.titles), nfo: num(c.counts.withNfo), art: num(c.counts.withArt), shows: num(c.counts.shows), songs: num(c.counts.songs), albums: num(c.counts.albums) })}</p>
           <Row label={t('Which way')}>
             <Select value={direction} onChange={(e) => setDirection(e.target.value)} options={[{ value: 'gather', label: t('Into .wittyinfo and .wittyaudio files') }, { value: 'spread', label: t('Back out into the usual files') }]} />
           </Row>

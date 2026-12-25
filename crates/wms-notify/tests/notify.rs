@@ -126,11 +126,17 @@ async fn choices() {
     assert_eq!(hub.send(&[1, 2], episode("x"), "").await.expect("sent"), 1, "a kind turned off was still sent");
     let own = hub.choices(1, false).await.expect("choices");
     assert_eq!(own.len(), Kind::ALL.iter().filter(|k| !k.admin_only()).count());
-    assert!(own.iter().all(|c| c.on == (c.kind != Kind::Episodes)));
+    assert!(own.iter().all(|c| c.on == !matches!(c.kind, Kind::Episodes | Kind::Weekly)), "{own:?}");
     assert_eq!(hub.choices(1, true).await.expect("choices").len(), Kind::ALL.len());
     assert!(Kind::Scans.admin_only() && Kind::Modules.admin_only() && Kind::Server.admin_only());
     assert!(!Kind::Episodes.admin_only() && !Kind::Recordings.admin_only() && !Kind::Messages.admin_only());
     assert!(Kind::parse("spam").is_none());
+    // The weekly letter is off until someone chooses it.
+    assert!(!hub.wants(2, Kind::Weekly).await);
+    hub.set_choices(2, &[Choice { kind: Kind::Weekly, on: true }]).await.expect("choices");
+    assert!(hub.wants(2, Kind::Weekly).await && !hub.wants(1, Kind::Weekly).await);
+    hub.set_choices(2, &[Choice { kind: Kind::Weekly, on: false }]).await.expect("choices");
+    assert!(!hub.wants(2, Kind::Weekly).await);
     // Kinds not named are left as they were.
     hub.set_choices(1, &[Choice { kind: Kind::Recordings, on: false }]).await.expect("choices");
     assert!(!hub.wants(1, Kind::Episodes).await);

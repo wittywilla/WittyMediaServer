@@ -430,13 +430,14 @@ paths:
       operationId: importWittyinfo
       tags: [libraries]
       summary: 'Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).'
-      description: 'One made for another cut is kept, and the answer says so.'
+      description: 'One made for another cut is kept, and the answer says so. With preview, nothing is changed: the answer shows what the uploaded file holds and what is set aside in it.'
       x-witty-auth: admin
       x-witty-max-body: 67108864
       parameters:
         - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: preview, in: query, schema: { type: boolean } }
       requestBody:
         required: true
         content:
@@ -837,6 +838,7 @@ components:
         problems: { type: array, items: { $ref: '#/components/schemas/WittyInfoProblem' }, description: 'What is wrong with a file beside the media that can not be used, or what is set aside in the one in use, each with where.' }
         defaults: { type: object, description: 'For an episode: the season''s and the show''s files, each as {origin, segments, error?}.' }
         chapters: { type: array, items: { $ref: '#/components/schemas/WittyInfoChapter' }, description: 'The video file''s own chapters, to copy into the file''s.' }
+        own: { type: object, description: 'For an item or a show: title, overview and tagline as the server has them in the title''s own language, with no translation, to translate from.' }
     WittyInfoSubtitles:
       type: object
       required: [subtitles, otherCut]

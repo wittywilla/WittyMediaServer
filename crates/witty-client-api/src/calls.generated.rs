@@ -259,6 +259,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// The extra time an account asked for today. 404 when it asked for none.
+    pub async fn get_time_request(&self, account_id: &str) -> Result<TimeAsked, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
+    /// Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.
+    pub async fn refuse_extra_time(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
     pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
         self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await
@@ -661,6 +671,21 @@ impl<T: Transport> Client<T> {
         query: &GetNextInCollectionQuery,
     ) -> Result<NextInCollection, Error> {
         self.send(Method::GET, with_query(path(&["collections", collection_id, "next"])?, query)?, None::<&()>).await
+    }
+
+    /// Make a collection of your own from a file that exportCollection gave, here or on another server.
+    pub async fn import_collection(&self, body: &CollectionFile) -> Result<CollectionRead, Error> {
+        self.send(Method::POST, path(&["collections", "file"])?, Some(body)).await
+    }
+
+    /// A collection as a small file, to keep or give to someone with a server of their own.
+    pub async fn export_collection(&self, collection_id: &str) -> Result<CollectionFile, Error> {
+        self.send(Method::GET, path(&["collections", collection_id, "file"])?, None::<&()>).await
+    }
+
+    /// Put one of your own collections in this order, such as the order a story is told in.
+    pub async fn order_collection(&self, collection_id: &str, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["collections", collection_id, "order"])?, Some(body)).await
     }
 
     /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
@@ -1079,6 +1104,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "history", "file"])?, Some(body)).await
     }
 
+    /// Mark as watched, for you, the films and episodes whose NFO files say they were watched.
+    pub async fn read_watched_from_nfo(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["me", "history", "nfo"])?, None::<&()>).await
+    }
+
     /// What a kids' or guest profile watched and listened to, for whoever looks after it.
     pub async fn get_account_history(
         &self,
@@ -1111,6 +1141,36 @@ impl<T: Transport> Client<T> {
     /// Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason.
     pub async fn test_home_automation(&self) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["home-automation", "test"])?, None::<&()>).await
+    }
+
+    /// The house's list, the most voted first.
+    pub async fn get_house_list(&self) -> Result<HouseList, Error> {
+        self.send(Method::GET, path(&["house-list"])?, None::<&()>).await
+    }
+
+    /// Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't.
+    pub async fn clear_watched_from_house_list(&self) -> Result<HouseCleared, Error> {
+        self.send(Method::DELETE, path(&["house-list", "watched"])?, None::<&()>).await
+    }
+
+    /// Where a title stands on the house's list.
+    pub async fn get_house_list_title(&self, item_id: &str) -> Result<HouseState, Error> {
+        self.send(Method::GET, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Put a film or a show on the house's list, with this account's vote. Guests can't.
+    pub async fn add_to_house_list(&self, item_id: &str) -> Result<HouseState, Error> {
+        self.send(Method::PUT, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Take a title off the house's list, for whoever added it or an administrator.
+    pub async fn remove_from_house_list(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Give or take back this account's vote for a title on the list. Guests can't.
+    pub async fn vote_on_house_list(&self, item_id: &str, body: &HouseVote) -> Result<HouseState, Error> {
+        self.send(Method::PUT, path(&["house-list", "items", item_id, "vote"])?, Some(body)).await
     }
 
     /// Titles, filtered and sorted by the server.
@@ -2072,6 +2132,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
+    pub async fn request_extra_time(&self, body: &ExtraTime) -> Result<TimeAsked, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
+    }
+
     /// Your streaming quality choices, and what applies where you are now.
     pub async fn get_my_streaming(&self) -> Result<MyStreaming, Error> {
         self.send(Method::GET, path(&["me", "streaming"])?, None::<&()>).await
@@ -2487,6 +2552,21 @@ impl<T: Transport> Client<T> {
     /// A song and others like it.
     pub async fn get_song_radio(&self, song_id: &str, query: &GetSongRadioQuery) -> Result<MusicSongList, Error> {
         self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
+    }
+
+    /// The details of songs, an album or an artist, for editing.
+    pub async fn get_music_details(&self, kind: &str, query: &GetMusicDetailsQuery) -> Result<MusicDetails, Error> {
+        self.send(Method::GET, with_query(path(&["music", "details", kind])?, query)?, None::<&()>).await
+    }
+
+    /// Change the details or the picture of songs, an album or an artist.
+    pub async fn edit_music_details(&self, kind: &str, body: &MusicEdit) -> Result<MusicEdited, Error> {
+        self.send(Method::POST, path(&["music", "details", kind])?, Some(body)).await
+    }
+
+    /// Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes.
+    pub async fn stage_music_picture(&self, content_type: &str, body: bytes::Bytes) -> Result<StagedPicture, Error> {
+        self.upload(Method::PUT, path(&["music", "details-picture"])?, content_type, body).await
     }
 
     /// Your notifications, the newest first, with how many you haven't read.
@@ -3044,6 +3124,50 @@ impl<T: Transport> Client<T> {
         body: &QueueAdvanceInput,
     ) -> Result<QueueAdvance, Error> {
         self.send(Method::POST, with_query(path(&["queue", "advance"])?, query)?, Some(body)).await
+    }
+
+    /// What this profile can hear of a book or comic, its own first.
+    pub async fn list_read_alouds(&self, item_id: &str) -> Result<ReadAloudList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "read-aloud"])?, None::<&()>).await
+    }
+
+    /// Begin a book read aloud. Its sound is sent next, with sendReadAloudSound.
+    pub async fn begin_read_aloud(&self, item_id: &str, body: &ReadAloudEdit) -> Result<ReadAloud, Error> {
+        self.send(Method::POST, path(&["items", item_id, "read-aloud"])?, Some(body)).await
+    }
+
+    /// Change one of this profile's own. What isn't given stays.
+    pub async fn change_read_aloud(
+        &self,
+        item_id: &str,
+        read_aloud_id: &str,
+        body: &ReadAloudEdit,
+    ) -> Result<ReadAloud, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "read-aloud", read_aloud_id])?, Some(body)).await
+    }
+
+    /// Delete one with its sound.
+    pub async fn delete_read_aloud(&self, item_id: &str, read_aloud_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "read-aloud", read_aloud_id])?, None::<&()>).await
+    }
+
+    /// The sound, in pieces when a Range header asks for them.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_read_aloud_sound_path(&self, item_id: &str, read_aloud_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "read-aloud", read_aloud_id, "sound"])
+    }
+
+    /// Send the sound of one of this profile's own, once.
+    pub async fn send_read_aloud_sound(
+        &self,
+        item_id: &str,
+        read_aloud_id: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<ReadAloud, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "read-aloud", read_aloud_id, "sound"])?, content_type, body)
+            .await
     }
 
     /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.

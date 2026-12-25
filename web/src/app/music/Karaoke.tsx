@@ -24,7 +24,7 @@ import { useMedia } from '../../ui/useMedia'
 import { useIdle } from './idle'
 import { BEHIND, type MusicPrefs } from './look'
 import { karaokeOffered, partLevel } from './model'
-import { keepLevels, LEVELS, levelsKept, type Levels } from './prefs'
+import { LEVELS, type Levels } from './prefs'
 import { openStage, type Live, type Stage } from './stage'
 import type { Engine } from './useEngine'
 import { waysOf } from './ways'
@@ -128,7 +128,9 @@ export function useKaraoke(http: Http, itemId: string | null, way: string) {
 
 export type KaraokeHook = ReturnType<typeof useKaraoke>
 
-const GUIDE = 0.35
+export const GUIDE = 0.35
+/** How long each way plays when two are compared. */
+const TRY_MS = 20000
 /** A line after a break this long is counted in. */
 const BREAK_MS = 5000
 const COUNT_MS = 3000
@@ -144,18 +146,18 @@ type Props = {
   findWords?: () => void; fixed: number
   /** Whether the parts are what is heard, so the song itself is silenced. */
   onSounding: (on: boolean) => void
+  /** How loud the singer, the music and both together are; the player holds them, as it offers the Voice choice too. */
+  levels: Levels; setLevels: (to: Partial<Levels>) => void
   close: () => void
 }
 
-export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, art, colour, canvas, findWords, fixed, onSounding, close }: Props) {
+export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, art, colour, canvas, findWords, fixed, onSounding, levels, setLevels: level, close }: Props) {
   const k = karaoke.state
   const me = useMe()
   const tv = useTvMode()
   const touch = useMedia('(hover: none) and (pointer: coarse)')
   const { media, volume, muted, ensureGraph } = engine
-  const [levels, setLevels] = useState(() => levelsKept(me.id))
   const vocals = levels.voice
-  const level = (to: Partial<Levels>) => setLevels((was) => { const now = { ...was, ...to }; keepLevels(me.id, now); return now })
   const [fx, setFx] = useState<Fx>(() => { try { return decodeFx(localStorage.getItem(fxKey(me.id))) } catch { return decodeFx('') } })
   const voice = (to: Fx) => { setFx(to); try { localStorage.setItem(fxKey(me.id), encodeFx(to)) } catch { /* for this visit only */ } }
   const [more, setMore] = useState(false)
@@ -163,7 +165,10 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   useBackCloses(more && !hidden, () => setMore(false), 'kara-more')
   const [broken, setBroken] = useState(false)
   const stems = useRef(new Map<string, HTMLAudioElement>())
-  const ready = k?.state === 'ready' && !!k.stems.length && !broken
+  // While two ways are compared, the one being tried; nothing is chosen by it.
+  const [trying, setTrying] = useState<{ way: 'quick' | 'quick-strong'; from: number } | null>(null)
+  // Both are made as the song plays, so what the server made stands aside meanwhile.
+  const ready = !trying && k?.state === 'ready' && !!k.stems.length && !broken
 
   // The sound graph, where this browser has one: the quick version, the voice settings and the key need it.
   const [stage, setStage] = useState<Stage | null>(null)
@@ -194,7 +199,26 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const quick = !sounding && !!k && !!stage
   // The server's quick way; when it can't be used, why is said in place of asking for it.
   const noQuick = waysOf(k).find((w) => w.id === 'quick' && !w.available)
-  const liveWay = k?.way === 'quick-strong' || (!k?.way && prefs.karWay === 'quick-strong') ? 'quick-strong' : 'quick'
+  const liveWay = trying?.way ?? (k?.way === 'quick-strong' || (!k?.way && prefs.karWay === 'quick-strong') ? 'quick-strong' : 'quick')
+  const compare = () => {
+    const m = media.current
+    if (trying) { setTrying(null); return }
+    if (!m) return
+    setTrying({ way: 'quick', from: m.currentTime })
+    engine.play()
+  }
+  // Each way plays the same stretch; after the second the chosen one is back, at the place where it began.
+  useEffect(() => {
+    const m = media.current
+    if (!trying || !m) return
+    m.currentTime = trying.from
+    const timer = window.setTimeout(() => {
+      if (trying.way === 'quick') setTrying({ way: 'quick-strong', from: trying.from })
+      else { setTrying(null); m.currentTime = trying.from }
+    }, TRY_MS)
+    return () => window.clearTimeout(timer)
+  }, [trying, media])
+  const comparable = ['quick', 'quick-strong'].every((id) => waysOf(k).some((w) => w.id === id && w.available))
   const [narrow, setNarrow] = useState(false)
   const live = useRef<Live | null>(null)
   useEffect(() => {
@@ -415,14 +439,18 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
               <Button size="sm" variant="ghost" onClick={() => level(LEVELS)}>{t('Reset')}</Button>
               {k?.state === 'ready' && k.canImprove && !k.improving && <Button size="sm" onClick={() => void karaoke.prepare()}>{t('Make a better version')}</Button>}
             </section>
-            {!!k && k.ways.length > 1 && <fieldset className="kar-ways">
+            {!!k && waysOf(k).length > 1 && <fieldset className="kar-ways">
               <legend>{t('Ways to remove the voice')}</legend>
-              {k.ways.map((w) => (
+              {waysOf(k).map((w) => (
                 <label key={w.id}>
                   <input type="radio" name="kar-way" checked={w.id === (k.way || k.ways.find((x) => x.available)?.id)} disabled={!w.available} onChange={() => change({ karWay: w.id })} />
                   <span>{tx(w.name)}{!w.available && <small>{tx(w.reason)}</small>}</span>
                 </label>
               ))}
+              {(!!trying || quick || sounding) && !!stage && comparable && <div className="kar-row">
+                <Button size="sm" onClick={compare}>{trying ? t('Stop comparing') : t('Compare')}</Button>
+                <span className="kar-hint" role="status">{trying ? t('Playing: {name}', { name: tx(waysOf(k).find((w) => w.id === trying.way)?.name ?? '') }) : t('20 seconds of each quick way')}</span>
+              </div>}
             </fieldset>}
             {!noKey && !noGraph && <section>
               <h3>{t('Key')}</h3>
@@ -480,7 +508,7 @@ function BigWords({ lyrics, failed, offset, media, live, reading, findWords }: {
 
   if (failed) return <div className="kar-words"><p role="alert">{why(failed)}</p></div>
   if (!lyrics) return <div className="kar-words"><p className="kar-hint" role="status">{t('Looking for the words…')}</p><Spinner /></div>
-  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <><p className="kar-hint">{t('No lyrics for this song')}</p>{findWords && <Button onClick={findWords}>{t('Search for lyrics')}</Button>}</>}</div>
+  if (!synced) return <div className="kar-words">{lyrics.plain ? <><p className="kar-hint">{t('These words have no times. A timed .lrc file beside the song makes them follow along.')}</p><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain}</pre></> : <><p className="kar-hint">{t('No lyrics for this song')}</p>{findWords && <Button onClick={findWords}>{t('Find lyrics')}</Button>}</>}</div>
   if (reading) return <div className="kar-words"><pre className="kar-plain" tabIndex={0} dir="auto">{lyrics.plain || lyrics.lines.map((l) => l.text).join('\n')}</pre></div>
   const at = ms - offset
   const i = lineAt(lyrics.lines, at)

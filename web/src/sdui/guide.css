@@ -46,6 +46,8 @@
 .sdui-guide .sdui-guide-sheet { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-padding-block-start: var(--guide-head); }
 .sdui-guide .sdui-guide-all { min-inline-size: max(100%, calc(var(--guide-col) + var(--g-halves, 4) * var(--guide-half))); }
 .sdui-guide .sdui-guide-channel { position: sticky; inset-inline-start: 0; z-index: 3; }
+/* The whole channel header is the button: it lies over the words and draws nothing but the focus ring. */
+.sdui-guide .sdui-guide-watch { position: absolute; inset: 0; z-index: 1; padding: 0; border: 0; background: transparent; cursor: pointer; }
 /* The column covers what scrolls under it. No weight (:where), so a look's own ground for the column wins. */
 :where(.sdui-guide-channel) { background: var(--g-background); }
 :where(.sdui-guide-row[data-striped]) :where(.sdui-guide-channel) { background: var(--g-panel); }

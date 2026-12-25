@@ -20,6 +20,7 @@ pub mod pace;
 pub mod playlist;
 mod session;
 mod spec;
+mod stuck;
 
 pub use command::{
     CommandLine, CommandParams, GROWING_NAME, GROWING_TARGET, INIT_NAME, SEGMENT_EXT, command_line, segment_path,

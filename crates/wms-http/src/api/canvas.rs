@@ -83,7 +83,7 @@ fn needs_kind() -> Problem {
 }
 
 /// Writes what is sent to `to`, a piece at a time; nothing is left there when it fails.
-async fn receive(mut body: Upload, to: &Path) -> Result<(), Problem> {
+pub(super) async fn receive(mut body: Upload, to: &Path) -> Result<(), Problem> {
     let write = async {
         let mut file = tokio::fs::File::create(to).await.map_err(|e| Problem::internal(&e))?;
         while let Some(piece) = body.chunk().await? {
@@ -124,7 +124,7 @@ struct CutFrom {
 }
 
 /// A file that was sent, removed when nothing needs it any more, however that came about.
-struct Sent(PathBuf);
+pub(super) struct Sent(pub(super) PathBuf);
 
 impl Drop for Sent {
     fn drop(&mut self) {

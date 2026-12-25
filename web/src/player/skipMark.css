@@ -6,7 +6,7 @@
 .skm-left { left: 0; clip-path: ellipse(100% 85% at 0 50%); }
 .skm-right { right: 0; clip-path: ellipse(100% 85% at 100% 50%); }
 .skm-going { opacity: 0; }
-.skm-ring { position: absolute; inline-size: 220%; aspect-ratio: 1; border-radius: var(--r-full); background: color-mix(in srgb, var(--on-image) 18%, transparent); translate: -50% -50%; animation: skm-ring .6s ease-out forwards; }
+.skm-ring { position: absolute; inline-size: 220%; aspect-ratio: 1; border-radius: var(--r-full); background: color-mix(in srgb, var(--on-image) 18%, transparent); translate: -50% -50%; animation: skm-ring .6s var(--ease-out) forwards; }
 .skm-arrows { display: flex; gap: 2px; }
 .skm-left .skm-arrows { transform: scaleX(-1); }
 .skm-arrows svg { inline-size: 1.05rem; block-size: 1.25rem; fill: currentColor; opacity: .3; filter: drop-shadow(0 1px 2px var(--scrim)); animation: skm-run .75s linear infinite; }

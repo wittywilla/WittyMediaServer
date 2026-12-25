@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useMemo, useState, type ReactNode } from 'react'
 import { IconSortDown, IconSortUp } from '../icons'
+import './DataTable.css'
 
 // A table of records. A column with sort can be ordered by its header, and the
 // header says how it's ordered. On phones each row stacks into a small card with

@@ -143,6 +143,10 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const title = tx(p.title)
   const waiting = view.state === 'deferred' || (page.busy(view.id) && !view.children.length)
   const rows = view.children.filter((c): c is ViewOf<'TimeRow'> => c.type === 'TimeRow')
+  // Off a television the grid is one Tab stop with the arrows moving inside it; a remote moves by itself (tv.ts).
+  const grid = useRef<HTMLDivElement | null>(null)
+  const stopAt = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => { if (!page.tv && grid.current) oneStop(grid.current, stopAt) })
   // The row the highlight is on, or was last on, is marked on the page itself: drawing the grid again for it would cost
   // every move of the highlight.
   const mark = (row: string | null, slot = '') => {
@@ -187,7 +191,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
             <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>
             {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < (compact ? 0.16 : 0.04) ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
           </div>}
-          <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
+          <div ref={grid} onKeyDown={page.tv ? undefined : (e) => moveInGrid(e, stopAt)} role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
             id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { mark(null); if (e.relatedTarget) barBack(false) } }}
             onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
             {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
@@ -462,6 +466,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
   return (
     <div {...drawn(view)} role="row" aria-label={view.label} className={'sdui-guide-row' + (p.dim ? ' dim' : '')} data-striped={striped ? '' : undefined}>
       <div role="rowheader" className="sdui-guide-channel" data-plays={play ? '' : undefined} onClick={play ? () => page.act(play, view) : undefined}>
+        {play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {channel}', { channel: p.title || p.number || '' })} />}
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
         {logos && <span className="sdui-guide-logo">{p.logo && picture(p.logo, undefined, true)}<i className="sdui-guide-mono" aria-hidden="true">{monogram(p.title, p.number)}</i></span>}
         <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
@@ -472,6 +477,44 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
     </div>
   )
 })
+
+// What the arrows move between: a row's way to watch its channel, then its programmes.
+const STOPS = '.sdui-guide-watch, .sdui-guide-slot[tabindex]'
+type Stop = { current: HTMLElement | null }
+
+function oneStop(grid: HTMLElement, at: Stop) {
+  const all = [...grid.querySelectorAll<HTMLElement>(STOPS)]
+  if (!at.current || !all.includes(at.current)) at.current = all.find((c) => c.dataset.kind === 'on') ?? all[0] ?? null
+  for (const c of all) c.tabIndex = c === at.current ? 0 : -1
+}
+
+function moveInGrid(e: KeyboardEvent<HTMLElement>, at: Stop) {
+  if (!e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return
+  const from = (e.target as HTMLElement).closest<HTMLElement>(STOPS)
+  const row = from?.closest('[role=row]')
+  if (!from || !row) return
+  const inRow = (r: Element) => [...r.querySelectorAll<HTMLElement>(STOPS)]
+  let to: HTMLElement | undefined
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const forward = (e.key === 'ArrowRight') !== (getComputedStyle(from).direction === 'rtl')
+    const all = inRow(row)
+    to = all[all.indexOf(from) + (forward ? 1 : -1)]
+  } else {
+    const rows = [...e.currentTarget.querySelectorAll('[role=row]')].filter((r) => inRow(r).length)
+    const next = rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (next) {
+      const all = inRow(next)
+      const start = Number(from.dataset.start)
+      // The programme on at the time this one begins; from a channel, its channel.
+      to = from.dataset.start ? [...all].reverse().find((c) => c.dataset.start && Number(c.dataset.start) <= start) ?? all.find((c) => c.dataset.start) : all[0]
+    }
+  }
+  e.preventDefault()
+  if (!to) return
+  at.current = to
+  for (const c of e.currentTarget.querySelectorAll<HTMLElement>(STOPS)) c.tabIndex = c === to ? 0 : -1
+  to.focus()
+}
 
 // Two letters of a channel's name, or one of a short name and its number's.
 function monogram(title: string | undefined, number: string | undefined): string {

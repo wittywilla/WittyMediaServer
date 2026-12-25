@@ -22,11 +22,25 @@ html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixe
 /* Little room, as at large text: the extras go first, in this order. */
 @container mu-bar (max-width: 62rem) { .mu-bar-in .mu-bar-extra, .mu-bar-end .mu-volume input { display: none; } }
 @container mu-bar (max-width: 50rem) { .mu-bar-mid .mu-num { display: none; } }
+@media (forced-colors: active) { .mu-bar-in .btn:not(.primary) { border-color: ButtonFace; } }
 @container mu-bar (max-width: 20rem) { .mu-bar-in .mu-bar-more { display: none; } }
 @container mu-bar (max-width: 15rem) { .mu-bar-what .mu-art { display: none; } }
 .mu-bar-what { display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .mu-bar .mu-art { inline-size: 3.5rem; block-size: 3.5rem; flex: none; }
 .mu-bar-mid { display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.mu-bar-start { display: flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; }
+.mu-bar-start > .mu-bar-what { flex: 0 1 auto; }
+/* The bar's buttons are plain icons, like the full player's: a soft ground under the pointer, play alone filled. */
+.mu-bar-in .btn:not(.primary) { border-color: transparent; background: transparent; }
+.mu-bar-in .btn:not(.primary):hover { background: var(--hover); }
+.mu-bar-in .btn:not(.primary):active:not([disabled]) { background: var(--pressed); }
+/* The cover's shape follows into the bar and karaoke. */
+.mu-art.mu-art-round { border-radius: var(--r-full); }
+@media (prefers-reduced-motion: no-preference) { .mu-art.mu-art-spin { animation: ar-spin 6s linear infinite; } }
+/* A moving cover over the still one. */
+.mu-moving { position: relative; display: block; inline-size: 100%; block-size: 100%; }
+.mu-moving > :first-child { display: block; inline-size: 100%; block-size: 100%; }
+.mu-moving > .cv-loop { position: absolute; inset: 0; border-radius: inherit; }
 .mu-bar-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 .mu-art { object-fit: cover; border-radius: var(--r-md); background: var(--bg); }
 .mu-noart { display: grid; place-items: center; color: var(--fg-3); font-size: var(--text-xl); }
@@ -232,8 +246,8 @@ img.mu-behind { object-fit: cover; opacity: .25; }
   .mu-fades { transition: opacity var(--dur-3) var(--ease-standard); }
   .mu-pulse .mu-cover-in { transition: scale var(--dur-2) linear; }
   /* One song gives way to the next softly. */
-  .mu-full .mu-cover .mu-art, .mu-under > h1, .mu-under > .mu-sub, .mu-wash img { animation: mu-in var(--dur-4) var(--ease-standard); }
-  .mu-full .mu-cover-drift .mu-art { animation: mu-in var(--dur-4) var(--ease-standard), mu-drift 30s ease-in-out infinite alternate; animation-play-state: running, paused; }
+  .mu-full .mu-cover .mu-art, .mu-under > h1, .mu-under > .mu-sub, .mu-wash img { animation: mu-in var(--dur-3) var(--ease-standard); }
+  .mu-full .mu-cover-drift .mu-art { animation: mu-in var(--dur-3) var(--ease-standard), mu-drift 30s ease-in-out infinite alternate; animation-play-state: running, paused; }
   .mu-full .mu-cover-drift.mu-turning .mu-art { animation-play-state: running, running; }
 }
 @keyframes mu-in { from { opacity: 0; } }

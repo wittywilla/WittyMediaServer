@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The service worker: Web Push only. It shows the server's messages (NotificationPush, api/client/notifications.yaml) as
-// the system's notices and passes presses on to the app. It keeps and serves no files.
+// The service worker: Web Push and the no-network page. It shows the server's messages (NotificationPush,
+// api/client/notifications.yaml) as the system's notices and passes presses on to the app. What it serves is what the app
+// put aside for when the server can't be reached: a page that says so (src/app/offlinePage.ts), or, where titles are kept
+// on this device, the app itself (src/app/kept/shell.ts). It fetches and keeps nothing by itself.
 
 const API = '/api/v2/me/notifications'
 const LATER_MIN = 60
@@ -13,6 +15,36 @@ const call = (method, path, body) => fetch(API + path, {
 const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
 
 self.addEventListener('install', () => self.skipWaiting())
+
+// A page that can't be fetched at all: the app from this device where it is kept, else the page that says so in the
+// app's own words. On a network that answers nothing the app doesn't wait for long.
+const WAIT_MS = 6000
+const kept = (name, cacheName) => caches.match(name, { cacheName })
+// An address the app draws itself: not the API's and not a file's.
+const isPage = (path) => !/^\/api(\/|$)/.test(path) && !path.split('/').pop().includes('.')
+
+async function page(request) {
+  const app = isPage(new URL(request.url).pathname) ? await kept('/index.html', 'wms-app') : undefined
+  const limit = new AbortController()
+  // Only the wait for the answer is limited: once it begins, the page takes the time it takes.
+  const timer = app && setTimeout(() => limit.abort(), WAIT_MS)
+  try {
+    return await (app ? fetch(request, { signal: limit.signal }) : fetch(request))
+  } catch (error) {
+    const own = app || await kept('/offline.html', 'wms-offline')
+    if (own) return own
+    throw error
+  } finally { clearTimeout(timer) }
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  if (request.mode === 'navigate') { event.respondWith(page(request)); return }
+  // The app's own files, whose names change with what is in them: from this device where they are kept.
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin || !/^\/(assets|fonts)\/|^\/icon\.svg$/.test(url.pathname)) return
+  event.respondWith(kept(url.pathname, 'wms-app').then((file) => file || fetch(request)))
+})
 
 self.addEventListener('push', (event) => event.waitUntil((async () => {
   let message = null

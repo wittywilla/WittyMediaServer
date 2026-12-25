@@ -180,7 +180,7 @@ impl Library {
         Ok(kept.filter(|k| k.found).map(|k| k.facts))
     }
 
-    /// An artist's picture: one in their folder, else the one found online and kept, else a cover of theirs.
+    /// An artist's picture: the one an administrator chose, else one in their folder, else the one found online and kept, else a cover of theirs.
     pub async fn artist_picture(&self, viewer: &Viewer, artist: i64, online: &Online) -> Result<PictureData, Error> {
         let places = self.artist_places(viewer, artist).await?;
         let kept = self.kept_facts(places.name.trim().to_lowercase()).await?;
@@ -197,7 +197,8 @@ impl Library {
         }
         blocking(move || {
             places
-                .folder_picture()
+                .chosen_picture(&images)
+                .or_else(|| places.folder_picture())
                 .or_else(|| picture.and_then(|p| cached_picture(&images, &p)))
                 .or_else(|| places.cover(&images, ffmpeg.as_ref()))
                 .ok_or(Error::NotFound)

@@ -42,7 +42,7 @@ impl Source for TitleSources {
 }
 
 /// An item with fields set by their names on the wire (`cells`, `tone`).
-fn with_fields(item: ws::Item, more: serde_json::Value) -> ws::Item {
+pub(crate) fn with_fields(item: ws::Item, more: serde_json::Value) -> ws::Item {
     let Ok(mut whole) = serde_json::to_value(&item) else { return item };
     if let (Some(into), serde_json::Value::Object(more)) = (whole.as_object_mut(), more) {
         into.extend(more);

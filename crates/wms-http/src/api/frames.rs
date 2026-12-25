@@ -39,7 +39,7 @@ impl FramesApi for App {
                 .detail("`at` is a number of seconds from the start.")
                 .field("/at")
         })?;
-        let width = query.width.map_or(480, |w| u32::try_from(w).unwrap_or(0).clamp(16, 1920));
+        let width = query.width.or(query.w).map_or(480, |w| u32::try_from(w).unwrap_or(0).clamp(16, 1920));
         let width = snap_width(width, Rounding::Down);
         let store = scan.pictures_handle();
         let mtime = lib::mtime_secs(std::path::Path::new(&of.path));

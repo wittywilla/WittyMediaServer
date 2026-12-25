@@ -2,11 +2,12 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The other devices, each with what it is doing, a remote, and what can be moved to it or from it. In the "Play on"
 // dialog and on the page at /remote.
-import { useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { IconDevices, IconTv } from '../../icons'
 import { Button } from '../../ui/Button'
+import { useBackCloses } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { getItem, getQueue, listItems, sendRemoteCommand, type RemoteCommand, type RemoteDevice } from '../api/client.generated'
 import { playPath } from '../player/media'
@@ -14,11 +15,12 @@ import { useSession } from '../session'
 import { Failed } from '../api/http'
 import { LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
-import DeviceRemote from './DeviceRemote'
 import { useRemote, type Handed } from './RemoteProvider'
 import { handOver, placeNow, plays, seasonRest } from './rules'
 import { useDevices } from './useDevices'
 import './remote.css'
+
+const RemoteScreen = lazy(() => import('./RemoteScreen'))
 
 const doing = (d: RemoteDevice) => {
   if (!d.online) return t('{name} isn’t connected. It comes back here by itself.', { name: d.name })
@@ -51,12 +53,18 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
   const { device, allowed, target, setTarget, queueItems } = useRemote()
   const navigate = useNavigate()
   const { devices, failed, refused: hidden, serverNow } = useDevices(allowed)
+  // The device whose remote fills the screen, and what it last said while it was connected.
   const [open, setOpen] = useState('')
+  const heard = useRef<RemoteDevice | null>(null)
+  const close = () => { setOpen(''); setProblem(null) }
+  // Back (a phone's gesture too) closes the remote, not the page.
+  useBackCloses(!!open, () => close(), 'remoteScreen')
   const [busy, setBusy] = useState('')
   // What was last refused stays on screen, for a screen reader and for anyone who missed the toast.
   const [problem, setProblem] = useState<{ id: string; text: string } | null>(null)
 
-  const refused = (d: RemoteDevice, e: unknown) => { const text = refusal(e, d.name); setProblem({ id: d.id, text }); toast(text, { tone: 'warn' }) }
+  // The remote on the screen says it itself.
+  const refused = (d: RemoteDevice, e: unknown) => { const text = refusal(e, d.name); setProblem({ id: d.id, text }); if (!open) toast(text, { tone: 'warn' }) }
   const send = (d: RemoteDevice) => async (command: RemoteCommand) => {
     try { await sendRemoteCommand(http, d.id, command); setProblem(null); return true } catch (e) { refused(d, e); return false }
   }
@@ -99,6 +107,12 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
   }
 
   const others = devices?.filter((d) => !device?.isMe(d.id))
+  // A device that comes back may be a new one by its id (a fresh tab there): the same account's same name is taken for it.
+  const last = heard.current
+  const live = others?.find((d) => d.id === open && d.online)
+    ?? (open && last ? others?.find((d) => d.online && d.name === last.name && d.userId === last.userId && d.kind === last.kind) : undefined)
+  if (live) { heard.current = live; if (live.id !== open) setOpen(live.id) }
+  const steered = open && allowed && !hidden ? live ?? (last?.id === open ? last : null) : null
   return (
     <div className="ro">
       {!allowed ? <p>{t('This profile can’t play on other devices here.')}</p>
@@ -108,7 +122,6 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
             : (
               <ul className="ro-list">
                 {others.map((d) => {
-                  const steer = open === d.id && d.online
                   return (
                     <li key={d.id} className="ro-device" data-off={d.online ? undefined : ''}>
                       <div className="ro-head">
@@ -120,16 +133,21 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
                         <div className="ro-do">
                           {handed && plays(d, handed.kind) && <Button size="sm" variant="primary" busy={busy === d.id} onClick={() => void give(d)}>{t('Play there')}</Button>}
                           {!handed && d.online && !d.hidden && d.state.itemId && d.state.status !== 'idle' && <Button size="sm" busy={busy === d.id} onClick={() => void take(d)}>{t('Move here')}</Button>}
-                          {d.online && <Button size="sm" aria-expanded={steer} onClick={() => setOpen(steer ? '' : d.id)}>{t('Remote')}</Button>}
+                          {d.online && <Button variant={handed ? undefined : 'primary'} aria-haspopup="dialog" onClick={() => { heard.current = d; setProblem(null); setOpen(d.id) }}>{t('Remote')}</Button>}
                         </div>
                       </div>
-                      {problem?.id === d.id && <p className="error" role="alert">{problem.text}</p>}
-                      {steer && <DeviceRemote d={d} serverNow={serverNow} send={send(d)} />}
+                      {problem?.id === d.id && !steered && <p className="error" role="alert">{problem.text}</p>}
                     </li>
                   )
                 })}
               </ul>
             )}
+      {steered && (
+        <Suspense fallback={null}>
+          <RemoteScreen d={steered} away={!live} lost={!!failed} status={doing(steered)} problem={problem?.id === steered.id ? problem.text : ''}
+            serverNow={serverNow} send={send(steered)} onClose={close} />
+        </Suspense>
+      )}
       <Tick checked={target} onChange={setTarget} title={t('Let other devices play here')} text={t('This browser shows in their lists while it is open.')} />
     </div>
   )

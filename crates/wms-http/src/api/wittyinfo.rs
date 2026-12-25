@@ -69,7 +69,7 @@ impl App {
         }
     }
 
-    async fn info_may_write(&self) -> Result<bool, Problem> {
+    pub(super) async fn info_may_write(&self) -> Result<bool, Problem> {
         Ok(self.core.settings().await.map_err(problem)?.writes_wittyinfo())
     }
 
@@ -164,7 +164,22 @@ impl App {
             found.into_iter().map(|p| api::WittyInfoProblem { r#where: p.place, what: p.what }).collect::<Vec<_>>(),
         )
         .filter(|l| !l.is_empty());
+        let own = match t {
+            lib::InfoTarget::Item(id) | lib::InfoTarget::Show(id) => {
+                let (title, overview, tagline) = self.library.own_words(id).await.map_err(library_problem)?;
+                let mut map = Map::new();
+                map.insert("title".into(), title.into());
+                for (key, value) in [("overview", overview), ("tagline", tagline)] {
+                    if let Some(v) = value.filter(|v| !v.is_empty()) {
+                        map.insert(key.into(), v.into());
+                    }
+                }
+                Some(map)
+            }
+            _ => None,
+        };
         Ok(api::WittyInfo {
+            own,
             r#match: fit,
             problems,
             defaults,
@@ -349,17 +364,41 @@ impl App {
         &self,
         caller: &Caller,
         (target, id, season): (&str, &str, Option<i32>),
+        preview: bool,
         body: &[u8],
     ) -> Result<api::WittyInfo, Problem> {
         let t = self.info_target(target, id, season).await?;
         let a = Package::load(body).map_err(refused)?;
-        // What is set aside in a file that is brought in would be kept and never used: say it instead.
-        if let Some(first) = a.doc.report.problems.first() {
+        // What is set aside in a file that is brought in would be kept and never used: say it instead. A preview
+        // lists it all.
+        if let Some(first) = a.doc.report.problems.first()
+            && !preview
+        {
             return Err(invalid(first.to_string()));
         }
         let wanted = self.library.info_blank(t).await.map_err(library_problem)?;
         if a.doc.format != wanted.doc.format || a.doc.scope() != wanted.doc.scope() {
             return Err(invalid(format!("This file is for a {}, not a {}.", a.doc.scope(), wanted.doc.scope())));
+        }
+        if preview {
+            // What the file holds, beside what is in use: nothing is kept or written.
+            let mut answer = self.info_answer(target, t).await?;
+            answer.files = a
+                .files
+                .iter()
+                .map(|(name, body)| api::WittyInfoFile { name: name.clone(), size: body.len() as i64, url: None })
+                .collect();
+            answer.newer = a.doc.newer();
+            let problems: Vec<_> = a
+                .doc
+                .report
+                .problems
+                .iter()
+                .map(|p| api::WittyInfoProblem { r#where: p.place.clone(), what: p.what.clone() })
+                .collect();
+            answer.problems = (!problems.is_empty()).then_some(problems);
+            answer.info = Some(a.doc.manifest.clone());
+            return Ok(answer);
         }
         self.info_saved(caller, (target, t), a).await
     }

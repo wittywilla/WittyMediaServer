@@ -335,7 +335,8 @@ impl LibrariesApi for App {
         query: ImportWittyinfoQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
-        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.all().await?).await?.into())
+        let target = (target.as_str(), id.as_str(), query.season);
+        Ok(self.wittyinfo_import(&caller, target, query.preview.unwrap_or(false), &body.all().await?).await?.into())
     }
 
     async fn use_wittyinfo_anyway(

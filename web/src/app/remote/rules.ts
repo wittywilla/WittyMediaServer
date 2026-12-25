@@ -20,7 +20,7 @@ export const PAGE_KINDS: readonly string[] = ['book', 'photo', 'game', 'livetv']
 /** What this browser plays and how it can be steered. Every player here seeks, changes volume and speed and takes keys. */
 export const CAPABILITIES: RemoteCapabilities = {
   mediaKinds: ['video', 'audio', ...DISCS, ...PAGE_KINDS],
-  features: ['seek', 'volume', 'queue', 'audio', 'subtitles', 'navigate', 'rate'],
+  features: ['seek', 'volume', 'queue', 'audio', 'subtitles', 'navigate', 'rate', 'type'],
 }
 
 /** The most titles a queue sent here may have. */
@@ -137,10 +137,11 @@ export function eventReader(got: (event: string, data: unknown) => void): (piece
 
 /** The list a controller sees after an event of its stream. */
 export function withEvent(devices: RemoteDevice[] | null, event: string, data: unknown): RemoteDevice[] | null {
-  const said = data as { devices?: RemoteDevice[]; device?: RemoteDevice; id?: string }
+  // A `device` event is the device itself.
+  const said = data as { devices?: RemoteDevice[]; id?: string }
   if (event === 'snapshot') return said.devices ?? []
   if (event === 'gone') return devices?.filter((d) => d.id !== said.id) ?? devices
-  if (event !== 'device' || !said.device) return devices
-  const one = said.device
+  if (event !== 'device' || !said.id) return devices
+  const one = data as RemoteDevice
   return devices?.some((d) => d.id === one.id) ? devices.map((d) => (d.id === one.id ? one : d)) : [...(devices ?? []), one]
 }

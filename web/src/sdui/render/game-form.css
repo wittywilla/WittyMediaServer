@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* A game's cover in its form (GameForm.tsx). Lights and darks are the form's own colour, lit and dimmed. */
+/* design-ok-begin: a drawn cartridge, disc or tape; its metal, plastic and corners are the thing's own, not the theme's */
 .card .poster:has(> .sdui-form-case) { aspect-ratio: 7 / 10; background: none; box-shadow: none; }
 .sdui-form-case { --case: var(--surface-2); position: absolute; inset: 0; filter: drop-shadow(0 0 1px color-mix(in srgb, var(--fg) 45%, transparent)); }
 .sdui-form-case .case-body { position: absolute; inset: 0; background: linear-gradient(115deg, color-mix(in srgb, var(--case) 80%, white), color-mix(in srgb, var(--case) 80%, black)); }
@@ -19,3 +20,4 @@
 .sdui-form-case.is-box .case-extra { left: 89%; width: 11%; top: 5%; bottom: 2.5%; background: color-mix(in srgb, var(--case) 55%, black); clip-path: polygon(0 4%, 100% 0, 100% 95%, 0 100%); }
 /* The disc looking out at the side. */
 .sdui-form-case.is-disc .case-body::after { content: ''; position: absolute; inset: 30% 0 30% 94%; background: linear-gradient(#e6ebf4, #9aa5b8); }
+/* design-ok-end */

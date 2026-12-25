@@ -78,14 +78,18 @@ fn length(said: &str) -> Option<i64> {
     (seconds > 0.0 && seconds < 7.0 * 86_400.0).then_some((seconds * 1000.0) as i64)
 }
 
+fn in_utc(at: jiff::Timestamp) -> Option<String> {
+    at.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok().map(|t| t.date().to_string())
+}
+
 /// The day of `Tue, 02 Jan 2024 15:04:05 GMT`, or of a date written as computers do.
 fn day(said: &str) -> Option<String> {
     let said = said.trim();
     if let Ok(at) = jiff::fmt::rfc2822::DateTimeParser::new().relaxed_weekday(true).parse_timestamp(said) {
-        return Some(at.to_zoned(jiff::tz::TimeZone::UTC).date().to_string());
+        return in_utc(at);
     }
     if let Ok(at) = said.parse::<jiff::Timestamp>() {
-        return Some(at.to_zoned(jiff::tz::TimeZone::UTC).date().to_string());
+        return in_utc(at);
     }
     // A time zone nobody knows doesn't hide the day.
     let mut parts = said.split_whitespace().skip_while(|p| !p.starts_with(|c: char| c.is_ascii_digit()));

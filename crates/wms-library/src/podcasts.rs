@@ -14,7 +14,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 use wms_media::MediaInfo;
 use wms_scan::music::tags::{Advisory, TrackTags};
 
-pub use feed::{PodcastFeed, FeedEpisode, read as read_feed};
+pub use feed::{FeedEpisode, PodcastFeed, read as read_feed};
 
 use crate::events::{ChangedItem, ItemChange};
 use crate::scan::{

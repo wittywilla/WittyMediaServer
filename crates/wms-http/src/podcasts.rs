@@ -18,7 +18,7 @@ use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
 use wms_api::{Invalid, Problem};
 use wms_core::Viewer;
-use wms_library::{EpisodeSource, PodcastFeed, Podcast};
+use wms_library::{EpisodeSource, Podcast, PodcastFeed};
 use wms_net::{AddressFilter, Client, Error as NetError, Options, Redirects, Request, Response};
 
 use crate::App;
@@ -193,7 +193,11 @@ impl Podcasts {
         self.get(url, &[("Range", range.unwrap_or_default()), ("Accept-Encoding", "identity")]).await
     }
 
-    async fn feed(&self, p: Option<&Podcast>, url: &str) -> Result<Option<(PodcastFeed, (String, String))>, &'static str> {
+    async fn feed(
+        &self,
+        p: Option<&Podcast>,
+        url: &str,
+    ) -> Result<Option<(PodcastFeed, (String, String))>, &'static str> {
         let (etag, modified) = p.map(|p| (p.etag.as_str(), p.modified.as_str())).unwrap_or_default();
         let headers = [
             ("If-None-Match", etag),
@@ -381,7 +385,12 @@ impl App {
         self.library.podcast(viewer, p.id).await.map_err(library_problem)
     }
 
-    async fn put_feed(&self, p: &Podcast, feed: PodcastFeed, mark: (String, String)) -> Result<Vec<i64>, wms_library::Error> {
+    async fn put_feed(
+        &self,
+        p: &Podcast,
+        feed: PodcastFeed,
+        mark: (String, String),
+    ) -> Result<Vec<i64>, wms_library::Error> {
         let picture = match &feed.image {
             Some(url) if self.library.podcast_lacks_picture(p.id).await? => self.scan.fetch_picture(url).await,
             _ => None,

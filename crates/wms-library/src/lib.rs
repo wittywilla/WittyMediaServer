@@ -159,7 +159,7 @@ pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
-pub use podcasts::{EpisodeSource, FeedEpisode, MOST_KEPT, Podcast, PodcastFeed, PodcastEpisode, read_feed};
+pub use podcasts::{EpisodeSource, FeedEpisode, MOST_KEPT, Podcast, PodcastEpisode, PodcastFeed, read_feed};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
     Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,

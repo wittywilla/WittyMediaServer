@@ -66,6 +66,7 @@ wms-guard = { path = "crates/wms-guard" }
 wms-scan = { path = "crates/wms-scan" }
 wms-metadata = { path = "crates/wms-metadata" }
 wms-midi = { path = "crates/wms-midi" }
+wms-tunes = { path = "crates/wms-tunes" }
 wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
 wms-together = { path = "crates/wms-together" }
@@ -125,6 +126,11 @@ percent-encoding = "2"
 pin-project-lite = "0.2"
 # Reads MIDI files (Unlicense). Without its threads.
 midly = { version = "0.5", default-features = false, features = ["alloc", "std"] }
+# The processor SID tunes run on (MIT OR Apache-2.0), the SID chips themselves (reSID's Rust port, GPL-3.0), and the
+# OPL chips of AdLib cards with their tune formats (MIT). Pinned: a new version can change how a tune sounds.
+mos6510 = "=0.1.0"
+resid-rs = "=1.1.1"
+opal_nrp = "=0.3.0"
 mimalloc = { version = "0.1", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 rustls-platform-verifier = "0.7"
@@ -210,6 +216,10 @@ strip = "symbols"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# Emulating the chips of SID tunes is slow without optimisation too.
+[profile.dev.package.wms-tunes]
+opt-level = 2
 
 # Password hashing is slow on purpose, and far too slow without optimisation.
 [profile.dev.package."*"]

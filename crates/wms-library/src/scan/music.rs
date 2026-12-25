@@ -23,7 +23,7 @@ use wms_scan::walk::WalkItem;
 use super::disc::{DiscKind, image_kind};
 use super::index::{Cand, Job};
 use super::job::{R, Runner};
-use super::sound::{apply_midi, read_midi};
+use super::sound::{apply_midi, read_midi, read_tune};
 use super::store::{self, Draft, Pic, Run};
 use crate::Error;
 
@@ -171,6 +171,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         let probe_paths: Vec<PathBuf> = chunk
             .iter()
             .filter(|c| c.class == FileClass::Audio && !wms_midi::is_midi_name(&c.path))
+            .filter(|c| !wms_tunes::is_tune_name(&c.path))
             .map(|c| c.path.clone())
             .collect();
         let infos = Box::pin(r.probe_window(probe_paths.clone())).await;
@@ -197,12 +198,37 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             } else {
                 None
             };
-            let info = by_path.remove(&c.path).flatten();
+            let tune = if wms_tunes::is_tune_name(&c.path) {
+                let path = c.path.clone();
+                match Box::pin(r.blocking(move || read_tune(&path))).await? {
+                    Ok(tune) => Some(tune),
+                    Err(why) => {
+                        r.failed_file(&c.path, &why);
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            let (said, info) = match tune {
+                Some((said, probed)) => (Some(said), Some(probed)),
+                None => (None, by_path.remove(&c.path).flatten()),
+            };
             let path = c.path.clone();
             let native = Box::pin(r.blocking(move || read_tags_file(&path).ok().flatten())).await?;
             let mut tags = tags_of(info.as_ref(), native.as_ref().map(|n| &n.tags), &c.path, &r.roots);
             if let Some(title) = midi.as_ref().map(|m| &m.title).filter(|t| !t.trim().is_empty()) {
                 tags.title = title.trim().to_owned();
+            }
+            if let Some(said) = &said {
+                if !said.title.is_empty() {
+                    tags.title.clone_from(&said.title);
+                }
+                if !said.author.is_empty() {
+                    tags.artist.clone_from(&said.author);
+                    tags.album_artist.clone_from(&said.author);
+                }
+                tags.year = said.year.map(Into::into).or(tags.year);
             }
             if cover.is_none() {
                 let d = cover_dir.clone();

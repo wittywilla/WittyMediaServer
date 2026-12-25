@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! MIDI songs as sound: each is played once by `wms_midi` into a WAV file, which is then served like any other
-//! song. The files are kept under a size cap, and the one played least recently goes first.
+//! MIDI songs and SID and AdLib tunes as sound: each is played once, by `wms_midi` or `wms_tunes`, into a WAV file,
+//! which is then served like any other song. The files are kept under a size cap, and the one played least recently
+//! goes first.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -13,8 +14,42 @@ use std::time::SystemTime;
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use wms_midi::Song;
+use wms_tunes::Tune;
 
-/// The most room the kept songs take. An hour, the longest song that is played, is about 635 MB.
+/// Whether a file is heard only as the sound made of it here.
+pub(crate) fn is_made(path: &Path) -> bool {
+    wms_midi::is_midi_name(path) || wms_tunes::is_tune_name(path)
+}
+
+/// Why a song couldn't be made into sound.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    #[error("the file couldn't be read or written: {0}")]
+    Io(#[from] std::io::Error),
+    /// The file is at fault, in the reader's words.
+    #[error("{0}")]
+    Bad(String),
+}
+
+impl From<wms_midi::Error> for Error {
+    fn from(e: wms_midi::Error) -> Error {
+        match e {
+            wms_midi::Error::Io(e) => Error::Io(e),
+            other => Error::Bad(other.to_string()),
+        }
+    }
+}
+
+impl From<wms_tunes::Error> for Error {
+    fn from(e: wms_tunes::Error) -> Error {
+        match e {
+            wms_tunes::Error::Io(e) => Error::Io(e),
+            other => Error::Bad(other.to_string()),
+        }
+    }
+}
+
+/// The most room the kept songs take. An hour, the longest a file plays, is about 635 MB.
 const LIMIT: u64 = 1 << 30;
 /// How many songs are played into files at once.
 const AT_ONCE: usize = 2;
@@ -34,9 +69,9 @@ impl Midi {
     }
 
     /// The WAV file of the song at `path`, made now if it isn't kept.
-    pub(crate) async fn wav(&self, path: &Path) -> Result<PathBuf, wms_midi::Error> {
+    pub(crate) async fn wav(&self, path: &Path) -> Result<PathBuf, Error> {
         // A changed file is another song.
-        let meta = tokio::fs::metadata(path).await.map_err(wms_midi::Error::Io)?;
+        let meta = tokio::fs::metadata(path).await?;
         let changed = meta.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
         let mut hash = Sha256::new();
         hash.update(path.as_os_str().as_encoded_bytes());
@@ -66,30 +101,39 @@ impl Midi {
             let _held = (one, turn);
             render(&source, &out)?;
             evict(&dir, limit, &out);
-            Ok::<_, wms_midi::Error>(())
+            Ok::<_, Error>(())
         });
-        made.await.map_err(|e| wms_midi::Error::Io(std::io::Error::other(e)))??;
+        made.await.map_err(std::io::Error::other)??;
         Ok(wav)
     }
 }
 
 /// Written beside and renamed, so half a song is never served.
-fn render(source: &Path, out: &Path) -> Result<(), wms_midi::Error> {
-    let song = Song::read(source)?;
+fn render(source: &Path, out: &Path) -> Result<(), Error> {
+    enum Read {
+        Midi(Song),
+        Tune(Tune),
+    }
+    let song =
+        if wms_tunes::is_tune_name(source) { Read::Tune(Tune::read(source)?) } else { Read::Midi(Song::read(source)?) };
     let partial = out.with_extension("part");
     let written = (|| {
         if let Some(dir) = out.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let mut file = std::io::BufWriter::new(std::fs::File::create(&partial)?);
-        song.write_wav(&mut file)?;
+        match &song {
+            Read::Midi(song) => song.write_wav(&mut file)?,
+            Read::Tune(tune) => tune.write_wav(&mut file)?,
+        }
         file.flush()?;
-        std::fs::rename(&partial, out)
+        std::fs::rename(&partial, out)?;
+        Ok(())
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
-    written.map_err(wms_midi::Error::Io)
+    written
 }
 
 fn touch(wav: &Path) {
@@ -160,6 +204,6 @@ mod tests {
         assert!(first.is_file() && third.is_file() && !second.exists());
 
         std::fs::write(&songs[0], b"not a song").unwrap();
-        assert!(matches!(midi_cache.wav(&songs[0]).await, Err(wms_midi::Error::NotMidi)));
+        assert!(matches!(midi_cache.wav(&songs[0]).await, Err(Error::Bad(_))));
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! MIDI songs, which no probe reads, say their own title and length.
+//! MIDI songs and SID and AdLib tunes, which no probe reads, say their own title and length.
 //!
 //! The sound formats of titles scanned before they were kept (LIB-015). A scan fills a bounded number of them, from
 //! what the file's probe says already or by reading the file again; the rest wait for the next scan.
@@ -22,6 +22,35 @@ pub(crate) fn apply_midi(d: &mut Draft, info: &wms_midi::Info) {
     d.runtime_ms = i64::try_from(info.duration.as_millis()).ok().filter(|ms| *ms > 0);
     d.extra.insert("container".into(), "midi".into());
     d.extra.insert("audioFormat".into(), "MIDI".into());
+}
+
+/// Reads a SID or AdLib tune for the scan, in the words a probe would have used: its length, its author, and a
+/// chapter for each song of a file with several. The error is what is said about a file left out.
+pub(crate) fn read_tune(path: &std::path::Path) -> Result<(wms_tunes::Info, MediaInfo), String> {
+    let left_out = |why: &dyn std::fmt::Display| format!("This file was left out: {why}.");
+    let tune = wms_tunes::Tune::read(path).map_err(|e| left_out(&e))?;
+    let (container, codec) = match tune.family() {
+        wms_tunes::Family::Sid => ("sid", "sid"),
+        wms_tunes::Family::Adlib => ("adlib", "opl"),
+    };
+    let info = tune.info().clone();
+    let ms = |t: std::time::Duration| i64::try_from(t.as_millis()).unwrap_or(i64::MAX);
+    let chapters: Vec<_> = info
+        .chapters
+        .iter()
+        .map(|c| serde_json::json!({"startMs": ms(c.start), "endMs": ms(c.end), "title": c.song.to_string()}))
+        .collect();
+    let probed = serde_json::from_value(serde_json::json!({
+        "container": container,
+        "durationMs": ms(info.duration),
+        "streams": [{
+            "index": 0, "kind": "audio", "codec": codec,
+            "audio": {"channels": tune.channels(), "sampleRate": wms_tunes::SAMPLE_RATE},
+        }],
+        "chapters": chapters,
+    }))
+    .map_err(|e| left_out(&e))?;
+    Ok((info, probed))
 }
 
 /// How many titles one scan looks at: more than this wait for a later scan.

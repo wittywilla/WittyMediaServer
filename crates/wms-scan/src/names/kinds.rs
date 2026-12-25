@@ -348,14 +348,15 @@ const VIDEO: &[&str] = &[
 const AUDIO: &[&str] = &[
     ".669", ".aa", ".aa3", ".aac", ".aax", ".ac3", ".ac4", ".act", ".adp", ".adts", ".adx", ".afc", ".aif", ".aifc",
     ".aiff", ".aix", ".alac", ".amr", ".ams", ".apc", ".ape", ".aptx", ".aptxhd", ".ast", ".au", ".awb", ".ay",
-    ".bfstm", ".binka", ".brstm", ".bwf", ".caf", ".dbm", ".dff", ".dmf", ".dsf", ".dss", ".dtk", ".dts", ".dtshd",
-    ".dtsma", ".eac3", ".ec3", ".far", ".fla", ".flac", ".fsb", ".g722", ".g723_1", ".g728", ".g729", ".gbs", ".gdm",
-    ".gsm", ".gym", ".hca", ".hes", ".iamf", ".it", ".j2b", ".kar", ".kss", ".lc3", ".m2a", ".m4a", ".m4b", ".m4r",
-    ".mca", ".mdl", ".med", ".mid", ".midi", ".mka", ".mlp", ".mod", ".mp2", ".mp3", ".mpa", ".mpc", ".mpp", ".mptm",
-    ".msbc", ".mtm", ".nist", ".nsf", ".nsfe", ".oga", ".ogg", ".okt", ".omg", ".opus", ".osq", ".psm", ".ptm", ".qoa",
-    ".ra", ".rco", ".rf64", ".rka", ".rmi", ".s3m", ".sap", ".sbc", ".shn", ".sln", ".snd", ".spc", ".sph", ".spx",
-    ".stm", ".tak", ".tco", ".thd", ".truehd", ".tta", ".ult", ".umx", ".vag", ".vgm", ".vgz", ".voc", ".vqf", ".w64",
-    ".wa", ".wav", ".wave", ".weba", ".wma", ".wsd", ".wv", ".xm",
+    ".bfstm", ".binka", ".brstm", ".bwf", ".caf", ".cmf", ".dbm", ".dff", ".dmf", ".dro", ".dsf", ".dss", ".dtk",
+    ".dts", ".dtshd", ".dtsma", ".eac3", ".ec3", ".far", ".fla", ".flac", ".fsb", ".g722", ".g723_1", ".g728", ".g729",
+    ".gbs", ".gdm", ".gsm", ".gym", ".hca", ".hes", ".hsc", ".iamf", ".imf", ".it", ".j2b", ".kar", ".kss", ".lc3",
+    ".m2a", ".m4a", ".m4b", ".m4r", ".mca", ".mdl", ".med", ".mid", ".midi", ".mka", ".mlp", ".mod", ".mp2", ".mp3",
+    ".mpa", ".mpc", ".mpp", ".mptm", ".msbc", ".mtm", ".nist", ".nsf", ".nsfe", ".oga", ".ogg", ".okt", ".omg",
+    ".opus", ".osq", ".psid", ".psm", ".ptm", ".qoa", ".ra", ".rad", ".rco", ".rf64", ".rka", ".rmi", ".rsid", ".s3m",
+    ".sap", ".sbc", ".shn", ".sid", ".sln", ".snd", ".spc", ".sph", ".spx", ".stm", ".tak", ".tco", ".thd", ".truehd",
+    ".tta", ".ult", ".umx", ".vag", ".vgm", ".vgz", ".voc", ".vqf", ".w64", ".wa", ".wav", ".wave", ".weba", ".wlf",
+    ".wma", ".wsd", ".wv", ".xm",
 ];
 const PHOTO: &[&str] = &[
     ".3fr", ".apng", ".arw", ".avif", ".bmp", ".cr2", ".cr3", ".crw", ".cur", ".dcr", ".dds", ".dib", ".dng", ".erf",

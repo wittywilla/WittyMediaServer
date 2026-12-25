@@ -77,6 +77,17 @@ text. That list is made from what's really compiled in (`crates/wms-diag/data/li
 Every Rust crate in the programs, with its version, licence and licence text, is in
 `crates/wms-diag/data/libraries.json`; **Settings, About** shows it. `deny.toml` says which licences are allowed.
 
+## SID and AdLib tunes
+
+| Library | Licence | Source |
+|---|---|---|
+| **resid-rs** (a port of reSID) and its Sun square root routine | GPL-3.0; Sun's permissive notice (see `NOTICE`) | <https://github.com/binaryfields/resid-rs> |
+| **mos6510** | MIT or Apache-2.0 | <https://github.com/aovestdipaperino/mos6510> |
+| **opal_nrp** | MIT | <https://github.com/nrp-foundry/opal_nrp> |
+
+A program with resid-rs in it is under version 3 of the AGPL exactly. It is left out with `default-features = false` on
+`wms-tunes` in `Cargo.toml`; SID tunes then aren't played.
+
 ## Peer-to-peer connections
 
 When turned on, [private connections](docs/P2P.md) talk to other people's computers: public nodes and relays. They are

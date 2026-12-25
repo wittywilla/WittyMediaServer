@@ -8293,6 +8293,7 @@ dependencies = [
  "wms-media",
  "wms-play",
  "wms-screens",
+ "wms-settings",
  "wms-words",
 ]
 

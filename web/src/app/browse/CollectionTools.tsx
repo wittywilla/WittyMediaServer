@@ -12,6 +12,7 @@ import { toast } from '../../ui/Toast'
 import { deleteCollection, exportCollection, getCollection, importCollection, queueCollection, type Collection, type CollectionFile } from '../api/client.generated'
 import { pickFile, saveFile } from '../screens/files'
 import { useMe, useSession } from '../session'
+import { onQueue } from '../music/queueVersion'
 import { why } from '../words'
 import CollectionDialog from './CollectionDialog'
 import { CollectionOrder } from './CollectionOrder'
@@ -42,7 +43,7 @@ export function CollectionTools({ id, onChanged, go }: { id?: string; onChanged:
 
   const queue = async (how: 'next' | 'end') => {
     try {
-      await queueCollection(http, { collectionId: id!, how })
+      await onQueue(http, (q) => queueCollection(http, { collectionId: id!, how }, q))
       toast(how === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' })
     } catch (e) { toast(why(e), { tone: 'danger' }) }
   }

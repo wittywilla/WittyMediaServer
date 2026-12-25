@@ -5,6 +5,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t, tk } from '../../i18n'
+import { takeSinging } from './request'
 import { IconBack15, IconClose, IconDevices, IconDown, IconExpand, IconFf, IconForward30, IconFull, IconMenu, IconMic, IconMute, IconNext, IconPalette, IconPause, IconPlay, IconPrev, IconRew, IconStack, IconVisualizer, IconVolume } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { isBackKey } from '../../ui/spatial'
@@ -214,6 +215,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     setPanel('karaoke')
     engine.play()
   }
+  // A song chosen to sing opens in karaoke.
+  useEffect(() => { if (song && karaoke.state && takeSinging(itemId ?? '')) { setSinging(itemId ?? ''); setPanel('karaoke') } }, [song, itemId, karaoke.state])
   // The next song in karaoke stays in karaoke where it has it.
   useEffect(() => { if (singing && itemId && singing !== itemId) { if (panel === 'karaoke' && karaoke.state) setSinging(itemId) } }, [itemId, karaoke.state, singing, panel])
 
@@ -351,12 +354,17 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     return () => size.disconnect()
   }, [view.docked, collapsed])
   const idle = useIdle(root, !view.docked && panel === 'none' && !time.paused && (visualizing || (prefs.fade && !!moving)), tv || touch)
-  useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
+  // Where the keys start: on a TV the play button, which shows it; elsewhere the view itself.
+  const ready = !!q?.items.length
+  const start = useCallback(() => ((tv && root.current?.querySelector<HTMLElement>('.mu-main .mu-play:not([disabled])')) || root.current)?.focus({ preventScroll: true }), [tv])
+  useEffect(() => { if (!view.docked) start() }, [view.docked, start])
+  useEffect(() => { if (!view.docked && ready && document.activeElement === root.current) start() }, [view.docked, ready, start])
+  const closePanel = () => { setPanel('none'); start() }
   const back = (e: KeyboardEvent) => {
     // A dialog over the player closes itself first (its keys reach here through the portal).
     if (view.docked || dialog !== 'none' || timing || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
     e.preventDefault()
-    if (panel !== 'none') { setPanel('none'); root.current?.focus({ preventScroll: true }) } else view.dock()
+    if (panel !== 'none') closePanel(); else view.dock()
   }
 
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
@@ -485,7 +493,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
 
   const lyricsHere = panel === 'lyrics' && itemId && (
     <div className="mu-panel mu-lyrics">
-      <Suspense fallback={<Spinner />}><LyricsPanel key={itemId + ':' + fixed} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={() => setPanel('none')} /></Suspense>
+      {/* The words take the cover's room on a phone: a small one says what is playing. */}
+      {compact && layout.id !== 'side' && <div className="mu-small">{art(96)}<span className="mu-words"><bdi className="mu-title">{title}</bdi>{entry?.subtitle && <bdi className="mu-sub">{entry.subtitle}</bdi>}</span></div>}
+      <Suspense fallback={<Spinner />}><LyricsPanel key={itemId + ':' + fixed} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={closePanel} /></Suspense>
     </div>
   )
 
@@ -584,10 +594,10 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
               {layout.id === 'side' && lyricsHere}
             </div>
           </div>
-          {panel === 'sound' && <SoundPanel engine={engine} close={() => setPanel('none')} />}
-          {panel === 'queue' && <QueuePanel http={http} engine={engine} close={() => setPanel('none')} />}
-          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} albumId={song ? albumId ?? null : null} visualizer={canVisual} close={() => setPanel('none')} cover={picture} smallCover={entry?.picture ? coverUrl(entry.picture, { w: 24 }) : ''} />}
-          {panel === 'read' && itemId && <ReadPanel key={itemId} http={http} songId={itemId} close={() => setPanel('none')} />}
+          {panel === 'sound' && <SoundPanel engine={engine} close={closePanel} />}
+          {panel === 'queue' && <QueuePanel http={http} engine={engine} tv={tv} close={closePanel} />}
+          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} albumId={song ? albumId ?? null : null} visualizer={canVisual} close={closePanel} cover={picture} smallCover={entry?.picture ? coverUrl(entry.picture, { w: 24 }) : ''} />}
+          {panel === 'read' && itemId && <ReadPanel key={itemId} http={http} songId={itemId} close={closePanel} />}
           {layout.id !== 'side' && lyricsHere}
         </>
       )}

@@ -18,6 +18,8 @@ import { Customise } from './Customise'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
+import { onQueue } from '../music/queueVersion'
+import { AHEAD_PATH, prepareAhead, useMayPrepare } from '../music/ahead'
 import { MusicSide } from './MusicSide'
 import { MoreFilters, SHELVED, type BarFilter } from './MoreFilters'
 import { PageSkeleton } from './PageSkeleton'
@@ -73,7 +75,7 @@ import { missingWords } from './words'
 import { modulePlayPath } from '../listen/modulePlay'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
-import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconSubs, IconWand } from '../../icons'
+import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconMic, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconSubs, IconWand } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
@@ -493,8 +495,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     // Queued from an album's, artist's or show's own header: all of it, where the button names only one title of it.
     const header = from?.type === 'DetailHeader' ? from.node.props as { itemId?: string; kind?: string } | undefined : undefined
     if ((a?.op === 'queue.add' || a?.op === 'queue.next') && header?.itemId && WHOLE.includes(header.kind ?? '')) {
-      const at = a.op === 'queue.next' ? 'next' : 'end'
-      void addToQueue(http, { items: [header.itemId], at }).then(() => toast(at === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' }), (e) => toast(why(e), { tone: 'danger' }))
+      const at = a.op === 'queue.next' ? 'next' : 'end', all = header.itemId
+      void onQueue(http, (q) => addToQueue(http, { items: [all], at }, q)).then(() => toast(at === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' }), (e) => toast(why(e), { tone: 'danger' }))
       return
     }
     // Remote control of another device is a page here, not the administrators' switches for it.
@@ -523,17 +525,17 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
       // A mix: the song and others like it, as one queue. When that can't be made, the song itself still plays.
       if (step.radio) {
-        void getSongRadio(http, step.item).then((mix) => startQueue(http, { items: mix.items.map((song) => song.id) })).then(() => playQueued(nav), () => play(step.item, step.resume, kind))
+        void getSongRadio(http, step.item).then((mix) => onQueue(http, (q) => startQueue(http, { items: mix.items.map((song) => song.id) }, q))).then(() => playQueued(nav), () => play(step.item, step.resume, kind))
         return
       }
       // A collection is played or shuffled whole by the server.
       if (step.item.startsWith('collection-')) {
-        void queueCollection(http, { collectionId: step.item.slice('collection-'.length), how: 'replace', ...(step.shuffle ? { shuffle: true } : {}) }).then(() => playQueued(nav), (e) => toast(why(e), { tone: 'danger' })); return }
-      // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
-      if (step.shuffle) {
+        void onQueue(http, (q) => queueCollection(http, { collectionId: step.item.slice('collection-'.length), how: 'replace', ...(step.shuffle ? { shuffle: true } : {}) }, q)).then(() => playQueued(nav), (e) => toast(why(e), { tone: 'danger' })); return }
+      // Shuffle of an album, artist or playlist, and all of an artist in order: the server makes the shuffled queue, and the music player plays it.
+      if (step.shuffle || kind === 'artist') {
         // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
         const whole = about?.itemId && WHOLE.includes(about.kind ?? '') ? about.itemId : step.item
-        void startQueue(http, { items: [whole], shuffle: true }).then(() => playQueued(nav), () => play(step.item, step.resume, kind)); return }
+        void onQueue(http, (q) => startQueue(http, { items: [whole], ...(step.shuffle ? { shuffle: true } : {}) }, q)).then(() => playQueued(nav), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
     }
@@ -616,6 +618,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     <div className="screen-title-tools">
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} bar={((firstOf(doc.root, 'FilterBar')?.props as { fields?: BarFilter[] } | undefined)?.fields ?? []).filter((f) => !ROW_FILTERS.includes(f.id))} />}
+      {about.kind === 'music' && <LinkButton size="sm" variant="ghost" icon={<IconMic />} to={AHEAD_PATH}>{t('Karaoke')}</LinkButton>}
       {inRow && customise}
       {pickLibrary && !narrow && me?.role !== 'admin' && <Button size="sm" onClick={startPicking}>{t('Select')}</Button>}
       {manage}
@@ -704,6 +707,12 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
     return { linksOn: choices.shareLinks, limits }
   })
   const keys = manageEntries(about, me, sharing.value ?? {}).flat()
+  const go = useNavigate()
+  const sings = useMayPrepare(http, isMusic(about))
+  useEffect(() => {
+    if (sings) offerTitleActions('karaoke', [{ key: 'karaoke', label: t('Get ready for karaoke'), icon: <IconMic />, onSelect: () => void prepareAhead(http, [about.id], () => go(AHEAD_PATH)) }])
+    return () => offerTitleActions('karaoke', [])
+  }, [http, go, sings, about.id])
   const all = useReload(() => readModuleActions(http))
   useChanges(['module'], all.reload)
   const { run, dialog } = useModuleRun(t('A module'))

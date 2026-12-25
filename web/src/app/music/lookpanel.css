@@ -106,3 +106,5 @@
 .lk-lines { inline-size: 64%; block-size: 26%; background: linear-gradient(var(--fg), var(--fg)) 50% 0 / 100% 22% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 50% / 70% 16% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 100% / 86% 16% no-repeat; }
 .lk-viztext[data-look="top"] .lk-lines { inset-block: 10% auto; }
 .lk-viztext[data-look="bottom"] .lk-lines { inset-block: auto 10%; }
+html.tv-mode .lk-tiles { grid-template-columns: repeat(auto-fill, minmax(calc(var(--tvu) * 132), 1fr)); }
+html.tv-mode .lk-name { font-size: var(--tvm-caption); }

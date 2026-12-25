@@ -3,8 +3,9 @@
 /* Karaoke, over the whole player. It is always over a picture or its dark stand-in, so the words and buttons are light
    in every theme; the More sheet keeps the theme's own colours. */
 .kar {
+  --kar-edge: clamp(1rem, 2.4vw, 3rem);
   position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--sp-3); overflow: auto;
-  padding: max(var(--sp-4), env(safe-area-inset-top)) max(var(--sp-4), env(safe-area-inset-right)) max(var(--sp-4), env(safe-area-inset-bottom)) max(var(--sp-4), env(safe-area-inset-left));
+  padding: max(min(var(--kar-edge), 3rem), env(safe-area-inset-top)) max(var(--kar-edge), env(safe-area-inset-right)) max(min(var(--kar-edge), 3rem), env(safe-area-inset-bottom)) max(var(--kar-edge), env(safe-area-inset-left));
   background: var(--picture-bg); color: var(--on-image); color-scheme: dark;
   --bg: var(--picture-bg); --bg-2: color-mix(in srgb, var(--on-image) 10%, var(--picture-bg)); --bg-3: color-mix(in srgb, var(--on-image) 16%, var(--picture-bg));
   --fg: var(--on-image); --fg-2: color-mix(in srgb, var(--on-image) 88%, var(--picture-bg)); --fg-3: color-mix(in srgb, var(--on-image) 72%, var(--picture-bg));
@@ -20,6 +21,8 @@
 .kar-behind:not(:empty)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--picture-bg) 55%, transparent), color-mix(in srgb, var(--picture-bg) 78%, transparent)); }
 .kar > :not(.kar-behind) { position: relative; z-index: 1; }
 
+@media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) { .kar { --kar-edge: max(3rem, calc((100vw - 2400px) / 2)); } }
+
 .kar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .kar-song { min-inline-size: 0; text-align: start; overflow-wrap: break-word; }
 .kar-song h2 { margin: 0; font-size: var(--text-xl); line-height: 1.25; }
@@ -30,7 +33,7 @@
 .kar-art { flex: none; }
 .kar-art .mu-art { display: grid; place-items: center; inline-size: min(18rem, 25vw); block-size: min(18rem, 25vw); border-radius: var(--r-lg); object-fit: cover; }
 .kar-words { flex: 1; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); text-align: center; overflow-wrap: break-word; }
-.kar-line { margin: 0; font-size: clamp(2rem, 5.5vw, 4.5rem); font-weight: 800; line-height: 1.25; white-space: pre-wrap; text-wrap: balance; }
+.kar-line { margin-inline: auto; margin-block: 0; max-inline-size: 22em; font-size: clamp(2rem, 5.5vw, 4.5rem); font-weight: 800; line-height: 1.25; white-space: pre-wrap; text-wrap: balance; }
 .kar-next { margin: 0; font-size: clamp(1.25rem, 2.6vw, 2rem); font-weight: 600; color: var(--fg-3); text-wrap: balance; }
 .kar-hint { margin: 0; color: var(--fg-2); font-size: var(--text-lg); }
 .kar-count { margin: 0; font-size: var(--text-2xl, 2rem); font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -68,6 +71,7 @@
 }
 /* The switch clips what is outside it: the ring goes inside. */
 .kar .seg button:focus-visible { outline-offset: -3px; box-shadow: none; }
+html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
 @media (pointer: coarse) { .kar button { min-inline-size: 2.75rem; min-block-size: 2.75rem; } }
 /* Faded away, a button can't be pressed by mistake: the first touch only brings it back. */
 .kar.mu-idle .mu-fades:not(:focus-within) { opacity: 0; pointer-events: none; }
@@ -98,3 +102,7 @@
 .kar-ways label:has(:disabled) { color: var(--fg-2); cursor: default; }
 .kar-ways small { display: block; color: var(--fg-2); }
 @media (pointer: coarse) { .kar-ways label { min-block-size: 44px; align-items: center; } }
+
+/* On a TV the song's name is read from the sofa. */
+html.tv-mode .kar-song h2 { font-size: var(--tvm-section); }
+html.tv-mode .kar :is(.kar-song p, .kar-voice, .kar-note) { font-size: var(--tvm-label); }

@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The app's own music lists: a day's mix, and the songs to have ready for karaoke. */
+.ml-page { inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; padding-block-end: var(--sp-8); }
+.ml-head { display: flex; align-items: end; gap: var(--sp-6); margin-block: var(--sp-6); }
+.ml-mosaic { flex: none; inline-size: clamp(11rem, 24vw, 17rem); aspect-ratio: 1; display: grid; overflow: hidden; border-radius: var(--r-lg); box-shadow: var(--e-3); }
+.ml-mosaic.four { grid-template: 1fr 1fr / 1fr 1fr; }
+.ml-mosaic > * { inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; }
+.ml-mosaic .mu-noart, .ml-art.mu-noart { display: grid; place-items: center; background: var(--picture-bg); }
+.ml-about { min-inline-size: 0; }
+.ml-about :is(p, h1) { margin: 0 0 var(--sp-2); }
+.ml-about h1 { font-size: var(--text-5xl); line-height: var(--leading-snug); overflow-wrap: anywhere; }
+.ml-kind { font-size: var(--text-sm); font-weight: 700; }
+.ml-second { color: var(--fg-2); font-size: var(--text-sm); }
+.ml-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-block-start: var(--sp-5); }
+
+/* The heading's buttons stand at its other end, or under it where there is no room. */
+.ml-page > .set-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--sp-4); margin-block: var(--sp-6) 0; }
+.ml-page > .set-head :is(h1, p) { margin-block-end: 0; }
+.ml-page .set-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.ml-page .set-head-actions > * { margin: 0; }
+
+.ml-facts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-5) var(--sp-8); margin-block: var(--sp-5); padding: var(--sp-5); border-radius: var(--r-lg); background: var(--bg-2); }
+.ml-facts dl { display: flex; flex-wrap: wrap; gap: var(--sp-6); margin: 0; }
+.ml-facts dt { color: var(--fg-2); font-size: var(--text-sm); }
+.ml-facts dd { margin: 0; font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ml-room { flex: 0 1 22rem; display: grid; gap: var(--sp-2); min-inline-size: min(100%, 14rem); }
+.ml-room small { color: var(--fg-2); font-size: var(--text-sm); }
+.ml-page progress { inline-size: 100%; block-size: .375rem; accent-color: var(--accent); }
+
+.ml-songs { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.ml-songs > li:not(:has(> button:only-child)), .ml-play button { display: grid; align-items: center; gap: var(--sp-3); min-block-size: 3.75rem; padding: var(--sp-2); border-radius: var(--r-md); }
+.ml-songs > li { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 14rem) minmax(6.5rem, auto) 2.75rem; }
+.ml-songs > li:hover, .ml-play button:hover { background: var(--hover); }
+.ml-play button { grid-template-columns: 2rem 2.75rem minmax(0, 1fr) auto; inline-size: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ml-play button:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: calc(-1 * var(--focus-width)); }
+.ml-play button[aria-current] .ml-name { color: var(--accent-text); }
+.ml-n { color: var(--fg-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-align: end; }
+.ml-art { inline-size: 2.75rem; block-size: 2.75rem; object-fit: cover; border-radius: var(--r-sm); }
+.ml-words { display: grid; min-inline-size: 0; }
+.ml-name { overflow: hidden; color: var(--fg); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ml-words .ml-second { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-state { display: grid; gap: var(--sp-1); color: var(--fg-2); font-size: var(--text-sm); }
+.ml-state > span { display: flex; align-items: center; gap: var(--sp-1); }
+.ml-songs > [data-state="failed"] .ml-state { color: var(--danger-text, var(--fg)); }
+
+@media (max-width: 760px) {
+  .ml-head { flex-direction: column; align-items: center; text-align: center; }
+  .ml-mosaic { inline-size: min(64vw, 16rem); }
+  .ml-about h1 { font-size: var(--text-3xl); }
+  .ml-actions { justify-content: center; }
+  /* A song's state stands under its name. */
+  .ml-songs:not(.ml-play) > li { grid-template: "art words do off" auto "art state do off" auto / 2.75rem minmax(0, 1fr) auto 2.75rem; row-gap: 0; }
+  .ml-songs:not(.ml-play) > li > .ml-art { grid-area: art; }
+  .ml-songs:not(.ml-play) > li > .ml-words { grid-area: words; }
+  .ml-songs:not(.ml-play) > li > .ml-state { grid-area: state; }
+  .ml-songs:not(.ml-play) > li > :nth-child(4) { grid-area: do; }
+  .ml-songs:not(.ml-play) > li > :last-child { grid-area: off; }
+}
+/* From the sofa: the TV's own sizes, and rows a remote's focus is easy to see on. */
+html.tv-mode .ml-page { max-inline-size: calc(var(--tvu) * 1500); }
+html.tv-mode .ml-page :is(.ml-name, .ml-room > span) { font-size: var(--tvm-label); }
+html.tv-mode .ml-page :is(.ml-second, .ml-state, .ml-n, .ml-kind, .ml-facts dt, small) { font-size: var(--tvm-caption); }
+html.tv-mode .ml-songs > li { grid-template-columns: calc(var(--tvu) * 72) minmax(0, 1fr) calc(var(--tvu) * 400) calc(var(--tvu) * 200) calc(var(--tvu) * 80); }
+html.tv-mode .ml-page > .set-head p { font-size: var(--tvm-caption); }
+html.tv-mode .ml-facts dl { gap: calc(var(--tvu) * 48); }
+html.tv-mode .ml-play button { grid-template-columns: calc(var(--tvu) * 56) calc(var(--tvu) * 72) minmax(0, 1fr) auto; }
+html.tv-mode .ml-art { inline-size: calc(var(--tvu) * 72); block-size: calc(var(--tvu) * 72); }
+@media (forced-colors: active) { .ml-facts { border: 1px solid CanvasText; } }

@@ -70,6 +70,8 @@ export type SongTools = {
   station: (id: string) => void
   /** Only where this profile may play on other devices. */
   playOn?: (id: string, title: string) => void
+  /** Only where this profile may have songs made ready for karaoke. */
+  prepare?: (id: string) => void
   /** Only where this profile may keep lists of its own. */
   addTo?: (id: string) => void
   /** Only for administrators: the editor for a song's words and their times. */

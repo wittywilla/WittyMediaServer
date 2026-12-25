@@ -30,7 +30,7 @@ html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta { margin-block-end: var(--sp-5); color: var(--fg); font-size: var(--text-sm); font-weight: 500; }
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta > :first-child { font-weight: 700; }
 html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .meta > *::before { color: var(--fg); }
-html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions { margin-block-end: var(--sp-4); gap: var(--sp-2) var(--sp-4); }
+html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions { margin-block-end: 0; gap: var(--sp-2) var(--sp-4); }
 
 @media (min-width: 761px) {
   /* Play is a round button in the accent; its name stays for a screen reader. Only where it has a picture to show. */
@@ -120,4 +120,32 @@ html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node
   /* Three equal columns across Play's width, so Shuffle, More and Like stand evenly. */
   html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"]) .sdui-detail-actions:not(.sdui-detail-bar) { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; }
   html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"]) .sdui-detail-actions:not(.sdui-detail-bar) > .btn.primary:has(> svg) { justify-self: stretch; }
+}
+
+/* An artist: the link to the library alone under the actions, in the middle; the songs closer to their heading. */
+@media (max-width: 760px) {
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail[data-kind="artist"] .sdui-detail-actions a.sdui-action[data-button] { grid-column: 1 / -1; justify-self: center; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail[data-kind="artist"] .sdui-detail-actions:not(.sdui-detail-bar) { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail[data-kind="artist"] .sdui-detail-actions > .btn.primary { justify-self: stretch; }
+  /* The order of the albums and how many there are share one line. */
+  html:not(.tv-mode) .sdui:not(.ff-tv):has(.sdui-detail[data-kind="artist"]) > .sdui-filters { flex-wrap: nowrap; }
+  html:not(.tv-mode) .sdui:not(.ff-tv):has(.sdui-detail[data-kind="artist"]) > .sdui-filters > .sdui-filters-line { flex-basis: auto; margin-inline-end: 0; padding-inline-end: 0; }
+}
+
+/* A television: an artist's picture is round there too, and the actions stand apart. */
+html.tv-mode .sdui-detail[data-kind="artist"] > .detail .poster { aspect-ratio: 1; border-radius: 50%; }
+html.tv-mode .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) :is(.sdui-detail-actions, .sdui-detail-more) { align-items: center; column-gap: calc(var(--tvu) * 32); }
+html.tv-mode .sdui:has(.sdui-detail[data-kind="artist"]) :is(.sdui-grid-section, .sdui-tracks) > .hub-head { margin-block-end: calc(var(--tvu) * 16); }
+html.tv-mode .ui-menu { min-width: calc(var(--tvu) * 420); max-width: calc(var(--tvu) * 640); }
+html.tv-mode .ui-menu-item { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-caption); }
+/* On a phone the library's buttons are one line: two rows of them left a hole over the tabs. */
+@media (max-width: 760px) {
+  html:not(.tv-mode) .sdui[data-sdui-page^="library-music"] .sdui-title-end { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-2); }
+  html:not(.tv-mode) .sdui[data-sdui-page^="library-music"] .sdui-title-end > * { display: contents; }
+  html:not(.tv-mode) .sdui[data-sdui-page^="library-music"] .sdui-title-end .btn { padding-inline: var(--sp-3); }
+}
+html.tv-mode body .mp-menu :is(button, a)[role="menuitem"] { min-block-size: calc(var(--tvu) * 64); font-size: var(--tvm-caption); }
+@media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
+  /* One width for every music page, so the column stays where it is as pages change. */
+  html:root:not(.tv-mode):has(.content > .ms-side) { --ultra-w: 80vw; }
 }

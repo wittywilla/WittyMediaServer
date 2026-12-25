@@ -18,7 +18,7 @@ import { keysIn } from './src/i18n/extract.ts'
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 // What of web/public goes into the build: add a new file or folder here, or the built app doesn't have it.
-const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'help-images', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest', 'sw.js']
+const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'help-images', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest', 'ruffle', 'sw.js']
 
 function finish(): Plugin {
   // Where this build goes: dist-app, unless --outDir says elsewhere (scripts/bundle-budget.mjs).
@@ -42,6 +42,17 @@ function finish(): Plugin {
       const kit = path.join(out, 'kit')
       mkdirSync(kit, { recursive: true })
       writeFileSync(path.join(kit, 'hls.js.gz'), gzipSync(readFileSync(path.join(here, 'node_modules/hls.js/dist/hls.min.js')), { level: 9 }))
+      // Ruffle, the Flash player, served by us beside its frame page (public/ruffle): its script, its WebAssembly and
+      // its licences. Kept compressed only, like the assets.
+      const ruffle = path.join(here, 'node_modules/@ruffle-rs/ruffle')
+      for (const name of readdirSync(ruffle).filter((n) => /^ruffle\.js$|\.wasm$|^LICENSE/.test(n))) {
+        cpSync(path.join(ruffle, name), path.join(out, 'ruffle', name.startsWith('LICENSE') ? name + '.txt' : name))
+      }
+      for (const name of readdirSync(path.join(out, 'ruffle')).filter((n) => /\.(js|wasm)$/.test(n))) {
+        const file = path.join(out, 'ruffle', name)
+        writeFileSync(file + '.gz', gzipSync(readFileSync(file), { level: 9 }))
+        rmSync(file)
+      }
       // Only the compressed copy is kept: the server sends it as it is (the frame's wasm too, once it's built in).
       // What this app was built from, for whoever puts it into a server or looks at a running one: the commit, the
       // web folder's own tree (the same for every commit that didn't touch web/), and the two pins. WITTY_WEB_COMMIT

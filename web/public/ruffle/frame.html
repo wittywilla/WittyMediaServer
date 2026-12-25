@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 WittyWilla and contributors -->
+<!-- The Flash player's own page. The app frames it with no origin of its own and hands it the movie (frame.js). -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Flash</title>
+<style>
+  html, body, #stage { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  #stage > * { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<!-- Ours first: its listeners for the way out are there before the player's. -->
+<script src="frame.js"></script>
+<script src="ruffle.js"></script>
+</body>
+</html>

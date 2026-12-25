@@ -408,6 +408,67 @@ async fn playing_is_refused_when_time_is_up() {
     assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("screen_time")), "{refused}");
 }
 
+/// A Flash movie goes as the file it is, FFmpeg or none, and is let and refused as any film is.
+#[tokio::test]
+async fn a_flash_movie_plays_as_itself_and_is_kept_like_any_film() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let (_, film) = seed(&server, folder.path(), 100).await;
+    let flash = folder.path().join("made here.swf");
+    std::fs::write(&flash, pattern(0, 100)).unwrap();
+    let path = flash.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE media_files SET path = ?1 WHERE item_id = ?2", wms_db::rusqlite::params![path, film])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let kid = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let mut limits = owner.get_limits(&kid.id).await.unwrap();
+    limits.off.iter_mut().for_each(|off| off.retain(|f| *f != LimitFeature::SeePlaces));
+    let device = json!({ "containers": [], "video": [], "audio": [], "subtitles": [], "hls": true });
+    let ask = json!({ "device": device });
+    let play = format!("/api/v2/items/{film}/playback");
+
+    // A film with no rating isn't for a child's age rules: there is no such title.
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let token = server.token("Little").await;
+    let (status, refused) = post(&server, &play, token.expose(), &ask).await;
+    assert_eq!(status.as_u16(), 404, "{refused}");
+
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    let limits = Limits { ages: None, kinds: None, time: Some(time), ..limits };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let token = server.token("Little").await;
+    let (status, played) = post(&server, &play, token.expose(), &ask).await;
+    assert_eq!(status.as_u16(), 201, "{played}");
+    assert_eq!(played["mimeType"], "application/x-shockwave-flash");
+    assert_eq!(played["method"], "direct");
+    let url = played["url"].as_str().unwrap();
+    let (status, headers, body) = server.raw("GET", url, Some(token.expose()), None).await;
+    assert_eq!((status.as_u16(), body), (200, pattern(0, 100)));
+    assert_eq!(headers["content-type"], "application/x-shockwave-flash");
+
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    for seconds in [30, 40] {
+        server.core.turn_screen_clock(Duration::from_secs(seconds));
+        server.core.still_watching(&viewer).await;
+    }
+    let (status, refused) = post(&server, &play, token.expose(), &ask).await;
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("screen_time")), "{refused}");
+}
+
 /// A stream that is running is cut at the moment the account's screen time runs out, without anyone asking for
 /// anything more (LIB-139).
 #[tokio::test]

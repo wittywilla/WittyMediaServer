@@ -22,6 +22,7 @@
     "test:screens": "node scripts/test-screens.mjs"
   },
   "dependencies": {
+    "@ruffle-rs/ruffle": "0.8.0",
     "hls.js": "^1.7.4",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",

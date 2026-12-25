@@ -342,7 +342,7 @@ const VIDEO: &[&str] = &[
     ".jv", ".kux", ".lvf", ".m1v", ".m2p", ".m2t", ".m2ts", ".m2v", ".m4v", ".mjpeg", ".mjpg", ".mk3d", ".mkv", ".mod",
     ".moflex", ".mov", ".mp4", ".mp4v", ".mpe", ".mpeg", ".mpg", ".mpv", ".mts", ".mv", ".mvi", ".mxf", ".mxg", ".nsv",
     ".nut", ".obu", ".ogm", ".ogv", ".ogx", ".paf", ".qt", ".rcv", ".rl2", ".rm", ".rmvb", ".roq", ".rv", ".sga",
-    ".smk", ".thp", ".tod", ".tp", ".trp", ".ts", ".ty", ".usm", ".vc1", ".viv", ".vmd", ".vob", ".vro", ".vvc",
+    ".smk", ".swf", ".thp", ".tod", ".tp", ".trp", ".ts", ".ty", ".usm", ".vc1", ".viv", ".vmd", ".vob", ".vro", ".vvc",
     ".webm", ".wmv", ".wtv", ".xmv", ".xvid", ".y4m", ".yop",
 ];
 const AUDIO: &[&str] = &[
@@ -479,6 +479,12 @@ pub fn comic_volume(name: &str) -> Option<(&str, u32)> {
     let (_, ext) = whole.rsplit_once('.')?;
     let comic = ["cbz", "cbr", "cb7", "cbt"].iter().any(|c| ext.eq_ignore_ascii_case(c));
     comic.then(|| Some((whole, number.parse().ok()?)))?
+}
+
+/// Whether the file is a Flash movie. FFmpeg is not asked about one and it is never converted: the web player plays
+/// the file itself.
+pub fn is_flash(name: &str) -> bool {
+    ext_of(name).eq_ignore_ascii_case(".swf")
 }
 
 /// Says what a file is from its name.
@@ -655,6 +661,8 @@ mod tests {
     #[test]
     fn classes_and_wants() {
         assert_eq!(classify("a.MKV"), FileClass::Video);
+        assert_eq!(classify("a.SWF"), FileClass::Video);
+        assert!(is_flash("x/a.Swf") && !is_flash("a.swf.mkv") && !is_flash("swf"));
         assert_eq!(classify("a.iso"), FileClass::DiscImage);
         assert_eq!(classify("a.bin"), FileClass::MaybeDiscImage);
         assert_eq!(classify("a.flac"), FileClass::Audio);

@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The Flash player: a bar, the picture, a line on how to get out of it. The picture's surround is black in every theme. */
+.ap.flash { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; color: var(--on-image); } /* design-ok: a picture's letterbox */
+.flash-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); padding-block-start: max(var(--sp-3), env(safe-area-inset-top)); }
+.flash-bar h1 { flex: 1; min-inline-size: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-lg); }
+.flash-bar button { min-block-size: 44px; }
+.flash-stage { position: relative; flex: 1; min-block-size: 0; display: grid; place-items: center; }
+.flash-stage iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; }
+.flash-wait { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.flash-hint { margin: 0; padding: var(--sp-2) var(--sp-3); padding-block-end: max(var(--sp-2), env(safe-area-inset-bottom)); text-align: center; font-size: var(--text-sm); }

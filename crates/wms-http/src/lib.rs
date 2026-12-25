@@ -265,6 +265,11 @@ impl Caller {
         wms_words::Words::of(wms_words::chosen(core.ui_language(), self.languages.as_deref().unwrap_or_default()))
     }
 
+    /// The languages a title's own words are wanted in, most wanted first.
+    fn reads(&self, core: &Core) -> Vec<String> {
+        wms_words::wanted(core.ui_language(), self.languages.as_deref().unwrap_or_default())
+    }
+
     /// How the request came, as a module is told of it. No password came with it as far as this knows.
     fn came(&self) -> wms_modules::Came {
         let reached = self.road.reached.clone();

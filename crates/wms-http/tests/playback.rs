@@ -3084,3 +3084,84 @@ async fn a_subtitle_the_folder_cannot_take_is_kept_by_the_server_and_says_why() 
         mode(0o755);
     }
 }
+
+#[tokio::test]
+async fn a_titles_translations_are_shown_in_the_readers_language_to_whoever_may_see_it() {
+    use witty_format::{Package, WITTYINFO};
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ffmpeg = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().ffmpeg;
+    let (song_file, film_file) = make_media(&ffmpeg, folder.path());
+    let srt = folder.path().join("test film.en.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nA line\n").unwrap();
+    let (_, film, _) = seed_media(&server, &song_file, &film_file, &srt).await;
+    let device = web_device(&server, token).await;
+    let mut file = Package::new(&WITTYINFO);
+    let manifest = json!({
+        "language": "en",
+        "segments": [{"id": "s1", "type": "custom", "start": 0.2, "end": 0.6, "label": "Dream"}],
+        "chapters": [{"id": "c1", "title": "The gate", "start": 0}, {"id": "c2", "title": "Rain", "start": 1}],
+        "translations": {"de": {
+            "details": {"title": "Laternenberg", "tagline": "Ein Licht", "overview": "Ein Berg."},
+            "entries": {"s1": {"label": "Traum"}, "c1": {"title": "Das Tor"}}
+        }}
+    });
+    file.change(|m| m.extend(manifest.as_object().cloned().unwrap_or_default())).unwrap();
+    assert_eq!(file.doc.report.problems, vec![]);
+    server
+        .library
+        .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-24T10:00:00Z", true)
+        .await
+        .unwrap();
+
+    let item = format!("/api/v2/items/{film}");
+    let play = format!("{item}/playback");
+    let bearer = format!("Bearer {token}");
+    for (reads, title, dream, gate) in
+        [("de-AT,en;q=0.5", "Laternenberg", "Traum", "Das Tor"), ("fr,en;q=0.5,de;q=0.1", "Test Film", "Dream", "The gate")]
+    {
+        let headers = [("authorization", bearer.as_str()), ("accept-language", reads)];
+        let (status, _, body) = server.send("GET", &item, &headers).await;
+        assert_eq!(status, 200, "{body}");
+        let shown: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(shown["title"], title, "{reads}");
+
+        let (status, _, body) = server.send_json("POST", &play, &headers, &json!({ "device": device }).to_string()).await;
+        assert_eq!(status, 201, "{body}");
+        let played: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!((played["segments"][0]["label"].as_str(), played["chapters"][0]["title"].as_str()), (Some(dream), Some(gate)));
+        // What the translation leaves out stays as it is.
+        assert_eq!(played["chapters"][1]["title"], "Rain");
+    }
+    // The title's page, in the language the device says it is in.
+    for (locale, there, not) in [("de-DE", "Ein Berg.", "Test Film"), ("en-GB", "Test Film", "Ein Berg.")] {
+        let asked = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+            "locale": locale, "params": {"item": film.to_string()}});
+        let (status, page) = post(&server, "/api/v2/screens/detail", token, &asked).await;
+        assert_eq!(status, 200, "{page}");
+        let page = page.to_string();
+        assert!(page.contains(there) && !page.contains(not), "{locale}: {page}");
+    }
+    // Someone who may not see the title gets none of its words, in any language.
+    let kid = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { library_ids: Some(Vec::new()), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let other = server.token("Little").await;
+    let other = format!("Bearer {}", other.expose());
+    let headers = [("authorization", other.as_str()), ("accept-language", "de")];
+    let (status, _, body) = server.send("GET", &item, &headers).await;
+    assert_eq!(status, 404, "{body}");
+    let (status, _, body) = server.send_json("POST", &play, &headers, &json!({ "device": device }).to_string()).await;
+    assert!(status == 404 && !body.contains("Traum"), "{status} {body}");
+}

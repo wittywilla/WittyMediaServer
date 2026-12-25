@@ -12,7 +12,7 @@ use wms_scan::markers::{self, Layer, Source};
 use wms_scan::sidecars::wittyinfo::{self, Fit, Match};
 
 use crate::wittyinfo::{InfoOrigin, InfoTarget, LoadedInfo};
-use crate::{Error, Library};
+use crate::{Error, Item, ItemKind, Library};
 
 /// What a season's or a show's file holds, briefly.
 #[derive(Debug, Clone)]
@@ -210,6 +210,36 @@ impl Library {
         (infos.season.as_ref().map(summary_of), infos.show.as_ref().map(summary_of))
     }
 
+    /// Puts a title's name, tagline and overview in the language of who reads it (`wanted`, most wanted first), where
+    /// its `.wittyinfo` has them. Only for a title already found for that person: it changes words, nothing else.
+    pub async fn translate_item(&self, item: &mut Item, wanted: &[String]) {
+        if wanted.is_empty() {
+            return;
+        }
+        let target = match item.kind {
+            ItemKind::Movie | ItemKind::Video | ItemKind::Episode => InfoTarget::Item(item.id),
+            ItemKind::Show => InfoTarget::Show(item.id),
+            ItemKind::Season => match (item.parent_id, item.number.and_then(|n| u32::try_from(n).ok())) {
+                (Some(show), Some(number)) => InfoTarget::Season(show, number),
+                _ => return,
+            },
+            _ => return,
+        };
+        // A file that can't be read leaves the words as they are.
+        let Ok(loaded) = self.info_load(target).await else { return };
+        let Some(file) = loaded.archive else { return };
+        let said = info::translated_details(&file.doc, wanted);
+        if let Some(title) = said.title {
+            item.title = title;
+        }
+        if said.overview.is_some() {
+            item.overview = said.overview;
+        }
+        if said.tagline.is_some() {
+            item.tagline = said.tagline;
+        }
+    }
+
     /// The chapters in the video file itself, from what the probe found.
     pub async fn info_chapters(&self, item: i64) -> Result<Vec<FileChapter>, Error> {
         let probe: Option<String> = self
@@ -240,6 +270,12 @@ impl Library {
     /// sources of markers), scenes, content filters, where to start, and the file's playback preferences. A file made
     /// for another cut gives nothing unless someone said to use it anyway; a season's or a show's file gives times.
     pub async fn wittyinfo_playback(&self, item: i64) -> Result<InfoPlayback, Error> {
+        self.wittyinfo_playback_in(item, &[]).await
+    }
+
+    /// [`Library::wittyinfo_playback`] with the names of scenes, parts, filters and subtitles in the language of who
+    /// plays it (`wanted`, most wanted first), where the files have them.
+    pub async fn wittyinfo_playback_in(&self, item: i64, wanted: &[String]) -> Result<InfoPlayback, Error> {
         let infos = self.item_infos(item).await?;
         let mut out = InfoPlayback { origin: infos.item.origin, fit: infos.fit.clone(), ..InfoPlayback::default() };
         let layer = |doc: &Document, source, rate| {
@@ -247,6 +283,7 @@ impl Library {
             Layer { source, markers, absent }
         };
         if let Some(doc) = infos.usable() {
+            let doc = &*info::in_language(doc, wanted);
             let rate = infos.fit.as_ref().map_or(1.0, |m| m.rate);
             let at = |sec: f64| ms(sec * rate);
             out.segments.push(layer(doc, Source::Wittyinfo, rate));
@@ -302,7 +339,7 @@ impl Library {
         for (loaded, source) in [(&infos.season, Source::SeasonInfo), (&infos.show, Source::ShowInfo)] {
             if let Some(file) = loaded.as_ref().and_then(|l| l.archive.as_ref()) {
                 out.defaults = true;
-                out.segments.push(layer(&file.doc, source, 1.0));
+                out.segments.push(layer(&info::in_language(&file.doc, wanted), source, 1.0));
             }
         }
         Ok(out)

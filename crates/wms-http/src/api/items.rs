@@ -255,7 +255,9 @@ impl ItemsApi for App {
     async fn get_item(&self, caller: Caller, item_id: String) -> Outcome<Item> {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;
-        let found = self.library.item(viewer, id).await.map_err(library_problem)?;
+        let mut found = self.library.item(viewer, id).await.map_err(library_problem)?;
+        // Before what is hidden as a spoiler is taken out, so a translation brings none of it back.
+        self.library.translate_item(&mut found, &caller.reads(&self.core)).await;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
         let told = self.told_modules(viewer);
         let secret = self.spoilers(viewer, std::slice::from_ref(&found)).await;

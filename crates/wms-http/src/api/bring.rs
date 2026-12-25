@@ -95,7 +95,7 @@ fn unread(error: lib::Unread) -> Problem {
 }
 
 fn wrong(field: String, words: &str) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "Check what you entered").detail(words).field(field)
 }
 
 impl App {

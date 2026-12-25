@@ -75,7 +75,7 @@ impl LooksApi for App {
         let viewer = caller.viewer()?;
         let json = serde_json::to_value(body).map_err(|e| Problem::internal(&e))?;
         let policy: wms_screens::LookPolicy = serde_json::from_value(json).map_err(|e| {
-            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right")
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "That didn't work. Reload the page and try again.")
                 .wrong("/", format!("isn't a look policy: {e}"))
         })?;
         self.screens.set_look_policy(viewer, policy).await.map_err(screen_problem)?;

@@ -25,7 +25,7 @@ fn problem(error: LogoError) -> Problem {
         }
         LogoError::NotFound => Problem::new(StatusCode::NOT_FOUND, "not_found", "There's no such logo").detail(words),
         LogoError::Invalid(_) => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.").detail(words)
         }
         LogoError::Source(_) => {
             Problem::new(StatusCode::BAD_GATEWAY, "logo_source", "The logo source didn't help").detail(words)
@@ -163,7 +163,7 @@ impl LogosApi for App {
     async fn list_logos(&self, _: Caller, query: ListLogosQuery) -> Outcome<LogoPage> {
         let kind = query.kind.map(|k| same::<_, String>(&k).and_then(|w| logo::LogoKind::parse(&w))).map(|k| {
             k.ok_or_else(|| {
-                Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                     .detail("That isn't a kind of logo.")
             })
         });
@@ -181,7 +181,7 @@ impl LogosApi for App {
 
     async fn get_logo_preview(&self, _: Caller, query: GetLogoPreviewQuery) -> Outcome<Response> {
         if !logo::is_logo_preview(&query.src) {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
                 .detail("That isn't a logo address.")
                 .field("/src"));
         }

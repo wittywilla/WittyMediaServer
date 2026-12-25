@@ -975,7 +975,7 @@ html.tv-mode .sdui-title-row { row-gap: calc(var(--tvu) * 20); }
 }
 
 /* A title's page: the one row of "send this on" is a small card, not a bar across the page. */
-@media (max-width: 2500px) { .sdui:not(.ff-tv).kind-detail > .sdui-list-section:has(> .sdui-list > li:only-child) { box-sizing: border-box; inline-size: min(100%, 24rem); border: 1px solid var(--border); border-radius: var(--r-lg); } }
+@media (max-width: 2500px) { .sdui:not(.ff-tv).kind-detail > .sdui-list-section:has(> .sdui-list > li:only-child) { box-sizing: border-box; inline-size: min(100%, 34rem); padding: var(--sp-3) var(--sp-4) var(--sp-1); border: 1px solid var(--border); border-radius: var(--r-lg); } }
 
 /* Search. */
 html:not(.tv-mode) .sdui.kind-search .sdui-search .input { text-overflow: ellipsis; }

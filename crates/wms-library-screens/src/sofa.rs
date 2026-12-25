@@ -258,10 +258,11 @@ impl LibrarySources {
         }
         let mut column = section(&format!("sofa-pick-{id}"), "Stack", json!({"direction": "column", "gap": "s"}));
         let route = format!("/item/{id}");
-        if let Some(url) = shown.images.get("poster") {
-            let poster = json!({"src": url, "aspect": "2/3", "alt": shown.title, "to": route});
-            column.children.push(section(&format!("sofa-poster-{id}"), "Image", poster));
-        }
+        // One with no poster keeps its place: the app draws that there is no picture.
+        let none = format!("/api/v2/pictures/{id}-poster");
+        let poster = json!({"src": shown.images.get("poster").unwrap_or(&none), "aspect": "2/3", "alt": shown.title,
+            "to": route});
+        column.children.push(section(&format!("sofa-poster-{id}"), "Image", poster));
         let name = json!({"text": shown.title, "role": "title", "align": "center", "maxLines": 2, "format": "plain"});
         column.children.push(section(&format!("sofa-name-{id}"), "Text", name));
         if !length.is_empty() {

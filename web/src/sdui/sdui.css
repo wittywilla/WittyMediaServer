@@ -942,6 +942,7 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
 .sdui:has(> [data-sdui-section="sofa-chips"]) { max-inline-size: 55rem; margin-inline: auto; }
 .sdui:has(> [data-sdui-section="sofa-chips"]) :is(h1, .sdui-title-row) { text-align: center; justify-content: center; }
 .sdui [data-sdui-section^="sofa-"].row-dir, .sdui [data-sdui-section="sofa-chips"] .row-dir, .sdui [data-sdui-section="sofa-picks"] .row-dir { justify-content: center; }
+.sdui.sdui [data-sdui-section="sofa-who"] { --card-w: 3.5rem !important; /* the page writes its width inline: faces to tap, not portraits */ }
 .sdui [data-sdui-section="sofa-who"] .row { justify-content: center; }
 .sdui [data-sdui-section="sofa-who"] .sdui-person { opacity: .65; }
 .sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) { opacity: 1; }
@@ -960,7 +961,7 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
   .sdui [data-sdui-section="sofa-picks"] .row-dir > .btn { inline-size: 100%; justify-content: center; padding-inline: var(--sp-2); }
 }
 html.tv-mode .sdui:has(> [data-sdui-section="sofa-chips"]) { max-inline-size: calc(var(--tvu) * 1400); }
-html.tv-mode .sdui [data-sdui-section="sofa-who"] .sdui-person-art { inline-size: calc(var(--tvu) * 96); block-size: calc(var(--tvu) * 96); }
+html.tv-mode .sdui.sdui [data-sdui-section="sofa-who"] { --card-w: calc(var(--tvu) * 96) !important; /* as above */ }
 html.tv-mode .sdui [data-sdui-section="sofa-picks"] > * { flex-basis: calc(var(--tvu) * 360); }
 .app.app.app #sdui-in-the-title .sdui-list { grid-template-columns: minmax(0, 1fr); }
 html.tv-mode .sdui-title-row { row-gap: calc(var(--tvu) * 20); }

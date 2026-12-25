@@ -296,7 +296,30 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
     })
 }
 
+/// Set on a title that is asked its length again although it has everything else.
+pub(crate) const ASK_LENGTH: &str = "askLength";
+
+/// Which of the lengths a disc has is the film's, by the lengths found under its name, all in milliseconds. A disc's
+/// longest title may be an extra. None: a found one that fits none of them is set aside.
+fn length_on_disc(on_disc: &[i64], found: &[i64]) -> Option<i64> {
+    found.iter().find_map(|found| {
+        let off = |ms: &i64| (ms - found).abs();
+        on_disc.iter().copied().min_by_key(off).filter(|ms| off(ms) <= (found / 10).max(60_000))
+    })
+}
+
 impl Title {
+    /// Takes the first of the lengths found under a title's name, in milliseconds, unless its files say their own.
+    pub(crate) fn take_length(&mut self, found: &[i64]) {
+        let on_disc = self.extra.get("discLength").and_then(|d| d.get("titles")).and_then(Value::as_array);
+        let on_disc: Vec<i64> = on_disc.into_iter().flatten().filter_map(Value::as_i64).collect();
+        self.runtime_ms = if on_disc.is_empty() {
+            self.runtime_ms.or(found.first().copied())
+        } else {
+            length_on_disc(&on_disc, found).or(self.runtime_ms)
+        };
+    }
+
     /// Before a title is looked up: puts what a service or a file said of its rating back in the place of its module's,
     /// so that what is found now is weighed against that. [`save`] has the stricter hold again.
     pub(crate) fn set_module_rating_aside(&mut self) {
@@ -582,4 +605,18 @@ pub(crate) fn default_country(c: &Connection) -> String {
         .ok()
         .flatten()
         .unwrap_or_else(|| "US".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::length_on_disc;
+
+    #[test]
+    fn a_found_length_picks_the_film_among_a_discs_titles() {
+        let disc = [1_310_409, 800_000, 656_400, 600_500, 14_000];
+        assert_eq!(length_on_disc(&disc, &[11 * 60_000]), Some(656_400), "the film, not the longer extra");
+        assert_eq!(length_on_disc(&disc, &[635 * 60_000]), None, "no title is like it");
+        assert_eq!(length_on_disc(&disc, &[635 * 60_000, 10 * 60_000]), Some(600_500), "the next one found");
+        assert_eq!(length_on_disc(&disc, &[]), None);
+    }
 }

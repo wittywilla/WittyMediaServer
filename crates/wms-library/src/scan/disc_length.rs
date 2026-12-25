@@ -2,10 +2,11 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! How long a DVD or a Blu-ray plays: its longest title, as its own tables say. Only those small tables are read,
-//! never the video. What a disc says of itself comes before any length found under its name.
+//! never the video. What a disc says of itself comes before any length found under its name; a found one only picks
+//! the title that is the film, where an extra is longer (`describe::store::length_on_disc`).
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::json;
 use witty_disc_fs::DiscFs;
@@ -19,6 +20,8 @@ use crate::events::ItemChange;
 const MOST_TABLE: i64 = 8 << 20;
 /// The most tables of one disc that are read.
 const MOST_TABLES: usize = 3000;
+/// How many of a disc's lengths are kept to choose from.
+const MOST_KEPT: usize = 40;
 /// Longer than any disc plays: a table that says so is damaged, or made to mislead.
 const MOST_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -73,8 +76,8 @@ fn title_set_ms(b: &[u8]) -> Option<i64> {
     (0..count).filter_map(program).max()
 }
 
-/// How long the longest title of this disc plays, in milliseconds. None: its tables don't say.
-fn longest(disc: &dyn DiscFs) -> Option<i64> {
+/// How long the titles of this disc play, in milliseconds, the longest first. Empty: its tables don't say.
+fn titles(disc: &dyn DiscFs) -> Vec<i64> {
     let named = |start: &str, end: &str| {
         let is = |path: &str| {
             let path = witty_disc_fs::key(path);
@@ -85,7 +88,7 @@ fn longest(disc: &dyn DiscFs) -> Option<i64> {
     };
     let table = |path: &str| disc.read_file(path, MOST_TABLE).ok();
     let lists = named("BDMV/PLAYLIST/", ".MPLS");
-    let all: Vec<i64> = if lists.is_empty() {
+    let mut all: Vec<i64> = if lists.is_empty() {
         // A set's second copy of its table is for when the first can't be read.
         let either = |path: &String| {
             let copy = || table(&format!("{}.BUP", path.get(..path.len() - 4)?)).and_then(|b| title_set_ms(&b));
@@ -95,7 +98,11 @@ fn longest(disc: &dyn DiscFs) -> Option<i64> {
     } else {
         lists.iter().filter_map(|path| playlist_ms(&table(path)?)).collect()
     };
-    all.into_iter().filter(|ms| (1000..=MOST_MS).contains(ms)).max()
+    all.retain(|ms| (1000..=MOST_MS).contains(ms));
+    all.sort_unstable_by(|a, b| b.cmp(a));
+    all.dedup();
+    all.truncate(MOST_KEPT);
+    all
 }
 
 /// A disc in the library, with its files as they are now.
@@ -129,22 +136,29 @@ fn unread(c: &Connection, library: i64) -> Result<Vec<Disc>, Error> {
     Ok(all.into_iter().filter(|(d, had)| d.mark != *had).map(|(d, _)| d).collect())
 }
 
-/// Keeps what a disc says of its length. One that says nothing keeps the length it had.
-fn keep(c: &Connection, disc: &Disc, ms: Option<i64>, now: i64) -> Result<bool, Error> {
-    let read = json!({"of": disc.mark, "ms": ms}).to_string();
-    c.execute(
-        "UPDATE items SET extra = json_set(extra, '$.discLength', json(?2)) WHERE id = ?1",
-        params![disc.item, read],
-    )?;
-    let sql =
-        "UPDATE items SET runtime_ms = ?2, updated_at = ?3 WHERE id = ?1 AND ?2 IS NOT NULL AND runtime_ms IS NOT ?2";
-    Ok(c.execute(sql, params![disc.item, ms, now])? > 0)
+/// Keeps what a disc says of its length. One that says nothing keeps the length it had. A disc with several titles is
+/// looked up again, to tell the film from the rest.
+fn keep(c: &Connection, disc: &Disc, all: &[i64], now: i64) -> Result<bool, Error> {
+    let read = json!({"of": disc.mark, "titles": all}).to_string();
+    let sql = "UPDATE items SET extra = json_set(extra, '$.discLength', json(?2)) WHERE id = ?1";
+    c.execute(sql, params![disc.item, read])?;
+    if all.len() > 1 {
+        let sql = "UPDATE items SET extra = json_set(extra, '$.askLength', json('true')), describe = 1 WHERE id = ?1";
+        c.execute(sql, [disc.item])?;
+    }
+    let Some(longest) = all.first() else { return Ok(false) };
+    let sql = "UPDATE items SET runtime_ms = ?2, updated_at = ?3 WHERE id = ?1 AND runtime_ms IS NOT ?2";
+    Ok(c.execute(sql, params![disc.item, longest, now])? > 0)
 }
 
-/// The length of all the discs of one title together. None when one of them doesn't say.
-fn all_of(files: &[PathBuf]) -> Option<i64> {
-    let one = |path: &PathBuf| longest(witty_disc_fs::open_path(Path::new(path)).ok()?.as_ref());
-    files.iter().map(one).sum()
+/// The lengths a disc has to choose from. For a title on several discs that is one: their longest together, and none
+/// when one of them doesn't say.
+fn all_of(files: &[PathBuf]) -> Vec<i64> {
+    let one = |path: &PathBuf| witty_disc_fs::open_path(path).map_or_else(|_| Vec::new(), |d| titles(d.as_ref()));
+    match files {
+        [file] => one(file),
+        _ => files.iter().map(|f| one(f).first().copied()).sum::<Option<i64>>().into_iter().collect(),
+    }
 }
 
 /// Gives the library's DVDs and Blu-rays the length they have themselves.
@@ -155,9 +169,9 @@ pub(super) async fn read(r: &mut Runner) -> R<()> {
     for disc in discs {
         r.point().await?;
         let files = disc.files.clone();
-        let ms = r.blocking(move || all_of(&files)).await?;
+        let all = r.blocking(move || all_of(&files)).await?;
         let item = disc.item;
-        if r.write(move |tx| keep(tx, &disc, ms, crate::now())).await? {
+        if r.write(move |tx| keep(tx, &disc, &all, crate::now())).await? {
             changed.push(item);
         }
     }
@@ -215,7 +229,7 @@ mod tests {
         // A menu that goes round for hours, and a damaged table.
         std::fs::write(lists.join("00001.mpls"), playlist(&[(b"00002", 0, 45_000 * 60); 900])).unwrap();
         std::fs::write(lists.join("00002.mpls"), &playlist(&[(b"00003", 0, 45_000 * 9000)])[..40]).unwrap();
-        assert_eq!(all_of(&[at.path().join("bd")]), Some(635_000));
+        assert_eq!(all_of(&[at.path().join("bd")]), [635_000, 60_000]);
 
         let dvd = at.path().join("dvd/VIDEO_TS");
         std::fs::create_dir_all(&dvd).unwrap();
@@ -223,9 +237,9 @@ mod tests {
         std::fs::write(dvd.join("VTS_01_0.IFO"), title_set(&[[0, 0x10, 0x35], [0, 0, 0x30]])).unwrap();
         std::fs::write(dvd.join("VTS_02_0.IFO"), "damaged").unwrap();
         std::fs::write(dvd.join("VTS_02_0.BUP"), title_set(&[[1, 0x35, 0]])).unwrap();
-        assert_eq!(all_of(&[at.path().join("dvd")]), Some(95 * 60_000));
-        assert_eq!(all_of(&[at.path().join("dvd"), at.path().join("bd")]), Some(95 * 60_000 + 635_000));
-        assert_eq!(all_of(&[at.path().join("dvd"), at.path().join("gone")]), None);
+        assert_eq!(all_of(&[at.path().join("dvd")]), [95 * 60_000, 635_000]);
+        assert_eq!(all_of(&[at.path().join("dvd"), at.path().join("bd")]), [95 * 60_000 + 635_000]);
+        assert_eq!(all_of(&[at.path().join("dvd"), at.path().join("gone")]), [0i64; 0]);
     }
 
     #[test]

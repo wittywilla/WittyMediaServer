@@ -238,10 +238,8 @@ impl Library {
                 let rep =
                     merge::apply_match(&mut t.state, &d, Some(&take)).map_err(|e| Error::invalid("match", e.0))?;
                 art::set_art_credits(&mut t.extra, &rep.applied, &art_credits);
-                if t.runtime_ms.is_none()
-                    && let Some(m) = rep.runtime_min
-                {
-                    t.runtime_ms = Some(i64::from(m) * 60_000);
+                if let Some(m) = rep.runtime_min {
+                    t.take_length(&[i64::from(m) * 60_000]);
                 }
                 if let Some((days, time)) = &rep.air {
                     if days.is_empty() && time.is_empty() {
@@ -443,10 +441,8 @@ impl Library {
                 let rep = merge::apply_refresh(&mut t.state, &d, only.as_ref());
                 t.state.keep_locked(&prev);
                 art::set_art_credits(&mut t.extra, &rep.applied, &art_credits);
-                if t.runtime_ms.is_none()
-                    && let Some(m) = rep.runtime_min
-                {
-                    t.runtime_ms = Some(i64::from(m) * 60_000);
+                if let Some(m) = rep.runtime_min {
+                    t.take_length(&[i64::from(m) * 60_000]);
                 }
                 store::save(tx, &mut t, &country)?;
                 if let (Some(list), Some(src)) = (&rep.credits, rep.credits_source) {

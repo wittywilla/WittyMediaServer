@@ -41,6 +41,7 @@ mod editor;
 mod frames;
 mod fs;
 mod genres;
+mod house;
 mod health;
 mod history;
 mod items;

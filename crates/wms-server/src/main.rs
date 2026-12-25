@@ -506,6 +506,7 @@ async fn start(
     );
     let together_tasks = together.start();
     remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
+    let home = notify.home().clone();
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).server_screens();
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
@@ -558,6 +559,7 @@ async fn start(
             app.karaoke_sweep().await;
         }
     });
+    let hearing = tokio::spawn(tell_home(home, app.playback_events()));
     let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));
     let streamed = app.clone();
     let scanning = app.keep_scanning();
@@ -572,6 +574,7 @@ async fn start(
     wms_http::serve(listener, app.router(), limits, stop).await;
     scanning.abort();
     converting.abort();
+    hearing.abort();
     if let Some(telling) = telling {
         telling.abort();
     }
@@ -684,6 +687,22 @@ async fn tell_modules(
     }
 }
 
+/// Passes on to home automation what starts and stops playing.
+async fn tell_home(home: wms_notify::Home, mut playing: tokio::sync::broadcast::Receiver<wms_http::PlaybackEvent>) {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        match playing.recv().await {
+            Ok(wms_http::PlaybackEvent { started, item, session, play, .. }) => home.heard(if started {
+                wms_notify::Heard::Starts { play, session, item }
+            } else {
+                wms_notify::Heard::Stops { play }
+            }),
+            Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "home automation missed some events"),
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
 /// Opens the setup page in the person's browser. A failure is only a missing convenience.
 fn open_browser(port: u16) {
     let url = format!("http://localhost:{port}/");
@@ -718,7 +737,8 @@ async fn hide_stored_secrets(db: &Db) {
     let read = db.read(|c| {
         let sql = "SELECT webhook_secret FROM notify_channels
                    UNION ALL SELECT totp_secret FROM accounts WHERE totp_secret IS NOT NULL
-                   UNION ALL SELECT api_key FROM convert_manager";
+                   UNION ALL SELECT api_key FROM convert_manager
+                   UNION ALL SELECT secret FROM notify_home";
         let mut q = c.prepare(sql)?;
         for secret in q.query_map([], |r| r.get::<_, String>(0))? {
             wms_log::redact::hold_secret(&secret?);

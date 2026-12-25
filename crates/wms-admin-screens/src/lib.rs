@@ -27,6 +27,7 @@ mod health;
 mod logs;
 mod looking_after;
 mod looks;
+mod home_automation;
 mod notifications;
 mod parts;
 mod people;
@@ -196,6 +197,7 @@ impl Pages for Admin {
                 }
                 "connect" => Some(connect::page(backend, ask).await),
                 "looks" => Some(looks::all(backend, ask).await),
+                "home-automation" => Some(home_automation::page(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
                 other => settings::page(other),
             })
@@ -236,6 +238,7 @@ impl Source for Admin {
                 k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {
                     connect::items(backend, ask, k, source).await
                 }
+                k if k.starts_with("server.homeAutomation") => home_automation::items(backend, ask, k).await,
                 k if k.starts_with("server.notify") => notifications::items(backend, ask, k, source).await,
                 _ => return Err(SourceError::NotFound),
             };

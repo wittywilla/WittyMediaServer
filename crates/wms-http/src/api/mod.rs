@@ -70,6 +70,7 @@ mod modules;
 mod music;
 mod music_browse;
 mod name;
+mod home_automation;
 mod notifications;
 pub(crate) use notifications::connect as connect_notifications;
 mod offline;

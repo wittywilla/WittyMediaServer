@@ -249,6 +249,7 @@ impl App {
             Read::P2pStatus => value(self.get_p2p_status(c).await),
             Read::P2pAttempts => value(self.list_p2p_attempts(c, ListP2pAttemptsQuery::default()).await),
             Read::NotificationChannels => value(self.get_notification_channels(c).await),
+            Read::HomeAutomation => value(self.get_home_automation(c).await),
             Read::NotificationChoices => value(self.get_notification_choices(c).await),
             Read::Notifications => {
                 // Unsaid: the page is said as a whole, in the language it was asked for in.
@@ -526,6 +527,23 @@ impl App {
             }
             op if op.starts_with("admin.remote.") => self.remote_command(c, op, &form).await,
             op if op.starts_with("admin.p2p.") => self.p2p_command(c, op, request, &form).await,
+            "admin.home.save" => {
+                let mut save = Map::new();
+                save.insert("on".into(), form.flag("on").unwrap_or(false).into());
+                save.insert("url".into(), form.text("url").unwrap_or_default().trim().into());
+                put(&mut save, "secret", form.typed("secret"));
+                put(&mut save, "music", form.flag("music"));
+                self.save_home_automation(c, body(Value::Object(save))?).await?;
+                Ok(done("Saved."))
+            }
+            "admin.home.test" => {
+                self.test_home_automation(c).await?;
+                Ok(done("Your hub took the call."))
+            }
+            "admin.home.forget" => {
+                self.forget_home_automation(c).await?;
+                Ok(done("Forgotten."))
+            }
             op if op.starts_with("admin.notifications.") => self.notifications_command(c, op, request, &form).await,
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }

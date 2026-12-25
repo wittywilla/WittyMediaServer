@@ -286,6 +286,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_person_settings", USERS),
     ("module_person_store", USERS),
     ("log_settings", SETTINGS),
+    // The hub in the house. Without a password it is left out, as a webhook is.
+    ("notify_home", SETTINGS),
     // Lyrics an admin typed or chose, the timing set for everyone, and each person's own.
     ("lyrics_overrides", LYRICS),
     ("lyrics_shared_offsets", LIBRARY),

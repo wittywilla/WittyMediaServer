@@ -33,10 +33,22 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         s.push(if taken {
             notice("last", "success", "Your hub took the last call", &at)
         } else {
-            notice("last", "warning", "Your hub didn't take the last call", &format!("{at}. Check that it is on, and send a test."))
+            notice(
+                "last",
+                "warning",
+                "Your hub didn't take the last call",
+                &format!("{at}. Check that it is on, and send a test."),
+            )
         });
     }
-    s.push(form("setup", "Your hub", "admin.home.save", "", "Save", vec![list("rows", "", "server.homeAutomation", json!({}), "")]));
+    s.push(form(
+        "setup",
+        "Your hub",
+        "admin.home.save",
+        "",
+        "Save",
+        vec![list("rows", "", "server.homeAutomation", json!({}), "")],
+    ));
     if !now.url.is_empty() {
         let mut buttons = Vec::new();
         if now.secret_set {

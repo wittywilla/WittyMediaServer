@@ -711,7 +711,13 @@ impl Playbacks {
                 play,
                 stopped: std::sync::atomic::AtomicBool::new(false),
             });
-            let _ = self.events.send(PlaybackEvent { started: true, item, user: entry.account, session: entry.login, play });
+            let _ = self.events.send(PlaybackEvent {
+                started: true,
+                item,
+                user: entry.account,
+                session: entry.login,
+                play,
+            });
             // The account's time running out stops it too, though its address stays until it is let go.
             if tokio::runtime::Handle::try_current().is_ok() {
                 let playing = entry.playing.clone();

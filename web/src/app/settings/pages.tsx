@@ -86,6 +86,7 @@ export const PAGES: Page[] = [
   { slug: 'updates', title: () => t('Updates'), shown: admin, page: named(() => import('./Updates'), 'Updates'), group: 'maintenance', icon: 'Download', words: () => t('version new release') },
   { slug: 'logs', title: () => t('Logs'), shown: admin, page: lazy(() => import('./logs/Logs')), words: () => t('errors crashes report bundle') },
   { slug: 'backup', title: () => t('Backup'), shown: admin, page: named(() => import('./Backup'), 'Backup'), words: () => t('restore copy schedule') },
+  { slug: 'bring', title: () => t('Bring your things over'), shown: admin, page: named(() => import('../bring/Bring'), 'BringPage'), group: 'maintenance', icon: 'Download', words: () => t('import move from another server watched history ratings lists people CSV') },
   { slug: 'repair', title: () => t('Repair'), shown: admin, page: named(() => import('./Repair'), 'Repair'), words: () => t('check database fix') },
   { slug: 'reset', title: () => t('Reset'), shown: admin, page: named(() => import('./Reset'), 'Reset'), words: () => t('start over delete everything') },
   // Help

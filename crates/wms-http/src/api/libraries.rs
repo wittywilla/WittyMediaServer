@@ -7,6 +7,7 @@ use axum::response::Response;
 use wms_api::{Outcome, Problem, rt::Upload, server::LibrariesApi};
 use wms_core as core;
 use wms_library as lib;
+use wms_scan::sidecars::others::{OthersFiles, others_files};
 
 use super::wittyinfo::{self, ImageChange};
 use super::*;
@@ -47,6 +48,40 @@ impl App {
             .detail("Install a module that knows these files first, then add the library."))
     }
 
+    /// Before the first files are written beside the media: where another program keeps its own, and nobody has chosen
+    /// yet, nothing is written there. An app that asks first has saved the answer already.
+    async fn keep_off_others(&self, folders: &[String]) -> Result<(), Problem> {
+        if self.sidecars_decided().await? || !self.others_in(folders.to_vec()).await?.any() {
+            return Ok(());
+        }
+        let off = core::SettingsChange { save_metadata: Some(false), ..core::SettingsChange::default() };
+        self.core.change_settings(off).await.map_err(problem)?;
+        tracing::info!(
+            "another program's files lie beside the media, so nothing is written there until somebody says so"
+        );
+        Ok(())
+    }
+
+    /// Whether somebody asked for nothing to be written into one of these folders. It is asked for once.
+    fn asked_to_keep_off(&self, folders: &[String]) -> bool {
+        let mut kept = self.keep_off.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        kept.retain(|_, until| *until > now);
+        // Every one of them is taken out, not only the first that is found.
+        folders.iter().filter(|f| kept.remove(f.trim()).is_some()).count() > 0
+    }
+
+    /// Whether anybody ever chose about files beside the media.
+    async fn sidecars_decided(&self) -> Result<bool, Problem> {
+        Ok(!self.core.stored(vec!["saveMetadata".into()]).await.map_err(problem)?.is_empty())
+    }
+
+    async fn others_in(&self, folders: Vec<String>) -> Result<OthersFiles, Problem> {
+        let folders: Vec<std::path::PathBuf> = folders.iter().map(|f| f.trim().into()).collect();
+        let look = move || others_files(&folders, std::time::Duration::from_secs(5));
+        tokio::task::spawn_blocking(look).await.map_err(|e| Problem::internal(&e))
+    }
+
     async fn with_titles(&self, viewer: &core::Viewer, l: core::Library) -> Result<Library, Problem> {
         let counts = self.library.title_counts(viewer).await.map_err(library_problem)?;
         let titles = counts.get(&l.id).copied().unwrap_or(0);
@@ -69,7 +104,12 @@ impl LibrariesApi for App {
     async fn create_library(&self, caller: Caller, body: LibraryInput) -> Outcome<Library> {
         self.new_folders(&caller, &body.folders, &[])?;
         self.scannable(kind(body.kind)?).await?;
+        self.keep_off_others(&body.folders).await?;
+        let keep_off = self.asked_to_keep_off(&body.folders);
         let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
+        if keep_off {
+            self.choose_read_only(&made.id.to_string(), true).await?;
+        }
         self.scan_after_change(made.id).await;
         Ok(library(made, 0).into())
     }
@@ -77,6 +117,8 @@ impl LibrariesApi for App {
     async fn add_library_folders(&self, caller: Caller, body: LibraryFoldersInput) -> Outcome<Library> {
         self.new_folders(&caller, &body.folders, &[])?;
         self.scannable(kind(body.kind)?).await?;
+        self.keep_off_others(&body.folders).await?;
+        let keep_off = self.asked_to_keep_off(&body.folders);
         let add = core::FoldersDraft {
             kind: kind(body.kind)?,
             folders: body.folders,
@@ -84,8 +126,38 @@ impl LibrariesApi for App {
             grouping: body.grouping.map(super::settings::grouping),
         };
         let library_now = self.core.add_library_folders(add).await.map_err(problem)?;
+        if keep_off {
+            self.choose_read_only(&library_now.id.to_string(), true).await?;
+        }
         self.scan_after_change(library_now.id).await;
         Ok(self.with_titles(caller.viewer()?, library_now).await?.into())
+    }
+
+    async fn check_library_folders(&self, caller: Caller, body: FolderCheckInput) -> Outcome<FolderCheck> {
+        self.new_folders(&caller, &body.folders, &[])?;
+        let found = self.others_in(body.folders).await?;
+        let whole = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+        Ok(FolderCheck {
+            others: found.any(),
+            nfo_files: whole(found.nfo),
+            pictures: whole(found.pictures),
+            example: found.example.map(|p| p.to_string_lossy().into_owned()),
+            decided: self.sidecars_decided().await?,
+            saving: self.core.settings().await.map_err(problem)?.save_metadata,
+        }
+        .into())
+    }
+
+    async fn keep_off_folders(&self, caller: Caller, body: FolderCheckInput) -> Outcome<()> {
+        self.new_folders(&caller, &body.folders, &[])?;
+        let mut kept = self.keep_off.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+        // Nobody adds this many at once: old ones go rather than pile up.
+        if kept.len() > 500 {
+            kept.clear();
+        }
+        kept.extend(body.folders.iter().map(|f| (f.trim().to_owned(), until)));
+        Ok(().into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
@@ -97,8 +169,13 @@ impl LibrariesApi for App {
     async fn update_library(&self, caller: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
         let now = self.core.library(caller.viewer()?, number(&library_id)?).await.map_err(problem)?;
         self.new_folders(&caller, &body.folders, &now.folders)?;
+        self.keep_off_others(&body.folders).await?;
+        let keep_off = self.asked_to_keep_off(&body.folders);
         let changed = self.core.update_library(number(&library_id)?, draft(body)?).await;
         let changed = changed.map_err(problem)?;
+        if keep_off {
+            self.choose_read_only(&library_id, true).await?;
+        }
         // Folders may have been added.
         self.scan_after_change(changed.id).await;
         Ok(self.with_titles(caller.viewer()?, changed).await?.into())

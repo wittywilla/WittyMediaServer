@@ -15,6 +15,7 @@ pub mod json;
 pub mod loudness;
 pub mod nfo;
 pub mod nfo_write;
+pub mod others;
 pub mod people;
 pub mod pictures;
 pub mod wittyinfo;

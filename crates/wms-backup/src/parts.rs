@@ -273,6 +273,9 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("house_list", HISTORY),
     ("house_votes", HISTORY),
     ("title_notes", HISTORY),
+    // What was brought over from another server, so that it can still be taken back.
+    ("brought", HISTORY),
+    ("brought_changes", HISTORY),
     // The music each account is woken by.
     ("morning_music", HISTORY),
     // The books each account read aloud. Their sound is in the read-aloud folder.

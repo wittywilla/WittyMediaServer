@@ -1232,6 +1232,110 @@ export interface BookmarkName {
   name: string
 }
 
+export interface Bring {
+  /** What waits to be taken in. */
+  preview?: BringPreview
+  /** What was brought over, the latest first. */
+  runs: BringRun[]
+}
+
+export interface BringFile {
+  /** The ticket, for lookAtBring. */
+  file: string
+}
+
+export interface BringLook {
+  files: string[]
+}
+
+/** What kind of file it was: a server's database with sections, a server's database of items, a player's database, a list (CSV or JSON), or the NFO files beside the media. */
+export type BringSource = 'sections' | 'items' | 'player' | 'list' | 'sidecars' | (string & {})
+
+export interface BringPreview {
+  /** Which reading this is, for takeBring. */
+  reading: string
+  source: BringSource
+  people: BringPerson[]
+  /** Collections that are everybody's. */
+  sharedLists: number
+  /** Titles that are here, by name. At most 500. */
+  found: string[]
+  foundCount: number
+  /** Titles that aren't here, or could be more than one title here. At most 500. */
+  missing: string[]
+  missingCount: number
+  /** The people's names are in a second file that wasn't sent. */
+  namesMissing: boolean
+}
+
+export interface BringPerson {
+  /** Their place in the file, for takeBring. */
+  person: number
+  /** Their name there, when the file says. */
+  name?: string
+  /** Titles watched to the end. */
+  watched: number
+  /** Titles they are part way through. */
+  started: number
+  /** Titles rated high or low, or liked. */
+  rated: number
+  /** Titles rated in the middle, which are neither liked nor disliked here and stay behind. */
+  between: number
+  lists: number
+}
+
+export interface BringTake {
+  reading: string
+  /** Whose things go to whom. Somebody who isn't named is left out. */
+  people: BringTo[]
+  watched: boolean
+  positions: boolean
+  ratings: boolean
+  lists: boolean
+}
+
+/** One of account and make. */
+export interface BringTo {
+  person: number
+  /** An account there is. */
+  account?: string
+  /** An account to make, with a password of its own: none comes from the file. Not an administrator. */
+  make?: NewAccount
+}
+
+export interface BringCounts {
+  watched: number
+  positions: number
+  ratings: number
+  /** Lists that were made. */
+  lists: number
+  /** Titles put into lists. */
+  listed: number
+  /** Accounts that were made. */
+  accounts: number
+  /** What was here already or was newer here, and stayed. */
+  kept: number
+  /** Lists there was no room for. */
+  listsLeft: number
+}
+
+export interface BringRun {
+  id: string
+  at: string
+  source: BringSource
+  counts: BringCounts
+  undoneAt?: string
+}
+
+export interface BringUndone {
+  /** Things put back or removed. */
+  removed: number
+  /** Things that stayed, because somebody changed or used them since. */
+  kept: number
+  /** Accounts that were made for the import and nobody used. */
+  accountsRemoved: number
+}
+
 /** video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series. */
 export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (string & {})
 
@@ -3159,6 +3263,25 @@ export interface LibraryInput {
 
 /** What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own. */
 export type LibraryGrouping = 'combine' | 'separate' | (string & {})
+
+export interface FolderCheckInput {
+  folders: string[]
+}
+
+export interface FolderCheck {
+  /** Whether files of another program were found. */
+  others: boolean
+  /** NFO files another program wrote, as far as was looked. */
+  nfoFiles: number
+  /** Posters and other artwork beside them, as far as was looked. */
+  pictures: number
+  /** One of them, by its path. */
+  example?: string
+  /** Whether saveMetadata was ever chosen on this server. */
+  decided: boolean
+  /** What saveMetadata is now. */
+  saving: boolean
+}
 
 export interface LibraryFoldersInput {
   kind: LibraryKind
@@ -9791,6 +9914,17 @@ export const LIMITS = {
   BookmarkName: {
     name: { minLength: 1, maxLength: 200 },
   },
+  BringLook: {
+    files: { minItems: 1, maxItems: 4 },
+  },
+  BringTake: {
+    reading: { minLength: 1, maxLength: 100 },
+    people: { maxItems: 500 },
+  },
+  BringTo: {
+    person: { minimum: 0 },
+    account: { maxLength: 20 },
+  },
   CategoryChange: {
     key: { minLength: 1, maxLength: 120 },
     name: { maxLength: 60 },
@@ -9960,6 +10094,9 @@ export const LIMITS = {
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
     folders: { maxItems: 100 },
+  },
+  FolderCheckInput: {
+    folders: { minItems: 1, maxItems: 100 },
   },
   LibraryFoldersInput: {
     folders: { minItems: 1, maxItems: 100 },
@@ -12260,6 +12397,24 @@ export const renameBookmark = (http: Http, itemId: string, bookmarkId: string, b
 /** Delete a bookmark. */
 export const deleteBookmark = (http: Http, itemId: string, bookmarkId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/bookmarks/${segment(bookmarkId)}`, undefined, options)
 
+/** What was read and waits to be taken in, looked up among the titles here anew, and what was brought over before. */
+export const getBring = (http: Http, options?: Options): Promise<Bring> => http.json('GET', '/bring', undefined, options)
+
+/** Forget what was read. Nothing of it stays. */
+export const forgetBring = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/bring', undefined, options)
+
+/** Send one file of the other server. The answer is a ticket for lookAtBring. */
+export const sendBringFile = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<BringFile> => http.upload('POST', '/bring/files', body, contentType, options).then(async (r) => (await r.json()) as BringFile)
+
+/** Read the files sent, and say what is in them. Nothing is changed. */
+export const lookAtBring = (http: Http, body: BringLook, options?: Options): Promise<BringPreview> => http.json('POST', '/bring/look', body, options)
+
+/** Take in what was read, all of it or nothing. */
+export const takeBring = (http: Http, body: BringTake, options?: Options): Promise<BringCounts> => http.json('POST', '/bring/take', body, options)
+
+/** Take an import back. What somebody changed since stays. */
+export const undoBring = (http: Http, runId: string, options?: Options): Promise<BringUndone> => http.json('POST', `/bring/runs/${segment(runId)}/undo`, undefined, options)
+
 /** Films, shows and videos by any of the filters getBrowseFilters lists. */
 export const browseTitles = (http: Http, query?: BrowseTitlesQuery, options?: Options): Promise<BrowsePage> => http.json('GET', `/browse${search(query)}`, undefined, options)
 
@@ -12806,6 +12961,12 @@ export const createLibrary = (http: Http, body: LibraryInput, options?: Options)
 
 /** Add folders of one kind. They join the library of that kind there is already, or become a library of their own, as the libraryGrouping setting or this request says. */
 export const addLibraryFolders = (http: Http, body: LibraryFoldersInput, options?: Options): Promise<Library> => http.json('POST', '/libraries/folders', body, options)
+
+/** Look into folders, before they are added, for information files and pictures another program put there. */
+export const checkLibraryFolders = (http: Http, body: FolderCheckInput, options?: Options): Promise<FolderCheck> => http.json('POST', '/libraries/folders/check', body, options)
+
+/** Have nothing written into folders that are about to be added. The library they go into is read-only before its first scan. */
+export const keepOffFolders = (http: Http, body: FolderCheckInput, options?: Options): Promise<void> => http.none('POST', '/libraries/folders/keep-off', body, options)
 
 /** One library. */
 export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${segment(libraryId)}`, undefined, options)

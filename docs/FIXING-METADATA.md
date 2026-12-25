@@ -102,18 +102,11 @@ With **Save information and artwork next to your media** on, the chosen poster a
 
 ## Skipping
 
-> **Not all of this is true at the moment.** The web app has a simpler **Skip times** box: rows with a kind, a start and an end, **Use preview time**, **Go by the files again** and **Save skip times**. It has no **Pick in player** and no field for where a show's intro ends.
+For administrators. **On a film or an episode,** **⋯ → Edit scenes and skips** sets its skips, scenes and content marks: see **Scenes and skips** below.
 
-**On a film or an episode,** this section lists the **Recap**, the **Intro**, the **Credits** and the **Advert breaks**, each with where it starts and ends and where that came from: the file's chapters, a `.skip.json` or `.edl` beside the file, comparing the season's episodes, the show's own intro, or set by hand. Type times such as `1:05`, add or remove advert breaks, and press **Save skip times**. What you set wins over everything else and no scan changes it. Leave the end of the credits empty for credits that run to the end.
+**On a show,** **⋯ → Skip times** sets one usual intro, its start and end, for every episode with none of its own. Leave them empty to go by the files. To have the server find each episode's intro and credits by ear, use **Find intros and credits** on the show's page: see [Finding intros nothing marks](PLAYING.md#finding-intros-nothing-marks).
 
-- **To go back to the file's times for one part,** empty the times you set for it, and save. **Back to what the files say** does it for all of them.
-- **Pick in player** opens the video with a bar over it: choose the part, play or seek to the moment, press **Starts here** or **Ends here**, then **Save**. Mark as many parts as you like, and press **Done** to come back.
-
-These save at once, with their own button, not with the dialog's **Save**.
-
-**On a show,** **Where the intro ends** sets one intro for every episode with none of its own: type a time, or press **Pick in player**, play the first episode to the moment, and press the button there. Blank means work it out from each file. To have the server find each episode's intro and credits by ear, use **Find intros and credits** on the show's page: see [Finding intros nothing marks](PLAYING.md#finding-intros-nothing-marks).
-
-Save or undo your other changes first, because picking a time leaves the dialog. Discs have their own menus, so none of this is offered for them.
+Discs have their own menus, so none of this is offered for them.
 
 ### Subtitles
 
@@ -127,25 +120,23 @@ Each change is saved at once. The file is kept in the title's `.wittyinfo` besid
 
 ### Scenes and skips
 
-> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's skips, scenes, details and pictures on a much smaller page: no timeline, no translations. (Subtitles are back: see **Subtitles** below.) The rest of this section, and **Songs and albums** below, describe the editor that is coming back.
+For administrators: **⋯ → Edit scenes and skips** on a film's or an episode's page. It saves into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
 
-**⋯ → Edit scenes and skips** on a film's or an episode's page (or the player's ⋯ menu while it plays) edits the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)), which can say much more than the section above and wins over it:
+**The timeline** has a lane each for **Skips**, **Scenes** and **Content**. Drag a block to move it, or either end to make it longer or shorter. **All**, **10 minutes** and **2 minutes** zoom in, and **Earlier** and **Later** move along. **Undo** (or Ctrl+Z, ⌘Z on a Mac) takes back the last change.
 
-- **Skips**: any number of parts, each an intro, recap, credits, preview, a scene after the credits, an advert break or any other part you name, with a **Skip button**, **Skip by itself** or **Only mark it**. Drag them on the timeline, or type exact times. **This video has no…** stops the season's or show's defaults and anything found by itself from adding a kind. The faint bands on the timeline, and **What plays now**, show what is in force and where it came from.
-- **Scenes**: titles and start times that take the place of the file's chapters in the player's Scenes; **Copy the video's chapters** starts from those.
-- **Content**: what some people may not want to see or hear, and how strong it is. Each profile chooses what to do about it.
-- **Details**, **Pictures**: a title, overview, genres and the rest, and posters, backdrops, logos or episode pictures kept in the file itself. Each kind can hold several: **Add another** puts one more after it, a small picture's **Show this one first** makes it the one shown, and **×** takes it out. The title's picture chooser offers all of them too.
-- **File**: where it is, which cut it was made for, which version of the format it follows, **Export**, **Import…** and **Remove**.
+**Without dragging:** every end and block can be focused with Tab. The arrow keys move it 1 second, 10 with Shift, and `,` and `.` move it one frame once the video has played long enough for the length of a frame to be told. You can also type times such as `1:02.5`.
 
-In the player, **Mark start** and **Mark end** set the picked part (or start a new one) at the moment playing; **Frame** steps a frame and **±1 s** moves the part. The player's own skip button tries the parts as they are, before saving. From a title's page, **Preview** saves and opens the player a few seconds before the part.
+**Finding the moment:** the slider under the timeline shows a picture of that moment. **Open the video** shows the video itself, muted. **Set start to now** and **Set end to now** take the moment shown. **Play from here** and **Play around the end** check a part.
 
-On a show, **⋯ → Skip defaults for every episode** edits `show.wittyinfo`, or a season's file with **For**.
+- **Skips**: any number of parts, each an **Intro**, **Recap**, **Credits**, **Preview of what comes next**, **Scene after the credits**, **Advert break** or **Something else**, with a name of your own. Each has a **Skip button**, **Skip by itself** (for people whose settings allow that) or **Only mark it**. A video has one intro, recap, credits, preview and scene after the credits: with two, only the first counts (for credits, the last). Leave the end empty for a part that runs to the end. **This video has no…** stops the season's or show's defaults and anything found by itself from adding a kind.
+- **What plays now** lists the skips in force as saved and where each came from, and the faint blocks on the timeline show the ones that don't come from this list. **Change it here** makes one your own.
+- **Go by the files again** takes the skips out of the title's `.wittyinfo` and forgets times set by hand before. Scenes and content marks stay.
+- **Scenes**: titles and start times that take the place of the video's chapters in the player. **Copy the video's chapters** starts from those.
+- **Content**: parts some people may not want to see or hear, with how strong it is and a suggestion. Each person's settings decide what happens.
 
-**Saving** writes the `.wittyinfo` beside the video when **Settings → Metadata → Save information and artwork next to your media** and **Write .wittyinfo and .wittyaudio files next to your media** are both on. Otherwise the server keeps it, and **Export** downloads it to put there by hand; the server's copy wins over a file beside the video until you **Remove** it. A file made for another cut of the video (its length is off by more than a few seconds) isn't used: the editor says so and offers **Use it anyway**.
+**Saving** writes the `.wittyinfo` beside the video. If it can't be written there (the library is read-only, writing beside media is turned off, or the folder can't be written to), the server keeps it, says which, and it works the same. If the file was made for another cut of the video it isn't used until you press **Use it anyway**. Closing without saving loses nothing: the next time, you can go on where you left off.
 
-**Languages** says which language the file is written in and adds translations: each part's and scene's name, the title, overview and the words of a song. Everyone sees the language closest to their own, and the file's own words where nothing is translated. Any language code works, such as `de-AT` or `yue`.
-
-Editing is for a desktop: the web app in a browser on a computer, or the desktop app. In TV mode and the TV apps the entries say **(desktop only)** and explain where to go, because a remote can't place a time to the frame. What you make on a computer plays the same on the TV.
+**Not in the web app:** editing a season's or a show's `.wittyinfo` (a show has only its usual intro, above), opening the editor from the player, translations of the names, and a title's details, pictures and file in this editor. `wittyinfo edit` changes a file's details and pictures.
 
 ### Songs and albums
 
@@ -163,7 +154,7 @@ A song's lyrics come from the first of these that has them: a correction made un
 
 #### Music details, pictures and languages
 
-> **Not in the web app at the moment.** See the note under Scenes and skips.
+> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's details and pictures on a much smaller page, with no translations.
 
 A song's **⋯** menu and an album's **⋯ → Album details and cover** edit the rest of its `.wittyaudio`, for administrators:
 

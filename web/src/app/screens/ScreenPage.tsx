@@ -624,7 +624,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
 }
 
 // What Manage holds on a title's page, as entries of the header's "…" menu; the words are ManageMenu.tsx's.
-const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }>> = {
+const MANAGE: Partial<Record<ManageKey, { label: (kind: string) => string; icon: ReactNode }>> = {
   save: { label: () => t('Save to collection or playlist'), icon: <IconPlus /> },
   share: { label: () => t('Share'), icon: <IconLink /> },
   extras: { label: () => t('Extras and versions'), icon: <IconStack /> },
@@ -633,7 +633,7 @@ const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }
   refresh: { label: () => t('Check for new details'), icon: <IconRefresh /> },
   artwork: { label: () => t('Artwork'), icon: <IconImage /> },
   canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
-  markers: { label: () => t('Skip times'), icon: <IconHistory /> },
+  markers: { label: (kind) => (kind === 'show' ? t('Skip times') : t('Edit scenes and skips')), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
   subtitles: { label: () => t('Subtitles'), icon: <IconSubs /> },
 }
@@ -658,7 +658,7 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   now.current = { open, run, modules }
   const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
   useEffect(() => {
-    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
+    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(about.kind), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
     now.current.modules.forEach((a, n) => list.push({ key: 'module-' + a.module + '.' + a.id, label: a.label, icon: <IconPlug />, onSelect: () => { const at = now.current.modules[n]; if (at) void now.current.run(at, { item: about.id }) } }))
     offerTitleActions('manage', list)
     return () => offerTitleActions('manage', [])

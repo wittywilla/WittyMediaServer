@@ -21,6 +21,7 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { AdminOnly } from './common'
 import { DraftOffer } from './DraftOffer'
+import { keptWords } from './keptWords.ts'
 import { guessKind, guessLanguage, keptName, readText, refusedFile, type Refusal } from './subtitleFiles.ts'
 import { useDraft } from './useDraft'
 import './edit.css'
@@ -56,14 +57,7 @@ const kindName = (kind: string) => {
   }
 }
 
-const savedWords = (answer: WittyInfo) => {
-  switch (answer.keptBecause) {
-    case 'readOnlyLibrary': return t('This library is read-only, so the server keeps this itself. It still shows in the player.')
-    case 'off': return t('Writing beside media is turned off in Settings, so the server keeps this itself. It still shows in the player.')
-    case 'folder': return t('The video’s folder can’t be written to, so the server keeps this itself. It still shows in the player.')
-    default: return answer.origin === 'file' ? t('Saved beside the video.') : t('Saved. The server keeps it.')
-  }
-}
+const savedWords = (answer: WittyInfo) => keptWords(answer.keptBecause, 'video') ?? (answer.origin === 'file' ? t('Saved beside the video.') : t('Saved. The server keeps it.'))
 
 function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
   const { http } = useSession()

@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* "Edit scenes and skips" (TimelineEditor.tsx, TimelineBar.tsx). Nothing here is wider than a 375 px phone. */
+.tl > div, .tl .te-stack { min-inline-size: 0; }
+.tl-stage { display: grid; justify-items: center; gap: var(--sp-2); }
+.tl-video { inline-size: 100%; max-block-size: 35vh; object-fit: contain; background: #000; border-radius: var(--r-md); }
+.tl .seg { flex-wrap: wrap; max-inline-size: 100%; }
+
+.tl-bar { display: grid; gap: var(--sp-2); }
+.tl-lane { display: grid; gap: 2px; min-inline-size: 0; }
+.tl-lane-name { font-size: var(--text-sm); color: var(--fg-2); }
+/* The margins leave room for a handle past either end of the track. */
+.tl-track { position: relative; block-size: 44px; margin-inline: 24px; background: var(--bg-3); border-radius: var(--r-sm); }
+.tl-block, .tl-ghost { position: absolute; inset-block: 0; box-sizing: border-box; overflow: hidden; white-space: nowrap; font-size: var(--text-sm); line-height: 44px; border-radius: var(--r-sm); }
+.tl-block { min-inline-size: 6px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 35%, var(--bg-3)); color: var(--fg); cursor: grab; touch-action: none; user-select: none; }
+.tl-block span, .tl-ghost { padding-inline: 4px; }
+.tl-scenes { border-inline-width: 3px 1px; }
+.tl-marks { border-style: dashed; }
+.tl-ghost { border: 1px dashed var(--border-strong); color: var(--fg-3); pointer-events: none; }
+.tl-part.on .tl-block { background: color-mix(in srgb, var(--accent) 65%, var(--bg-3)); z-index: 1; }
+.tl-part.wrong .tl-block { border-color: var(--danger); }
+.tl-grip { position: absolute; inset-block: 0; inline-size: 24px; cursor: ew-resize; touch-action: none; z-index: 2; }
+.tl-grip-start { transform: translateX(-100%); }
+.tl-grip::after { content: ''; position: absolute; inset-block: 8px; inline-size: 6px; border-radius: 3px; background: var(--fg-3); }
+.tl-grip-start::after { inset-inline-end: 1px; }
+.tl-grip-end::after { inset-inline-start: 1px; }
+.tl-part.on .tl-grip { z-index: 4; }
+.tl-part.on .tl-grip::after { background: var(--fg); }
+.tl-block:focus-visible, .tl-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 5; }
+.tl-head { position: absolute; inset-block: -3px; inline-size: 2px; margin-inline-start: -1px; background: var(--fg); pointer-events: none; z-index: 3; }
+
+.tl-scrub { margin-inline: 24px; }
+.tl-scrub input { inline-size: 100%; margin: 0; min-block-size: 32px; }
+.tl-ruler { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--fg-3); }
+.tl-now output { font-variant-numeric: tabular-nums; min-inline-size: 5rem; font-weight: 600; }
+
+.tl-parts > li { display: block; }
+.tl-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; inline-size: 100%; min-block-size: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.tl-row.on { border-color: var(--accent); }
+.tl-row.wrong { border-color: var(--danger); }
+.tl-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tl-form { display: grid; gap: var(--sp-3); padding: var(--sp-3) 0; }
+.tl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: var(--sp-3); align-items: start; }
+.tl-times { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); align-items: end; }
+.tl-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--sp-1); }
+.tl-checks label { display: flex; gap: var(--sp-2); align-items: center; min-block-size: 36px; }
+.tl-force summary { cursor: pointer; min-block-size: 32px; }
+.tl-saved { margin: 0; }
+.tl-saved:empty { display: none; }

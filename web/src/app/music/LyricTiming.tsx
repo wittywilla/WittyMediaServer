@@ -11,6 +11,7 @@ import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import '../edit/edit.css'
 import { DraftOffer } from '../edit/DraftOffer'
+import { keptWords } from '../edit/keptWords.ts'
 import { useDraft } from '../edit/useDraft'
 import { forgetLyrics, getLyrics, getWittyinfo, putWittyinfo, setLyricsOffset, startPlayback, stopPlayback, useWittyinfoAnyway as forceWittyinfo } from '../api/client.generated'
 import type { Http } from '../api/http'
@@ -132,10 +133,7 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
       await setLyricsOffset(http, songId, { shared: true })
       await setLyricsOffset(http, songId, {})
       base.current = picture(all)
-      const kept = put.keptBecause === 'readOnlyLibrary' ? t('This library is read-only, so the server keeps this itself. It still shows in the player.')
-        : put.keptBecause === 'off' ? t('Writing beside media is turned off in Settings, so the server keeps this itself. It still shows in the player.')
-          : put.keptBecause === 'folder' ? t('The song’s folder can’t be written to, so the server keeps this itself. It still shows in the player.')
-            : t('Saved. The server keeps it: it was not written beside the song.')
+      const kept = keptWords(put.keptBecause, 'song') ?? t('Saved. The server keeps it: it was not written beside the song.')
       setNotice(put.origin === 'file' && put.path ? t('Saved beside the song: {path}', { path: put.path }) : kept)
       saved?.()
     } catch (e) { setFailed(e) }

@@ -78,6 +78,10 @@ export function setPadTaker(fn: ((button: number) => boolean) | null) { taker = 
 // The buttons seen down, and whether they were taken: each press is offered once, and stays taken until let go.
 const offered = new Map<string, boolean>()
 
+/** Whether the focus is in a module's view that reads the controllers itself (a game): they are its own then, or each press
+ * would also steer the app around it (B would leave the game, the D-pad would move the focus off it). */
+export const padInView = (focused: { matches?(selector: string): boolean } | null) => !!focused?.matches?.('iframe[data-own-pad]')
+
 /** The pads with the buttons that were taken shown as not pressed. */
 export function offerPads(pads: readonly (Pad | null)[]): readonly (Pad | null)[] {
   if (!taker && !offered.size) return pads

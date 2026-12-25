@@ -7,8 +7,8 @@ paths:
       tags: [lyrics]
       summary: 'A song''s lyrics, with the caller''s timing.'
       description: >-
-        From the most trusted place first: a correction made on this server, the file beside the song, the song's own
-        tags, then online when the owner has turned that on. A music video tied to a song shares its lyrics. Online is
+        From the most trusted place first: a correction made on this server, the song's .wittyaudio, the .lrc or .txt
+        beside it, the song's own tags, then online when the owner has turned that on. A music video tied to a song shares its lyrics. Online is
         only asked with fetch, which an app sends when someone opens the lyrics. While timing is working, ask again in
         a few seconds.
       x-witty-auth: user
@@ -123,7 +123,7 @@ components:
         itemId: { type: string }
         songId: { type: string, description: 'For a music video: the song whose lyrics these are.' }
         startMs: { type: integer, format: int64, description: 'The timing before anyone moves it: for a video, where its song starts.' }
-        source: { type: string, description: 'override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.' }
+        source: { type: string, description: 'override, wittyaudio, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.' }
         creditName: { type: string, description: The online service to credit. }
         creditUrl: { type: string }
         synced: { type: boolean, description: Whether there are lines with times. }

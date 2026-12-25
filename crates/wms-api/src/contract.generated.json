@@ -10285,7 +10285,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "item (a film or an episode) or show."
+            "description": "item (a film, an episode or a song, whose file is a .wittyaudio), show or album."
           },
           {
             "name": "id",
@@ -13377,7 +13377,7 @@
           "lyrics"
         ],
         "summary": "A song's lyrics, with the caller's timing.",
-        "description": "From the most trusted place first: a correction made on this server, the file beside the song, the song's own tags, then online when the owner has turned that on. A music video tied to a song shares its lyrics. Online is only asked with fetch, which an app sends when someone opens the lyrics. While timing is working, ask again in a few seconds.",
+        "description": "From the most trusted place first: a correction made on this server, the song's .wittyaudio, the .lrc or .txt beside it, the song's own tags, then online when the owner has turned that on. A music video tied to a song shares its lyrics. Online is only asked with fetch, which an app sends when someone opens the lyrics. While timing is working, ask again in a few seconds.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -40276,7 +40276,7 @@
           },
           "source": {
             "type": "string",
-            "description": "override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none."
+            "description": "override, wittyaudio, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none."
           },
           "creditName": {
             "type": "string",

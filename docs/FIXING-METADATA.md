@@ -139,11 +139,24 @@ Editing is for a desktop: the web app in a browser on a computer, or the desktop
 
 ### Songs and albums
 
+#### Lyrics
+
+For administrators: a song's **⋯ → Lyrics**, on a list of songs or in the player, or **Fix lyrics → Time the lyrics** beside the words. It starts from whatever lyrics the song already has.
+
+1. **Words.** Paste or type them, one line of the song on each line. Lines you keep keep their times.
+2. **Tap along.** Press **Play**, then the big button (or Space or Enter) as each line begins. **Undo** takes back the last mark, and you can start again from any line.
+3. **Check.** The line being sung is highlighted. Move a line by 0.2 seconds, type its time (such as `1:02.5`), set it to now, play from it, change, add or remove lines, or move all of them together. **Word times** is optional: tap each word of a line.
+
+**Save** puts the words in the song's `.wittyaudio` ([the format](formats/wittyaudio-2.md)) and keeps everything else in that file. It is written beside the song; where it can't be (saving metadata is off, or the folder is read-only), the server keeps it. The editor says which. Saving also drops a correction made earlier under **Fix lyrics**, and any earlier sooner or later setting for the song. The song itself is never changed. Until every line has a time, the words show without following the song.
+
+A song's lyrics come from the first of these that has them: a correction made under **Fix lyrics**, the `.wittyaudio`, an `.lrc` or `.txt` beside the song, the song's own tags, then online if you have turned that on.
+
+#### Music details, pictures and languages
+
 > **Not in the web app at the moment.** See the note under Scenes and skips.
 
-A song's **⋯ → Lyrics and details** and an album's **⋯ → Album details and cover** edit its `.wittyaudio` ([the format](formats/wittyaudio-2.md)), for administrators:
+A song's **⋯** menu and an album's **⋯ → Album details and cover** edit the rest of its `.wittyaudio`, for administrators:
 
-- **Lyrics**: the words line by line. Play the song at the top and press **Line starts now** as each line begins, or type the times; **Paste words to time them** fills the lines from plain text.
 - **Music**: artists, album, track and disc, composers, label, ISRC, tempo and key, moods, and loudness: a gain, where to start and stop playing, and a fade at the end.
 - **Pictures**, **Languages** and **File** work as they do for a film. An album's file holds what every song on it shares; a song's own file wins over it. The song files themselves are never changed.
 

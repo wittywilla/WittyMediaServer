@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A song's lyrics, from the most trusted place to the least: a correction made on this server, the file beside the
-//! song, the song's own tags, then online, and online only when the owner has turned it on.
+//! A song's lyrics, from the most trusted place to the least: a correction made on this server, the song's
+//! `.wittyaudio`, the `.lrc` or `.txt` beside it, the song's own tags, then online, and online only when the owner has
+//! turned it on.
 //!
 //! The caller says who is asking and has already checked that they may hear the song.
 
@@ -43,6 +44,17 @@ pub struct Song {
     pub online_allowed: bool,
     /// The voice separated from the music, when there is one: far clearer to listen to than the mix.
     pub voice: Option<PathBuf>,
+    /// What the song's `.wittyaudio` holds, when it has words.
+    pub companion: Option<Companion>,
+}
+
+/// The words of a song's `.wittyaudio`. The caller reads the file; this crate only ranks it.
+#[derive(Debug, Clone, Default)]
+pub struct Companion {
+    /// The words, and the lines when timed.
+    pub doc: Doc,
+    /// It says there are no words to sing.
+    pub instrumental: bool,
 }
 
 /// Who asks, and about what. A music video shares its song's lyrics, but not its offsets.
@@ -61,7 +73,9 @@ pub struct Asked {
 pub enum Source {
     /// A correction made on this server, typed or chosen from a provider.
     Override(Option<Provider>),
-    /// The file beside the song.
+    /// The song's `.wittyaudio`.
+    Companion,
+    /// The `.lrc` or `.txt` beside the song.
     Sidecar,
     /// The song's own tags.
     Embedded,
@@ -74,6 +88,7 @@ impl Source {
     pub fn id(self) -> &'static str {
         match self {
             Source::Override(_) => "override",
+            Source::Companion => "wittyaudio",
             Source::Sidecar => "sidecar",
             Source::Embedded => "embedded",
             Source::Online(p) => p.id(),
@@ -202,6 +217,10 @@ impl Lyrics {
             out.source = Some(Source::Override(provider));
             out.instrumental = kept.instrumental;
             out.doc = lrc::parse(&kept.text);
+        } else if let Some(own) = &song.companion {
+            out.source = Some(Source::Companion);
+            out.instrumental = own.instrumental;
+            out.doc = own.doc.clone();
         } else if let Some((doc, source)) = self.local(song).await {
             out.source = Some(source);
             out.doc = doc;
@@ -210,7 +229,8 @@ impl Lyrics {
         }
         let (own, shared) = store::offsets(&self.db, asked.account, asked.item).await?;
         // Only a song's own lines are listened for: a video's start is its link's.
-        if asked.item == song.id && out.doc.synced() {
+        // Times in a `.wittyaudio` were set against this very song, so nothing moves them by ear.
+        if asked.item == song.id && out.doc.synced() && out.source != Some(Source::Companion) {
             out.timing = self.timing(song, &out.doc.lines).await?;
         }
         let heard = match out.timing {

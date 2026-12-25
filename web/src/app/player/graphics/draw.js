@@ -122,6 +122,7 @@ export function drawGraphic(stage, graphic, { sec = 10, reduced = false, caption
       img.onerror = () => { el.style.display = 'none' }
       Object.assign(img.style, { width: '100%', height: '100%', objectFit: l.fit || 'contain', borderRadius: 'inherit', display: 'block' })
       el.append(img)
+      if (l.dark) img.style.filter = 'brightness(0)'
     } else if (l.type === 'progress') {
       el.style.background = l.fill || 'rgba(255,255,255,.35)'
       el.style.overflow = 'hidden'
@@ -169,7 +170,8 @@ export function drawGraphic(stage, graphic, { sec = 10, reduced = false, caption
   return {
     root,
     seek: (at) => all().forEach((a) => { a.pause(); a.currentTime = at * 1000 }),
-    play: (from = 0) => all().forEach((a) => { a.currentTime = from * 1000; a.play() }),
+    // What is already over stays over: play() on a finished movement would run it again.
+    play: (from = 0) => all().forEach((a) => { a.currentTime = from * 1000; if (from * 1000 < a.effect.getComputedTiming().endTime) a.play() }),
     pause: () => all().forEach((a) => a.pause()),
     tick,
     remove: () => { watch?.disconnect(); all().forEach((a) => a.cancel()); root.remove() },

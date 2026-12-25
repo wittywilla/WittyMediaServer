@@ -178,7 +178,7 @@ async fn a_setting_is_found_by_an_everyday_word_and_only_by_whom_it_is_for() {
     let found = searched(&server, &token, "admin/settings", "parental controls").await;
     assert!(found.contains("Parents' PIN") && found.contains("/page/profiles%2Fall"), "{found}");
     let none = searched(&server, &token, "admin/settings", "zebra").await;
-    assert!(none.contains("No setting is called that"), "{none}");
+    assert!(none.contains("Nothing here matches that."), "{none}");
 
     server
         .owner()
@@ -195,7 +195,7 @@ async fn a_setting_is_found_by_an_everyday_word_and_only_by_whom_it_is_for() {
     let found = searched(&server, &adult, "you/account", "dark mode").await;
     assert!(found.contains("/page/you%2Flooks") && !found.contains("admin%2F"), "{found}");
     let none = searched(&server, &adult, "you/account", "backup").await;
-    assert!(none.contains("No setting is called that") && !none.contains("admin%2F"), "{none}");
+    assert!(none.contains("Nothing here matches that.") && !none.contains("admin%2F"), "{none}");
 }
 
 /// The administrator's pages are added to the library's, not put in their place.

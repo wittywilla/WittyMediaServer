@@ -116,12 +116,8 @@ const SMALL: &[&str] = &[
 
 /// The box to search in, and where what it finds goes. `kind` is the source that finds it.
 pub(crate) fn searching(ask: &Ask, kind: &str) -> Vec<Section> {
-    let asked = is_searching(ask);
-    let mut found =
-        list(FOUND, "", kind, json!({"filterable": true}), if asked { "No setting is called that" } else { "" });
-    if asked {
-        found.props.insert("emptyHint".into(), "Try another word for it, or fewer words.".into());
-    }
+    let nothing = if is_searching(ask) { "Nothing here matches that." } else { "" };
+    let found = list(FOUND, "", kind, json!({"filterable": true}), nothing);
     vec![section("find", "SearchBox", json!({"placeholder": "Search settings", "target": FOUND})), found]
 }
 

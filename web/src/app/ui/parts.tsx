@@ -57,13 +57,14 @@ export function Spinner() {
 
 
 /** A page that couldn't be read. It is announced, and the person may try again. */
-export function LoadFailed({ what, why, retry }: { what: string; why: string; retry?: () => void }) {
+export function LoadFailed({ what, why, retry, children }: { what: string; why: string; retry?: () => void; children?: ReactNode }) {
   return (
     <div className="empty" role="alert">
       <span className="empty-ic" aria-hidden="true"><IconInfo /></span>
       <h2 className="empty-title">{t('{what} couldn’t be loaded', { what })}</h2>
       <p>{why}</p>
       {retry && <button type="button" className="btn" onClick={retry}>{t('Try again')}</button>}
+      {children}
     </div>
   )
 }

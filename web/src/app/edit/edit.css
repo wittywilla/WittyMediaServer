@@ -75,3 +75,11 @@
 .me-picture .btn { border: 1px solid var(--border-strong); }
 .me-art.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .me-art span { text-align: center; padding: var(--sp-2); }
+/* A logo's two versions, each on the kind of background it is for, whatever the theme. */
+.te-drawn { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--sp-3); list-style: none; margin: 0; padding: 0; }
+.te-drawn li { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; }
+.te-plate { display: grid; place-items: center; inline-size: 100%; min-block-size: 6rem; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); }
+.te-plate.white { background: black; }
+.te-plate.dark { background: white; }
+.te-plate img { max-block-size: 5rem; max-inline-size: 100%; }
+.te-drawn label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

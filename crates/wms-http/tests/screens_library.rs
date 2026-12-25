@@ -353,7 +353,7 @@ async fn every_source_type_gives_the_titles_it_names() {
             vec!["Kite Flyers", "Moon Pie"],
         ),
         (json!({"type": "featured"}), vec!["Paper Lantern"]),
-        (json!({"type": "libraries"}), vec!["Books", "Films", "Music", "Series"]),
+        (json!({"type": "libraries"}), vec!["Films", "Music", "Series", "Books"]),
         (json!({"type": "libraries", "kind": "music"}), vec!["Music"]),
         (json!({"type": "genres", "library": "1"}), vec!["Drama", "Comedy", "Family"]),
         (json!({"type": "books", "library": "4", "sort": "title"}), vec!["Kite Squad", "River Notes"]),
@@ -1042,7 +1042,7 @@ async fn library_pages_are_made_for_their_kind() {
 async fn the_libraries_page_is_a_tile_for_each() {
     let w = world().await;
     let page = page_on(&w, "web", "libraries", json!({})).await;
-    assert_eq!(outline(&page), ["all Grid \"\" tile: Books, Films, Music, Series"]);
+    assert_eq!(outline(&page), ["all Grid \"\" tile: Films, Music, Series, Books"]);
     let server = Server::start_scanning().await;
     let library = Library::start(server.db.clone(), server.core.clone()).await.unwrap();
     let sources = LibrarySources::new(library.clone(), server.core.clone());

@@ -760,7 +760,7 @@ impl Screens {
             ..ws::Section::default()
         };
         // The big title stays at the very top.
-        let below = |sections: &[ws::Section]| usize::from(sections.first().is_some_and(|s| s.component == "Hero"));
+        let below = |sections: &[ws::Section]| sections.iter().position(|s| s.component == "Hero").map_or(0, |n| n + 1);
         for variant in &mut page.variants {
             variant.sections.insert(below(&variant.sections), notice.clone());
         }
@@ -794,8 +794,9 @@ pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, all: &InUse, ask
     nav
 }
 
-/// Whether a kind of library is one most people open every day: films, shows and music. A bar has room for a few.
-pub(crate) fn opened_daily(kind: &str) -> bool {
+/// Whether a kind of library is one most people open every day: films, shows and music. A bar has room for a few, and
+/// the menu's and Home's rows begin with them.
+pub fn opened_daily(kind: &str) -> bool {
     matches!(kind, "movies" | "shows" | "music")
 }
 

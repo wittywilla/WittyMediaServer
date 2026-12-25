@@ -48,7 +48,8 @@ pub use builtin::wish_address;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
-    Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
+    Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, opened_daily,
+    views_for_grown_ups,
 };
 pub use policy::{LookPolicy, LookRules};
 pub use resolver::OutsideStreams;
@@ -874,7 +875,8 @@ impl Screens {
         setup: Setup,
         work: impl FnOnce(&ws::RenderContext<'_>, &Words) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
-        let libraries = self.0.core.libraries(&ask.viewer).await?;
+        let mut libraries = self.0.core.libraries(&ask.viewer).await?;
+        libraries.sort_by_key(|l| !opened_daily(l.kind.word()));
         let settings = self.0.core.settings().await?;
         let inner = self.0.clone();
         let handle = tokio::runtime::Handle::current();

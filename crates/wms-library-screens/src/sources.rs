@@ -1010,7 +1010,7 @@ impl LibrarySources {
                 id: format!("daily-{}", mix.number),
                 kind: "mix".into(),
                 title: format!("Daily mix {}", mix.number),
-                subtitle: other_names(&mix.artists, &mix.title),
+                subtitle: mix.artists.join(", "),
                 ..ws::Item::default()
             };
             if let Some(picture) = mix.covers.first() {
@@ -1036,8 +1036,8 @@ impl LibrarySources {
             let mut item = ws::Item {
                 id: id.clone(),
                 kind: "mix".into(),
-                title: mix.title,
                 subtitle: other_names(&mix.artists, &mix.title),
+                title: mix.title,
                 ..ws::Item::default()
             };
             if let Some(picture) = mix.picture {

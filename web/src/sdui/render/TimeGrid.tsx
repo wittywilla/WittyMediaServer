@@ -27,6 +27,7 @@ import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
 import '../guide.css'
 import '../guide-looks.css'
+import { keepTvLook } from '../../app/tvLook'
 
 type Draw = (image: PictureRef | undefined, title?: string, contain?: boolean) => ReactNode
 
@@ -83,6 +84,8 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const w = windowOf(p)
   const now = useNow(p)
   const { drawn: look, ground } = useLook(p.look)
+  // The pages of Live TV beside the guide wear its theme too.
+  useEffect(() => { if (!page.inert) keepTvLook(p.look?.name ?? '') }, [p.look?.name, page.inert])
   const compact = page.layout.breakpoint === 'compact'
   const second = secondLine(look?.shape, p.look)
   const vars = useMemo(() => (look ? lookVars(look, p.look, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, p.look, page.tv, compact])

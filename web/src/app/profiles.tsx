@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import { IconLock } from '../icons'
 import { useTvMode } from '../tvmode/mode'
 import { Avatar } from '../ui/Avatar'
-import { Segmented } from '../ui/Choice'
+import ViewGear from '../ui/ViewGear'
 import { AVATAR_COLOUR_NAMES, AVATAR_NAMES, avatarColourOf, avatarLabel, AvatarShape, parseAvatar } from '../ui/avatars'
 import type { Picture, PictureColour, PictureShape, Profile, Role } from './api/client.generated'
 import './who.css'
@@ -42,8 +42,8 @@ export function useProfileView(): [ProfileView, (v: ProfileView) => void] {
   }]
 }
 
-export function ProfileViewSwitch({ value, onChange }: { value: ProfileView; onChange: (v: ProfileView) => void }) {
-  return <Segmented className="who-views" label={t('How accounts are shown')} value={value} onChange={onChange}
+export function ProfileViewGear({ value, onChange }: { value: ProfileView; onChange: (v: ProfileView) => void }) {
+  return <ViewGear heading={t('Layout')} value={value} onChange={onChange}
     options={[{ value: 'grid', label: t('Grid') }, { value: 'large', label: t('Large') }, { value: 'list', label: t('List') }]} />
 }
 

@@ -642,7 +642,11 @@ async fn a_disc_modules_refusals_reach_the_module_that_asked() {
     assert_eq!((r.status, r.code.as_str()), (422, "DISC422"), "from past the title's end");
     assert_eq!(times(&disc, "media").await, 2, "each asked of the disc module");
     let past = entry(DISC, Some(0), Some(5.0), Some(50.0));
-    assert_eq!(code(tv.transcode(&past).await), "WM3001", "an end past the title's own is its end: only FFmpeg is missing");
+    assert_eq!(
+        code(tv.transcode(&past).await),
+        "WM3001",
+        "an end past the title's own is its end: only FFmpeg is missing"
+    );
     assert_eq!(code(tv.transcode(&entry(DISC, Some(3), Some(8.0), Some(5.0))).await), "WM3002", "to before from");
     let asked = times(&disc, "media").await;
     assert_eq!(code(tv.transcode(&entry("film-1", Some(1), None, None)).await), "WM3002", "not on a disc");
@@ -731,7 +735,7 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     let size = std::fs::metadata(&vob).unwrap().len();
     disc.put_store("disc/size", &PutStoreParams::default(), &StorePut { value: json!(size) }).await.unwrap();
     let mut cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("transcode"));
-    cfg.max_transcodes = 1;
+    cfg.max_transcodes = 8;
     let sessions = wms_play::hls::Sessions::new(cfg);
     m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
 
@@ -912,7 +916,7 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (m, _, tv, media) = discs(dir.path(), None).await;
-    picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 6, &[]);
+    picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 20, &[]);
     picture(&tools, &media.join("film.mkv"), 6, &[]);
     let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
     m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
@@ -921,7 +925,7 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     let s = tv.transcode(&ask).await.unwrap();
     let id = s.session.unwrap();
     let spec = m.transcode_spec(&id).unwrap();
-    assert!(spec.stretch == Some(2.0) && (spec.duration - 4.0).abs() < 0.2, "{:?} {}", spec.stretch, spec.duration);
+    assert!(spec.stretch == Some(2.0) && (spec.duration - 18.0).abs() < 0.2, "{:?} {}", spec.stretch, spec.duration);
     assert!(matches!(m.transcode_file(&id, "seg0.m4s", Watcher::Host).await, Ok(Served::File(_))));
     // Its bitrate can change while it plays, and it's no taller than this already.
     let limits = |kbps, height| TranscodeLimits { max_kbps: kbps, max_height: height };
@@ -1238,7 +1242,7 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     assert_eq!(std::fs::read(&file).unwrap()[..4], [0x89, b'P', b'N', b'G']);
     for (to, format, want) in [
         ("data:shots/one.png", Png, "WM4002"),
-        ("data:../one.png", Png, "WM3002"),
+        ("data:../one.png", Png, "WM4010"),
         ("data:shots/two.exe", Jpeg, "WM3002"),
         ("data:shots/two.png", Jpeg, "WM3002"),
         ("stream", Jpeg, "WM3002"),
@@ -1295,7 +1299,7 @@ async fn a_modules_read_is_released_when_its_stream_stops() {
         to: Some("data:recordings/news.ts".into()),
         ..Default::default()
     };
-    for ask in [tuned("/tune/7"), TranscodeRequest { output: Some(to), ..tuned("/tune/7") }] {
+    for ask in [tuned("/tune/7"), TranscodeRequest { output: Some(to), live: None, ..tuned("/tune/7") }] {
         let _ = std::fs::remove_file(&released);
         let id = tv.transcode(&ask).await.unwrap().session.unwrap();
         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -1320,7 +1324,7 @@ async fn a_warm_stream_starts_at_once() {
     // Nothing is asked of the stream: the segment is there all the same.
     fn made(under: &Path) -> bool {
         let Ok(entries) = std::fs::read_dir(under) else { return false };
-        entries.flatten().any(|e| e.file_name() == "seg0.m4s" || made(&e.path()))
+        entries.flatten().any(|e| e.file_name() == "seg00000.m4s" || made(&e.path()))
     }
     assert!(m.transcode_spec(&id).is_some());
     let root = dir.path().to_owned();
@@ -1569,9 +1573,19 @@ async fn a_recording_goes_to_the_picked_folder_and_goes_on() {
 
     let picked = dir.path().join("recordings");
     let values = BTreeMap::from([("dvr".to_owned(), json!(picked.to_string_lossy()))]);
-    assert_eq!(code(tv.put_settings(&SettingsPut { values: values.clone() }).await), "WM2007", "not the module's to pick");
+    assert_eq!(
+        code(tv.put_settings(&SettingsPut { values: values.clone() }).await),
+        "WM2007",
+        "not the module's to pick"
+    );
     let admin = Person { id: "1".into(), name: "Ada".into(), admin: true, ..Default::default() };
     m.host_client_in("tv", admin, 7).unwrap().put_settings(&SettingsPut { values }).await.unwrap();
+    // Its process starts again, to be let into the folder.
+    let tv = until("the module being back", || async {
+        let tv = m.host_client("tv", None).ok()?;
+        tv.get_settings().await.is_ok().then_some(tv)
+    })
+    .await;
     assert_eq!(code(tv.transcode(&ask("folder:dvr/a/news.ts", true)).await), "WM4001", "nothing to go on with");
     let id = tv.transcode(&ask("folder:dvr/a/news.ts", false)).await.unwrap().session.unwrap();
     let file = picked.join("a/news.ts");

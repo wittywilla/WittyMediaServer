@@ -857,7 +857,8 @@ pub fn logging() -> &'static Logging {
         let dir = tempfile::tempdir().unwrap();
         let (log, layer) = wms_log::build(dir.path(), "info", false).unwrap();
         let logger = log.logger();
-        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer)).unwrap();
+        // A test program that listens to the log itself has set its own already; it reads nothing from this one.
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer));
         Logging { logger, dir: dir.path().to_path_buf(), _log: log, _dir: dir }
     })
 }

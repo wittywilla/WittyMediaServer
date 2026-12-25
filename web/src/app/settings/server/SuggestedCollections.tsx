@@ -50,7 +50,7 @@ export function SuggestedCollections() {
                     <b><bdi>{p.name}</bdi></b>
                     <span className="srv-muted">{[from(p.kind), tn('{count} movie', '{count} movies', p.count)].join(' · ')}</span>
                     <ul className="srv-posters" aria-hidden="true">
-                      {p.movies.filter((m) => m.posterId).map((m) => <li key={m.id}><img src={BASE + getPicturePath(m.posterId!, { w: 128 })} alt="" loading="lazy" /></li>)}
+                      {p.movies.filter((m) => m.posterId).map((m) => <li key={m.id}><img src={BASE + getPicturePath(m.posterId!, { w: 128 })} alt="" loading="lazy" onError={(e) => { e.currentTarget.closest('li')!.hidden = true }} /></li>)}
                     </ul>
                     <span className="srv-muted">{p.movies.map((m) => m.title + (m.year ? ` (${m.year})` : '')).join(', ') + (p.count > p.movies.length ? ', …' : '')}</span>
                   </div>

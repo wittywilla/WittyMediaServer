@@ -90,6 +90,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const choosing = !page.inert && query.has('look')
   const [trying, setTrying] = useState<string | null>(null)
   const worn = useMemo(() => (trying ? ({ ...p.look, name: trying, shape: undefined, colors: undefined, typeface: undefined } as GuideLook) : p.look), [p.look, trying])
+  useEffect(() => setTrying(null), [p.look?.name])
   const { drawn: look, ground } = useLook(worn)
   // The pages of Live TV beside the guide wear its theme too.
   useEffect(() => { if (!page.inert) keepTvLook(worn?.name ?? '') }, [worn?.name, page.inert])
@@ -235,7 +236,11 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
         const extra = el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top - all.offsetHeight - 16
         const grow = Math.min(2, Math.max(1, 1 + extra / all.offsetHeight))
         if (grow > 1.02) el.style.setProperty('--guide-grow', String(Math.floor(grow * 100) / 100))
-        el.toggleAttribute('data-tall-rows', grow >= 1.4)
+        // The description has as many lines (two at most) as the grown row has room for, whole.
+        const row = all.querySelector<HTMLElement>('.sdui-guide-row'), line = all.querySelector<HTMLElement>('.sdui-guide-words > b')
+        const size = line ? parseFloat(getComputedStyle(line).fontSize) : 0
+        const lines = row && size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
+        if (grow >= 1.3 && lines > 0) el.setAttribute('data-tall-rows', String(lines))
       }
       // The sheet's own height follows the preview's, so what is left is reckoned from the rows.
       const spare = top && sheet && all && !el.hasAttribute('aria-busy')
@@ -505,7 +510,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
     // Holding Select offers what else can be done; without that, a press acts at once.
     if (!more) act()
   }
-  const about = (p as { description?: string }).description
+  const about = cellAbout((p as { description?: string }).description, view.text.title, view.text.subtitle, view.text.details)
   return <>
     <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
       data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
@@ -535,6 +540,13 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
       entries={more.map((m) => ({ key: m.id, label: tx(m.label), action: m.action }))} act={(a) => page.act(a, view)} />}
   </>
 })
+
+// What a tall cell says under its title and second line: the description alone. A description may begin by saying the
+// year and kind again ("1979 · Comedy. …"), which are said above; one that is nothing else is left out.
+function cellAbout(description?: string, ...said: (string | undefined)[]): string {
+  const rest = (description ?? '').replace(/^\s*(?:(?:19|20)\d\d(?:\s*[,·]\s*[^.]*)?\.\s*)+/, '').trim()
+  return said.some((s) => s && (s === rest || s === `${rest}.`)) ? '' : rest
+}
 
 type SlotWords = { title?: string; time?: string; subtitle?: string; description?: string; rating?: string; kind?: string; progress?: number }
 
@@ -645,10 +657,10 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const channel = <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span dir="auto">{row.title}</span>{p.time && <span className="sdui-guide-at" dir="auto">{p.time}</span>}</p>
   // Year and kind, how long, age rating and what is next share a line, so the words take little of the guide's room.
   // The description may start by saying the year and kind again: said once, on that line.
-  const said = /^(\d{4}(?: · .*?)?)\.(?:\s+|$)/.exec(p.description || '')
+  const said = /^(\d{4}(?:(?: ·|,) .*?)?)\.(?:\s+|$)/.exec(p.description || '')
   const slot_ = cur?.node.props
   const more = useMore(compact || page.inert ? undefined : p.live ?? (shown.node.props?.preview as ChannelPreview | undefined)?.live, slot_?.kind === 'gap' ? undefined : slot_?.start)
-  const about = (said ? p.description!.slice(said[0].length) : p.description) || more?.programme?.description || more?.programme?.desc
+  const about = cellAbout(p.description) || cellAbout(more?.programme?.description) || cellAbout(more?.programme?.desc)
   const cast = more?.credits?.cast?.slice(0, 5).map((c) => c.name).join(', ')
   const again = (more?.schedule ?? []).filter((x) => !x.this && x.start > (slot_?.start ?? 0)).slice(0, 3)
     // The day is named only where it isn't today.

@@ -61,15 +61,35 @@ fn button(id: &str, label: &str, to: &str, variant: &str) -> ws::Section {
     section(id, "Button", json!({"label": label, "to": to, "variant": variant}))
 }
 
+/// A month with its year, in one line.
+const MONTH_OF: [&str; 12] = [
+    "January {year}",
+    "February {year}",
+    "March {year}",
+    "April {year}",
+    "May {year}",
+    "June {year}",
+    "July {year}",
+    "August {year}",
+    "September {year}",
+    "October {year}",
+    "November {year}",
+    "December {year}",
+];
+
+fn month_of(year: i64, month: u32) -> String {
+    MONTH_OF[(month.clamp(1, 12) - 1) as usize].replace("{year}", &year.to_string())
+}
+
 /// The heading of a part, and the look of its cards.
 fn look(part: TimelinePart) -> (&'static str, &'static str) {
     match part {
         TimelinePart::Watched => ("Watched", "poster"),
         TimelinePart::Listened => ("Listened to", "square"),
-        TimelinePart::Titles => ("Movies and shows", "poster"),
-        TimelinePart::Music => ("Music and audio", "square"),
-        TimelinePart::Books => ("Books", "poster"),
-        TimelinePart::Photos => ("Photos", "photo"),
+        TimelinePart::Titles => ("New movies and shows", "poster"),
+        TimelinePart::Music => ("New music and audio", "square"),
+        TimelinePart::Books => ("New books", "poster"),
+        TimelinePart::Photos => ("New photos", "photo"),
     }
 }
 
@@ -78,8 +98,8 @@ fn columns(month: (i64, u32), parts: &[TimelinePart], own: bool, whole: bool) ->
     let (year, m) = month;
     let column = |mine: bool| {
         let side = if mine { "mine" } else { "new" };
-        let title = if mine { "Watched and listened to" } else { "Added" };
-        let mut inside = vec![words(&format!("{side}-{m}-title"), title, "title")];
+        // Each part's own heading says which column this is.
+        let mut inside = Vec::new();
         for part in parts.iter().copied().filter(|p| p.own() == mine) {
             let (title, card) = look(part);
             let props = json!({"title": title, "headingStyle": "plain", "cardStyle": card, "empty": "hide"});
@@ -91,7 +111,7 @@ fn columns(month: (i64, u32), parts: &[TimelinePart], own: bool, whole: bool) ->
             let id = format!("{}-{year}-{m}", part.word());
             inside.push(asks(section(&id, component, props), "server.timeline", source));
         }
-        if inside.len() == 1 {
+        if inside.is_empty() {
             let nothing = if mine { NOTHING_OWN } else { NOTHING_ADDED };
             inside.push(words(&format!("{side}-{m}-none"), nothing, "body"));
         }
@@ -131,7 +151,6 @@ impl TimelinePages {
         let mut s = Vec::new();
         let title = match (year, month) {
             (Some(year), Some(month)) => {
-                s.push(words("year", &year.to_string(), "body"));
                 let parts = months.iter().find(|(m, _)| *m == month).map(|(_, p)| p.as_slice()).unwrap_or_default();
                 s.push(columns((year, month), parts, own, true));
                 // The months before and after that have something, and the way back to the year.
@@ -143,12 +162,9 @@ impl TimelinePages {
                 ways.push(button("whole-year", "The whole year", &year_address(year), "secondary"));
                 ways.extend(later.map(|m| button("later", name(m), &to(m), "secondary")));
                 s.push(side_by_side("ways", ways));
-                name(month)
+                month_of(year, month)
             }
             _ => {
-                if let Some(year) = year {
-                    s.push(words("year", &year.to_string(), "title"));
-                }
                 if years.len() > 1 {
                     let buttons = years
                         .iter()
@@ -162,7 +178,7 @@ impl TimelinePages {
                 match year {
                     Some(year) if !months.is_empty() => {
                         for (month, parts) in &months {
-                            s.push(words(&format!("name-{month}"), name(*month), "heading"));
+                            s.push(words(&format!("name-{month}"), &month_of(year, *month), "title"));
                             s.push(columns((year, *month), parts, own, false));
                             let to = month_address(year, *month as usize);
                             let more = button(&format!("all-{month}"), "See the whole month", &to, "secondary");
@@ -171,14 +187,14 @@ impl TimelinePages {
                     }
                     _ => s.push(words("none", NOTHING_YET, "body")),
                 }
-                "Timeline"
+                "Timeline".to_owned()
             }
         };
         let mut actions = Vec::new();
         if own {
             actions.push(button("review", "Your year", "/review", "secondary"));
         }
-        Some(ws::Page { actions, ..page(id, title, "calendar", s) })
+        Some(ws::Page { actions, ..page(id, &title, "calendar", s) })
     }
 }
 

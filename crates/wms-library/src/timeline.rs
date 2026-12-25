@@ -109,8 +109,13 @@ fn first_day(year: i64, month: u32) -> i64 {
 /// What of the account's own record in a stretch of days it may see: the condition and its values, over [`LOGGED`].
 fn logged(viewer: &Viewer, from: i64, to: i64) -> (String, Vec<Value>) {
     let (limits_sql, limit_args) = items::limits(viewer);
+    // A title only touched in a month was not watched or listened to: under a minute of it, or under half of one
+    // that is shorter than two.
     let sql = format!(
-        "pl.account_id = ? AND pl.day >= ? AND pl.day < ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})"
+        "pl.account_id = ? AND pl.day >= ? AND pl.day < ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+           AND (SELECT sum(t.seconds) FROM play_log t
+                 WHERE t.account_id = pl.account_id AND t.item_id = pl.item_id AND t.day / 100 = pl.day / 100)
+               >= min(60.0, coalesce(i.runtime_ms / 2000.0, 60.0))"
     );
     let mut args = vec![Value::Integer(viewer.account.id), Value::Integer(from), Value::Integer(to)];
     args.extend(limit_args);

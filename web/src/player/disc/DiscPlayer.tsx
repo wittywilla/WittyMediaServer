@@ -98,6 +98,8 @@ const failurePage = (f: { kind: Failure; said: string }): { title: string; next:
     default: return { title: f.said || t('The disc could not be played.'), next: '', again: t('Try again') }
   }
 }
+/** How a disc module says that what it played is over, when nothing of the disc's own comes after. */
+const NOTHING_FOLLOWS = 'the playlist ended and nothing follows it'
 const lessMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The most menus Back goes up one after another before it leaves. */
@@ -160,6 +162,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const forcedDone = useRef(0)
   const holdPlay = useRef(!!props.insert && prefs.insertAnimation && !mini && !lessMotion())
   const endedFor = useRef(0) // serial whose clip end was already reported
+  const played = useRef(false) // the stream there is has shown picture
   const memoryApplied = useRef(false)
   // The module keeps the sound, subtitles and angle itself: then this browser neither keeps nor restores them.
   const remembers = useRef(false)
@@ -259,7 +262,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // stream for a clip means the clip already playing; without a clip, none.
   const show = (a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]; music?: Stream }) => {
     if (!alive.current) return
-    const p = a.presentation
+    let p = a.presentation
+    if (p.kind === 'stop' && p.reason === NOTHING_FOLLOWS) {
+      // Over before it was ever seen: the place asked for couldn't be opened, and can be tried again.
+      if (!played.current) { setFail({ kind: 'other', said: t('This scene couldn’t be opened.') }); video.current?.pause(); return }
+      p = { ...p, reason: undefined }
+    }
     // The music plays on while its address is the same, and stops when an answer leaves it out.
     const plan = planMusic(musicRef.current, a.music ? { url: streamUrl(a.music.url), token: a.music.token } : null)
     if (plan.changed) { musicRef.current = plan.next; setMusic(plan.next) }
@@ -284,6 +292,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     }
     setPopupOpen(false)
     if (!sameStream) freeze()
+    if (!sameStream && a.stream) played.current = false
     clearTimeout(stillTimer.current)
     clearTimeout(navTimer.current)
     serialRef.current = p.serial
@@ -431,7 +440,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }, [])
 
   // Media source.
-  useSource(video, source?.url ?? null, source?.token ?? null, {
+  const missing = useSource(video, source?.url ?? null, source?.token ?? null, {
     startAt: () => (presRef.current?.kind === 'title' ? pendingSeek.current : null),
     onReady: () => {
       const v = video.current
@@ -488,12 +497,20 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const clipEnded = useCallback(() => {
     const p = presRef.current
     if (!p || p.media?.type !== 'clip' || p.media.loop || endedFor.current === p.serial) return
+    if (missing.current) return // a piece is being asked for again
     const after = p.media.stillSec ?? 0
     if (after < 0) return // hold the last frame until the viewer acts
     endedFor.current = p.serial
     const serial = p.serial
     stillTimer.current = setTimeout(() => { if (serialRef.current === serial) act({ type: 'ended' }) }, after * 1000)
-  }, [act])
+  }, [act, missing])
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    const seen = () => { played.current = true }
+    v.addEventListener('playing', seen)
+    return () => v.removeEventListener('playing', seen)
+  }, [])
 
   useEffect(() => {
     const v = video.current

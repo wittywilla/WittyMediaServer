@@ -189,10 +189,10 @@ async fn written_out(inside: Vec<lib::InfoSubtitle>) -> (Vec<Beside>, Option<tem
                 path,
                 language: s.language.clone(),
                 // Called what someone named it; else by its language, like a file beside the video.
-                title: s
-                    .label
-                    .clone()
-                    .or_else(|| s.language.as_deref().unwrap_or("").is_empty().then(|| s.name.clone())),
+                // An empty title means none; left out, this temporary file's own name would stand in.
+                title: Some(s.label.clone().unwrap_or_else(|| {
+                    if s.language.as_deref().unwrap_or("").is_empty() { s.name.clone() } else { String::new() }
+                })),
                 forced: s.kind == "forced",
                 default: false,
                 sdh: s.kind == "sdh",
@@ -1510,6 +1510,7 @@ impl App {
         for (k, b) in sides.iter().enumerate() {
             let n = embedded.len() + k;
             let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));
+            let title = title.filter(|t| !t.is_empty());
             subtitle_tracks.push(Track {
                 sdh: b.sdh || title.as_deref().is_some_and(says_sdh),
                 commentary: b.commentary || title.as_deref().is_some_and(says_commentary),

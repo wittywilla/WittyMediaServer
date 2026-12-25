@@ -10,7 +10,7 @@
 .tl-lane { display: grid; gap: 2px; min-inline-size: 0; }
 .tl-lane-name { font-size: var(--text-sm); color: var(--fg-2); }
 /* The margins leave room for a handle past either end of the track. */
-.tl-track { position: relative; block-size: 44px; margin-inline: 24px; background: var(--bg-3); border-radius: var(--r-sm); }
+.tl-track { position: relative; block-size: 44px; margin-inline: 24px; background: var(--bg-3); border-radius: var(--r-sm); box-shadow: 0 0 0 1px var(--border-strong); }
 .tl-block, .tl-ghost { position: absolute; inset-block: 0; box-sizing: border-box; overflow: hidden; white-space: nowrap; font-size: var(--text-sm); line-height: 44px; border-radius: var(--r-sm); }
 .tl-block { min-inline-size: 6px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 35%, var(--bg-3)); color: var(--fg); cursor: grab; touch-action: none; user-select: none; }
 .tl-block span, .tl-ghost { padding-inline: 4px; }

@@ -3004,6 +3004,9 @@ async fn a_subtitle_added_to_the_wittyinfo_is_a_track_and_can_be_changed_and_rem
     let tracks = played["subtitleTracks"].as_array().unwrap();
     assert_eq!(tracks.len(), 1, "{played}");
     assert_eq!((tracks[0]["language"].as_str(), tracks[0]["forced"].as_bool()), (Some("de"), Some(true)));
+    // Unnamed, so the player names it by its language: never by a temporary file's name.
+    assert!(tracks[0]["title"].as_str().is_none_or(|t| !t.ends_with(".srt") || t == "words.de.srt"), "{played}");
+    assert!(tracks[0]["title"].as_str().is_none_or(|t| !t.starts_with("0.")), "{played}");
     let (status, _, vtt) = server.send("GET", tracks[0]["url"].as_str().unwrap(), &[]).await;
     assert!(status == 200 && vtt.starts_with("WEBVTT") && vtt.contains("Ein paar Worte"), "{vtt}");
 

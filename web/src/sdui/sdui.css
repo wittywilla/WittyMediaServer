@@ -1137,3 +1137,8 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
 
 /* A row marked with a warning (something that failed) says so in the warning's colour, not only grey. */
 .sdui .sdui-row.warns :is(.sdui-row-ic, .sdui-row-end) { color: var(--warn); }
+.sdui-subline { display: contents; }
+html.tv-mode .sdui-subline { display: flex; min-width: 0; gap: .4em; white-space: nowrap; }
+html.tv-mode .sdui-subline > [data-part='subtitle'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.tv-mode .sdui-subline > [data-part='subtitle'] + .sdui-remaining::before { content: '\00b7'; margin-inline-end: .4em; }
+html.tv-mode .sdui-subline > .sdui-remaining { flex: none; }

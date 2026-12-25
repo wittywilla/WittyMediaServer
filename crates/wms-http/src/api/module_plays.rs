@@ -37,7 +37,11 @@ impl App {
     /// Ends what a module plays in this person's app. Whether the id was one of those.
     pub(super) fn stop_module_play(&self, caller: &Caller, session: &str) -> Result<bool, Problem> {
         let account = caller.viewer()?.account.id;
-        Ok(self.modules.as_ref().is_some_and(|m: &Modules| m.stop_open(session, account)))
+        let stopped = self.modules.as_ref().is_some_and(|m: &Modules| m.stop_open(session, account));
+        if stopped {
+            self.player_did(wms_notify::Heard::ModuleStops { id: session.to_owned() });
+        }
+        Ok(stopped)
     }
 }
 
@@ -48,7 +52,11 @@ impl ModulePlaysApi for App {
         let modules = self.modules_for(viewer, &body.module)?;
         let what = PlayRef { item: body.item, key: body.key, title: None };
         let who = self.player_of(&caller)?;
-        answer(Some(modules.open_play(&body.module, &who, &what, body.at).await.map_err(said)?))
+        let action = modules.open_play(&body.module, &who, &what, body.at).await.map_err(said)?;
+        if let Some(id) = action.params.get("session").and_then(serde_json::Value::as_str) {
+            self.module_play_goes(viewer.session, id);
+        }
+        answer(Some(action))
     }
 
     async fn renew_module_play(&self, caller: Caller, playback_id: String) -> Outcome<Response> {
@@ -83,6 +91,7 @@ impl ModulePlaysApi for App {
             place: body.place.and_then(|n| usize::try_from(n).ok()),
         };
         self.running_modules()?.play_moved(&playback_id, account, report).await.map_err(said)?;
+        self.module_play_goes(caller.viewer()?.session, &playback_id);
         self.core.tell(Change::Progress { account });
         Ok(().into())
     }

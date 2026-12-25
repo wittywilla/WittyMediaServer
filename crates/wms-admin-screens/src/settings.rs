@@ -112,6 +112,13 @@ fn index() -> Page {
             "admin/notifications",
             "info",
         ),
+        go(
+            "home-automation",
+            "Home automation",
+            "Lights down when a film starts, through a hub in your house",
+            "admin/home-automation",
+            "home",
+        ),
     ];
     let sections = vec![
         links("server", "Server", server),

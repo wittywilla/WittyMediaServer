@@ -47,6 +47,7 @@ mod items;
 mod karaoke;
 pub(crate) use karaoke::Karaoke;
 pub use karaoke::KaraokeSetup;
+mod home_automation;
 mod libraries;
 mod logos;
 mod look_pages;

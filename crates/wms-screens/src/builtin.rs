@@ -304,7 +304,7 @@ fn shows(sections: &[ws::Section], kind: &str) -> bool {
 }
 
 /// Puts what is on TV on a built-in Home: a row for every module source offered for home screens (`topShelf`) that
-/// gives channels, after what the person was in the middle of. No module is named; with none there is no row. Whoever
+/// gives channels; [`to_watch_first`] gives them their place. No module is named; with none there is no row. Whoever
 /// is kept from a module has none of its sources in `ui`, and each row is answered within the profile's limits.
 pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
     if page.id != "home" {
@@ -313,8 +313,6 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
     let live: Vec<_> = ui.top_shelf().filter(|s| s.yields.iter().any(|y| y == "channel")).collect();
     let lists = std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections));
     for sections in lists {
-        let found = |id: &str| sections.iter().position(|s| s.id == id);
-        let mut at = found("nextup").or_else(|| found("jump")).map_or(sections.len(), |n| n + 1);
         for (n, source) in live.iter().enumerate() {
             if shows(sections, &source.kind) {
                 continue;
@@ -324,8 +322,7 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
             let id = format!("tv-now-{}", source.kind.replace('.', "-"));
             let mut row = section(&id, "Shelf", json!({"title": title}), json!({"type": source.kind}));
             row.scope = source.kind.split_once('.').map(|(module, _)| module.to_owned()).unwrap_or_default();
-            sections.insert(at, row);
-            at += 1;
+            sections.push(row);
         }
     }
 }
@@ -496,8 +493,12 @@ fn left_for_you(page: &mut ws::Page) {
 }
 
 /// Puts Home in order: the big picture, the greeting, what the person was in the middle of, the next episodes and what is
-/// new, and only then the libraries, which the menu has too, and what else there is.
-fn to_watch_first(page: &mut ws::Page) {
+/// new, then what modules have, such as what is on TV now, and only then the libraries, which the menu has too, and what
+/// else there is. What a module has to say, in a notice or a banner, stays by the greeting.
+pub(crate) fn to_watch_first(page: &mut ws::Page) {
+    if page.id != "home" {
+        return;
+    }
     const ORDER: [&str; 10] = [
         "setup",
         "welcome",
@@ -511,7 +512,13 @@ fn to_watch_first(page: &mut ws::Page) {
         "new-music-videos",
     ];
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
-        sections.sort_by_key(|s| ORDER.iter().position(|id| *id == s.id).unwrap_or(ORDER.len()));
+        let greeting = ORDER.iter().position(|id| *id == "greeting").unwrap_or_default();
+        sections.sort_by_key(|s| match ORDER.iter().position(|id| *id == s.id) {
+            Some(at) => at,
+            None if s.scope.is_empty() && s.id != "modules" => ORDER.len() + 1,
+            None if matches!(s.component.as_str(), "Notice" | "Banner") => greeting,
+            None => ORDER.len(),
+        });
     }
 }
 
@@ -989,7 +996,6 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             welcomes(&mut page);
             newest_music_videos(&mut page);
             left_for_you(&mut page);
-            to_watch_first(&mut page);
         }
         "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),
@@ -1142,8 +1148,10 @@ mod tests {
         on_tv_now(&mut page, &none);
         assert_eq!(page.sections, home().sections);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
+        to_watch_first(&mut page);
         let at = page.sections.iter().position(|s| s.id == "tv-now-aerial-now").expect("a row");
-        assert_eq!(page.sections[at - 1].id, "nextup");
+        assert!(page.sections.iter().position(|s| s.id == "new-music-videos") < Some(at));
+        assert!(page.sections.iter().position(|s| s.id == "libraries") > Some(at));
         assert_eq!(page.sections[at].props["title"], ON_TV_NOW);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
         assert_eq!(page.sections.iter().filter(|s| s.id.starts_with("tv-now-")).count(), 1);
@@ -1187,12 +1195,12 @@ mod tests {
 
     #[test]
     fn home_greets_once() {
-        let page = finished(stock_page("home").expect("home"));
+        let mut page = finished(stock_page("home").expect("home"));
+        to_watch_first(&mut page);
         assert_eq!(page.sections.iter().filter(|s| s.id == "greeting").count(), 1);
         let at = |id: &str| page.sections.iter().position(|s| s.id == id);
         let order = ["hero", "greeting", "jump", "nextup", "recent", "libraries"].map(at);
         assert!(order[0].is_some() && order.is_sorted(), "{order:?}");
-        let mut page = page;
         what_to_watch(&mut page);
         let line = page.sections.iter().find(|s| s.id == "greeting").expect("the greeting");
         assert_eq!(line.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["greeting-text", "what-to-watch"]);

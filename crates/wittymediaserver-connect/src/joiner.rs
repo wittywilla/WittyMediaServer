@@ -240,7 +240,7 @@ impl Search<'_> {
         let find = codes::unhex(&keys.find)?;
         // A device that has only just started may know nobody yet: the address book is asked to fill its table.
         if self.handle.status.read(|s| s.dht_peers == 0) {
-            self.handle.network_changed();
+            self.handle.fill_table();
         }
         for found in self.handle.providers(join_key(&find), Duration::from_secs(30)).await {
             if found == self.handle.peer_id || liars.contains(&found) {

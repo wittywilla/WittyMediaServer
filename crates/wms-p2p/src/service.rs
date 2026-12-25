@@ -184,6 +184,7 @@ pub(crate) struct Runtime {
     settings: Option<Settings>,
     pub(crate) server_id: String,
     pub(crate) addrs: Vec<String>,
+    web_addrs: Vec<String>,
     state: State,
     counters: Counters,
     error: String,
@@ -374,6 +375,11 @@ impl Service {
     pub(crate) fn reported(&self) -> (bool, State) {
         let rt = lock(&self.inner.run);
         (rt.run.is_some(), rt.state.clone())
+    }
+
+    /// Where browsers find the server.
+    pub fn web_addrs(&self) -> Vec<String> {
+        lock(&self.inner.run).web_addrs.clone()
     }
 
     pub(crate) fn addrs(&self) -> Vec<String> {
@@ -590,7 +596,10 @@ impl Service {
                 }
             }
             Event::State(state) => lock(&self.inner.run).state = *state,
-            Event::Addrs(a) => lock(&self.inner.run).addrs = a.addrs,
+            Event::Addrs(a) => {
+                let mut run = lock(&self.inner.run);
+                (run.addrs, run.web_addrs) = (a.addrs, a.web);
+            }
             Event::Counters(c) => lock(&self.inner.run).counters = c,
             // The answer to the owner's connection test goes to whoever waits for it. One nobody waits for any
             // more (it timed out) is dropped.
@@ -685,6 +694,24 @@ impl Service {
                 }
             });
         }
+    }
+
+    /// Notes that a device is a web page, whatever it said about itself when it was let in.
+    pub fn is_browser(&self, key: &str) {
+        const BROWSER: &str = "browser";
+        {
+            let mut devices = self.inner.devices.write().unwrap_or_else(PoisonError::into_inner);
+            let Some(cached) = devices.get_mut(key).filter(|c| c.device.platform != BROWSER) else { return };
+            cached.device.platform = BROWSER.to_owned();
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let (db, id) = (self.inner.db.clone(), key.to_owned());
+        runtime.spawn(async move {
+            let sql = "UPDATE p2p_devices SET platform = ?1 WHERE id = ?2";
+            if let Err(error) = db.write(move |tx| Ok::<_, Error>(tx.execute(sql, params![BROWSER, id])?)).await {
+                tracing::warn!(target: "p2p", %error, "could not note that a device is a web page");
+            }
+        });
     }
 
     // ---------------------------------------------------------------- settings

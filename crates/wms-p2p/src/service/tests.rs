@@ -649,12 +649,12 @@ async fn what_the_helper_reports_is_kept_and_served() {
     let id = a_device();
     rig.service.add_device(ann, &id, "TV", "x", "").await.unwrap();
     // A line from a run that has ended is dropped.
-    rig.service.event(Event::Addrs(Addrs { addrs: vec!["/ip4/8.8.8.8/tcp/1".into()] })).await;
+    rig.service.event(Event::Addrs(Addrs { addrs: vec!["/ip4/8.8.8.8/tcp/1".into()], ..Addrs::default() })).await;
     turn_on(&rig).await;
     assert!(rig.service.info().unwrap().addrs.is_empty());
     let server = rig.service.server_id().await.unwrap().unwrap();
     rig.service.event(Event::Ready(Ready { id: server, protocol: 1, version: "x".into() })).await;
-    rig.service.event(Event::Addrs(Addrs { addrs: vec!["/ip4/8.8.8.8/tcp/24000".into()] })).await;
+    rig.service.event(Event::Addrs(Addrs { addrs: vec!["/ip4/8.8.8.8/tcp/24000".into()], ..Addrs::default() })).await;
     assert_eq!(rig.service.info().unwrap().addrs, ["/ip4/8.8.8.8/tcp/24000"]);
     rig.service
         .event(Event::State(Box::new(State {

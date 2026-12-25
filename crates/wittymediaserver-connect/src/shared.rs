@@ -103,6 +103,8 @@ pub struct Live {
     pub windows: Arc<Windows>,
     /// Keys let in for a moment, for the connection test.
     pub temp: HashMap<PeerId, Instant>,
+    /// Browsers the router was opened for.
+    pub meetings: crate::streams::Meetings,
     /// Streams open now, for each device.
     pub streams: HashMap<PeerId, u32>,
     /// How each device was last connected.
@@ -176,6 +178,7 @@ impl Shared {
                 enrol_ids: Vec::new(),
                 limits,
                 windows: Arc::new(Windows::new(&limits)),
+                meetings: Default::default(),
                 temp: HashMap::new(),
                 streams: HashMap::new(),
                 paths: HashMap::new(),

@@ -230,6 +230,26 @@ impl Status {
         })
     }
 
+    /// The same for browsers: `hash` is that of this node's own certificate, `relays` those of the relays that have one.
+    /// A straight one comes first.
+    pub fn web_addrs(&self, hash: &str, relays: &HashMap<PeerId, String>) -> Vec<Multiaddr> {
+        let addrs = self.addrs().into_iter();
+        let mut out: Vec<Multiaddr> = Vec::new();
+        for addr in addrs {
+            let hash = match relay_of(&addr) {
+                None => hash,
+                Some(relay) => relays.get(&relay).map_or("", String::as_str),
+            };
+            if let Some(web) = wittyrelay::web::address_for_browsers(&addr, hash)
+                && !out.contains(&web)
+            {
+                out.push(web);
+            }
+        }
+        out.sort_by_key(|a| relay_of(a).is_some());
+        out
+    }
+
     /// How a peer is connected right now: `local`, `direct` or `relayed`, and through which relay. The best of its
     /// connections wins. `None` when it isn't connected.
     pub fn path_of(&self, peer: &PeerId) -> Option<(&'static str, Option<PeerId>)> {
@@ -378,6 +398,7 @@ enum Cmd {
     Providers(Vec<u8>, oneshot::Sender<Vec<PeerId>>),
     FindPeer(PeerId, oneshot::Sender<Vec<Multiaddr>>),
     NetworkChanged,
+    FillTable,
     Disconnect(PeerId),
     BeRelay(bool),
 }
@@ -392,6 +413,10 @@ pub struct Handle {
     pub peer_id: PeerId,
     /// What it knows.
     pub status: Arc<Status>,
+    /// Opens this computer's router for a browser.
+    pub opener: wittyrelay::web::Opener,
+    /// The hash of the certificate browsers know this node by. Empty for a node they can't come in at.
+    pub web_hash: Arc<str>,
 }
 
 impl Handle {
@@ -464,6 +489,11 @@ impl Handle {
             return Vec::new();
         }
         tokio::time::timeout(wait, rx).await.ok().and_then(Result::ok).unwrap_or_default()
+    }
+
+    /// Asks the address book's first nodes who else there is. What is open stays open.
+    pub fn fill_table(&self) {
+        let _ = self.cmd.send(Cmd::FillTable);
     }
 
     /// The computer changed network: look again for routes.
@@ -541,14 +571,18 @@ impl Node {
             .authenticate(secure)
             .multiplex(yamux::Config::default())
             .map(|(peer, connection), _| (peer, StreamMuxerBox::new(connection)));
-        let quic = wittyrelay::quic::transport(&config.keypair);
+        // Browsers come in at the QUIC ports of a server.
+        let (web, share, opener) = wittyrelay::web::transport(&config.keypair)?;
+        let quic = wittyrelay::quic::transport(&config.keypair, config.server.then_some(share));
         let known = quic.or_transport(tcp).map(|either, _| either.into_inner());
+        let known = known.or_transport(web).map(|either, _| either.into_inner());
         let transport = known.or_transport(tls).map(|either, _| either.into_inner()).boxed();
         // A computer without name settings still reaches everything given as a number.
         let names = hickory_resolver::system_conf::read_system_conf().unwrap_or_else(|_| {
             let none = hickory_resolver::config::ResolverConfig::from_parts(None, Vec::new(), Vec::new());
             (none, hickory_resolver::config::ResolverOpts::default())
         });
+        let web_hash = if config.server { wittyrelay::web::certhash(&config.keypair)? } else { String::new() };
         let mut swarm = SwarmBuilder::with_existing_identity(config.keypair)
             .with_tokio()
             .with_other_transport(|_| transport)
@@ -598,7 +632,7 @@ impl Node {
             }
         }
         let (cmd, rx) = mpsc::unbounded_channel();
-        let handle = Handle { cmd, control, peer_id, status: status.clone() };
+        let handle = Handle { cmd, control, peer_id, status: status.clone(), opener, web_hash: web_hash.into() };
         let device = !config.server;
         let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, device));
         Ok(Node { handle, task })
@@ -902,6 +936,11 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
                 let _ = reply.send(Vec::new());
             }
         },
+        Cmd::FillTable => {
+            if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
+                let _ = k.bootstrap();
+            }
+        }
         Cmd::NetworkChanged => {
             if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
                 let _ = k.bootstrap();

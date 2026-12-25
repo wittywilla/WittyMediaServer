@@ -123,6 +123,7 @@ impl Core {
             return Ok(None);
         }
         Ok(Some(Viewer {
+            only_from: String::new(),
             account,
             session: 0,
             limits,

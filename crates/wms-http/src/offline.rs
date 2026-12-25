@@ -6,7 +6,7 @@
 //! longest go first. With nothing asked for nothing runs at all: the worker ends when the queue is empty.
 
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     ffi::OsString,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -18,7 +18,10 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    sync::Notify,
+};
 use wms_core::{Change, Core};
 use wms_library::Library;
 use wms_media::{Child, Tools};
@@ -78,13 +81,62 @@ pub enum Where {
     Making(f64),
     /// Made, with this many bytes.
     Ready(u64),
+    /// It couldn't be made; the words say why.
+    Failed(&'static str),
+}
+
+/// Why a copy wasn't made.
+enum Stopped {
+    /// Nobody waits for it any more.
+    NobodyWaits,
+    /// It couldn't be made, for a reason a person can read.
+    Broken(&'static str, String),
+}
+
+const NO_STARTING: &str = "The server's video converter couldn't be started.";
+const NOT_CONVERTED: &str = "It couldn't be converted. The file may be damaged, or the server's drive may be full.";
+const DRIVE_FULL: &str = "The server's drive is full.";
+const NOT_KEPT: &str = "The server couldn't keep the copy.";
+
+/// The words for a file that couldn't be written.
+fn kept_why(error: std::io::Error) -> Stopped {
+    let why = if error.kind() == std::io::ErrorKind::StorageFull { DRIVE_FULL } else { NOT_KEPT };
+    Stopped::Broken(why, error.to_string())
+}
+
+/// The copy being made.
+struct Running {
+    job: Job,
+    progress: Arc<AtomicU32>,
+    /// Told when the last one who waited for it gave it up.
+    stop: Arc<Notify>,
+    given_up: bool,
 }
 
 #[derive(Default)]
 struct State {
     queue: VecDeque<Job>,
-    running: Option<(i64, String, Arc<AtomicU32>)>,
+    running: Option<Running>,
+    /// The copies that couldn't be made, by title and size, until they are asked for again.
+    failed: HashMap<(i64, String), &'static str>,
     working: bool,
+}
+
+impl State {
+    /// Where a copy that has no file yet is.
+    fn waiting(&self, item: i64, quality: &str) -> Where {
+        if let Some(running) = &self.running
+            && !running.given_up
+            && running.job.item == item
+            && running.job.quality == quality
+        {
+            return Where::Making(f64::from(running.progress.load(Ordering::Relaxed)) / 1000.0);
+        }
+        if let Some(n) = self.queue.iter().position(|j| j.item == item && j.quality == quality) {
+            return Where::Queued(u32::try_from(n + 1).unwrap_or(u32::MAX));
+        }
+        self.failed.get(&(item, quality.to_owned())).map_or(Where::Nowhere, |why| Where::Failed(why))
+    }
 }
 
 /// What makes the copies.
@@ -175,73 +227,115 @@ impl Offline {
             touch(&file);
             return Where::Ready(meta.len());
         }
-        let state = self.state();
-        if let Some((running, q, progress)) = &state.running
-            && *running == item
-            && q == quality
-        {
-            return Where::Making(f64::from(progress.load(Ordering::Relaxed)) / 1000.0);
-        }
-        match state.queue.iter().position(|j| j.item == item && j.quality == quality) {
-            Some(n) => Where::Queued(u32::try_from(n + 1).unwrap_or(u32::MAX)),
-            None => Where::Nowhere,
-        }
+        self.state().waiting(item, quality)
     }
 
-    /// Asks for a copy, and says where it is. Asking again joins what is already waiting.
+    /// Asks for a copy, and says where it is. Asking again joins what is already waiting, and asking after one that
+    /// couldn't be made starts it again.
     pub fn ask(self: &Arc<Self>, job: Job) -> Where {
-        let here = self.status(job.item, &job.quality);
-        if here != Where::Nowhere {
-            if !matches!(here, Where::Ready(_)) {
-                let mut state = self.state();
-                let again = |j: &mut Job| {
-                    if j.item == job.item && j.quality == job.quality {
-                        for a in &job.accounts {
-                            if !j.accounts.contains(a) {
-                                j.accounts.push(*a);
-                            }
-                        }
-                    }
-                };
-                state.queue.iter_mut().for_each(again);
-            }
+        let (item, quality) = (job.item, job.quality.clone());
+        if let here @ Where::Ready(_) = self.status(item, &quality) {
             return here;
         }
+        let join = |waiting: &mut Vec<i64>| {
+            for a in &job.accounts {
+                if !waiting.contains(a) {
+                    waiting.push(*a);
+                }
+            }
+        };
         let start = {
             let mut state = self.state();
-            state.queue.push_back(job.clone());
-            !std::mem::replace(&mut state.working, true)
+            state.failed.remove(&(item, quality.clone()));
+            let state = &mut *state;
+            let same = |j: &Job| j.item == item && j.quality == quality;
+            if let Some(running) = state.running.as_mut().filter(|r| !r.given_up && same(&r.job)) {
+                join(&mut running.job.accounts);
+                false
+            } else if let Some(waiting) = state.queue.iter_mut().find(|j| same(j)) {
+                join(&mut waiting.accounts);
+                false
+            } else {
+                state.queue.push_back(job.clone());
+                !std::mem::replace(&mut state.working, true)
+            }
         };
         if start {
             let this = Arc::clone(self);
             tokio::spawn(async move { this.work().await });
         }
-        self.status(job.item, &job.quality)
+        self.status(item, &quality)
+    }
+
+    /// Gives up a copy that waits or is being made: for one of those who asked for it, or with `anyone` for all of
+    /// them. It is stopped only when nobody is left who waits. False when there was nothing of theirs to give up.
+    pub fn give_up(&self, item: i64, quality: &str, account: i64, anyone: bool) -> bool {
+        let leave = |waiting: &mut Vec<i64>| {
+            let theirs = anyone || waiting.contains(&account);
+            if anyone {
+                waiting.clear();
+            } else {
+                waiting.retain(|a| *a != account);
+            }
+            theirs
+        };
+        let same = |j: &Job| j.item == item && j.quality == quality;
+        let mut state = self.state();
+        if let Some(running) = state.running.as_mut().filter(|r| !r.given_up && same(&r.job)) {
+            let theirs = leave(&mut running.job.accounts);
+            if theirs && running.job.accounts.is_empty() {
+                running.given_up = true;
+                running.stop.notify_one();
+            }
+            return theirs;
+        }
+        let Some(at) = state.queue.iter().position(same) else { return false };
+        let theirs = leave(&mut state.queue[at].accounts);
+        if theirs && state.queue[at].accounts.is_empty() {
+            state.queue.remove(at);
+        }
+        theirs
+    }
+
+    /// Who waits for the copy being made.
+    fn waiting_for_it(&self) -> Vec<i64> {
+        self.state().running.as_ref().map(|r| r.job.accounts.clone()).unwrap_or_default()
     }
 
     /// Makes what is in the queue, one at a time, and ends when there is nothing left.
     async fn work(self: Arc<Self>) {
         loop {
-            let (job, progress) = {
+            let (job, progress, stop) = {
                 let mut state = self.state();
                 let Some(job) = state.queue.pop_front() else {
                     state.working = false;
                     return;
                 };
-                let progress = Arc::new(AtomicU32::new(0));
-                state.running = Some((job.item, job.quality.clone(), Arc::clone(&progress)));
-                (job, progress)
+                let (progress, stop) = (Arc::new(AtomicU32::new(0)), Arc::new(Notify::new()));
+                state.running = Some(Running {
+                    job: job.clone(),
+                    progress: Arc::clone(&progress),
+                    stop: Arc::clone(&stop),
+                    given_up: false,
+                });
+                (job, progress, stop)
             };
             // Whoever has lost the right to it since asking is not waited for; with nobody left, it is not made.
-            let mut job = job;
-            job.accounts = self.allowed(&job).await;
-            if job.accounts.is_empty() {
+            if self.allowed(&job).await.is_empty() {
                 self.state().running = None;
                 tracing::debug!(item = job.item, quality = %job.quality, "a copy nobody may keep any more was not made");
                 continue;
             }
-            let made = self.make(&job, &progress).await;
-            self.state().running = None;
+            let made = self.make(&job, &progress, &stop).await;
+            // Those who asked while it was being made are told too.
+            let waited = {
+                let mut state = self.state();
+                if let Err(Stopped::Broken(why, _)) = &made {
+                    state.failed.insert((job.item, job.quality.clone()), why);
+                }
+                state.running.take().map(|r| r.job)
+            };
+            let Some(job) = waited else { continue };
             match made {
                 Ok(()) => {
                     self.trim(&self.path(job.item, &job.quality)).await;
@@ -250,8 +344,14 @@ impl Offline {
                     }
                     self.tell_of(&job, true).await;
                 }
-                Err(error) => {
+                Err(Stopped::NobodyWaits) => {
+                    tracing::debug!(item = job.item, quality = %job.quality, "a copy nobody waits for was stopped");
+                }
+                Err(Stopped::Broken(_, error)) => {
                     tracing::warn!(item = job.item, quality = %job.quality, %error, "a copy for a device was not made");
+                    for account in self.allowed(&job).await {
+                        self.core.tell(Change::Offline { account, item: job.item });
+                    }
                     self.tell_of(&job, false).await;
                 }
             }
@@ -280,29 +380,43 @@ impl Offline {
         ids.sort_unstable();
         ids.dedup();
         let Ok(here) = self.library.items_that_exist(ids).await else { return };
-        self.state().queue.retain(|j| here.contains(&j.item));
+        {
+            let mut state = self.state();
+            state.queue.retain(|j| here.contains(&j.item));
+            state.failed.retain(|(item, _), _| here.contains(item));
+        }
         let gone: Vec<PathBuf> = named.into_iter().filter(|(id, _)| !here.contains(id)).map(|(_, p)| p).collect();
         let _ = tokio::task::spawn_blocking(move || gone.iter().for_each(|p| drop(std::fs::remove_file(p)))).await;
     }
 
-    async fn make(&self, job: &Job, progress: &AtomicU32) -> Result<(), String> {
-        let tools = self.tools.as_ref().ok_or("there is no FFmpeg here")?;
-        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+    async fn make(&self, job: &Job, progress: &AtomicU32, stop: &Notify) -> Result<(), Stopped> {
+        let tools = self.tools.as_ref().ok_or_else(|| Stopped::Broken(NO_STARTING, "there is no FFmpeg here".into()))?;
+        std::fs::create_dir_all(&self.dir).map_err(kept_why)?;
         let done = self.path(job.item, &job.quality);
         let part = done.with_extension("part");
         let mut child = Child::spawn(&tools.ffmpeg, &args(job, &part), true, Stdio::piped(), Stdio::null())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Stopped::Broken(NO_STARTING, e.to_string()))?;
         if let Some(out) = child.inner_mut().stdout.take() {
             let mut lines = BufReader::new(out).lines();
             let mut looked = std::time::Instant::now();
-            while let Ok(Some(line)) = lines.next_line().await {
+            loop {
+                let line = tokio::select! {
+                    line = lines.next_line() => line,
+                    () = stop.notified() => {
+                        let _ = child.kill().await;
+                        let _ = std::fs::remove_file(&part);
+                        return Err(Stopped::NobodyWaits);
+                    }
+                };
+                let Ok(Some(line)) = line else { break };
                 // Every few seconds: if nobody may keep it now, it is stopped, and what was made is thrown away.
                 if looked.elapsed() >= Duration::from_millis(self.look_again_ms.load(Ordering::Relaxed)) {
                     looked = std::time::Instant::now();
-                    if self.allowed(job).await.is_empty() {
+                    let asked = Job { accounts: self.waiting_for_it(), ..job.clone() };
+                    if self.allowed(&asked).await.is_empty() {
                         let _ = child.kill().await;
                         let _ = std::fs::remove_file(&part);
-                        return Err("nobody may keep it any more".into());
+                        return Err(Stopped::NobodyWaits);
                     }
                 }
                 // FFmpeg says how far it is in microseconds, in a line of its own.
@@ -314,12 +428,12 @@ impl Offline {
                 }
             }
         }
-        let status = child.wait().await.map_err(|e| e.to_string())?;
+        let status = child.wait().await.map_err(|e| Stopped::Broken(NOT_CONVERTED, e.to_string()))?;
         if !status.success() || std::fs::metadata(&part).is_ok_and(|m| m.len() == 0) {
             let _ = std::fs::remove_file(&part);
-            return Err(format!("FFmpeg ended with {status}"));
+            return Err(Stopped::Broken(NOT_CONVERTED, format!("FFmpeg ended with {status}")));
         }
-        std::fs::rename(&part, &done).map_err(|e| e.to_string())
+        std::fs::rename(&part, &done).map_err(kept_why)
     }
 
     /// Keeps the folder under the size the settings give, taking the copies used longest ago first, but never `keep`.

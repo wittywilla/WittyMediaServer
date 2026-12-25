@@ -573,3 +573,52 @@ async fn a_midi_song_is_kept_only_as_it_is() {
         assert_eq!(code(asked), "invalid", "{quality}");
     }
 }
+
+async fn until_state(client: &Client<Wire>, item: &str, quality: &str, state: OfflineState) -> OfflineCopy {
+    for _ in 0..600 {
+        let copy = client.get_offline_copy(item, quality).await.unwrap();
+        if copy.state == state {
+            return copy;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the copy never came to {state:?}");
+}
+
+#[tokio::test]
+async fn a_waiting_copy_is_given_up_only_when_nobody_else_waits_for_it() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let little = child(&s.server, &owner, false).await;
+    let item = s.open.to_string();
+    let want = |quality: &str| KeepOffline { quality: quality.into() };
+    // Nothing was asked for yet.
+    assert_eq!(code(owner.get_offline_copy(&item, "360p").await), "not_found");
+    owner.keep_offline(&item, &want("480p")).await.unwrap();
+    owner.keep_offline(&item, &want("360p")).await.unwrap();
+    little.keep_offline(&item, &want("360p")).await.unwrap();
+    // The owner gives theirs up; the child's goes on. The child can't give up what only the owner asked for.
+    owner.cancel_offline_copy(&item, "480p").await.unwrap();
+    assert_eq!(code(owner.get_offline_copy(&item, "480p").await), "not_found");
+    assert_eq!(code(little.cancel_offline_copy(&item, "480p").await), "not_found");
+    little.cancel_offline_copy(&item, "360p").await.unwrap();
+    let kept = until_state(&owner, &item, "360p", OfflineState::Ready).await;
+    assert!(kept.url.is_some() && kept.bytes.unwrap_or(0) > 0, "{kept:?}");
+    // One that is made stays.
+    assert_eq!(code(owner.cancel_offline_copy(&item, "360p").await), "not_found");
+}
+
+#[tokio::test]
+async fn a_copy_that_could_not_be_made_says_why_and_is_tried_again_when_asked() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    std::fs::write(&s.source, b"not a video any more").unwrap();
+    let item = s.open.to_string();
+    let want = KeepOffline { quality: "360p".into() };
+    owner.keep_offline(&item, &want).await.unwrap();
+    let failed = until_state(&owner, &item, "360p", OfflineState::Failed).await;
+    assert!(failed.reason.as_deref().is_some_and(|r| r.contains("couldn't be converted")), "{failed:?}");
+    assert!(failed.url.is_none());
+    let again = owner.keep_offline(&item, &want).await.unwrap();
+    assert!(matches!(again.state, OfflineState::Queued | OfflineState::Making | OfflineState::Failed), "{again:?}");
+}

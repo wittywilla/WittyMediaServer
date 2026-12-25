@@ -16,7 +16,7 @@
 //   key presses, by the mapping in ui/gamepad.ts. The controller is only polled
 //   while one is connected, so this costs nothing otherwise.
 
-import { offerPads, padKeys } from './ui/gamepad'
+import { offerPads, padInView, padKeys } from './ui/gamepad'
 import { installControllerRelease } from './ui/controllerRelease'
 import { noteInput, trackInput } from './ui/inputKind'
 import { installShortcuts, runAction } from './ui/shortcuts'
@@ -490,7 +490,7 @@ function poll() {
   if (document.hidden) { held.clear(); return } // nobody is looking, and browsers stop updating pads
   if (changed) { lastDown = keysDown(pads); sinceFullRead = 0 }
   const down = lastDown
-  if (inGame()) {
+  if (inGame() || padInView(document.activeElement)) {
     // Whatever is down belongs to the game, including the buttons that open its menu: they
     // aren't presses in that menu until they've been let go and pressed again.
     held.clear()

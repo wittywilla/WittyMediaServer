@@ -17,10 +17,6 @@ import DiscPlayer from './DiscPlayer'
 import { moduleBase } from './reach'
 import { discKey, discPrefsOf, discQuery, viewChangeOf } from './view'
 
-// The address each disc's player was last started by. A scene, title or episode pressed while the same disc is docked
-// comes as another address, and the player starts over at it; going back to the docked player is the same address.
-const started = new Map<string, string>()
-
 export default function DiscRoute() {
   const { module = '', item = '' } = useParams()
   const { http, me } = useSession()
@@ -48,12 +44,10 @@ export default function DiscRoute() {
   // Registered on every render: the host draws the latest, and keeps the same player mounted when it is the same disc.
   useEffect(() => {
     if (!playable) return
-    if (search) started.set(`${module}/${item}`, search)
-    const startKey = started.get(`${module}/${item}`) ?? ''
     host.register({
       kind: 'disc', id: `${module}/${item}`, route: pathname, to: pathname + search,
       render: ({ docked, dock, expand, close }) => (
-        <DiscPlayer key={startKey} http={http} base={base} item={item} mini={docked} onMinimize={dock} onExpand={expand} onClose={close}
+        <DiscPlayer http={http} base={base} item={item} mini={docked} onMinimize={dock} onExpand={expand} onClose={close}
           start={q.start} resumeSec={q.resumeSec} insert={q.insert} prefs={prefs} memory={memory}
           onPrefs={(c) => view.update(viewChangeOf(c), view.scope)}
           onMemory={(m: DiscMemory) => rememberDisc(memoryKey, m)}

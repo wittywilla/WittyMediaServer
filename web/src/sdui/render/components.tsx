@@ -272,8 +272,10 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const art = gameArt && p.kind === 'game' && p.itemId
     ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
+  // A face of words stands for the picture: what it says is part of the button's spoken name too.
+  const spoken = faced ? [text.number, text.title, view.label].filter((x, n) => x && (n === 2 || !view.label?.includes(x))).join(', ') : undefined
   return (
-    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
+    <Pressable view={view} label={spoken} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' || style === 'book' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
       {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
         {art ?? (p.form && FORMS[p.form]

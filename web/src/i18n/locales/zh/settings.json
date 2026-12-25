@@ -830,7 +830,7 @@
   "The last reset didn’t happen, and nothing was changed: {error}": "上次重置未执行，未做任何更改：{error}",
   "The last restore": "上次恢复",
   "The last restore didn’t work": "上次恢复未成功",
-  "The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.": "媒体库列表及其中内容的所有已知信息：观看进度、收藏、评分、播放列表、合集和备注。",
+  "The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.": "媒体库列表及其中内容的所有已知信息：观看进度、收藏、评分、播放列表、合集和备注。",
   "The outside address": "外部地址",
   "The parents’ PIN is set": "家长 PIN 已设置",
   "The port this server answers on at home": "此服务器在家中响应的端口",

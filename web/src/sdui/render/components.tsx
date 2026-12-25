@@ -29,7 +29,7 @@ import { DockView } from './DockView'
 import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
-import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf, ROW_FILTERS } from '../model'
+import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf, ROW_FILTERS, itemsAt, jumpedOf } from '../model'
 import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
@@ -648,6 +648,7 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   }, [width, sent, page.layout, page.pt, view.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = loading(view, page.busy(view.id))
   const failed = view.state === 'error' || page.failed(view.id)
+  const from = jumpedOf(view.node)
   const gap = px(cardGap(page.layout), page.pt)
   // The profile chose to see this grid as a list (kept with the page's personal changes): rows, the same cards in order.
   const asList = view.node.props?.view === 'list'
@@ -665,6 +666,8 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
     <section id={'sdui-in-' + view.id} className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
+      {/* Jumped into at a letter: the titles before are asked for when wanted. */}
+      {from && !waiting && <button type="button" className="btn sm" data-button="" disabled={page.busy(view.id)} onClick={() => page.more(view.id, itemsAt(from.url, { cursor: Math.max(0, from.at - from.step) }))}>{t('Show earlier titles')}</button>}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
         <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '') + (shown ? ' near' : cards.length > 120 ? ' long' : '')} role="list" aria-label={view.label || undefined}
           data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>

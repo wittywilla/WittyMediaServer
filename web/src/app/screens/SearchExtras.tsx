@@ -18,6 +18,7 @@ import { PAGES } from '../settings/pages'
 import { find, type Findable } from '../settings/search'
 import type { SearchEntry } from '../settings/form/search'
 import { useSession } from '../session'
+import AskForTitle from './AskForTitle'
 import { best, titleScore } from './searchRank.ts'
 import './search-extras.css'
 
@@ -177,5 +178,6 @@ export default function SearchExtras({ q, under, before, found, act, page }: Pro
         </div>
       </section>, under)}
     {settingsList && (before ? createPortal(settingsList, before) : settingsList)}
+    {before && createPortal(<AskForTitle q={q} />, before)}
   </>
 }

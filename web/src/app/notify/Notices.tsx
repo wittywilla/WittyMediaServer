@@ -20,7 +20,7 @@ import { usePlayerHost } from '../player/PlayerHost'
 import { useMe, useSession } from '../session'
 import { clearNotices, pushSupported, syncDevice } from './push'
 import { apply, dropExpired, hide, reset, useCards } from './store'
-import { useNoticeActions, type Pressed } from './press'
+import { useNoticeActions, type Pressed, pressedId } from './press'
 import './notify.css'
 
 const SHOWN_MS = 12_000
@@ -91,7 +91,7 @@ export default function Notices() {
       if (said?.type !== 'wms-press' || !said.notice) return
       // Another profile's: whose it is signs in first.
       if (said.notice.account !== me.id) { void navigate('/switch'); return }
-      const chosen = said.notice.actions?.find((a) => a.kind === said.action)
+      const chosen = said.notice.actions?.find((a) => pressedId(a) === said.action)
       void pressed.current(said.notice, said.action ?? 'open', chosen?.link ?? said.notice.link, chosen?.item ?? said.notice.item)
     }
     navigator.serviceWorker.addEventListener('message', heard)
@@ -148,7 +148,7 @@ function Card({ notice, press }: { notice: Notice; press: (action: string, link?
       {notice.actions.length > 0 && (
         <div className="nt-actions">
           {notice.actions.map((a, i) => (
-            <Button key={a.kind} size="sm" variant={i === 0 ? 'primary' : undefined} onClick={() => press(a.kind, a.link ?? notice.link, a.item ?? notice.item)}>{a.title}</Button>
+            <Button key={pressedId(a)} size="sm" variant={i === 0 ? 'primary' : undefined} onClick={() => press(pressedId(a), a.link ?? notice.link, a.item ?? notice.item)}>{a.title}</Button>
           ))}
         </div>
       )}

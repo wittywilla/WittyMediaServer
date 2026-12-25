@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { bringCard } from './longGrid'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog, Sheet } from '../../ui/Overlay'
 import { Dock, type DockAction } from '../../ui/Dock'
 import { Select } from '../../ui/Field'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
-import { firstOf, moreOf, type ViewOf } from '../model'
+import { firstOf, itemsAt, jumpedOf, moreOf, type ViewOf } from '../model'
 import { letterOf } from '../gridView'
 import { putView } from '../client'
 import { toast } from '../../ui/Toast'
@@ -21,8 +21,6 @@ const find = (n: Node, id: string): Node | undefined => {
   return undefined
 }
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
-// At most this many pages are asked for on the way to a letter (docs/SDUI.md, `control.open`).
-const MAX_PAGES = 20
 
 // A Dock from the server: its own Buttons (sort, filter, view, jump, or any the page adds) in one row, with the key
 // legend at the end. `control.open` is this client's: it opens the page's own choices for the grid it names.
@@ -30,7 +28,7 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
   const page = usePage()
   const [open, setOpen] = useState<'' | 'sort' | 'filter' | 'jump'>('')
   const [sheet, setSheet] = useState(false)
-  const [want, setWant] = useState<{ letter: string; grid: string; pages: number } | null>(null)
+  const [want, setWant] = useState<{ letter: string; grid: string; asked?: boolean } | null>(null)
   const root = page.doc.root
   const { sort: sortField, fields = [] } = firstOf(root, 'FilterBar')?.props || {}
   const legend = view.children.find((c): c is ViewOf<'KeyLegend'> => c.type === 'KeyLegend')
@@ -59,30 +57,30 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
     }
   })
 
-  // Jump to a letter: ask for pages until a title with it has come, then go to it.
+  // Jump to a letter. A grid that has all its titles finds it among them; any other asks the server for the titles
+  // from that letter on, which take the place of those drawn.
   const grid = want && find(root, want.grid)
   const busy = want ? page.busy(want.grid) : false
-  const moved = useRef(false)
+  const failed = want ? page.failed(want.grid) : false
   useEffect(() => {
     if (!want || !grid || busy) return
-    const hit = (grid.children || []).find((c) => c.type === 'Card' && letterOf(c.props?.title || '') === want.letter)
-    if (hit) {
-      bringCard(hit.id)
-      const el = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(hit.id)}"]`)
-      setWant(null)
-      if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }) }
+    const cards = (grid.children || []).filter((c) => c.type === 'Card')
+    const hit = cards.find((c) => letterOf(c.props?.title || '') === want.letter)
+    const url = moreOf(grid)?.url || jumpedOf(grid)?.url
+    if (!want.asked && url && !(hit && !jumpedOf(grid) && !moreOf(grid))) {
+      setWant({ ...want, asked: true })
+      page.more(want.grid, itemsAt(url, { startsAt: want.letter.toLowerCase() }), true)
       return
     }
-    if (!moreOf(grid) || want.pages >= MAX_PAGES) {
-      // Say so rather than stopping in silence: nothing under the letter, or too far down to fetch.
-      toast(moreOf(grid) ? t('{letter} is too far down to jump to. Search finds it.', { letter: want.letter }) : t('No titles under {letter}', { letter: want.letter }))
-      setWant(null)
-      return
-    }
-    moved.current = true
-    setWant({ ...want, pages: want.pages + 1 })
-    page.more(want.grid)
-  }, [want, grid, busy, page.doc]) // eslint-disable-line react-hooks/exhaustive-deps
+    setWant(null)
+    if (failed) return
+    const go = hit ?? (want.asked ? cards[0] : undefined)
+    if (!hit) toast(t('No titles under {letter}', { letter: want.letter }))
+    if (!go) return
+    bringCard(go.id)
+    const el = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(go.id)}"]`)
+    if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }) }
+  }, [want, grid, busy, failed, page.doc]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const targetGrid = view.node.props?.target || ''
   const said = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: tx(x.label) }))
@@ -120,7 +118,7 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
       {open === 'jump' && (
         <Dialog title={t('Jump to a letter')} size="sm" onClose={() => setOpen('')}>
           <div className="sdui-letters" role="group" aria-label={t('Letters')}>
-            {LETTERS.map((l) => <button key={l} type="button" className="btn sm" onClick={() => { setOpen(''); setWant({ letter: l, grid: targetGrid, pages: 0 }) }}>{l}</button>)}
+            {LETTERS.map((l) => <button key={l} type="button" className="btn sm" onClick={() => { setOpen(''); setWant({ letter: l, grid: targetGrid }) }}>{l}</button>)}
           </div>
         </Dialog>
       )}

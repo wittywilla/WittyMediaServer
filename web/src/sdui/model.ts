@@ -419,12 +419,43 @@ export function buildPage(doc: Document): PageModel {
 // applyItems: a section's node after a page of items arrived:
 // appended, or in place of the ones there; its props as they are now; and where the
 // next page is. An answer whose state is `empty` takes the section off the page: null.
-export function applyItems(section: Node, answer: SectionItems): Node | null {
+/** The address of a grid's items from a letter (`startsAt`), or from a place in them (`cursor`). */
+export function itemsAt(url: string, at: { startsAt: string } | { cursor: number }): string {
+  const [path, query = ''] = url.split('?')
+  const q = new URLSearchParams(query)
+  q.delete('cursor')
+  q.delete('startsAt')
+  for (const [k, v] of Object.entries(at)) q.set(k, String(v))
+  return `${path}?${q}`
+}
+
+/** Where a grid that was jumped into begins: how many titles stand before it, and how to ask for those. */
+export type Jumped = { at: number; step: number; url: string }
+export const jumpedOf = (n: Node): Jumped | undefined => (n.props as { from?: Jumped } | undefined)?.from
+
+/** The titles before a jumped grid's first one, put in front of it: `cursor` is where the answer begins. */
+export function prependItems(section: Node, answer: SectionItems, cursor: number): Node {
+  const from = jumpedOf(section)!
+  const had = section.children || []
+  const drawn = new Set(had.map((c) => c.id))
+  const arrived = (answer.items || []).slice(0, from.at - cursor).filter((c) => !drawn.has(c.id)).map((c) => (c.focus || !c.action ? c : { ...c, focus: { order: 0, group: section.id } }))
+  const props: Record<string, unknown> = { ...section.props, from: { ...from, at: cursor } satisfies Jumped }
+  if (cursor <= 0) delete props.from
+  return { ...section, props, children: [...arrived, ...had] } as Node
+}
+
+export function applyItems(section: Node, answer: SectionItems, asked?: string): Node | null {
   if (answer.state === 'empty' && !answer.items?.length && !answer.props?.emptyText) return null
   const had = section.state === 'deferred' || section.state === 'error' || answer.replace ? [] : section.children || []
   const props: Record<string, unknown> = { ...section.props, ...answer.props }
   if (answer.next) props.more = { ...moreOf(section), url: answer.next } satisfies More
   else delete props.more
+  // Items from a letter say where they begin; any others that take the place of what was drawn begin at the start.
+  if (answer.replace) {
+    const at = (answer as SectionItems & { cursor?: number }).cursor ?? 0
+    if (at > 0 && asked) props.from = { at, step: Math.max(1, answer.items?.length ?? 0), url: asked } satisfies Jumped
+    else delete props.from
+  }
   // Cards that arrive later join the section's focus group at the end, in the order sent.
   const arrived = (answer.items || []).map((c) => (c.focus || !c.action ? c : { ...c, focus: { order: 0, group: section.id } }))
   const next = { ...section, props, children: [...had, ...arrived] } as Node

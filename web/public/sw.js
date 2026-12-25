@@ -46,6 +46,9 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(kept(url.pathname, 'wms-app').then((file) => file || fetch(request)))
 })
 
+// Which button was pressed: several answers are all of one kind, so theirs is part of it.
+const pressed = (a) => (a.kind === 'answer' ? 'answer:' + a.answer : a.kind)
+
 self.addEventListener('push', (event) => event.waitUntil((async () => {
   let message = null
   try { message = event.data.json() } catch { return }
@@ -71,7 +74,7 @@ self.addEventListener('push', (event) => event.waitUntil((async () => {
     badge: '/icon-192.png',
     dir: 'auto',
     timestamp: Date.parse(n.createdAt) || Date.now(),
-    actions: n.actions.map((a) => ({ action: a.kind, title: a.title })),
+    actions: n.actions.map((a) => ({ action: pressed(a), title: a.title })),
     data: { id: n.id, account: message.account, server: message.server, link: n.link, item: n.item, actions: n.actions, expiresAt: n.expiresAt },
   })
 })()))
@@ -85,6 +88,8 @@ self.addEventListener('notificationclick', (event) => {
     const id = encodeURIComponent(notice.id)
     if (action === 'later') { await call('POST', '/' + id + '/later', { minutes: LATER_MIN }); return }
     if (action === 'dismiss') { await call('DELETE', '/' + id); return }
+    // A parent's answer to a child needs no window.
+    if (action.startsWith('answer:')) { await call('POST', '/' + id + '/answer', { answer: action.slice(7) }); return }
     const open = await windows()
     const client = open.find((c) => c.focused) || open.find((c) => c.visibilityState === 'visible') || open[0]
     if (client) {
@@ -92,7 +97,7 @@ self.addEventListener('notificationclick', (event) => {
       client.postMessage({ type: 'wms-press', action, notice })
       return
     }
-    const chosen = (notice.actions || []).find((a) => a.kind === action)
+    const chosen = (notice.actions || []).find((a) => pressed(a) === action)
     const item = (chosen && chosen.item) || notice.item
     const link = (chosen && chosen.link) || notice.link
     const to = action === 'play' && item ? '/play/' + encodeURIComponent(item) : link && link.startsWith('/') && !link.startsWith('//') ? link : '/'

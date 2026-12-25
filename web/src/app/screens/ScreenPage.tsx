@@ -27,7 +27,7 @@ import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/clie
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
 import { useFramePage } from '../../sdui/frame/pageDocument'
-import { applyItems, moreOf } from '../../sdui/model'
+import { applyItems, jumpedOf, moreOf, prependItems } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { firstOf, ROW_FILTERS } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
@@ -371,7 +371,10 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         const next = { ...was, root: replaceNode(was.root, sectionId, (node) => {
           // Titles a scan added since the last page push others onto this one: those drawn already aren't added again.
           const drawnIds = new Set(replace || answer.replace ? [] : node.children?.map((c) => c.id))
-          return applyItems(node, { ...answer, items: answer.items?.filter((c) => !drawnIds.has(c.id)), replace: replace || answer.replace })
+          const jumped = jumpedOf(node)
+          const cursor = Number(new URLSearchParams(from.split('?')[1]).get('cursor') ?? NaN)
+          if (jumped && !replace && !answer.replace && cursor < jumped.at) return prependItems(node, answer, cursor)
+          return applyItems(node, { ...answer, items: answer.items?.filter((c) => !drawnIds.has(c.id)), replace: replace || answer.replace }, from)
         }) }
         remember(page, device, params, next)
         return next

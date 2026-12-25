@@ -91,7 +91,7 @@ Protocol IDs, all under `/wittymedia/`:
 
 Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"waiting|wrong|used|expired|too-many-tries|refused|off","error":"…","number":"…"}`. `waiting` means that somebody has to say yes first: the device shows `number` (six digits) and asks again on the same connection; the server holds each of those for up to 15 seconds, so the yes is heard at once. `code` signs the device in as the profile the invite was for, once, within five minutes: the app redeems it at `POST /api/v2/pairings/redeem` over the new connection, like a code typed on a TV.
 
-An **invite link**: `wittymedia://p2p/<connection ID>?s=<secret>&n=<server name>&a=<multiaddr>&a=…`, with at most six addresses, so it fits a QR code a phone reads easily. The addresses are hints and nothing in the link is trusted: the ID is what gets dialled and proved.
+An **invite link**: `wittymedia://p2p/<connection ID>?s=<secret>&n=<server name>&a=<multiaddr>&a=…&w=<hash>&w=…`, with at most six addresses, so it fits a QR code a phone reads easily. `w` is for browsers: the hash of the server's certificate for them, and those of the relays named, each after the last eight characters of the relay's ID and a dot. The addresses are hints and nothing in the link is trusted: the ID is what gets dialled and proved.
 
 Keys are Ed25519. An ID is the libp2p peer ID of the public key (identity multihash, base58btc: always `12D3KooW` and 44 more characters). Other key types are refused. A key is kept as its 32-byte seed in base64.
 

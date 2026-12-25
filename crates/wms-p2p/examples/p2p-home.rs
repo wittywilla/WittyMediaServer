@@ -78,7 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let status = service.status().await?;
                 let own: Vec<String> = rest_relay.clone();
                 let addrs = wms_p2p::invite_addrs(&status.addrs, &own);
-                println!("invite {}", invite.link(&status.server_id, "Home", &addrs));
+                println!("invite {}", invite.link(&status.server_id, "Home", &addrs, &service.web_addrs()));
             }
             // `file open`: one that lets in whoever has it, without asking.
             "file" => {

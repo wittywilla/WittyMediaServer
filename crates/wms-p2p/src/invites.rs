@@ -59,8 +59,9 @@ impl std::fmt::Debug for Invite {
 }
 
 impl Invite {
-    /// The link: `wittymedia://p2p/<server ID>?s=<secret>&n=<name>&a=<address>...`
-    pub fn link(&self, server_id: &str, name: &str, addrs: &[String]) -> String {
+    /// The link: `wittymedia://p2p/<server ID>?s=<secret>&n=<name>&a=<address>...&w=<hash>...`. Browsers need the hash of
+    /// each end's certificate as well (`w`), which `web`, the addresses for browsers, has.
+    pub fn link(&self, server_id: &str, name: &str, addrs: &[String], web: &[String]) -> String {
         let mut link = format!("wittymedia://p2p/{server_id}?s={}", encode(&self.secret));
         if !name.is_empty() {
             link.push_str(&format!("&n={}", encode(name)));
@@ -68,8 +69,37 @@ impl Invite {
         for addr in addrs.iter().take(MAX_LINK_ADDRS) {
             link.push_str(&format!("&a={}", encode(addr)));
         }
+        for hash in hashes(addrs.get(..MAX_LINK_ADDRS).unwrap_or(addrs), web) {
+            link.push_str(&format!("&w={hash}"));
+        }
         link
     }
+}
+
+/// The relay an address leads through.
+fn relay_in(addr: &str) -> Option<&str> {
+    addr.split_once("/p2p-circuit")?.0.rsplit_once("/p2p/").map(|(_, id)| id)
+}
+
+/// The certificate hashes of the ends that `addrs` name over QUIC, each once: the server's own as it is, a relay's after
+/// the last eight characters of its ID and a dot.
+fn hashes(addrs: &[String], web: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for addr in web {
+        let relay = relay_in(addr);
+        let Some(hash) = addr.split("/certhash/").nth(1).and_then(|rest| rest.split('/').next()) else { continue };
+        if !addrs.iter().any(|a| a.contains("/quic-v1") && relay_in(a) == relay) {
+            continue;
+        }
+        let said = match relay {
+            None => hash.to_owned(),
+            Some(id) => format!("{}.{hash}", id.get(id.len().saturating_sub(8)..).unwrap_or(id)),
+        };
+        if !out.contains(&said) {
+            out.push(said);
+        }
+    }
+    out
 }
 
 fn encode(text: &str) -> String {
@@ -134,13 +164,30 @@ mod tests {
     #[test]
     fn a_link_holds_the_server_the_secret_the_name_and_addresses() {
         let invite = Invite { secret: "abc_DEF-123".into(), enrol_id: String::new(), expires_at: 0, account_id: 1 };
-        let link = invite.link("12D3KooWx", "Home & Away", &["/ip4/8.8.8.8/tcp/24000".into()]);
+        let link = invite.link("12D3KooWx", "Home & Away", &["/ip4/8.8.8.8/tcp/24000".into()], &[]);
         assert_eq!(
             link,
             "wittymedia://p2p/12D3KooWx?s=abc_DEF-123&n=Home%20%26%20Away&a=%2Fip4%2F8.8.8.8%2Ftcp%2F24000"
         );
         assert!(!format!("{invite:?}").contains("abc_DEF"), "never in a log");
-        assert_eq!(invite.link("x", "", &[]), "wittymedia://p2p/x?s=abc_DEF-123");
+        assert_eq!(invite.link("x", "", &[], &[]), "wittymedia://p2p/x?s=abc_DEF-123");
+    }
+
+    #[test]
+    fn a_link_holds_what_browsers_need_of_the_ends_it_names() {
+        let s = |a: &str| a.to_owned();
+        let addrs = [
+            s("/ip4/8.8.8.8/udp/443/quic-v1"),
+            s("/ip4/9.9.9.9/udp/443/quic-v1/p2p/12D3KooWrelay111/p2p-circuit/p2p/12D3KooWx"),
+            s("/ip4/7.7.7.7/tcp/443/p2p/12D3KooWrelay222/p2p-circuit/p2p/12D3KooWx"),
+        ];
+        let web = [
+            s("/ip4/8.8.8.8/udp/443/webrtc-direct/certhash/uAAA/p2p/12D3KooWx"),
+            s("/ip4/10.0.0.8/udp/443/webrtc-direct/certhash/uAAA/p2p/12D3KooWx"),
+            s("/ip4/9.9.9.9/udp/443/webrtc-direct/certhash/uBBB/p2p/12D3KooWrelay111/p2p-circuit/p2p/12D3KooWx"),
+            s("/ip4/7.7.7.7/udp/443/webrtc-direct/certhash/uCCC/p2p/12D3KooWrelay222/p2p-circuit/p2p/12D3KooWx"),
+        ];
+        assert_eq!(hashes(&addrs, &web), ["uAAA", "relay111.uBBB"]);
     }
 
     #[test]

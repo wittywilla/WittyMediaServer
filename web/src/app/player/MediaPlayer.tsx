@@ -12,7 +12,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand, IconFull, IconMute, IconVolume } from '../../icons'
-import { getItem, getLyrics, getModulePlayNow, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
+import { getPlaybackWork, getItem, getLyrics, getModulePlayNow, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
 import { Failed, type Http } from '../api/http'
 import type { ModuleSession } from '../listen/StreamPlayer'
 import { NOW_MS, RETRY_MS } from '../listen/model'
@@ -26,7 +26,8 @@ import { thisDevice } from './device'
 import { clock, isHls, outsideTicket, ownHlsWhole, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { namedTracks, useStreamTracks, type TrackSource } from './streamTracks'
-import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
+import { toast } from '../../ui/Toast'
+import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, choiceOf, qualityAsked, rungId, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
 import { useFrame } from './useFrame'
@@ -65,7 +66,7 @@ import { AutoSkip } from './bar/SkipNote'
 import { ContentFilterNote } from './features/ContentFilterNote'
 import { UpNext, upNextAt } from './bar/UpNext'
 import { MiniChrome } from './bar/MiniChrome'
-import { methodWords, qualityChip, qualityRows } from './bar/words'
+import { methodWords, qualityChip, qualityRows, sizeName } from './bar/words'
 import { pressed, StillWatching, useStillWatching } from './features/stillWatching'
 import { useSleepTimer } from './features/sleepTimer'
 import { useWhatSaid } from './features/whatSaid'
@@ -86,13 +87,15 @@ const VOLUME_STEP = 0.05
 type FullDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
 type FullEl = HTMLElement & { webkitRequestFullscreen?: () => void }
 type FullVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean }
-type Chosen = { audioTrack?: number; subtitleTrack?: number }
+type Chosen = { audioTrack?: number; subtitleTrack?: number; quality?: string }
 // What `failed` holds once a title is given up on (it was tried converted as well, or the server says it can't be):
 // it can't be played, or it is too slow to.
 const UNPLAYABLE = new Error('unplayable')
 const SLOW = new Error('slow')
 // How long a start or a stall may go without a picture.
 const NO_PICTURE_S = 15
+// How often the server is asked whether its conversion keeps ahead.
+const PACE_MS = 8000
 
 // As the Rust client: back 10 seconds and on 30.
 const BACK_S = 10
@@ -146,6 +149,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   // A title that broke is asked for once more, converted: every later request for it asks the same. `broken` is the
   // answer already dealt with (hls.js and the element can both report it), `last` where and how to try again.
   const forced = useRef(false)
+  // The smaller picture this title was stepped down to, where the server couldn't keep up.
+  const stepped = useRef<{ item: string | undefined; quality?: string; told?: boolean }>({ item: undefined })
   const broken = useRef<Playback | null>(null)
   const last = useRef<{ at: number | undefined; chosen: Chosen }>({ at: undefined, chosen: {} })
   const lost = useRef<(cause?: Error) => void>(() => {})
@@ -321,7 +326,9 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     try {
       // Where the choices can't be read, or not soon, it plays as if there were none.
       const mine = itemId ? await streamingSoon(http) : null
-      const own = mine ? deviceChoice(mine.away ? 'away' : 'home') : 'auto'
+      // A step down for a server that couldn't keep up holds for this start only: the saved choice stays.
+      const down = chosen.quality ?? (stepped.current.item === itemId ? stepped.current.quality : undefined)
+      const own = down ?? (mine ? deviceChoice(mine.away ? 'away' : 'home') : 'auto')
       if (mine) where.current = mine.away ? 'away' : 'home'
       // A request that never answers is a start with no picture too.
       if (itemId) limit = window.setTimeout(() => stop.abort(), NO_PICTURE_S * 1000)
@@ -402,7 +409,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       // In a party the room says whether it plays.
       // A module's starts only where a press led here (not after the page was loaded again).
       if (!joined.current && session.current?.pressed !== false) void v.play().catch(() => { /* the browser wants a press first: the play button is there */ })
-      if (mine) setQuality({ where: mine.away ? 'away' : 'home', chosen: deviceChoice(mine.away ? 'away' : 'home') })
+      if (mine) setQuality({ where: mine.away ? 'away' : 'home', chosen: down ?? deviceChoice(mine.away ? 'away' : 'home') })
     } catch (e) {
       window.clearTimeout(limit)
       const late = stop.signal.aborted
@@ -485,6 +492,37 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     events.forEach(([e, f]) => v.addEventListener(e, f))
     return () => events.forEach(([e, f]) => v.removeEventListener(e, f))
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A conversion the server can't keep ahead of the player: a smaller picture where the quality is left to the player,
+  // said; where someone chose one, only said. Twice running, so one slow moment changes nothing.
+  const startNow = useRef(start)
+  startNow.current = start
+  useEffect(() => {
+    if (!itemId) return
+    if (stepped.current.item !== itemId) stepped.current = { item: itemId }
+    let slow = 0
+    const id = window.setInterval(() => {
+      const p = current.current, m = video.current
+      if (!p || !m || session.current || p.method === 'direct' || !p.hasVideo || m.paused || m.ended) { slow = 0; return }
+      void getPlaybackWork(http, p.id).then(({ pace }) => {
+        if (p !== current.current || pace.speedPercent === 0 || pace.keepingUp || !pace.fastest) { slow = 0; return }
+        if (++slow < 2) return
+        slow = 0
+        const own = where.current ? deviceChoice(where.current) : 'auto'
+        const height = (stepped.current.quality ? choiceOf(stepped.current.quality).maxHeight : undefined) ?? p.source?.height ?? Infinity
+        const lower = own === 'auto' ? [...(p.ladder ?? [])].filter((r) => r.height <= height * 0.75).sort((a, b) => b.height - a.height)[0] : undefined
+        if (lower) {
+          stepped.current.quality = rungId(lower)
+          toast(t('Your server couldn’t keep up, so the picture is now {quality}.', { quality: sizeName(lower.height) }))
+          void startNow.current(Math.round((m.currentTime + base.current) * 1000), { audioTrack: p.audioTrack, subtitleTrack: p.subtitleTrack, quality: stepped.current.quality })
+        } else if (!stepped.current.told) {
+          stepped.current.told = true
+          toast(t('Your server can’t keep up with this picture. A lower quality may play smoothly.'))
+        }
+      }, () => { /* asked again shortly */ })
+    }, PACE_MS)
+    return () => window.clearInterval(id)
+  }, [http, itemId])
 
   // A title with a picture that shows none for too long, at its start or in a stall, though it isn't paused.
   useEffect(() => {
@@ -700,7 +738,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
     setShownSub(null)
     void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: index })
   }
-  const chooseQuality = (entry: string) => { if (!quality) return; setDeviceChoice(quality.where, entry); setQuality({ ...quality, chosen: entry }); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
+  const chooseQuality = (entry: string) => { if (!quality) return; stepped.current.quality = undefined; setDeviceChoice(quality.where, entry); setQuality({ ...quality, chosen: entry }); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
   const chooseStreaming = (x: DeviceStreaming) => { setDeviceStreaming(x); setStreaming(x); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
   // An ordinary title's stream broke: once more from the same place with the same tracks, converted; then no more.
   lost.current = (cause = UNPLAYABLE) => {

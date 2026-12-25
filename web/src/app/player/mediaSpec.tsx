@@ -3,13 +3,12 @@
 // The app's media player as the player host holds it: what PlayRoute registers on the player's own page, and what a
 // module's view registers to play in the corner (play with mini) while the person stays on the view.
 
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import type { Http } from '../api/http'
 import { Spinner } from '../ui/parts'
 import { playPath, playRoute, streamPath, streamRoute } from './media'
 import type { PlayerSpec } from './PlayerHost'
-
-const MediaPlayer = lazy(() => import('./MediaPlayer'))
+import { MediaPlayer } from './ready'
 
 /**
  * The player of one item. `atMs` is where to start: undefined for where the person got to, 0 for the start. `to` is

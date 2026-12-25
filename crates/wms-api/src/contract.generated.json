@@ -7533,6 +7533,99 @@
         }
       }
     },
+    "/home-automation": {
+      "get": {
+        "operationId": "getHomeAutomation",
+        "tags": [
+          "home-automation"
+        ],
+        "summary": "The address in the house that is called when playing starts, pauses, goes on and stops. The secret is never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "How it is set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeAutomation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveHomeAutomation",
+        "tags": [
+          "home-automation"
+        ],
+        "summary": "Set it up, or turn it on or off. 400 says what to change.",
+        "description": "The address is of another device on the home network, never of this server or on the internet. Each call is a POST with JSON, signed with the secret in the header X-WittyMediaServer-Signature (sha256= and the hex of the body's HMAC-SHA256).",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeAutomationSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How it is set up now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeAutomation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetHomeAutomation",
+        "tags": [
+          "home-automation"
+        ],
+        "summary": "Turn it off and forget the address and the secret.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/home-automation/test": {
+      "post": {
+        "operationId": "testHomeAutomation",
+        "tags": [
+          "home-automation"
+        ],
+        "summary": "Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "It was taken."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -7777,7 +7870,7 @@
         "tags": [
           "items"
         ],
-        "summary": "Keep where this account got to. Send it every 10 seconds and when stopping.",
+        "summary": "Keep where this account got to. Send it every 10 seconds, when it is paused or goes on, and when stopping.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -35278,6 +35371,65 @@
           }
         }
       },
+      "HomeAutomation": {
+        "type": "object",
+        "required": [
+          "on",
+          "url",
+          "secretSet",
+          "music"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "secretSet": {
+            "type": "boolean"
+          },
+          "music": {
+            "type": "boolean",
+            "description": "Whether music and audiobooks count too."
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last call was made, since the server started."
+          },
+          "lastTaken": {
+            "type": "boolean",
+            "description": "Whether it was taken."
+          }
+        }
+      },
+      "HomeAutomationSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on",
+          "url"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "secret": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 200,
+            "description": "16 characters or more. Left empty keeps the one there."
+          },
+          "music": {
+            "type": "boolean"
+          }
+        }
+      },
       "Reading": {
         "type": "object",
         "required": [
@@ -35471,6 +35623,10 @@
           "watched": {
             "type": "boolean",
             "description": "Set it to mark the title by hand."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Whether the player is paused. It isn't kept: home automation is told."
           }
         }
       },

@@ -432,6 +432,10 @@ pub struct PlaybackEvent {
     pub item: i64,
     /// The account.
     pub user: i64,
+    /// The sign-in of the device.
+    pub session: i64,
+    /// Which playing of it this is.
+    pub play: u64,
 }
 
 /// Says once that a playback has stopped, however it ended: stopped, its time ran out, let go unused, or its sign-in ended.
@@ -439,13 +443,21 @@ pub(crate) struct Announce {
     events: tokio::sync::broadcast::Sender<PlaybackEvent>,
     item: i64,
     user: i64,
+    session: i64,
+    play: u64,
     stopped: std::sync::atomic::AtomicBool,
 }
 
 impl Announce {
     pub(crate) fn finish(&self) {
         if !self.stopped.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            let _ = self.events.send(PlaybackEvent { started: false, item: self.item, user: self.user });
+            let _ = self.events.send(PlaybackEvent {
+                started: false,
+                item: self.item,
+                user: self.user,
+                session: self.session,
+                play: self.play,
+            });
         }
     }
 }
@@ -689,13 +701,23 @@ impl Playbacks {
             self.leave_others(entry.login, item);
         }
         if let Some(item) = entry.item {
+            static PLAYS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            let play = PLAYS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let announce = Arc::new(Announce {
                 events: self.events.clone(),
                 item,
                 user: entry.account,
+                session: entry.login,
+                play,
                 stopped: std::sync::atomic::AtomicBool::new(false),
             });
-            let _ = self.events.send(PlaybackEvent { started: true, item, user: entry.account });
+            let _ = self.events.send(PlaybackEvent {
+                started: true,
+                item,
+                user: entry.account,
+                session: entry.login,
+                play,
+            });
             // The account's time running out stops it too, though its address stays until it is let go.
             if tokio::runtime::Handle::try_current().is_ok() {
                 let playing = entry.playing.clone();

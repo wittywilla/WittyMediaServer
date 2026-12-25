@@ -780,11 +780,7 @@ pub(crate) fn starts_at(c: &Connection, viewer: &Viewer, b: &Browse, letter: Let
         (Letter::Of(l), true) => count(">=", char::from(l + 1)),
         (Letter::Other, false) => {
             // With nothing before `a`: the first of what stands after `z`, or else the next names there are, from `a`.
-            if count("<", 'a')? == 0 && count(">=", '{')? > 0 {
-                count("<", '{')
-            } else {
-                Ok(0)
-            }
+            if count("<", 'a')? == 0 && count(">=", '{')? > 0 { count("<", '{') } else { Ok(0) }
         }
         (Letter::Other, true) => {
             if count(">=", '{')? > 0 {

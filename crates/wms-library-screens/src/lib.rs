@@ -73,7 +73,7 @@ pub struct Suggestion {
 pub trait TitleLookup: std::fmt::Debug + Send + Sync {
     /// Whether any service can be asked.
     fn on(&self) -> BoxFuture<'_, bool>;
-    /// What the words may mean, best first; nothing when they can't be looked up, or `account` has asked too often.
+    /// What the words may mean, best first. An error says, in words for the page, why they couldn't be looked up.
     /// The caller has checked that this person may be shown titles nothing is known about.
     fn suggest<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Vec<Suggestion>>;
 }
@@ -93,8 +93,8 @@ pub struct FoundPodcast {
 
 /// Finds podcasts by name, which only the server can ask of the internet.
 pub trait PodcastFinder: std::fmt::Debug + Send + Sync {
-    /// Those the words may mean, best first; nothing when they can't be looked up, or `account` has asked too often.
-    fn find<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Vec<FoundPodcast>>;
+    /// Those the words may mean, best first. An error says, in words for the page, why they couldn't be looked up.
+    fn find<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Result<Vec<FoundPodcast>, String>>;
 }
 
 /// Whether a library is being scanned, which only the server's scan knows.

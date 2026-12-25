@@ -38,6 +38,8 @@ const MOST_REDIRECTS: u32 = 8;
 const WAIT_FOR_FILE: Duration = Duration::from_secs(45);
 /// How often it is looked whether a feed is due.
 const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
+/// How long whoever keeps an episode waits to be told that it is there.
+const PATIENCE: Duration = Duration::from_secs(20);
 /// A file nothing knows of is left alone this long: it may be on its way.
 const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
 /// The directory that podcasts are found by name in.
@@ -314,21 +316,31 @@ impl wms_library_screens::PodcastFinder for Directory {
         &'a self,
         account: i64,
         words: String,
-    ) -> wms_screens::BoxFuture<'a, Vec<wms_library_screens::FoundPodcast>> {
+    ) -> wms_screens::BoxFuture<'a, Result<Vec<wms_library_screens::FoundPodcast>, String>> {
         Box::pin(async move {
             let looked = &self.scan.shared.work.wishes;
             if !looked.may_look(account, std::time::Instant::now()) {
-                return Vec::new();
+                return Err("That was a lot of looking. Wait a minute, then go on.".into());
             }
             let term: String = words.bytes().map(|b| format!("%{b:02X}")).collect();
             let asked = async {
-                let answer = self.podcasts.get(&format!("{DIRECTORY}{term}"), &[]).await.ok()?;
-                let bytes = answer.read_all(2 << 20).await.ok()?;
-                serde_json::from_slice::<Listing>(&bytes).ok()
+                let answer = self.podcasts.get(&format!("{DIRECTORY}{term}"), &[]).await?;
+                if !answer.status().is_success() {
+                    return Err("the directory refused");
+                }
+                let bytes = answer.read_all(2 << 20).await.map_err(|_| "the directory stopped halfway")?;
+                serde_json::from_slice::<Listing>(&bytes).map_err(|_| "the directory sent something else")
             };
-            let answer = tokio::time::timeout(Duration::from_secs(8), asked).await.ok().flatten();
-            let found = answer.map(|a| a.results).unwrap_or_default().into_iter();
-            found
+            let answer = match tokio::time::timeout(Duration::from_secs(8), asked).await {
+                Ok(answer) => answer,
+                Err(_) => Err("the directory took too long"),
+            };
+            let answer = answer.map_err(|why| {
+                tracing::warn!(cat = "podcasts", why, "podcasts couldn't be looked up by name");
+                "The podcast directory can't be reached now. You can still paste a feed's address below.".to_owned()
+            })?;
+            let found = answer.results.into_iter();
+            let found = found
                 .filter(|f| !f.collection_name.trim().is_empty())
                 .filter_map(|f| {
                     let url = feed_address(&f.feed_url)?;
@@ -341,7 +353,8 @@ impl wms_library_screens::PodcastFinder for Directory {
                         picture: token.map(|t| format!("/api/v2/pictures/wish-{t}")).unwrap_or_default(),
                     })
                 })
-                .collect()
+                .collect();
+            Ok(found)
         })
     }
 }
@@ -520,12 +533,20 @@ impl App {
     }
 
     /// Keeps an episode on the disk because an administrator says so. It is fetched in the background.
-    pub(crate) async fn keep_one(&self, viewer: &Viewer, item: i64) -> Result<(), Problem> {
+    ///
+    /// Waits a while for the file, so that what went wrong can be said. False: it is still being fetched.
+    pub(crate) async fn keep_one(&self, viewer: &Viewer, item: i64) -> Result<bool, Problem> {
         crate::may_use(wms_api::Auth::Admin, Some(viewer))?;
         self.library.item(viewer, item).await.map_err(library_problem)?;
         let source = self.library.episode_source(item).await.map_err(library_problem)?;
-        drop(self.fetch_episode(source.ok_or_else(Problem::not_found)?, true));
-        Ok(())
+        let work = self.fetch_episode(source.ok_or_else(Problem::not_found)?, true);
+        match tokio::time::timeout(PATIENCE, work).await {
+            Ok(Ok(())) => Ok(true),
+            Ok(Err(why)) => {
+                Err(Problem::new(StatusCode::BAD_GATEWAY, "not_fetched", "The episode couldn't be fetched").detail(why))
+            }
+            Err(_) => Ok(false),
+        }
     }
 
     /// Takes an episode off the disk because an administrator says so.

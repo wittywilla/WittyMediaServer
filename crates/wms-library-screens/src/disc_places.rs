@@ -89,7 +89,8 @@ impl LibrarySources {
     pub(crate) fn disc_rows<'a>(&'a self, ask: &'a Ask, req: ws::SourceRequest) -> Answer<'a> {
         Box::pin(async move {
             let items = if req.source.text("type") == "server.discs" {
-                let found = self.library.disc_places(&ask.viewer, req.source.text("search")).await.map_err(failed)?;
+                let all = crate::sources::merged(&req.source, &req.filter);
+                let found = self.library.disc_places(&ask.viewer, all.text("search")).await.map_err(failed)?;
                 found.iter().map(|(item, disc)| one(item, disc, ask.viewer.is_admin())).collect()
             } else if ask.viewer.is_admin() {
                 let item = req.source.id("item").parse::<i64>().map_err(|_| SourceError::NotFound)?;

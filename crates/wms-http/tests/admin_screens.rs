@@ -162,7 +162,7 @@ async fn every_page_renders_for_an_administrator_and_passes_the_page_checker() {
 /// A page as it is while this is typed in its search box.
 async fn searched(server: &Server, token: &str, id: &str, words: &str) -> String {
     let mut ask: Value = serde_json::from_str(WEB).unwrap();
-    ask["params"] = json!({"search": words});
+    ask["params"] = json!({"query": {"search": words}});
     let (status, _, body) = server.json(&route(id), &[("authorization", token)], &ask.to_string()).await;
     assert_eq!(status, StatusCode::OK, "{id}, {words}: {body}");
     body

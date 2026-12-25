@@ -516,7 +516,13 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
         let n = a.push(platform.clone());
         filters.push(format!("{PLATFORM_OF} = {n} COLLATE NOCASE"));
     }
-    if let Some(words) = &b.search {
+    if let Some(words) = b.search.as_ref().filter(|_| b.off_the_menus) {
+        // What is kept off the menus isn't in the search index: its name is looked at.
+        for word in words.split_whitespace().take(12) {
+            let n = a.push(word.to_owned());
+            filters.push(format!("instr(lower(i.title), lower({n})) > 0"));
+        }
+    } else if let Some(words) = &b.search {
         let Some(fts) = crate::search::fts_query(words) else {
             filters.push("0".into());
             return Ok((filters.join(" AND "), a.0));

@@ -175,8 +175,10 @@ impl Pages for SofaPages {
                 let surprise = json!({"label": "Surprise me", "icon": "shuffle", "variant": "ghost",
                     "op": "sofa.chance", "params": looking.props()});
                 let more = json!({"label": "Show three others", "variant": "primary", "to": again.page()});
-                s.push(side_by_side("sofa-more", vec![section("others", "Button", more)]));
-                s.push(side_by_side("sofa-surprise", vec![section("chance", "Button", surprise)]));
+                s.push(side_by_side(
+                    "sofa-more",
+                    vec![section("others", "Button", more), section("chance", "Button", surprise)],
+                ));
             }
             // The way to the house's list, and what it is while it is empty.
             let listed = self.0.library.house_list(&ask.viewer).await.map_or(0, |l| l.len());
@@ -230,9 +232,10 @@ impl LibrarySources {
             chip(format!("kind-{value}"), (*label).to_owned(), looking.kind == *value, to)
         });
         groups.push(side_by_side("sofa-kinds", kinds.collect()));
-        let mut column = section("sofa-chips", "Stack", json!({"direction": "column", "gap": "m", "align": "center"}));
-        column.children = groups;
-        column
+        // The two groups stand on one line where there is room.
+        let mut row = side_by_side("sofa-chips", groups);
+        row.props.insert("gap".into(), "m".into());
+        row
     }
 
     /// One suggestion: its picture, why it is here, and what to do with it.
@@ -277,7 +280,7 @@ impl LibrarySources {
         skip.push(id);
         let skip = skip.split_off(skip.len().saturating_sub(30));
         let to = Looking { skip, ..looking.clone() };
-        let not = json!({"label": "Not today", "variant": "secondary", "to": to.page()});
+        let not = json!({"label": "Not today", "variant": "ghost", "to": to.page()});
         let buttons = side_by_side(&format!("sofa-do-{id}"), vec![play, section("not", "Button", not)]);
         column.children.push(buttons);
         Some(column)

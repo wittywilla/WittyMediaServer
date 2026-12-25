@@ -4525,6 +4525,94 @@
         }
       }
     },
+    "/admin/collection-proposals": {
+      "get": {
+        "operationId": "listCollectionProposals",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Collections the server suggests, from movie series, directors and season tags.",
+        "description": "Nothing is made until makeProposedCollection asks for it. A suggestion that was answered isn't listed again.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The suggestions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionProposals"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "makeProposedCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Make a suggested collection, shared with everyone.",
+        "description": "It is a smart playlist, so movies added later join it. Each person sees only what their limits allow.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionProposalAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/collection-proposals/dismiss": {
+      "post": {
+        "operationId": "dismissCollectionProposal",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Turn a suggestion down. It isn't suggested again.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionProposalAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Turned down."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections": {
       "get": {
         "operationId": "listCollections",
@@ -33590,6 +33678,16 @@
             },
             "description": "Any of these tags."
           },
+          "series": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only the movies of this movie series."
+          },
+          "director": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only the movies this person directed."
+          },
           "search": {
             "type": "string",
             "maxLength": 200,
@@ -33715,6 +33813,100 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CollectionProposalKind": {
+        "type": "string",
+        "enum": [
+          "series",
+          "director",
+          "season"
+        ]
+      },
+      "ProposedMovie": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "posterId": {
+            "type": "string",
+            "description": "Its poster, when it has one."
+          }
+        }
+      },
+      "CollectionProposal": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "count",
+          "movies"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "What to answer with."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CollectionProposalKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the collection gets."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many movies it holds now."
+          },
+          "movies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposedMovie"
+            },
+            "description": "The first eight of them."
+          }
+        }
+      },
+      "CollectionProposals": {
+        "type": "object",
+        "required": [
+          "proposals"
+        ],
+        "properties": {
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionProposal"
+            }
+          }
+        }
+      },
+      "CollectionProposalAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         }
       },

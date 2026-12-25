@@ -1529,6 +1529,10 @@ export interface CollectionRule {
   genres?: string[]
   /** Any of these tags. */
   tags?: string[]
+  /** Only the movies of this movie series. */
+  series?: string
+  /** Only the movies this person directed. */
+  director?: string
   /** Words in the title, the original title or the overview. */
   search?: string
   /** An artist, album artist or studio. */
@@ -1572,6 +1576,36 @@ export interface Collection {
   /** A title to take its picture from. */
   coverId?: string
   updatedAt: string
+}
+
+export type CollectionProposalKind = 'series' | 'director' | 'season' | (string & {})
+
+export interface ProposedMovie {
+  id: string
+  title: string
+  year?: number
+  /** Its poster, when it has one. */
+  posterId?: string
+}
+
+export interface CollectionProposal {
+  /** What to answer with. */
+  key: string
+  kind: CollectionProposalKind
+  /** The name the collection gets. */
+  name: string
+  /** How many movies it holds now. */
+  count: number
+  /** The first eight of them. */
+  movies: ProposedMovie[]
+}
+
+export interface CollectionProposals {
+  proposals: CollectionProposal[]
+}
+
+export interface CollectionProposalAnswer {
+  key: string
 }
 
 export interface CollectionList {
@@ -10205,6 +10239,8 @@ export const LIMITS = {
     libraryTypes: { maxItems: 30 },
     genres: { maxItems: 50 },
     tags: { maxItems: 50 },
+    series: { maxLength: 200 },
+    director: { maxLength: 200 },
     search: { maxLength: 200 },
     artist: { maxLength: 200 },
     yearFrom: { minimum: 0 },
@@ -10213,6 +10249,9 @@ export const LIMITS = {
     addedWithinDays: { minimum: 0 },
     sort: { maxLength: 20 },
     limit: { minimum: 0, maximum: 500 },
+  },
+  CollectionProposalAnswer: {
+    key: { minLength: 1, maxLength: 300 },
   },
   CollectionInput: {
     name: { minLength: 1, maxLength: 200 },
@@ -12752,6 +12791,15 @@ export const getCanvasReady = (http: Http, itemId: string, query?: GetCanvasRead
 
 /** Whether the server could answer on a port. Nothing is saved. */
 export const checkPort = (http: Http, body: PortCheckRequest, options?: Options): Promise<PortCheck> => http.json('POST', '/network/check', body, options)
+
+/** Collections the server suggests, from movie series, directors and season tags. */
+export const listCollectionProposals = (http: Http, options?: Options): Promise<CollectionProposals> => http.json('GET', '/admin/collection-proposals', undefined, options)
+
+/** Make a suggested collection, shared with everyone. */
+export const makeProposedCollection = (http: Http, body: CollectionProposalAnswer, options?: Options): Promise<Collection> => http.json('POST', '/admin/collection-proposals', body, options)
+
+/** Turn a suggestion down. It isn't suggested again. */
+export const dismissCollectionProposal = (http: Http, body: CollectionProposalAnswer, options?: Options): Promise<void> => http.none('POST', '/admin/collection-proposals/dismiss', body, options)
 
 /** The collections this account can see, its own and the shared ones, Watch later first. */
 export const listCollections = (http: Http, options?: Options): Promise<CollectionList> => http.json('GET', '/collections', undefined, options)

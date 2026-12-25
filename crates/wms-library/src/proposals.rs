@@ -251,7 +251,8 @@ impl Library {
                 }
                 let mut rule = found.rule;
                 rule.clean()?;
-                let rule = serde_json::to_string(&rule).map_err(|_| Error::invalid("rule", "That rule can't be kept."))?;
+                let rule =
+                    serde_json::to_string(&rule).map_err(|_| Error::invalid("rule", "That rule can't be kept."))?;
                 let now = now();
                 tx.execute(
                     "INSERT INTO collections (owner_id, name, kind, rule, shared, created_at, updated_at)

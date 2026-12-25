@@ -161,8 +161,8 @@ pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
-pub use proposals::{CollectionProposal, ProposalKind, ProposedMovie};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use proposals::{CollectionProposal, ProposalKind, ProposedMovie};
 pub use queue::{
     Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,

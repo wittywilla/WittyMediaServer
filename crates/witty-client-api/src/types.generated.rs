@@ -5636,6 +5636,12 @@ pub struct CollectionRule {
     /// Any of these tags.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
+    /// Only the movies of this movie series.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
+    /// Only the movies this person directed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub director: Option<String>,
     /// Words in the title, the original title or the overview.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
@@ -5718,6 +5724,12 @@ impl Validate for CollectionRule {
                 }
             }
         }
+        if let Some(v) = &self.series {
+            check::length(v, None, Some(200), &format!("{at}/series"))?;
+        }
+        if let Some(v) = &self.director {
+            check::length(v, None, Some(200), &format!("{at}/director"))?;
+        }
         if let Some(v) = &self.search {
             check::length(v, None, Some(200), &format!("{at}/search"))?;
         }
@@ -5791,6 +5803,136 @@ impl Validate for Collection {
         if let Some(v) = &self.rule {
             v.validate(&format!("{at}/rule"))?;
         }
+        Ok(())
+    }
+}
+
+/// `CollectionProposalKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CollectionProposalKind {
+    /// `series`
+    #[serde(rename = "series")]
+    Series,
+    /// `director`
+    #[serde(rename = "director")]
+    Director,
+    /// `season`
+    #[serde(rename = "season")]
+    Season,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl CollectionProposalKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Series => "series",
+            Self::Director => "director",
+            Self::Season => "season",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for CollectionProposalKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of series, director, season")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ProposedMovie`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProposedMovie {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// Its poster, when it has one.
+    #[serde(rename = "posterId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_id: Option<String>,
+}
+
+impl Validate for ProposedMovie {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `CollectionProposal`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionProposal {
+    /// What to answer with.
+    pub key: String,
+    /// `kind`
+    pub kind: CollectionProposalKind,
+    /// The name the collection gets.
+    pub name: String,
+    /// How many movies it holds now.
+    pub count: i64,
+    /// The first eight of them.
+    pub movies: Vec<ProposedMovie>,
+}
+
+impl Validate for CollectionProposal {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.movies;
+        {
+            let at = &format!("{at}/movies");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `CollectionProposals`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionProposals {
+    /// `proposals`
+    pub proposals: Vec<CollectionProposal>,
+}
+
+impl Validate for CollectionProposals {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.proposals;
+        {
+            let at = &format!("{at}/proposals");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `CollectionProposalAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollectionProposalAnswer {
+    /// `key`
+    pub key: String,
+}
+
+impl Validate for CollectionProposalAnswer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.key;
+        check::length(v, Some(1), Some(300), &format!("{at}/key"))?;
+
         Ok(())
     }
 }

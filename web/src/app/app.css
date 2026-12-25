@@ -62,7 +62,7 @@
 .app-switch .who-grid { margin-inline: auto; }
 /* On a television as many faces as the screen holds, in rows: here there is room for all of a big household. */
 html.tv-mode .app-switch { max-inline-size: none; }
-html.tv-mode .app-switch.who-card .who-grid { flex-wrap: wrap; justify-content: center; overflow: visible; mask-image: none; row-gap: calc(var(--tvu) * 32); }
+html.tv-mode .who-card .who-grid { flex-wrap: wrap; justify-content: center; overflow: visible; mask-image: none; row-gap: calc(var(--tvu) * 32); }
 .who-tile[aria-current] .who-name::after { content: ' ✓'; }
 
 /* Two-factor sign-in: the code to scan, the key to type, and the recovery codes. */

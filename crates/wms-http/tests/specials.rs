@@ -15,7 +15,7 @@ async fn only_an_administrator_adds_and_only_from_allowed_folders() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let mut tokens = Vec::new();
-    for (name, role) in [("Grown", Role::User), ("Little", Role::Kids)] {
+    for (name, role) in [("Grown", Role::Adult), ("Little", Role::Kids)] {
         owner
             .create_account(&NewAccount {
                 name: name.into(),

@@ -24,7 +24,7 @@ use subtle::ConstantTimeEq;
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt as _, ReadBuf},
     net::TcpListener,
-    sync::{Notify, mpsc},
+    sync::{Notify, mpsc, watch},
     time::{sleep, sleep_until, timeout},
 };
 use tokio_util::compat::FuturesAsyncReadCompatExt;
@@ -38,6 +38,7 @@ use wms_p2p::{
 use crate::{
     frame::{SMALL, read_message, write_message},
     node::{Handle, Node, NodeConfig},
+    slow::{Judge, Meter, Turn, WINDOW},
     wire::{
         EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, Offer, PROTO_ENROL, PROTO_HTTP,
         PROTO_JOIN, PROTO_RELAY_INFO, PROTO_WHERE, Where, join_proof,
@@ -255,12 +256,23 @@ struct Heard<S> {
     stream: S,
     at: Arc<Mutex<tokio::time::Instant>>,
     again: Arc<Notify>,
+    /// Since when it is waited for.
+    waits: Option<tokio::time::Instant>,
+    /// Its own, and that of all requests.
+    meters: [Arc<Meter>; 2],
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for Heard<S> {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
         let read = Pin::new(&mut self.stream).poll_read(cx, buf);
-        if read.is_ready() {
+        if read.is_pending() {
+            self.waits.get_or_insert_with(tokio::time::Instant::now);
+        } else {
+            let waited = self.waits.take().map_or(Duration::ZERO, |since| since.elapsed());
+            for meter in &self.meters {
+                meter.came(buf.filled().len() - before, waited);
+            }
             *self.at.lock().unwrap_or_else(PoisonError::into_inner) = tokio::time::Instant::now();
             self.again.notify_waiters();
         }
@@ -517,7 +529,7 @@ async fn relay_allows(handle: &Handle, relay: PeerId) -> Option<RelayAllows> {
 }
 
 /// Why the server is reached the way it is, in words for the person.
-fn why(path: &str, error: &str, limits: Option<RelayAllows>, knows_relay: bool) -> String {
+fn why(path: &str, error: &str, limits: Option<RelayAllows>, knows_relay: bool, slow: bool) -> String {
     match path {
         "offline" if error == crate::node::TURNED_AWAY => {
             "The server can't be reached through its relay. Check that it is on. If it is, this device may have been \
@@ -527,10 +539,15 @@ fn why(path: &str, error: &str, limits: Option<RelayAllows>, knows_relay: bool) 
         "local" => "This device and the server are on the same network.".into(),
         "direct" => "Straight to the server, as fast as the two connections allow.".into(),
         "relayed" => {
-            let mut words = "Through a relay, because these two networks don't allow a straight connection.".to_owned();
+            let mut words = if slow {
+                "Through a relay for now, because the straight way is slow."
+            } else {
+                "Through a relay, because these two networks don't allow a straight connection."
+            }
+            .to_owned();
             if let Some(kbps) = limits.and_then(|l| l.kbps) {
                 words.push_str(&format!(" The relay allows up to {} Mbit/s.", kbps as f64 / 1000.0));
-            } else {
+            } else if !slow {
                 words.push_str(" It may be slower than usual.");
             }
             words
@@ -764,9 +781,18 @@ where
     });
     let kick = Arc::new(Notify::new());
     let doubt = Arc::new(Notify::new());
+    let (meter, turned) = (Arc::new(Meter::default()), watch::Sender::new(0_u64));
     let mut enrolling: Option<tokio::task::AbortHandle> = None;
     let tasks = [
-        tokio::spawn(proxy(listener, handle.clone(), server, Arc::new(secret), doubt.clone())),
+        tokio::spawn(proxy(
+            listener,
+            handle.clone(),
+            server,
+            Arc::new(secret),
+            doubt.clone(),
+            (meter.clone(), turned.clone()),
+        )),
+        tokio::spawn(round_the_crawl(handle.clone(), server, hints.clone(), relays.clone(), meter, turned)),
         tokio::spawn(check_life(handle.clone(), server, doubt)),
         tokio::spawn(keep(handle.clone(), server, hints.clone(), relays.clone(), out.clone(), kick.clone())),
     ];
@@ -1050,6 +1076,72 @@ async fn while_there<T>(handle: &Handle, server: PeerId, ask: impl Future<Output
     }
 }
 
+/// How long a request on the straight way has after the relay was turned to.
+const CRAWLS_ON: Duration = Duration::from_secs(4);
+
+/// Watches how fast the straight way is, and goes round it through a relay of the server's for as long as that is faster
+/// (`crate::slow`).
+async fn round_the_crawl(
+    handle: Handle,
+    server: PeerId,
+    hints: Hints,
+    relays: Vec<Multiaddr>,
+    meter: Arc<Meter>,
+    turned: watch::Sender<u64>,
+) {
+    let mut judge = Judge::default();
+    let mut left = handle.status.left.subscribe();
+    loop {
+        let from = tokio::time::Instant::now();
+        tokio::select! {
+            () = sleep(WINDOW) => {}
+            _ = left.changed() => {
+                // Another network: nothing of what was learnt holds.
+                handle.by_relay(server, false);
+                judge = Judge::default();
+            }
+        }
+        let seen = meter.take(from.elapsed());
+        let relayed = handle.status.path_of(&server).is_some_and(|(path, _)| path == "relayed");
+        if judge.on_relay() && !relayed {
+            handle.by_relay(server, false);
+            judge.relay_gone();
+        }
+        if !judge.on_relay() && handle.status.path_of(&server).is_none_or(|(path, _)| path != "direct") {
+            judge.relay_gone();
+            continue;
+        }
+        match judge.window(tokio::time::Instant::now(), seen) {
+            Some(Turn::ToStraight) => handle.by_relay(server, false),
+            Some(Turn::ToRelay) => {
+                let through = hints_now(&hints).into_iter().filter(|a| crate::node::relay_of(a).is_some());
+                let ways: Vec<Multiaddr> = circuits(&relays, server).into_iter().chain(through).collect();
+                if relay_carries(&handle, server, &ways, judge.before()).await {
+                    handle.by_relay(server, true);
+                    turned.send_modify(|times| *times += 1);
+                } else {
+                    judge.in_vain(tokio::time::Instant::now());
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+/// Connects to the server through a relay as well, and says whether that relay lets more through than `mbit`. One that
+/// only introduces doesn't.
+async fn relay_carries(handle: &Handle, server: PeerId, ways: &[Multiaddr], mbit: f64) -> bool {
+    if ways.is_empty() || dial_ways(handle, server, ways, Duration::from_secs(8)).await.is_err() {
+        return false;
+    }
+    let relay = handle
+        .status
+        .read(|s| s.conns.values().filter(|(p, _)| *p == server).find_map(|(_, addr)| crate::node::relay_of(addr)));
+    let Some(relay) = relay else { return false };
+    let Some(allows) = relay_allows(handle, relay).await else { return false };
+    allows.kbps.is_none_or(|kbps| kbps as f64 / 1000.0 > mbit * 1.3)
+}
+
 /// Keeps the connection to the server, and says how it is, and where the server is once it is reached.
 async fn keep(
     handle: Handle,
@@ -1071,7 +1163,7 @@ async fn keep(
         let event = ClientEvent::State {
             path: path.into(),
             error: error.into(),
-            reason: why(path, error, limits, knows_relay),
+            reason: why(path, error, limits, knows_relay, handle.status.read(|s| s.by_relay.contains(&server))),
             relay_limits: limits,
         };
         let key = format!("{event:?}");
@@ -1226,11 +1318,19 @@ pub fn guard_head(head: &[u8], port: u16, secret: &str) -> Option<Vec<u8>> {
 }
 
 /// Carries each request to the local port to a new stream to the server, once it has shown it is the app's.
-async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Arc<String>, doubt: Arc<Notify>) {
+async fn proxy(
+    listener: TcpListener,
+    handle: Handle,
+    server: PeerId,
+    secret: Arc<String>,
+    doubt: Arc<Notify>,
+    (meter, turned): (Arc<Meter>, watch::Sender<u64>),
+) {
     let port = listener.local_addr().map_or(0, |a| a.port());
     loop {
         let Ok((mut local, _)) = listener.accept().await else { return };
         let (handle, secret, doubt) = (handle.clone(), secret.clone(), doubt.clone());
+        let (meter, turned) = (meter.clone(), turned.clone());
         tokio::spawn(async move {
             let Ok(Ok((head, rest))) = timeout(crate::forward::HEAD_WAIT, crate::forward::read_head(&mut local)).await
             else {
@@ -1286,11 +1386,33 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
                 return;
             };
             let (at, again) = (Arc::new(Mutex::new(tokio::time::Instant::now())), Arc::new(Notify::new()));
-            let mut remote = Heard { stream: stream.compat(), at: at.clone(), again: again.clone() };
+            let own = Arc::new(Meter::default());
+            let mut turned = turned.subscribe();
+            let mut remote = Heard {
+                stream: stream.compat(),
+                at: at.clone(),
+                again: again.clone(),
+                waits: None,
+                meters: [own.clone(), meter],
+            };
+            // The relay was turned to: a request that still crawls on the straight way ends, and the app asks again.
+            let crawls = async {
+                loop {
+                    if turned.changed().await.is_err() {
+                        std::future::pending::<()>().await;
+                    }
+                    own.take(CRAWLS_ON);
+                    sleep(CRAWLS_ON).await;
+                    if own.take(CRAWLS_ON).hungry {
+                        return;
+                    }
+                }
+            };
             // A request from a network left behind is ended at once, so that the app asks again.
             tokio::select! {
                 _ = crate::forward::pipe(&mut local, &mut remote, &head, &rest) => {}
                 _ = left.changed() => {}
+                () = crawls => {}
                 () = doubt_when_quiet(at, again, &doubt) => {}
             }
         });

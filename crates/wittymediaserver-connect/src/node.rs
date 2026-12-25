@@ -139,6 +139,8 @@ pub struct StatusInner {
     pub nearby: HashMap<PeerId, Vec<Multiaddr>>,
     /// This node's own ID.
     pub me: Option<PeerId>,
+    /// Peers whose streams go through a relay on purpose, because the straight way is slower ([`Handle::by_relay`]).
+    pub by_relay: HashSet<PeerId>,
 }
 
 impl StatusInner {
@@ -299,6 +301,7 @@ pub fn path_in(s: &StatusInner, peer: &PeerId) -> Option<(&'static str, Option<P
             None => ("direct", None),
         };
         let rank = |p: &str| match p {
+            "relayed" if s.by_relay.contains(peer) => 4,
             "local" => 3,
             "direct" => 2,
             _ => 1,
@@ -400,6 +403,8 @@ enum Cmd {
     FindPeer(PeerId, oneshot::Sender<Vec<Multiaddr>>),
     NetworkChanged,
     FillTable,
+    /// The connections to a peer that aren't its best may go.
+    Lesser(PeerId),
     Disconnect(PeerId),
     HangUp(Vec<ConnectionId>),
     BeRelay(bool),
@@ -458,6 +463,22 @@ impl Handle {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err("the node has stopped".into()),
             Err(_) => Err("the relay gave no place in time".into()),
+        }
+    }
+
+    /// Sends what is asked of `peer` from now on through a relay, when there is a connection through one, or takes the
+    /// best again.
+    pub fn by_relay(&self, peer: PeerId, on: bool) {
+        self.control.prefer_relay(peer, on);
+        self.status.write(|s| {
+            if on {
+                s.by_relay.insert(peer);
+            } else {
+                s.by_relay.remove(&peer);
+            }
+        });
+        if !on {
+            let _ = self.cmd.send(Cmd::Lesser(peer));
         }
     }
 
@@ -816,8 +837,9 @@ fn later(swarm: &mut Swarm<Behaviour>, me: &mut Loop, due: Later) {
     match due {
         Later::Lesser(peer) => {
             let lesser: Vec<ConnectionId> = me.status.read(|s| {
-                // A relay's connections carry others: they stay.
-                if s.conns.values().any(|(_, a)| relay_of(a) == Some(peer)) {
+                // A relay's connections carry others: they stay. Which of its connections a device needs, it knows itself.
+                if !me.device || s.by_relay.contains(&peer) || s.conns.values().any(|(_, a)| relay_of(a) == Some(peer))
+                {
                     return Vec::new();
                 }
                 let of = || s.conns.iter().filter(|(_, (p, _))| *p == peer);
@@ -991,6 +1013,7 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
                 let _ = reply.send(Vec::new());
             }
         },
+        Cmd::Lesser(peer) => me.after(LESSER_AFTER, Later::Lesser(peer)),
         Cmd::FillTable => {
             if let Some(k) = me.address_book(swarm) {
                 let _ = k.bootstrap();

@@ -4,6 +4,8 @@
 //! What a `.wittyinfo` says, read from its manifest. Entries that were set aside are not here, and neither are marks
 //! for another cut than the base one.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value};
 
 use crate::Document;
@@ -455,4 +457,83 @@ pub fn disc_titles(doc: &Document) -> Vec<DiscTitle> {
             })
         })
         .collect()
+}
+
+/// The text fields a translation may say again, on the entries of the file.
+pub const TRANSLATED_FIELDS: [&str; 7] = ["label", "title", "note", "description", "text", "alt", "about"];
+
+/// The words of `translations` nearest to what someone reads, `wanted` most wanted first: for each, the same tag, then
+/// the same language. None when the file's own words are to be shown: its own language is reached first, or nothing
+/// fits.
+fn translation_for<'a>(doc: &'a Document, wanted: &[String]) -> Option<&'a Obj> {
+    let all = doc.manifest.get("translations").and_then(Value::as_object)?;
+    let usual = |tag: &str| crate::lang::canonical(tag).unwrap_or_else(|| tag.to_owned()).to_ascii_lowercase();
+    let base = |tag: &str| tag.split('-').next().unwrap_or_default().to_owned();
+    let own = doc.manifest.get("language").and_then(Value::as_str).map(usual);
+    for tag in wanted {
+        let tag = usual(tag);
+        if own.as_ref() == Some(&tag) {
+            return None;
+        }
+        let same = all.iter().find(|(t, _)| usual(t) == tag);
+        if let Some((_, v)) = same {
+            return v.as_object();
+        }
+        if own.as_deref().is_some_and(|o| base(o) == base(&tag)) {
+            return None;
+        }
+        if let Some((_, v)) = all.iter().find(|(t, _)| base(&usual(t)) == base(&tag)) {
+            return v.as_object();
+        }
+    }
+    None
+}
+
+/// The title, overview and tagline in the reader's language; each only when the translation says it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TranslatedDetails {
+    /// The title.
+    pub title: Option<String>,
+    /// What it is about.
+    pub overview: Option<String>,
+    /// One line.
+    pub tagline: Option<String>,
+}
+
+/// See [`TranslatedDetails`].
+pub fn translated_details(doc: &Document, wanted: &[String]) -> TranslatedDetails {
+    let Some(d) = translation_for(doc, wanted).and_then(|t| t.get("details")).and_then(Value::as_object) else {
+        return TranslatedDetails::default();
+    };
+    TranslatedDetails { title: text(d, "title"), overview: text(d, "overview"), tagline: text(d, "tagline") }
+}
+
+/// The file with the words of its entries in the reader's language; what the translation leaves out stays as it is.
+pub fn in_language<'a>(doc: &'a Document, wanted: &[String]) -> Cow<'a, Document> {
+    let Some(entries) = translation_for(doc, wanted).and_then(|t| t.get("entries")).and_then(Value::as_object) else {
+        return Cow::Borrowed(doc);
+    };
+    fn say(v: &mut Value, entries: &Obj) {
+        match v {
+            Value::Array(all) => all.iter_mut().for_each(|v| say(v, entries)),
+            Value::Object(o) => {
+                if let Some(words) = o.get("id").and_then(Value::as_str).and_then(|id| entries.get(id)) {
+                    for key in TRANSLATED_FIELDS {
+                        if let Some(said) = words.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                            o.insert(key.to_owned(), said.into());
+                        }
+                    }
+                }
+                o.values_mut().for_each(|v| say(v, entries));
+            }
+            _ => {}
+        }
+    }
+    let mut out = doc.clone();
+    for (key, value) in &mut out.manifest {
+        if !matches!(key.as_str(), "translations" | "extensions" | "record") {
+            say(value, entries);
+        }
+    }
+    Cow::Owned(out)
 }

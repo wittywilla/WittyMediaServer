@@ -10,13 +10,17 @@ import { mayManage, mayShare, maySave } from '../edit/rules.ts'
 export type About = { page: 'title'; id: string; kind: string } | { page: 'library'; id: string; kind: string }
 
 export type ManageKey =
-  | 'edit' | 'match' | 'refresh' | 'artwork' | 'canvas' | 'markers' | 'intros' | 'save' | 'share' | 'extras'
+  | 'edit' | 'match' | 'refresh' | 'artwork' | 'canvas' | 'markers' | 'titlefile' | 'intros' | 'save' | 'share' | 'extras'
   | 'libraryRefresh' | 'scan' | 'bulk' | 'categories' | 'matches'
+  | 'musicEdit' | 'musicSongs'
 
 // The title pages that are about one film, show or episode (a disc or a home video is one of those).
 const TITLES = ['movie', 'show', 'episode', 'video', 'disc']
+// The pages about music, whose details and pictures have an editor of their own.
+const MUSIC = ['album', 'artist', 'track']
+export const isMusic = (about: About | null): boolean => about?.page === 'title' && MUSIC.includes(about.kind)
 // The libraries whose titles can be edited together and have categories made from genres.
-const VIDEO_LIBRARIES = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials']
+export const VIDEO_LIBRARIES = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials']
 
 type PageFacts = { kind: string; params?: Record<string, string> }
 type HeaderFacts = { itemId?: unknown; kind?: unknown } | undefined
@@ -29,6 +33,7 @@ export function aboutPage(page: PageFacts, header: HeaderFacts, libraries: { id:
   }
   if (page.kind !== 'detail') return null
   const kind = typeof header?.kind === 'string' ? header.kind : ''
+  if (MUSIC.includes(kind)) return typeof header?.itemId === 'string' && header.itemId ? { page: 'title', id: header.itemId, kind } : null
   if (!TITLES.includes(kind)) return null
   const show = page.params?.show
   const id = (typeof header?.itemId === 'string' && header.itemId) || page.params?.item || (show ? 'show-' + show.replace(/^show-/, '') : '')
@@ -61,6 +66,7 @@ export function manageEntries(about: About | null, me: Pick<Account, 'role'> | n
     if (mayManage(me)) groups.push(['matches', 'libraryRefresh', 'scan', ...(VIDEO_LIBRARIES.includes(about.kind) ? ['bulk', 'categories'] as const : [])])
     return groups
   }
+  if (isMusic(about)) return mayManage(me) ? [about.kind === 'track' ? ['musicEdit'] : ['musicEdit', 'musicSongs']] : []
   const mine: ManageKey[] = []
   if (maySave(me)) mine.push('save')
   if (mayShare(me, sharing.linksOn, sharing.limits)) mine.push('share')
@@ -68,7 +74,10 @@ export function manageEntries(about: About | null, me: Pick<Account, 'role'> | n
   if (maySave(me)) mine.push('extras')
   if (mine.length) groups.push(mine)
   if (mayManage(me)) {
-    groups.push(['edit', 'match', 'refresh', 'artwork', ...(about.kind === 'show' ? ['markers', 'intros'] as const : ['canvas', 'markers'] as const)])
+    // One editor for what the title's own file says: scenes and skips, subtitles, languages and the file itself. A
+    // show keeps its usual intro beside it.
+    const own = ['movie', 'video', 'episode', 'show'].includes(about.kind) ? ['titlefile'] as const : []
+    groups.push(['edit', 'match', 'refresh', 'artwork', ...(about.kind === 'show' ? ['markers', 'intros'] as const : ['canvas'] as const), ...own, ...(about.kind === 'disc' ? ['markers'] as const : [])])
   }
   return groups
 }

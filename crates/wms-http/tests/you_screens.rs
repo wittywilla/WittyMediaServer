@@ -108,6 +108,7 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<P
         reached: None,
         server: wms_screens::ServerCan::default(),
         clock: wms_screens::PersonClock::default(),
+        kept: wms_screens::Kept::default(),
     };
     let backend = Arc::new(app.clone());
     let pages = if id.starts_with("you/") { PeoplePages::you(backend) } else { PeoplePages::profiles(backend) };
@@ -566,8 +567,11 @@ async fn devices_away_from_home_are_invited_listed_and_removed() {
         layers: None,
         devices_only: None,
         relay_kbps: None,
-        relay_for_others: None,
+        invite_files: None,
+        invite_asks: None,
+        relay_on: None,
         static_relays: None,
+        public_relay: None,
         share_kbps: None,
         share_max_height: None,
     };
@@ -700,13 +704,16 @@ async fn each_person_chooses_what_the_player_does_for_them() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     // The next tab changes its own things, and leaves the first one's as they were.
     let (_, body) = page_on_tab(&server, &owner, "you/playing", "content").await;
-    assert!(body.contains("Strong language") && body.contains("Warn me"), "{body}");
-    let form = json!({"language": "mute", "atLeast": "moderate"});
+    assert!(
+        body.contains("Strong language") && body.contains("Content filters") && body.contains("how strong"),
+        "{body}"
+    );
+    let form = json!({"language": "mute", "from-language": "2"});
     let (status, answer) = command(&server, &owner, "you.playing", "you/playing", None, form).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     let now = server.sign_in("owner").await.get_my_preferences().await.unwrap();
     assert!(now.auto_skip.intros && !now.auto_skip.as_file_says);
-    assert_eq!((now.content.language.as_str(), now.content.at_least.as_str()), ("mute", "moderate"));
+    assert_eq!((now.content_filters.language.action.as_str(), now.content_filters.language.from), ("mute", 2));
     let (_, body) = page_on_tab(&server, &owner, "you/playing", "shown").await;
     assert!(body.contains("Names of games"), "{body}");
 }

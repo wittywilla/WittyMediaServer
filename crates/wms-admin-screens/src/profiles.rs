@@ -11,7 +11,7 @@
 
 use serde_json::json;
 use witty_client_api::types::{
-    Account, AccountList, LibraryList, Limits, ModuleSwitches, ScreenTime, Settings, TimeRules,
+    Account, AccountList, ContentFilters, LibraryList, Limits, ModuleSwitches, ScreenTime, Settings, TimeRules,
 };
 use witty_screens::{ControlCondition, Item, Page, Section};
 use wms_core::ratings::{RATING_COUNTRIES, SYSTEMS};
@@ -88,7 +88,7 @@ pub(crate) const FEATURES: [(&str, &str, &str); 12] = [
 const ALLOWANCES: [i32; 9] = [0, 30, 45, 60, 90, 120, 180, 240, 360];
 
 /// A daily allowance in words.
-fn allowance(m: i32) -> String {
+pub(crate) fn allowance(m: i32) -> String {
     match m {
         0 => "No limit".into(),
         m if m < 60 => counted("{count} minute", "{count} minutes", m.unsigned_abs().into()),
@@ -152,6 +152,9 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     let rest = id.strip_prefix("profiles/")?;
     if rest == "all" {
         return Some(all(ask));
+    }
+    if let Some(id) = rest.strip_suffix("/time") {
+        return crate::time_asked::page(backend, ask, id).await;
     }
     // The page itself, or what was found to choose for it.
     let (rest, find) = rest.split_once("/find/").map_or((rest, None), |(id, words)| (id, Some(words)));
@@ -282,6 +285,20 @@ fn one(ask: &Ask, a: &Account) -> Page {
             see.push(list_of("see-unknown", "server.profileUnknownRatings"));
         }
         parts.push(("see", "What they see", see));
+        if role == "kids" || role == "guest" {
+            parts.push((
+                "content",
+                "Content filters",
+                vec![
+                    text(
+                        "content-about",
+                        "body",
+                        "What to do about parts of a video. Titles only have these when their .wittyinfo file marks them. Only whoever looks after this profile can change them.",
+                    ),
+                    form("content-form", "", "profiles.content", id, "Save", vec![list_of("content-rows", "server.profileContent")]),
+                ],
+            ));
+        }
         parts.push(("genres", "Genres", looking_after::genres(id)));
         parts.push(("titles", "Titles and collections", looking_after::titles(id)));
         parts.push((
@@ -694,6 +711,10 @@ pub(crate) async fn items(
             rows.into()
         }
         "server.profilePassword" => new_password_rows(!young, false).into(),
+        "server.profileContent" if young => {
+            let filters: ContentFilters = get(backend, v, Read::ContentFilters(a.id.clone())).await?;
+            crate::you::content_rows(&serde_json::to_value(&filters).unwrap_or_default()).into()
+        }
         "server.profileToday" if role != "admin" => {
             let t: ScreenTime = get(backend, v, Read::ScreenTime(a.id.clone())).await?;
             today_rows(&t).into()

@@ -26,18 +26,19 @@ unwrap_used = "warn"
 realfft = "3.5.0"
 witty-voice = { path = "crates/witty-voice" }
 # The module system, from WittyMediaSDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-sandbox = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-doc = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-diag = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-engine = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
+witty-api = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-sandbox = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-doc = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-diag = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty-engine = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
 # Pages and the menu: the renderer only. Its "scene" feature lays pages out, which only apps need.
-witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23", default-features = false }
-witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
+witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031", default-features = false }
+witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
 witty-client-api = { path = "crates/witty-client-api" }
+witty-format = { path = "crates/witty-format" }
 wms-admin-screens = { path = "crates/wms-admin-screens" }
 wms-screens = { path = "crates/wms-screens" }
 wms-api = { path = "crates/wms-api" }
@@ -78,7 +79,7 @@ wms-sandbox = { path = "crates/wms-sandbox" }
 wms-words = { path = "crates/wms-words" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
@@ -173,14 +174,19 @@ tower-http = { version = "0.7", features = ["compression-gzip", "fs"] }
 tracing = "0.1"
 # The peer to peer node of the connection helper (crates/wittymediaserver-connect), and nothing else: the server itself must never link it.
 # Only the pieces the helper uses; `dns` is there because relays are given by name.
-libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "upnp", "macros", "ed25519"] }
-libp2p-stream = "0.5.0-alpha"
+libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "mdns", "macros", "ed25519"] }
+libp2p-stream = { package = "wittyrelay-stream", git = "https://github.com/wittywilla/WittyRelay", branch = "testing" }
 # libp2p's own resolver, for reading the system's settings without failing where there are none.
 hickory-resolver = { version = "0.26", default-features = false, features = ["system-config", "tokio"] }
 # The relay code, TLS on port 443, and the relay itself for a server that is one (the connection helper only).
 wittyrelay = { git = "https://github.com/wittywilla/WittyRelay", branch = "testing", default-features = false }
 wittyrelay-code = { git = "https://github.com/wittywilla/WittyRelay", branch = "testing" }
+wittyrelay-file = { git = "https://github.com/wittywilla/WittyRelay", branch = "testing" }
+# How hard a password is to guess.
+zxcvbn = "3"
 # Whether other computers can reach this one: AutoNAT version 2 only (version 1 would bring request-response with it).
+# The messages of AutoNAT, as libp2p has them.
+prost = "0.14"
 libp2p-autonat = { version = "0.16", default-features = false, features = ["v2"] }
 tokio-util = { version = "0.7", default-features = false, features = ["compat"] }
 futures = { version = "0.3", default-features = false, features = ["std"] }

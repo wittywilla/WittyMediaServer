@@ -70,7 +70,7 @@ pub(super) fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<
 }
 
 /// The same titles, up to what a queue holds: what comes after that is left out.
-pub(super) fn fill(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<Vec<i64>, Error> {
+pub(crate) fn fill(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<Vec<i64>, Error> {
     let mut out = Vec::new();
     // A few at a time, as a large library fills a queue with its first artists.
     for some in wanted.chunks(10) {

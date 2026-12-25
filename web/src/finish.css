@@ -46,23 +46,9 @@ html[data-type="mono"] body { letter-spacing: 0; }
   /* The light stays above and below the words: they stand on the button's own colour (4.5 to 1). */
   --gloss-paint: linear-gradient(180deg, var(--gloss-hi) 0%, var(--gloss-up) 26%, var(--gloss-up) 49%, var(--gloss-lo) 52%, var(--gloss-lo) 72%, var(--gloss-glow) 100%);
   --glass-paint: linear-gradient(180deg, var(--glass-hi), var(--glass-lo));
-}
-
-/* ---- the scene: sky, light sweep, bubbles, hill (ui/Scene.tsx), fixed behind the page and under the menu. Its own class,
-   look-scene: the player's and the disc page's scene cards are .scene, and a fixed .scene hid them all. ---- */
-.look-scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
-.scene-layer { position: absolute; }
-.scene-sky, .scene-light, .scene-image { inset: 0; inline-size: 100%; block-size: 100%; }
-.scene-image { object-fit: cover; }
-/* Bubbles drift under glass, so words pass over them: drawn at half strength, with a highlight tinted by the bubble's own
-   colour rather than pure white, they stay bubbles and words still read over them (Aero Aurora's menu was 2.9:1). */
-.scene-bubble { opacity: .5; translate: -50% -50%; border-radius: var(--r-full); background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--on-image) 35%, var(--c)) 0, transparent 14%), radial-gradient(circle at 50% 50%, transparent 58%, var(--c) 100%), var(--c); background-blend-mode: soft-light, normal, normal; box-shadow: inset 0 0 0 1px var(--c); animation: scene-float 14s ease-in-out infinite alternate; }
-/* The hill's top fades into the sky (a mask in the hill's own oval, eased) instead of ending on a hard rim: painted once, no blur. */
-.scene-hill { translate: -50% -50%; -webkit-mask-image: var(--hill-fade); mask-image: var(--hill-fade); --hill-fade: radial-gradient(closest-side, #000 58%, rgb(0 0 0 / .8) 68%, rgb(0 0 0 / .52) 78%, rgb(0 0 0 / .26) 87%, rgb(0 0 0 / .08) 94%, transparent 100%); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
-.scene-light { animation: scene-sweep 26s ease-in-out infinite alternate; }
+} /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
 @keyframes scene-float { from { transform: translateY(0); } to { transform: translateY(-1.6vmin); } }
 @keyframes scene-sweep { from { transform: translateX(-2%); } to { transform: translateX(3%); } }
-@media (prefers-reduced-motion: reduce) { .scene-bubble, .scene-light { animation: none; } }
 /* With a scene, the frame lets it show: the page and the bars stop painting a flat page colour of their own. */
 html[data-scene] :is(.app, .main, .content) { background: transparent; }
 
@@ -82,7 +68,7 @@ html[data-scene] :is(.app, .main, .content) { background: transparent; }
 /* Glossy rows: a row is a pane of glass, and the one under the pointer or focus lights up. */
 
 html[data-fx-glass="full"] :is(.sdui-row, .spec-row):is(:hover, :focus-visible) :is(.muted, .spec-row-sub, .spec-row-value) { color: inherit; }
-html[data-fx-glass="full"] .spec-rows, html[data-fx-glass="full"] .sdui-list { gap: var(--space-xs); }
+html[data-fx-glass="full"] .sdui-list { gap: var(--space-xs); }
 html[data-fx-glass="full"] .sdui-list li + li { box-shadow: none; }
 
 /* ---- gloss: a button is a drop of glass in the theme's five colours ---- */
@@ -150,9 +136,11 @@ html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster 
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) { display: grid; position: relative; }
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > :is(.poster, .title) { grid-area: 1 / 1; }
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .sub { display: none; }
-:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .title { position: static; align-self: end; z-index: 1; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 78%, transparent)); border-radius: 0 0 var(--r-md) var(--r-md); text-shadow: 0 1px 2px var(--picture-bg); }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .title { position: static; align-self: end; z-index: 1; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 94%, transparent) var(--space-xl)); border-radius: 0 0 var(--r-md) var(--r-md); text-shadow: 0 1px 2px var(--picture-bg); }
 :is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster):is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
 html[data-card-set="plate"] .card > .title { font-size: var(--text-sm); }
+/* A cover with no picture writes the name itself: under a plate that would be twice. Someone's initials stay. */
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .title:not(.sr-only)) > .poster > .ph.art-ph:not(.labelled) > b { visibility: hidden; }
 .card.sdui-plate .poster::after { display: none; }
 /* Big picture: huge type, huge tiles, the strongest focus. Its type scale and focus ring are in looks/bigpicture.css (not on
    a television, which has its own scale: the rule that stood here would have replaced it there). */

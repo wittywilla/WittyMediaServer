@@ -3,22 +3,23 @@
 // Away from home: reaching the server with nothing set up on the router. Off until the owner turns
 // it on, after reading who is contacted. Adults connect devices and see their own; administrators set it up.
 import { useEffect, useState, type FormEvent } from 'react'
-import { date, t, tn } from '../../../i18n'
+import { date, t } from '../../../i18n'
 import { QrCode } from '../../../components/QrCode'
 import { Button } from '../../../ui/Button'
 import { Field, Input, Select, Switch, Textarea } from '../../../ui/Field'
-import { ask } from '../../../ui/Overlay'
+import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import {
-  createP2pInvite, getP2p, getP2pSettings, joinP2p, listAccounts, listP2pAttempts, listP2pDevices,
+  createP2pInvite, getP2p, getP2pSettings, joinP2p, listAccounts, listP2pDevices,
   removeP2pDevice, rotateP2p, updateP2pSettings,
   type P2pDevice, type P2pInvite, type P2pLayers, type P2pSettingsChange, type P2pSettingsView,
 } from '../../api/client.generated'
 import { useFormState, useReload } from '../../forms'
 import { useMe, useSession } from '../../session'
-import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
+import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { Off, Standing } from './AwayFromHome'
+import { FileDialog, FileRules, InvitationList, useInvitations, Waiting } from './Invitations'
 import { countIn, needsPassword } from './model'
 import { CopyLine, OwnerDialog, type OwnerAsk } from './parts'
 import './network.css'
@@ -42,8 +43,8 @@ function Everyone() {
   return (
     <>
       {!value.enabled && <Section><p className="set-prose">{t('This server can only be used at home. An administrator can change that.')}</p></Section>}
-      {value.enabled && me.role === 'adult' && <Connect />}
-      <Devices />
+      {value.enabled && me.role === 'adult' && <AdultWays />}
+      <Devices off={!value.enabled} />
     </>
   )
 }
@@ -51,6 +52,7 @@ function Everyone() {
 function Owner() {
   const { http } = useSession()
   const { value: view, failed, reload, set } = useReload(() => getP2pSettings(http))
+  const list = useInvitations()
   const [busy, setBusy] = useState(false)
   if (failed && !view) return <LoadFailed what={t('Away from home')} why={why(failed)} retry={reload} />
   if (!view) return <Spinner />
@@ -63,27 +65,37 @@ function Owner() {
       return true
     } catch (e) { toast(why(e), { tone: 'danger' }); return false } finally { setBusy(false) }
   }
-  if (!view.settings.enabled) return <><Off view={view} save={save} busy={busy} /><Devices /></>
+  const turnOff = async () => {
+    if (await ask({ title: t('Turn this off?'), body: t('Devices away from home are cut off. At home nothing changes.'), confirm: t('Turn off'), danger: true })) await save({ enabled: false }, t('It’s off'))
+  }
+  if (!view.settings.enabled) return <><Off view={view} save={save} busy={busy} reload={reload} /><Devices off /></>
   return (
     <>
-      <Standing view={view} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} turnOff={async () => {
-        if (await ask({ title: t('Turn this off?'), body: t('Devices away from home are cut off. At home nothing changes.'), confirm: t('Turn off'), danger: true })) await save({ enabled: false }, t('It’s off'))
-      }} busy={busy} />
-      <Connect />
-      <Devices />
-      <Attempts />
+      <Waiting list={list} />
+      <Standing view={view} save={save} toDevice={() => { const el = document.getElementById('connect'); el?.scrollIntoView({ block: 'start' }); el?.querySelector('button')?.focus() }} busy={busy} asked={!!list.value?.invitations.some((i) => i.waiting.length)} after={<><InvitationList list={list} /><Devices /></>}>
+        <Connect made={list.reload} />
+      </Standing>
       <details className="set-card away-more">
-        <summary>{t('More choices')}</summary>
+        <summary>{t('Advanced settings')}</summary>
         <Options view={view} save={save} busy={busy} />
+        <FileRules files={view.settings.inviteFiles} asks={view.settings.inviteAsks} busy={busy} save={(c) => void save(c, t('Saved'))} />
         <OtherRelays view={view} save={save} busy={busy} />
         <Identity view={view} set={set} />
+        <Section title={t('Turn off Away from home')} desc={t('Devices away from home are cut off. At home nothing changes.')}>
+          <div className="app-pad"><Button busy={busy} onClick={() => void turnOff()}>{t('Turn off…')}</Button></div>
+        </Section>
       </details>
     </>
   )
 }
 
+function AdultWays() {
+  const list = useInvitations()
+  return <><Waiting list={list} /><Connect made={list.reload} /><InvitationList list={list} /></>
+}
+
 // Show an invite for a device to scan, or type in the code a device with no camera shows.
-function Connect() {
+function Connect({ made }: { made: () => void }) {
   const { http } = useSession()
   const me = useMe()
   const accounts = useReload(() => listAccounts(http))
@@ -93,7 +105,9 @@ function Connect() {
   const [busy, setBusy] = useState(false)
   const [owner, setOwner] = useState<OwnerAsk | null>(null)
   const [done, setDone] = useState('')
+  const [file, setFile] = useState(false)
   const { form, problems, check } = useFormState<'code'>()
+  const mine = t('Me, {name}', { name: me.displayName || me.name })
   const others = (accounts.value?.accounts ?? []).filter((a) => a.role === 'kids' || a.role === 'guest')
   // The invite leaves the screen when it has run out.
   useEffect(() => {
@@ -110,7 +124,7 @@ function Connect() {
     setBusy(true)
     try { await run() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
-  const show = () => { setDone(''); void guarded(t('Show the code'), async (password, twoFactorCode) => { setInvite(await createP2pInvite(http, { userId: as || undefined, password, twoFactorCode })) }) }
+  const show = () => { setDone(''); void guarded(t('Show the code'), async (password, twoFactorCode) => { setInvite(await createP2pInvite(http, { userId: as || undefined, password, twoFactorCode })); made() }) }
   const join = (e: FormEvent) => {
     e.preventDefault()
     setDone('')
@@ -122,10 +136,10 @@ function Connect() {
     })
   }
   return (
-    <Section id="connect" title={t('Connect a device')} desc={t('One device, once, for fifteen minutes.')}>
+    <Section id="connect" title={t('Connect a device')} desc={t('A code or a link is for one device, for fifteen minutes. A file can last longer.')}>
       {others.length > 0 && (
         <Row label={t('Sign it in as')}>
-          <Select value={as} onChange={(e) => { setAs(e.target.value); setInvite(null) }} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: a.displayName || a.name }))]} />
+          <Select value={as} onChange={(e) => { setAs(e.target.value); setInvite(null) }} options={[{ value: '', label: mine }, ...others.map((a) => ({ value: a.id, label: a.displayName || a.name }))]} />
         </Row>
       )}
       <Row label={t('Show a QR code')} desc={t('Scan it with the other device, at home or away.')}>
@@ -140,47 +154,68 @@ function Connect() {
           <Button size="sm" onClick={() => setInvite(null)}>{t('Done')}</Button>
         </div>
       )}
+      <Row label={t('Make a file')} desc={t('To send to someone, or to put on a USB stick for a TV.')}>
+        <Button size="sm" onClick={() => setFile(true)}>{t('Make a file…')}</Button>
+      </Row>
       <form ref={form} className="set-row stack" noValidate onSubmit={join}>
         <Field label={t('Code shown by a device with no camera')} error={problems.code}><Input value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false} dir="ltr" /></Field>
         <div className="app-actions"><Button type="submit" busy={busy}>{t('Connect it')}</Button></div>
       </form>
       {done && <p className="app-pad" role="status">{done}</p>}
+      {file && <FileDialog as={as} people={[{ value: '', label: mine }, ...others.map((a) => ({ value: a.id, label: a.displayName || a.name }))]} close={() => { setFile(false); made() }} />}
       {owner && <OwnerDialog ask={owner} close={() => setOwner(null)} />}
     </Section>
   )
 }
 
-const pathWord = (p: string) => p === 'local' ? t('at home') : p === 'direct' ? t('directly') : p === 'relayed' ? t('through a relay') : p
 // The whole of how a device is connected now; empty when there is no connection to speak of.
-const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p && p !== 'offline' ? t('Connected {how}', { how: pathWord(p) }) : ''
+const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p === 'local' ? t('Connected at home') : p === 'direct' ? t('Connected directly')
+  : p === 'relayed' ? t('Connected through a relay') : p && p !== 'offline' ? t('Connected') : ''
 const PAGE = 20
 
-function Devices() {
+function Devices({ off }: { off?: boolean }) {
   const { http } = useSession()
   const me = useMe()
   const all = me.role === 'admin'
   const { value, failed, reload } = useReload(() => listP2pDevices(http, all ? { all: true } : undefined))
   const [shown, setShown] = useState(PAGE)
+  const [going, setGoing] = useState<P2pDevice | null>(null)
   if (failed && !value) return <LoadFailed what={t('Devices')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
-  const remove = async (d: P2pDevice) => {
-    if (!await ask({ title: t('Remove {name}?', { name: d.name }), body: t('It can’t connect away from home any more, and is cut off now. It stays signed in, so it still works at home; sign it out to stop that too.'), confirm: t('Remove'), danger: true })) return
-    try { await removeP2pDevice(http, d.id); toast(t('Removed')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
-  }
+  // Before anything is on, an empty list says nothing.
+  if (off && !value.devices.length) return null
   return (
-    <Section title={t('Devices that may connect')} actions={<Button size="sm" onClick={reload}>{t('Refresh')}</Button>}>
+    <Section title={off ? t('Devices that can connect when this is on') : t('Devices that may connect')} actions={<Button size="sm" onClick={reload}>{t('Refresh')}</Button>}>
       {!value.devices.length && <p className="set-prose">{t('No device is on the list.')}</p>}
       {value.devices.slice(0, shown).map((d) => (
         <Row key={d.id} label={d.account && !d.mine ? `${d.account}: ${d.name}` : d.name}
           desc={[
-            pathLine(d.path ?? '') || (d.connected ? t('Connected') : d.pending ? t('Not connected yet') : d.lastSeen ? t('Last used {time}', { time: date(d.lastSeen, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not connected')),
-            d.why, d.platform,
+            (!off && pathLine(d.path ?? '')) || (d.connected && !off ? t('Connected') : d.pending ? t('Not connected yet') : d.lastSeen ? t('Last used {time}', { time: date(d.lastSeen, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Not connected')),
+            off ? '' : d.why, d.platform,
           ].filter(Boolean).join(' · ')}>
-          <Button size="sm" onClick={() => void remove(d)} aria-label={t('Remove {name}?', { name: d.name })}>{t('Remove')}</Button>
+          <Button size="sm" onClick={() => setGoing(d)} aria-label={t('Remove {name}?', { name: d.name })}>{t('Remove')}</Button>
         </Row>
       ))}
       {value.devices.length > shown && <div className="app-pad"><Button size="sm" onClick={() => setShown(shown + PAGE)}>{t('Show more')}</Button></div>}
+      {going && <RemoveDevice device={going} close={() => { setGoing(null); reload() }} />}
     </Section>
+  )
+}
+
+function RemoveDevice({ device: d, close }: { device: P2pDevice; close: () => void }) {
+  const { http } = useSession()
+  const [added, setAdded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const remove = async () => {
+    setBusy(true)
+    try { await removeP2pDevice(http, d.id, { added }); toast(t('Removed')); close() } catch (e) { toast(why(e), { tone: 'danger' }); setBusy(false) }
+  }
+  return (
+    <Dialog alert size="sm" title={t('Remove {name}?', { name: d.name })} onClose={close}
+      description={t('It is cut off and signed out now. To use it away from home again it needs a new invitation.')}
+      actions={<><Button variant="ghost" autoFocus onClick={close}>{t('Cancel')}</Button><Button variant="danger" busy={busy} onClick={() => void remove()}>{t('Remove')}</Button></>}>
+      <Tick checked={added} onChange={setAdded} title={t('It was lost, stolen or not mine')} text={t('Also removes every device it let in, and takes back the invitations made on it.')} />
+    </Dialog>
   )
 }
 
@@ -195,8 +230,8 @@ function Options({ view, save, busy }: OwnerProps) {
   }
   const layers: [keyof P2pLayers, string, string][] = [
     ['dht', t('Public address book'), t('So devices can find this server. It learns the server’s ID and IP address.')],
-    ['relay', t('Public relays'), t('They may pass connections when a direct one isn’t possible.')],
-    ['holePunch', t('Make relayed connections direct'), t('Arranged through a relay, so it needs relays on.')],
+    ['relay', t('Relays'), t('Public ones introduce a device to this server. Your own pass a connection on when a direct one isn’t possible.')],
+    ['holePunch', t('Make a direct way through both routers'), t('Arranged through a relay, so it needs relays on.')],
     ['portMap', t('Ask the router to forward the port'), ''],
     ['ipv6', t('Ask the router to let IPv6 in'), ''],
   ]
@@ -210,10 +245,7 @@ function Options({ view, save, busy }: OwnerProps) {
           <Switch label={name} checked={s.layers[k]} disabled={busy || (k === 'holePunch' && !s.layers.relay)} onChange={(v) => void save({ layers: { ...s.layers, [k]: v } }, t('Saved'))} />
         </Row>
       ))}
-      <Row label={t('Help other servers')} desc={t('Offer this server as a relay while it can be reached from outside.')}>
-        <Switch label={t('Help other servers')} checked={s.relayForOthers} disabled={busy} onChange={(v) => void save({ relayForOthers: v }, t('Saved'))} />
-      </Row>
-      <Numbers key={JSON.stringify([s.relayKbps, s.shareKbps, s.shareMaxHeight])} view={view} save={save} busy={busy} />
+      <Numbers key={s.relayKbps} view={view} save={save} busy={busy} />
     </Section>
   )
 }
@@ -224,24 +256,16 @@ const bounded = (text: string, min: number, max: number) => text.trim() === '0' 
 function Numbers({ view, save, busy }: OwnerProps) {
   const s = view.settings
   const [through, setThrough] = useState(String(s.relayKbps))
-  const [share, setShare] = useState(String(s.shareKbps))
-  const [height, setHeight] = useState(String(s.shareMaxHeight))
-  const { form, problems, check } = useFormState<'through' | 'share' | 'height'>()
+  const { form, problems, check } = useFormState<'through'>()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const relayKbps = bounded(through, 250, 1000000), shareKbps = bounded(share, 500, 1000000), shareMaxHeight = bounded(height, 144, 4320)
-    if (busy || !check({
-      ...(relayKbps === undefined ? { through: t('0, or 250 to 1000000.') } : {}),
-      ...(shareKbps === undefined ? { share: t('0, or 500 to 1000000.') } : {}),
-      ...(shareMaxHeight === undefined ? { height: t('0, or 144 to 4320.') } : {}),
-    })) return
-    await save({ relayKbps, shareKbps, shareMaxHeight }, t('Saved'))
+    const relayKbps = bounded(through, 250, 1000000)
+    if (busy || !check(relayKbps === undefined ? { through: t('0, or 250 to 1000000.') } : {})) return
+    await save({ relayKbps }, t('Saved'))
   }
   return (
     <form ref={form} className="app-pad ui-dialog-form" noValidate onSubmit={(e) => void submit(e)}>
       <Field label={t('Most sent through a relay, in kilobits a second')} error={problems.through} hint={t('0 is no limit.')}><Input inputMode="numeric" value={through} onChange={(e) => setThrough(e.target.value)} /></Field>
-      <Field label={t('Most lent to others as a relay, in kilobits a second')} error={problems.share} hint={t('0 is no limit.')}><Input inputMode="numeric" value={share} onChange={(e) => setShare(e.target.value)} /></Field>
-      <Field label={t('Picture size through this server’s relay, in lines')} error={problems.height} hint={t('0 is any.')}><Input inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value)} /></Field>
       <div><Button type="submit" busy={busy}>{t('Save')}</Button></div>
     </form>
   )
@@ -283,36 +307,5 @@ function Identity({ view, set }: { view: P2pSettingsView; set: (v: P2pSettingsVi
       </div>
       {owner && <OwnerDialog ask={owner} close={() => setOwner(null)} />}
     </Section>
-  )
-}
-
-function Attempts() {
-  const [open, setOpen] = useState(false)
-  return (
-    <Section title={t('Recent tries')} desc={t('Devices that tried to connect from away, and where each failed.')}>
-      {open ? <AttemptList /> : <div className="app-pad"><Button size="sm" onClick={() => setOpen(true)}>{t('Show recent tries')}</Button></div>}
-    </Section>
-  )
-}
-
-function AttemptList() {
-  const { http } = useSession()
-  const { value, failed, reload } = useReload(() => listP2pAttempts(http))
-  const [shown, setShown] = useState(PAGE)
-  if (failed && !value) return <LoadFailed what={t('Recent tries')} why={why(failed)} retry={reload} />
-  if (!value) return <Spinner />
-  return (
-    <>
-      {!value.attempts.length && <p className="set-prose">{t('No device has tried yet.')}</p>}
-      <ul className="app-pad net-list">
-        {value.attempts.slice(0, shown).map((a) => (
-          <li key={a.at + a.device + a.kind}>
-            <b>{a.name || a.short}</b><span className="net-pill">{a.ok ? t('Connected') : t('Failed')}</span>
-            <small>{[date(a.at, { dateStyle: 'medium', timeStyle: 'short' }), a.listed ? '' : t('Not on the list'), a.title, a.reason, a.count > 1 ? tn('One try', '{count} tries', a.count) : ''].filter(Boolean).join(' · ')}</small>
-          </li>
-        ))}
-      </ul>
-      {value.attempts.length > shown && <div className="app-pad"><Button size="sm" onClick={() => setShown(shown + PAGE)}>{t('Show more')}</Button></div>}
-    </>
   )
 }

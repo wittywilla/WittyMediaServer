@@ -159,6 +159,8 @@ pub(crate) struct Known {
     pub size: i64,
     pub modified: i64,
     pub read_at: i64,
+    /// It was tried, and couldn't be read.
+    pub unread: bool,
     /// A module's scan made it what it is, so the server's own scan has not read it.
     pub taken: bool,
 }
@@ -196,7 +198,7 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
     for chunk in paths.chunks(CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
         let sql = format!(
-            "SELECT m.path, m.item_id, m.size, m.modified, m.read_at,
+            "SELECT m.path, m.item_id, m.size, m.modified, m.read_at, m.unread IS NOT NULL,
                     i.identified_by IS NOT NULL AND json_extract(i.extra, '$.moduleKind') IS NOT NULL
              FROM media_files m JOIN items i ON i.id = m.item_id WHERE m.path IN ({marks})"
         );
@@ -204,7 +206,7 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
         let rows = q.query_map(params_from_iter(chunk.iter()), |r| {
             Ok((
                 r.get::<_, String>(0)?,
-                Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)?, taken: r.get(5)? },
+                Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)?, unread: r.get(5)?, taken: r.get(6)? },
             ))
         })?;
         for row in rows {
@@ -215,11 +217,13 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
     Ok(out)
 }
 
-/// Whether a known file may be left as it is: same size and time, read before, and, in a full rescan, read since it
+/// Whether a known file may be left as it is: same size and time, read before (one that couldn't be is tried each time:
+/// a newer FFmpeg or its drive's return may help), and, in a full rescan, read since it
 /// began (LIB-002).
 /// Times are whole seconds: one read in the second the full rescan began may have been read before it, so it is read.
 pub(crate) fn unchanged(k: &Known, size: u64, mtime_ns: i64, run: &Run) -> bool {
     !k.taken
+        && !k.unread
         && k.size == size as i64
         && k.modified == mtime_ns
         && k.read_at > 0
@@ -306,6 +310,8 @@ pub(crate) struct FileRow {
     pub file_id: Option<String>,
     /// `MediaInfo` as JSON.
     pub probe: Option<String>,
+    /// Why it couldn't be read, in words.
+    pub unread: Option<String>,
 }
 
 /// A subtitle or other file beside an item.
@@ -542,7 +548,8 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             let described = extra.contains("\"described\":true");
             let names_it = state == "unmatched" && !described;
             let new_title = if names_it && !locked("title") { d.title.clone() } else { title.clone() };
-            let new_sort = if names_it && !locked("title") { d.sort_title.clone() } else { sort.clone() };
+            let new_sort =
+                if names_it && !locked("title") && !locked("sortTitle") { d.sort_title.clone() } else { sort.clone() };
             let new_year = if d.year.is_some() && names_it && !locked("year") { d.year } else { year };
             let new_album =
                 if d.album.is_some() && !locked("album") && !described { d.album.clone() } else { album.clone() };
@@ -617,11 +624,11 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
         for (part, f) in d.files.iter().enumerate() {
             c.execute(
                 "INSERT INTO media_files (item_id, part, path, size, modified, file_id, probe, probed_by, missing, seen,
-                   read_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)
+                   read_at, unread) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11)
                  ON CONFLICT (path) DO UPDATE SET item_id = excluded.item_id, part = excluded.part,
                    size = excluded.size, modified = excluded.modified, file_id = excluded.file_id,
                    probe = excluded.probe, probed_by = excluded.probed_by, missing = 0, seen = excluded.seen,
-                   read_at = excluded.read_at",
+                   read_at = excluded.read_at, unread = excluded.unread",
                 params![
                     id,
                     part as i64,
@@ -632,7 +639,8 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     f.probe,
                     f.probe.as_ref().map(|_| "ffprobe"),
                     run.token,
-                    now
+                    now,
+                    f.unread
                 ],
             )?;
         }
@@ -931,6 +939,19 @@ pub(crate) fn mark_missing(
         )?;
     }
     Ok(n)
+}
+
+/// Makes the extras of a library of commercials clips like its others, as they are found now: the same items, so what
+/// a channel or a person has chosen of them stays. Gives those it changed.
+pub(crate) fn extras_to_clips(c: &Connection, library: i64, now: i64) -> Result<Vec<i64>, Error> {
+    let mut q = c.prepare(
+        "UPDATE OR IGNORE items SET kind = 'movie', parent_id = NULL, extra = json_remove(extra, '$.extraType'),
+           updated_at = ?2
+         WHERE library_id = ?1 AND kind = 'extra' AND json_extract(extra, '$.heldEntry') IS NULL
+         RETURNING id",
+    )?;
+    let changed = q.query_map(params![library, now], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(changed)
 }
 
 /// Queues every item of the library to be described again (a full rescan, LIB-003).

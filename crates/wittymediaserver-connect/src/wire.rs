@@ -7,6 +7,10 @@ use hmac::{Hmac, KeyInit, Mac};
 use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use wittyrelay::{
+    protocol::{About, Standing},
+    puzzle::Puzzle,
+};
 use wms_p2p::clean_name;
 
 /// HTTP/1.1, one stream to a connection, to the server's own listener.
@@ -19,15 +23,25 @@ pub const PROTO_JOIN: &str = "/wittymedia/join/1.0.0";
 pub const PROTO_WHERE: &str = "/wittymedia/where/1.0.0";
 /// How a server registers with a WittyRelay.
 pub const PROTO_REGISTER: &str = "/wittyrelay/register/1.0.0";
-/// Marks a server that lends its connection as a relay: one that carries whole connections, not only introductions.
-/// Nothing is said on it; the stream is closed at once.
-pub const PROTO_RELAY: &str = "/wittymedia/relay/1.0.0";
 /// What a relay that passes on whole connections says it allows.
 pub const PROTO_RELAY_INFO: &str = "/wittymedia/relay-info/1.0.0";
-/// What community relays announce themselves under on the public address book.
-pub const RELAY_NAMESPACE: &str = "wittymedia-community-relay-v1";
 /// What other nodes are told this is.
 pub const USER_AGENT: &str = "wittymedia/1";
+
+/// The server's HTTP for a browser, with the reader setting the pace.
+pub const PROTO_WEB: &str = "/wittymedia/web/1.0.0";
+/// A browser that came through a relay looks for a straight way.
+pub const PROTO_MEET: &str = "/wittymedia/meet/1.0.0";
+
+/// Where a browser is seen from, so that the server lets it in at its own router.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Meet {
+    /// The version of this message: 1.
+    pub v: u32,
+    /// IP addresses with ports.
+    pub seen: Vec<String>,
+}
 
 /// Where the server can be found, best first: straight addresses and those through its relays.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,12 +79,16 @@ pub struct EnrolRequest {
 pub struct EnrolResponse {
     /// The device was put on the list.
     pub ok: bool,
-    /// Why not, for apps: `wrong`, `expired`, `used`, `refused`, `too-many-tries` or `off`.
+    /// Why not, for apps: `waiting` (for a yes: the device shows it again by itself), `wrong`, `expired`, `used`,
+    /// `refused`, `too-many-tries` or `off`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// Why not, in words.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// While it waits: what this device shows, for whoever says yes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub number: String,
     /// A code that signs the device in as the profile the invite was for, once, within a few minutes.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub code: String,
@@ -180,6 +198,12 @@ pub struct RegisterRequest {
     pub name: String,
     /// The IDs that may reach this server through the relay.
     pub devices: Vec<String>,
+    /// The keys of open invitations and waiting codes: the relay lets them through on tight limits, only to show one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invites: Vec<String>,
+    /// The answer to the puzzle of a relay for everybody.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub proof: String,
 }
 
 /// A WittyRelay's answer.
@@ -188,7 +212,7 @@ pub struct RegisterRequest {
 pub struct RegisterResponse {
     /// It took the registration.
     pub ok: bool,
-    /// `key`, `full`, `busy`, `bad` or `off`.
+    /// `key`, `full`, `busy`, `bad`, `blocked`, `puzzle`, `closed` or `stopped`.
     pub reason: String,
     /// In words.
     pub error: String,
@@ -200,6 +224,10 @@ pub struct RegisterResponse {
     /// With `busy`: when it will take a registration from this server again.
     #[serde(rename = "retryAfterSec")]
     pub retry_after_sec: u64,
+    /// With `puzzle`: what a relay for everybody wants solved first.
+    pub puzzle: Option<Puzzle>,
+    /// How this server stands with a relay for everybody.
+    pub standing: Option<Standing>,
 }
 
 /// How full a relay is.
@@ -248,6 +276,12 @@ pub struct Offer {
     /// How it is doing now, when it says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<Health>,
+    /// The hash of the certificate browsers know the relay by.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub web: String,
+    /// What a relay for everybody says of itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public: Option<About>,
 }
 
 impl Offer {
@@ -258,6 +292,9 @@ impl Offer {
         self.software = clean_name(&self.software, 60);
         self.name = clean_name(&self.name, 60);
         self.note = clean_name(&self.note, 280);
+        if self.web.len() > 80 || !self.web.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)) {
+            self.web = String::new();
+        }
         if self.access != "key" {
             self.access = "open".into();
         }
@@ -274,6 +311,17 @@ impl Offer {
             }
             _ => None,
         };
+        if let Some(about) = &mut self.public {
+            let page = |p: &str| if p.starts_with("https://") { clean_name(p, 200) } else { String::new() };
+            *about = About {
+                region: clean_name(&about.region, 60),
+                contact: clean_name(&about.contact, 200),
+                rules: page(&about.rules),
+                privacy: page(&about.privacy),
+                message: clean_name(&about.message, 280),
+                ..about.clone()
+            };
+        }
         self
     }
 
@@ -326,11 +374,6 @@ fn minutes(m: i64) -> String {
         m if m >= 120 && m % 60 == 0 => format!("{} hours", m / 60),
         m => format!("{m} minutes"),
     }
-}
-
-/// The key community relays are found under on the public address book: the multihash of the namespace.
-pub fn relay_key() -> Vec<u8> {
-    multihash(RELAY_NAMESPACE.as_bytes())
 }
 
 /// The key a waiting code is found under: the multihash of its label and lookup key.
@@ -402,8 +445,8 @@ mod tests {
 
     #[test]
     fn address_book_keys_are_multihashes() {
-        assert_eq!(&relay_key()[..2], &[0x12, 0x20]);
-        assert_eq!(relay_key().len(), 34);
+        assert_eq!(&join_key(b"a")[..2], &[0x12, 0x20]);
+        assert_eq!(join_key(b"a").len(), 34);
         assert_ne!(join_key(b"a"), join_key(b"b"));
     }
 }

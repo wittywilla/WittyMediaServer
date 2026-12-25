@@ -93,8 +93,8 @@ const failurePage = (f: { kind: Failure; said: string }): { title: string; next:
     case 'denied': return { title: t('You can’t play this disc any more'), next: t('What you may play has changed. Ask a parent or whoever runs the server.') }
     case 'time': return { title: t('That’s all for today'), next: t('Ask a parent for more time, or come back later.') }
     case 'ended': return { title: t('Playback stopped on the server'), next: t('Open the disc again to carry on.'), again: t('Open again') }
-    case 'unreachable': return { title: t('The disc player’s module can’t be reached. It may not be installed or running on this server.'), next: t('Ask whoever runs the server to check it, then try again.'), again: t('Try again') }
-    case 'timeout': return { title: t('The disc’s module didn’t answer. Try again in a moment.'), next: '', again: t('Try again') }
+    case 'unreachable': return { title: t('The disc player isn’t available on this server.'), next: t('Ask whoever runs the server to check it, then try again.'), again: t('Try again') }
+    case 'timeout': return { title: t('The disc player didn’t answer. Try again in a moment.'), next: '', again: t('Try again') }
     default: return { title: f.said || t('The disc could not be played.'), next: '', again: t('Try again') }
   }
 }
@@ -1047,7 +1047,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
     audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
     subtitle: { heading: t('Subtitles') },
-    mix: { heading: t('Second sound'), hint: t('Mixed into the film’s own sound, such as a commentary.') },
+    mix: { heading: t('Second sound'), hint: t('Mixed into the movie’s own sound, such as a commentary.') },
     pip: { heading: t('Picture in picture') },
     angle: {
       heading: t('Video version'),
@@ -1115,7 +1115,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       </div>
       {/* Announces what is on screen to screen readers. */}
       <div className="sr-only" role="status" aria-live="polite">
-        {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? t('Disc menu, {count} options. Use the arrow keys and Enter.', { count: buttons.length }) : t('Disc menu loading')) : '')}
+        {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? tn('Disc menu, {count} option. Use the arrow keys and Enter.', 'Disc menu, {count} options. Use the arrow keys and Enter.', buttons.length) : t('Disc menu loading')) : '')}
       </div>
       {!mini && <SkipMark mark={skips.mark} />}
       {note && !mini && !fail && <div className="dp-note" aria-hidden="true">{note.text}</div>}
@@ -1205,7 +1205,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
                   {/* A picture held until the viewer acts, with nothing to press: a player's Play key goes on. */}
                   {pres?.media?.type === 'none' && (pres.media.stillSec ?? 0) < 0 && buttons.length === 0 && <button type="button" className="dp-btn sm ghost" onClick={() => act({ type: 'ended' })}>{t('Continue')}</button>}
                   <button type="button" className={'dp-btn sm remote-toggle' + (remoteOn ? ' primary' : '')} onClick={() => setRemote(!remoteOn)} aria-pressed={remoteOn} title={t('Show or hide the on-screen remote (r)')}>{t('Remote')}</button>
-                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (f)')} aria-label={t('Full screen')}><IconFull /></button>
+                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (F)')} aria-label={t('Full screen')}><IconFull /></button>
                 </div>
               </div>
             </div>

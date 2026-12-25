@@ -6,10 +6,8 @@
   "At the end": "ท้ายสุด",
   "Away from home: {limit}": "นอกบ้าน: {limit}",
   "Choose": "เลือก",
-  "Each account’s own limit is set under": "กำหนดขีดจำกัดของแต่ละบัญชีได้ที่",
   "Edit “{name}”": "แก้ไข “{name}”",
   "Look up anime on AniList": "ค้นหาอนิเมะบน AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "โมดูลที่ไม่ทำงานกับเซิร์ฟเวอร์เวอร์ชันนี้จะปิดอยู่จนกว่าคุณจะอัปเดตหรือลบออก",
   "No key needed.": "ไม่ต้องใช้คีย์",
   "Playing on this device": "กำลังเล่นบนอุปกรณ์นี้",
   "Shown on": "แสดงบน",
@@ -28,8 +26,5 @@
   },
   "{n} lines were left out because the disk was nearly full.": {
     "other": "ดิสก์เกือบเต็ม จึงละ {n} บรรทัดไว้"
-  },
-  "{n} modules need your choice": {
-    "other": "{n} โมดูลต้องการให้คุณเลือก"
   }
 }

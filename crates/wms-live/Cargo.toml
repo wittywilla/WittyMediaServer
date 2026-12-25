@@ -25,6 +25,7 @@ wms-hlsgate.workspace = true
 wms-media.workspace = true
 wms-mpegts.workspace = true
 wms-play.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

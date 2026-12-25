@@ -73,7 +73,7 @@ const ALL: [Part; 10] = [
     Part {
         id: HISTORY,
         label: "Watch history and personal data",
-        desc: "Progress, what's been watched, favourites, ratings, playlists, collections, notes and share links.",
+        desc: "Progress, what's been watched, favourites, ratings, playlists, collections, the house's list, notes and share links.",
         default: true,
         needs: &[LIBRARY, USERS],
         has_tables: true,
@@ -173,8 +173,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // server still know it after a restore, as its one identity does. The key is only in a backup with a password.
     ("p2p_settings", SETTINGS),
     ("p2p_identity", SETTINGS),
+    // The codes that let friends' servers in through this one's relay, and the servers that came in with them. They name
+    // this server by its key, so they come back with it or not at all.
+    ("p2p_relay_codes", SETTINGS),
+    ("p2p_relay_servers", SETTINGS),
     // The devices allowed to connect privately: each belongs to an account, as sign-in devices do.
     ("p2p_devices", USERS),
+    // The devices an administrator shut out: a restore must not let them back in.
+    ("p2p_removed", USERS),
     // Which notifications each person turned off.
     ("notify_muted", USERS),
     // Their quiet hours, and what a locked screen shows.
@@ -198,8 +204,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_pictures", LIBRARY),
     ("item_history", LIBRARY),
     ("item_meta", LIBRARY),
+    ("music_names", LIBRARY),
     ("item_links", LIBRARY),
     ("item_listings", LIBRARY),
+    // The seasons of a show nobody here collects.
+    ("skipped_seasons", LIBRARY),
     ("match_suggestions", LIBRARY),
     ("library_rules", LIBRARY),
     ("people", LIBRARY),
@@ -251,6 +260,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // plays by a key of its own.
     ("bookmarks", HISTORY),
     ("disc_titles", HISTORY),
+    // Where the discs in the house are, and who borrowed them.
+    ("disc_places", LIBRARY),
     ("module_play_places", HISTORY),
     // What each account made: its lists, likes, comments, the creators it follows and what it asked for. Each points at
     // titles as well as at accounts, so it only means something with both.
@@ -258,7 +269,13 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("collection_items", HISTORY),
     ("item_reactions", HISTORY),
     ("wishes", HISTORY),
+    ("house_list", HISTORY),
+    ("house_votes", HISTORY),
     ("title_notes", HISTORY),
+    // The music each account is woken by.
+    ("morning_music", HISTORY),
+    // The books each account read aloud. Their sound is in the read-aloud folder.
+    ("read_alouds", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
@@ -284,6 +301,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_person_settings", USERS),
     ("module_person_store", USERS),
     ("log_settings", SETTINGS),
+    // The hub in the house. Without a password it is left out, as a webhook is.
+    ("notify_home", SETTINGS),
     // Lyrics an admin typed or chose, the timing set for everyone, and each person's own.
     ("lyrics_overrides", LYRICS),
     ("lyrics_shared_offsets", LIBRARY),
@@ -355,6 +374,10 @@ pub const NEVER_TABLES: &[&str] = &[
     // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
     "p2p_invites",
     "p2p_joins",
+    // Who came with each invitation: they go with the invitations.
+    "p2p_arrivals",
+    // The signed list of relays for everybody: asked for again.
+    "p2p_public_relays",
     "module_last_run",
     // Said again by every module that starts. Restoring an older list would forget switches a child's profile has off.
     "module_switches_known",
@@ -417,13 +440,14 @@ impl Source {
 
 /// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules'
 /// programs, keys or certificates.
-pub(crate) fn sources() -> [Source; 9] {
+pub(crate) fn sources() -> [Source; 10] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
             "media-extras" => |f| f.data.join("media-extras"),
             "channel-logos" => |f| f.data.join("channel-logos"),
             "bumpers" => |f| f.data.join("bumpers"),
+            "read-aloud" => |f| f.data.join("read-aloud"),
             "metadata" => |f| f.data.join("metadata"),
             "recordings" => |f| f.data.join("recordings"),
             _ => |f| f.data.join("themes"),
@@ -453,6 +477,14 @@ pub(crate) fn sources() -> [Source; 9] {
             root: data("media-extras"),
             check: uploaded_stem,
             skip: Some(|rel| !is_uploaded_stem(rel)),
+        },
+        // Nobody can read it to a child the same way twice.
+        Source {
+            part: HISTORY,
+            prefix: "read-aloud/",
+            root: data("read-aloud"),
+            check: read_aloud,
+            skip: Some(|rel| !rel.ends_with(".m4a")),
         },
         Source { part: CHANNELS, prefix: "bumpers/", root: data("bumpers"), check: not_a_program, skip: None },
         Source { part: META_FILES, prefix: "metadata/", root: data("metadata"), check: metadata_file, skip: None },
@@ -487,6 +519,13 @@ fn uploaded_stem(rel: &str, head: &[u8]) -> Result<(), &'static str> {
     let sound = matches!(ext(rel).as_str(), "flac" | "wav" | "m4a" | "mp3" | "ogg" | "opus" | "aac" | "webm" | "mp4");
     if !sound && !rel.ends_with("/for.txt") {
         return Err("only sound files belong with a song's stems");
+    }
+    not_a_program(rel, head)
+}
+
+fn read_aloud(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    if rel.contains('/') || ext(rel) != "m4a" {
+        return Err("only sound files belong with the books read aloud");
     }
     not_a_program(rel, head)
 }

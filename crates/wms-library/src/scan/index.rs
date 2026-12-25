@@ -50,6 +50,7 @@ impl Cand {
             modified: self.mtime_ns,
             file_id: self.file_id.map(|i| i.to_string()),
             probe: info.and_then(|i| serde_json::to_string(i).ok()),
+            unread: None,
         }
     }
 }
@@ -223,7 +224,7 @@ impl Runner {
     }
 
     /// Reads a window of files with ffprobe, a few at once; a probe that takes too long is given up (LIB-013).
-    pub(crate) async fn probe_window(&self, paths: Vec<PathBuf>) -> Vec<Option<MediaInfo>> {
+    pub(crate) async fn probe_window(&mut self, paths: Vec<PathBuf>) -> Vec<Option<MediaInfo>> {
         let Some(tools) = self.inner.cfg.tools.clone() else { return vec![None; paths.len()] };
         let (timeout, count) = (self.inner.cfg.probe_timeout, paths.len());
         let done = read_ahead(paths, self.lookahead, move |path| {
@@ -241,13 +242,19 @@ impl Runner {
         out.resize(count, None);
         for (i, path, info) in done {
             self.ctl().moved();
-            match info {
-                Ok(info) => out[i] = Some(info),
-                Err(why) => {
-                    let said = wms_media::unreadable::explain(&path, &why, None);
-                    self.problem(&path.to_string_lossy(), &format!("{} {}", said.detail, said.fix));
+            let said = match &info {
+                Ok(info) if wms_media::unreadable::has_nothing_to_decode(info) => {
+                    Some(wms_media::unreadable::explain(&path, "", Some(info)))
                 }
+                Ok(_) => None,
+                Err(why) => Some(wms_media::unreadable::explain(&path, why, None)),
+            };
+            if let Some(said) = said {
+                let (path, words) = (path.to_string_lossy().into_owned(), format!("{} {}", said.detail, said.fix));
+                self.problem(&path, &words);
+                self.unread.insert(path, words);
             }
+            out[i] = info.ok();
         }
         out
     }
@@ -268,6 +275,9 @@ impl Runner {
         if jobs.is_empty() && unchanged.is_empty() {
             return Ok(Vec::new());
         }
+        for f in jobs.iter_mut().flat_map(|j| &mut j.draft.files) {
+            f.unread = self.unread.remove(&f.path);
+        }
         let (library, run) = (self.library, self.run);
         let mut cache = std::mem::take(&mut self.cache);
         if cache.len() > 50_000 {
@@ -287,9 +297,12 @@ impl Runner {
                     {
                         store::rebase(tx, item, &old, &f.path)?;
                     }
+                    let led = crate::music_edit::overlay(tx, library, &mut job)?;
                     let mut parent = job.draft.parent;
                     for anc in &job.ancestors {
-                        let key = (anc.kind.clone(), anc.key.clone());
+                        // The album a song was led to is remembered apart: its own songs still bring its cover up to date.
+                        let kind = if led.away { format!("{} by hand", anc.kind) } else { anc.kind.clone() };
+                        let key = (kind, anc.key.clone());
                         parent = Some(match cache.get(&key) {
                             Some(id) => *id,
                             None => {
@@ -311,6 +324,7 @@ impl Runner {
                         }
                     }
                     let one = store::save(tx, library, &job.draft, &run, at)?;
+                    led.keep(tx, one.id)?;
                     if let Some(made) = &job.made {
                         super::creators::keep(tx, one.id, made, at)?;
                     }

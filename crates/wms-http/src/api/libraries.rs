@@ -8,10 +8,9 @@ use wms_api::{Outcome, Problem, rt::Upload, server::LibrariesApi};
 use wms_core as core;
 use wms_library as lib;
 
-use super::wittyinfo;
+use super::wittyinfo::{self, ImageChange};
 use super::*;
 use crate::{App, Caller};
-use wms_scan::sidecars::wittyinfo_edit::ImageChange;
 
 fn library(l: core::Library, titles: i64) -> Library {
     // The same words on both sides.
@@ -336,7 +335,8 @@ impl LibrariesApi for App {
         query: ImportWittyinfoQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
-        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.all().await?).await?.into())
+        let target = (target.as_str(), id.as_str(), query.season);
+        Ok(self.wittyinfo_import(&caller, target, query.preview.unwrap_or(false), &body.all().await?).await?.into())
     }
 
     async fn use_wittyinfo_anyway(
@@ -373,7 +373,7 @@ impl LibrariesApi for App {
         role: String,
         query: DeleteWittyinfoImageQuery,
     ) -> Outcome<WittyInfo> {
-        let change = ImageChange { remove: true, name: query.name.unwrap_or_default(), ..ImageChange::default() };
+        let change = ImageChange::Remove(query.name.filter(|n| !n.is_empty()));
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
     }
 
@@ -385,8 +385,39 @@ impl LibrariesApi for App {
         role: String,
         query: ShowWittyinfoImageFirstQuery,
     ) -> Outcome<WittyInfo> {
-        let change = ImageChange { first: query.name, ..ImageChange::default() };
+        let change = ImageChange::First(query.name);
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
+    }
+
+    async fn list_wittyinfo_subtitles(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+    ) -> Outcome<WittyInfoSubtitles> {
+        Ok(self.wittyinfo_subtitles(&caller, &target, &id).await?.into())
+    }
+
+    async fn get_wittyinfo_subtitle(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        name: String,
+    ) -> Outcome<Response> {
+        Ok(self.wittyinfo_subtitle_file(&caller, &target, &id, &name).await?.into())
+    }
+
+    async fn edit_wittyinfo_subtitle(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        name: String,
+        body: WittyInfoSubtitleEdit,
+    ) -> Outcome<WittyInfo> {
+        let changes = [("language", body.language), ("kind", body.kind), ("label", body.label)];
+        Ok(self.wittyinfo_subtitle_edit(&caller, (&target, &id), &name, changes).await?.into())
     }
 
     async fn put_wittyinfo_subtitle(
@@ -403,13 +434,12 @@ impl LibrariesApi for App {
             entry.insert("language".into(), language.into());
         }
         if let Some(title) = query.title.filter(|t| !t.is_empty()) {
-            entry.insert("title".into(), title.into());
+            entry.insert("label".into(), title.into());
         }
         if query.forced == Some(true) {
-            entry.insert("forced".into(), true.into());
-        }
-        if query.sdh == Some(true) {
-            entry.insert("sdh".into(), true.into());
+            entry.insert("kind".into(), "forced".into());
+        } else if query.sdh == Some(true) {
+            entry.insert("kind".into(), "sdh".into());
         }
         let put = Some((body.all().await?.to_vec(), entry));
         Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, put).await?.into())

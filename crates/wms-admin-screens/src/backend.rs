@@ -75,6 +75,8 @@ pub enum Read {
     P2pAttempts,
     /// The mail server and the channels notifications go out on.
     NotificationChannels,
+    /// The hub in the house that is called when playing starts and stops.
+    HomeAutomation,
     /// Which kinds of notification this administrator gets.
     NotificationChoices,
     /// This administrator's own notifications.
@@ -91,12 +93,16 @@ pub enum Read {
     TwoFactor,
     /// What an account is limited to, by its id.
     Limits(String),
+    /// The content filters of a Kids or Guest profile, by its id.
+    ContentFilters(String),
     /// The modules' own parental switches of an account, by its id.
     ModuleSwitches(String),
     /// The same as a new Kids profile starts with them, for whoever may add one.
     NewModuleSwitches,
     /// An account's screen time today, by its id.
     ScreenTime(String),
+    /// The extra time an account asked for today, by its id.
+    TimeAsked(String),
     /// How many titles an account's age limit hides because their rating isn't known. Administrators only.
     HiddenByRating(String),
     /// What a profile watched and was refused in the last two weeks, by its id.

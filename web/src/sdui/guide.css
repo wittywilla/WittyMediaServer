@@ -23,7 +23,16 @@
    scrolls sideways). */
 .sdui-guide.sdui-guide[data-narrow] { --guide-col: min(42vw, max(calc(var(--g-column) * var(--sdui-pt, 1)), 5.5em)); --guide-half: min(9em, 40vw); }
 
-.sdui-guide .sdui-guide-row { height: auto; min-block-size: var(--guide-row); contain-intrinsic-size: auto var(--guide-row); }
+.sdui-guide .sdui-guide-row { height: auto; min-block-size: calc(var(--guide-row) * var(--guide-grow, 1)); contain-intrinsic-size: auto calc(var(--guide-row) * var(--guide-grow, 1)); }
+.sdui-guide .sdui-guide-desc { display: none; font-size: var(--guide-small); color: var(--g-cell-soft); }
+.sdui-guide[data-tall-rows] .sdui-guide-words > .sdui-guide-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+.sdui-guide[data-tall-rows="1"] .sdui-guide-words > .sdui-guide-desc { -webkit-line-clamp: 1; }
+/* A narrow cell says its title, over two lines, and nothing else: no scraps. */
+.sdui-guide[data-tall-rows] .sdui-guide-slot { container: guide-cell / inline-size; }
+@container guide-cell (max-width: 9rem) {
+  .sdui-guide[data-tall-rows] .sdui-guide-words > :not(b) { display: none; }
+  .sdui-guide[data-tall-rows] .sdui-guide-words > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+}
 .sdui-guide .sdui-guide-words > :not([hidden]) { line-height: 1.3; }
 .sdui-guide .sdui-guide-words b { font-size: var(--guide-title); }
 .sdui-guide .sdui-guide-sub { font-size: var(--guide-small); }
@@ -37,6 +46,8 @@
 .sdui-guide .sdui-guide-sheet { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-padding-block-start: var(--guide-head); }
 .sdui-guide .sdui-guide-all { min-inline-size: max(100%, calc(var(--guide-col) + var(--g-halves, 4) * var(--guide-half))); }
 .sdui-guide .sdui-guide-channel { position: sticky; inset-inline-start: 0; z-index: 3; }
+/* The whole channel header is the button: it lies over the words and draws nothing but the focus ring. */
+.sdui-guide .sdui-guide-watch { position: absolute; inset: 0; z-index: 1; padding: 0; border: 0; background: transparent; cursor: pointer; }
 /* The column covers what scrolls under it. No weight (:where), so a look's own ground for the column wins. */
 :where(.sdui-guide-channel) { background: var(--g-background); }
 :where(.sdui-guide-row[data-striped]) :where(.sdui-guide-channel) { background: var(--g-panel); }
@@ -53,13 +64,12 @@
 
 /* ---- Short programmes ----
    A cell is as wide as its programme is long, so what is in it follows its width: the marks stack to leave the words
-   room, and in a very narrow cell the name is cut clean (no dots), with no second line or marks. All of it is still in
-   the cell's label. */
+   room, and a cell too narrow for more than a few letters shows none, only its colour (rather than "Ha" or "Co").
+   A name that has room is cut with dots. All of it is still in the cell's label. */
 .sdui-guide .sdui-guide-slot { container-type: inline-size; }
 @container (max-width: 10em) { .sdui-guide-slot .sdui-guide-marks { flex-direction: column; } }
-@container (max-width: 3em) {
-  .sdui-guide-slot .sdui-guide-words > * { text-overflow: clip; }
-  .sdui-guide-slot :is(.sdui-guide-sub, .sdui-guide-marks) { display: none; }
+@container (max-width: 4em) {
+  .sdui-guide-slot :is(.sdui-guide-words, .sdui-guide-marks) { display: none; }
 }
 
 /* ---- The words beside the preview are never cut through a line ----
@@ -126,9 +136,26 @@ body:has(.sdui-guide[data-whole]) [data-customise], body:has(.sdui-guide[data-wh
 .sdui-guide[data-whole] .sdui-guide-body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; margin-block: 0; }
 .sdui-guide[data-whole] .sdui-guide-preview { flex: none; margin-block-end: var(--sdui-s, .5rem); }
 .sdui-guide[data-whole] .sdui-guide-sheet { flex: 1; min-block-size: 0; }
-/* Ultrawide: what is on is one group in the middle; the hours use the whole width. */
-/* Very wide: the words start where the times do and the picture ends where the grid does. */
-@media (min-aspect-ratio: 11/5) { .sdui-guide .sdui-guide-preview[data-side=right]:not([data-compact]) { margin-inline-start: var(--guide-col); } html:not(.tv-mode) .sdui-guide .sdui-guide-preview:not([data-own], [data-compact]) { --g-most: min(35%, 9.5vh * 16 / 9); } }
+/* Few channels: the picture and the words take the room the rows leave (--guide-spare, TimeGrid.tsx), and give it back
+   as channels are added. A size the person chose is kept. */
+.sdui-guide.sdui-guide[data-whole]:not([data-strip]) .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: max(clamp(180px, var(--g-wide), var(--g-most)), min(60%, 60rem, var(--guide-spare, 0px) * 16 / 9)); }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview .sdui-guide-about .sdui-guide-text { -webkit-line-clamp: 8; }
+/* Beside the big preview: up to five lines of what it is about, and two of who is in it. */
+.sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-about .sdui-guide-told { -webkit-line-clamp: 5; }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview:not([data-compact]) .sdui-guide-about .sdui-guide-cast { -webkit-line-clamp: 2; }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview:not([data-compact]) .sdui-guide-about b { font-size: calc(1.4 * var(--g-title)); }
+/* A phone with room to spare: the picture across, the words under it in full. */
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview[data-compact] { grid-template-columns: minmax(0, 1fr); }
+.sdui-guide.sdui-guide[data-roomy] .sdui-guide-preview[data-compact] .sdui-guide-about { contain: none; }
+
+/* Ultrawide: what is on is one group in the middle, the picture beside its words and at most 1720px across; its
+   ground and the hours use the whole width. */
+@media (min-aspect-ratio: 11/5) and (min-height: 32.01rem) {
+  .sdui-guide .sdui-guide-preview:not([data-compact]) { justify-content: center; padding-inline: max(0px, (100% - 1720px) / 2); }
+  .sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-side { flex: 0 1 46rem; }
+  html:not(.tv-mode) .sdui-guide.sdui-guide:not([data-strip]) .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: max(min(270px, 30vh) * 16 / 9, 20vh * 16 / 9, min(1100px, var(--guide-spare, 0px) * 16 / 9)); }
+  html:not(.tv-mode) .sdui-guide.sdui-guide .sdui-guide-preview:not([data-compact]) .sdui-guide-about b { font-size: 2.75rem; line-height: 1.15; }
+}
 
 .sdui-guide { --guide-head: max(2.5rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); }
 @media (pointer: coarse) { html:not(.tv-mode) .sdui-guide { --guide-head: max(2.75rem, calc(1.5 * var(--guide-small) + 2 * var(--sdui-s, .5rem))); } }
@@ -184,6 +211,13 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --gui
   .sdui-guide[data-whole] .sdui-guide-about b { font-size: var(--sdui-text-body, .875rem); }
   html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --guide-row: max(2.75rem, calc(var(--guide-text-h) + var(--sdui-s, .5rem))); }
 }
+/* ---- Over ----
+   What has ended stands well back from what is still to come; the highlight brings it up again. */
+.sdui-guide .sdui-guide-slot[data-kind=past] { --s-ground: color-mix(in srgb, var(--g-dimmed) 45%, var(--g-background)); background: var(--s-ground) padding-box; }
+.sdui-guide .sdui-guide-slot[data-kind=past] > :is(.sdui-guide-words, .sdui-guide-marks) { opacity: .6; }
+.sdui-guide .sdui-guide-slot[data-kind=past]:is(:focus, :focus-visible, :hover) > * { opacity: 1; }
+@media (prefers-contrast: more) { .sdui-guide .sdui-guide-slot[data-kind=past] > * { opacity: 1; } }
+
 /* ---- Now ----
    The time stands on the ruler, with the line under it that far; in the rows each cell that is on draws the line behind
    its words, which stand on their cell's own ground, so no name is ever crossed. */
@@ -211,38 +245,6 @@ html.tv-mode .sdui-guide .sdui-guide-now b { display: none; }
 
 /* A programme's times are on the ruler, and in full in the band: a cell repeats them only with room to spare. */
 @container (max-width: 17em) { .sdui-guide-slot .sdui-guide-when:not([data-alone]) { display: none; } }
-
-/* ---- Key hints ----
-   One line. What doesn't fit goes whole, from the end (the most important are first): never half a hint. Before any
-   goes, the line is drawn tighter (data-tight, set by ui/KeyLegend.tsx when the line would lose one), and then the keys
-   everyone knows (Select, Back) leave their room to the others (data-tight="2"). */
-.dock .sdui-legend > ul.key-legend.key-legend { flex-wrap: wrap; justify-content: flex-end; row-gap: 2em; max-block-size: 1.9em; overflow: hidden; }
-.key-legend.key-legend li { flex: none; white-space: nowrap; }
-.key-legend.key-legend[data-tight] { column-gap: var(--sp-2); }
-.key-legend.key-legend[data-tight] li { gap: var(--sp-1); }
-.key-legend.key-legend[data-tight="2"] li[data-basic] { display: none; }
-.sdui .sdui-legend ul.key-legend[data-tight] :is(li, kbd, [data-key]) { font-size: calc(var(--sdui-text-hint) * .88); }
-html .dock .key-legend.key-legend[data-tight] kbd { padding-inline: var(--sp-1); min-inline-size: 0; }
-
-/* A remote's four colour keys: a filled cap with the colour's name in it, and what the key does beside it. The
-   fills are 3:1 or better against a dark bar and a light one, and the ring keeps the cap's edge on any ground. */
-:root {
-  --key-red: light-dark(#c62828, #ff6b6b); /* design-ok: a remote's red key is red in every theme */
-  --key-green: light-dark(#1e7e34, #4cc764); /* design-ok: a remote's green key is green in every theme */
-  --key-yellow: light-dark(#946c00, #f2c94c); /* design-ok: a remote's yellow key is yellow in every theme */
-  --key-blue: light-dark(#1d5fd1, #5a9cf8); /* design-ok: a remote's blue key is blue in every theme */
-  --key-ink: light-dark(#fff, #111); /* design-ok: the name on a colour key, 4.5:1 or better on each fill */
-}
-/* A browser without light-dark(): one fill for both, in the middle. */
-@supports not (color: light-dark(#fff, #000)) { /* design-ok: the same four keys */
-  :root { --key-red: #e5484d; --key-green: #2f9e44; --key-yellow: #b58a00; --key-blue: #3b82f6; --key-ink: #111; } /* design-ok: a remote's colour keys */
-}
-.key-legend.key-legend kbd[data-colour] { background: var(--key-fill); color: var(--key-ink); font-weight: 700; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); border-radius: var(--r-full); }
-.key-legend kbd[data-colour=red] { --key-fill: var(--key-red); }
-.key-legend kbd[data-colour=green] { --key-fill: var(--key-green); }
-.key-legend kbd[data-colour=yellow] { --key-fill: var(--key-yellow); }
-.key-legend kbd[data-colour=blue] { --key-fill: var(--key-blue); }
-@media (forced-colors: active) { .key-legend.key-legend kbd[data-colour] { forced-color-adjust: none; } }
 
 /* A channel with no logo, or one that didn't load, shows its initials. */
 .sdui-guide .sdui-guide-logo { display: grid; place-items: center; }
@@ -287,3 +289,41 @@ html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40
 /* A television, down the guide: no bar over the page, only the safe edge. */
 html.tv-mode[data-guide-full] .app-framed { --frame-top: calc(var(--tvu, 1px) * 27) !important; }
 html.tv-mode[data-guide-full] .app-framed > .sdui-frame, html.tv-mode[data-guide-full] .tv-back { visibility: hidden; }
+
+/* The preview's sound button is its picture alone where the preview is small, so it covers little of it. Its words
+   stay for screen readers. */
+.sdui-guide .sdui-guide-box { container: guide-box / inline-size; }
+@container guide-box (max-width: 240px) {
+  .sdui-guide .sdui-guide-sound { min-inline-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; padding-inline: 0; }
+  .sdui-guide .sdui-guide-sound > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* What is on says so by more than its fill, which in several looks is close to the other cells': its progress is drawn
+   in the cell's own ink (4.5:1 against it) on a track of the same. Teletext's colours already tell it apart. */
+.sdui-guide.sdui-guide:not([data-look=teletext]) .sdui-guide-slot[data-kind=on]:not(:focus) .progress { block-size: 3px; background: color-mix(in srgb, var(--g-live-text) 28%, transparent); }
+.sdui-guide.sdui-guide:not([data-look=teletext]) .sdui-guide-slot[data-kind=on]:not(:focus) .progress i { background: var(--g-live-text); }
+
+/* Beside the picture the words stand in the middle of its height, not at its foot with a gap above. */
+html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { justify-content: center; }
+/* A look's big clock takes a quarter of the top at most, so a title beside it has its two lines. */
+.sdui-guide.sdui-guide .sdui-guide-clock { max-inline-size: 25%; padding-inline: var(--sdui-s, .5rem); }
+.sdui-guide.sdui-guide .sdui-guide-clock b { font-size: min(calc(1.5 * var(--sdui-text-pageTitle, 1.75rem)), 4.5cqi); } /* design-ok: the clock is the look's own large figure */
+.sdui-guide.sdui-guide .sdui-guide-clock span { max-inline-size: 100%; white-space: normal; text-align: center; }
+
+/* A phone with few channels: the room under the rows goes to the words, so the time, how far along it is and two
+   lines of what it is are all seen. */
+.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview[data-compact] .sdui-guide-about { contain: none; block-size: calc(1.5 * (var(--sdui-text-body, .875rem) + 2 * var(--sdui-text-body, .875rem) + 4 * var(--sdui-text-caption, .75rem)) + var(--sdui-s, .5rem)); }
+.sdui-guide [data-compact] .sdui-guide-about .progress { block-size: 3px; margin-block: var(--sdui-xs, .25rem); }
+
+/* The day, when it is named instead of an icon, takes what room the tools' column has. */
+.sdui-guide .sdui-guide-nav > .sdui-guide-day:not([data-today]) { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; }
+.sdui-guide .sdui-guide-day:not([data-today]) > :not(svg) { min-inline-size: 0; max-inline-size: 100%; }
+.sdui-guide [data-compact] .sdui-guide-about .progress { background: color-mix(in srgb, var(--g-text) 24%, transparent); }
+.sdui-guide [data-compact] .sdui-guide-about .progress i { display: block; block-size: 100%; background: var(--g-text); }
+.sdui-guide.sdui-guide .sdui-guide-day:not([data-today]) select { padding-inline: .25rem 1.25rem; }
+
+/* The bar of the remote's keys stands on the look's ground, so its words read in a light look too. */
+.content:has(.sdui-guide[data-look]) .dock.sdui-dock { background: var(--bg-2); border-block-start-color: var(--border-strong); }
+
+/* Beside a big clock the words have a narrow column: the name steps down, so two lines hold a long one. */
+html.tv-mode .sdui-guide.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock) .sdui-guide-about b { font-size: calc(.85 * var(--g-title)); overflow-wrap: anywhere; }

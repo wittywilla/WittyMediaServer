@@ -39,14 +39,26 @@ pub(crate) fn remember(
     account: Option<i64>,
 ) -> Result<(), Error> {
     let snap = snapshot(c, t)?;
+    write(c, t.id, batch, action, account, &serde_json::to_string(&snap).unwrap_or_default())
+}
+
+/// Adds a step to a title's history, and lets go of the oldest.
+pub(crate) fn write(
+    c: &Connection,
+    item: i64,
+    batch: &str,
+    action: &str,
+    account: Option<i64>,
+    before: &str,
+) -> Result<(), Error> {
     c.execute(
         "INSERT INTO item_history (item_id, batch, action, account_id, before, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![t.id, batch, action, account, serde_json::to_string(&snap).unwrap_or_default(), now()],
+        params![item, batch, action, account, before, now()],
     )?;
     c.execute(
         "DELETE FROM item_history WHERE item_id = ?1 AND id NOT IN
            (SELECT id FROM item_history WHERE item_id = ?1 ORDER BY id DESC LIMIT ?2)",
-        params![t.id, KEEP],
+        params![item, KEEP],
     )?;
     Ok(())
 }

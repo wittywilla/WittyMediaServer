@@ -76,3 +76,32 @@ fn ffmpeg_reaches_what_its_command_names_and_nothing_else() {
     let (ok, said) = boxed(&ffmpeg, &line, &["-i", &url, "-f", "null", "-"]);
     assert!(!ok && said.contains("Permission denied"), "{said}");
 }
+
+/// Apple's coders run in services of the system's: the box has to leave the way to them open, for both ways.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_mac_codes_video_with_its_graphics_card_in_the_box() {
+    let Some(ffmpeg) = find("ffmpeg") else { return };
+    let out = tempfile::tempdir().unwrap();
+    let made = |name: &str| text(&out.path().join(name));
+    let source = ["-f", "lavfi", "-i", "testsrc2=s=640x360:d=1"];
+    // A Mac without such a chip, as one in the cloud, has nothing to show.
+    let mut plain = Command::new(&ffmpeg);
+    plain.args(["-v", "error", "-y"]).args(source);
+    plain.args(["-pix_fmt", "yuv420p", "-c:v", "h264_videotoolbox", &made("free.mp4")]);
+    if !plain.status().unwrap().success() {
+        return;
+    }
+    for coder in ["h264_videotoolbox", "hevc_videotoolbox"] {
+        let film = made(&format!("{coder}.mp4"));
+        let line = [&source[..], &["-pix_fmt", "yuv420p", "-c:v", coder, &film]].concat();
+        let (ok, said) = boxed(&ffmpeg, &line, &line);
+        assert!(ok, "{coder}: {said}");
+        // Read with the card and written with it again. Pictures that stay on the card can't come from the processor.
+        let again = made(&format!("{coder}-again.mp4"));
+        let card = ["-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"];
+        let line = [&card[..], &["-i", &film, "-c:v", "h264_videotoolbox", &again]].concat();
+        let (ok, said) = boxed(&ffmpeg, &line, &line);
+        assert!(ok, "{coder} read: {said}");
+    }
+}

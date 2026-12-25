@@ -16,13 +16,14 @@ import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { getAppChoices, getMyLimits, getServer, getSettings, listCrashes, listModules, listViews, markCrashSeen, type Account, type Settings as ServerSettings } from '../api/client.generated'
 import { useChanges } from '../events'
+import { canKeep } from '../kept/flag'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
 import { useTitle } from '../ui/a11y'
 import { Brand, BrandMark, NotFound, Spinner } from '../ui/parts'
 import { ProfilePicture, shownName } from '../profiles'
 import { roleName } from '../roles'
-import { why } from '../words'
+import { menuWords, why } from '../words'
 import { leaveTvMode } from '../../tvmode/mode'
 import type { SearchEntry } from './form/search'
 import { extraModuleRows, MODULE_ROWS, moduleAddress, offFor, redirect, type ModuleHere } from './places'
@@ -71,7 +72,7 @@ type MenuPart = { id: string; title: string; rows: MenuLine[] }
 
 function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
   const parts: MenuPart[] = menuFor(facts, (row) => where(row, me, here)).map(({ group, rows }) => ({
-    id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: tx(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
+    id: group.id, title: tx(group.title), rows: rows.map(({ row, to }) => ({ id: row.id, to, title: menuWords(row.title), icon: iconOf(row.icon), tint: row.tint || 'var(--accent)' })),
   }))
   // Pages the menu has no row for join the group they name, after its rows. One the server's menu has a row for is there.
   for (const p of PAGES) {
@@ -80,6 +81,8 @@ function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
     const part = parts.find((g) => g.id === p.group)
     if (part) part.rows.push(line); else parts.push({ id: p.group, title: t('More'), rows: [line] })
   }
+  // What is kept on this device, where this browser can keep anything.
+  if (canKeep() && !(facts.off || []).includes('downloads')) parts.find((g) => g.id === 'device')?.rows.push({ id: 'downloads', to: '/downloads', title: t('Downloads'), icon: iconOf('Download'), tint: '#0a6fb8' })
   // What modules add that the menu has no row for.
   for (const m of extraModuleRows(here, me.role)) {
     const line: MenuLine = { id: m.id, to: m.to || '#' + m.id, title: m.title, icon: iconOf(m.icon || 'Plug'), tint: 'var(--accent)', ...(m.to ? {} : { command: m.entry }) }
@@ -294,7 +297,7 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
               <div className="sm-rows">{found.map((f) => <RowLink key={f.line.id} r={f.line} on={false} picked={() => setQuery('')} />)}</div>
             </section>
           </div>
-        ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })} <Link to={`/help?q=${encodeURIComponent(query.trim())}`}>{t('Search Help')}</Link></p>
+        ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })} <Link to={`/help?q=${encodeURIComponent(query.trim())}`}>{t('Search help')}</Link></p>
       ) : <Rows menu={menu} variant={variant} />}
     </>
   )

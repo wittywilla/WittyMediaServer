@@ -27,7 +27,7 @@ export function TurnOn({ onChange }: { onChange: (s: ConversionSettings) => void
     <Section id="conversion-run" title={t('Before you turn this on')} desc={t('Trying a file and checking a whole library work without it, and change nothing.')}>
       <p><b>{t('This can get in the way of people watching.')}</b></p>
       <ul>
-        <li><b>{t('Processor.')}</b> {t('Converting a film can keep every core busy for hours. Anyone watching at the same time may see stutters.')}</li>
+        <li><b>{t('Processor.')}</b> {t('Converting a movie can keep every core busy for hours. Anyone watching at the same time may see stutters.')}</li>
         <li><b>{t('Disk.')}</b> {t('Each file needs room for a second copy while it converts.')}</li>
         <li><b>{t('Your files.')}</b> {t('This rewrites them. Each new file is checked before anything is replaced, and you choose whether the old one is kept, but a converted file is never better than its original.')}</li>
       </ul>

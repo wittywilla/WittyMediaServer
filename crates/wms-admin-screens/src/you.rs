@@ -38,13 +38,20 @@ pub(crate) const LEGAL: &str = "you/legal";
 pub(crate) const ACTIVITY: &str = "you/activity";
 
 /// The kinds of notification and what each is about. The server offers each person only the kinds for them.
-const KINDS: [(&str, &str, &str); 6] = [
+const KINDS: [(&str, &str, &str); 13] = [
+    ("titles", "New titles", "When a scan adds new films, albums, books and the like."),
     ("episodes", "New episodes", "When a scan finds new episodes of a show you can watch."),
     ("recordings", "Recordings", "When a recording you set up finishes, or fails."),
+    ("downloads", "Copies for your devices", "When a copy for one of your devices is ready, or couldn't be made."),
+    ("invites", "Invitations", "When someone invites you to watch together."),
+    ("requests", "Requests", "When someone asks you for something, or what you asked for was answered or has come."),
+    ("people", "From people here", "When someone sends you a title, or marks one as watched together."),
+    ("signins", "New sign-ins", "When a new device signs in as you."),
     ("scans", "Failed scans", "When a library scan stops on an error."),
     ("modules", "Module updates", "When modules you have get new versions."),
-    ("server", "Server updates", "When a new version of WittyMediaServer is out."),
-    ("messages", "Messages", "What modules and the people here have to tell you."),
+    ("server", "The server", "When a new version is out, a drive is nearly full or a backup failed."),
+    ("messages", "Messages", "What modules have to tell you."),
+    ("weekly", "A weekly letter", "On Friday evening: what is new this week, and what you are part way through."),
 ];
 
 /// One of the "you" pages, for whoever asks.
@@ -52,7 +59,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     Some(match id {
         ACCOUNT => account(backend, ask).await,
         DEVICES => devices(backend, ask).await,
-        PLAYING => playing(),
+        PLAYING => playing(ask),
         crate::looks::MINE => crate::looks::mine(backend, ask).await,
         NOTIFICATIONS => notifications(backend, ask).await,
         ACTIVITY => crate::tasks::activity(backend, ask).await,
@@ -122,6 +129,16 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     if ask.viewer.account.role != wms_core::Role::Guest {
         let last = places.len() - 1;
         places.insert(last, go("wishes", "Wishes", "Ask for something that isn't here", "wishes/mine", "star"));
+        if ask.viewer.limits.can(wms_core::Feature::RemoteControl) {
+            places.insert(last, go("morning", "Morning music", "Music that wakes you", "morning/music", "music"));
+        }
+    }
+    if adult {
+        let last = places.len() - 1;
+        places.insert(
+            last,
+            go("discs", "Your discs", "Which shelf a disc is on, and who borrowed it", "discs/all", "disc"),
+        );
     }
     // Administrators have the page of tasks. Nobody else is told of it unless the settings let them see it.
     if !ask.viewer.is_admin() && backend.read(&ask.viewer, Read::Tasks).await.is_ok() {
@@ -138,6 +155,15 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     }
     about.push(links("places", "", places));
     let asks = may_ask(ask);
+    if ask.viewer.limits.can(wms_core::Feature::Activity) {
+        about.push(heading("moving-heading", "Coming from another media server?"));
+        about.push(text(
+            "moving-about",
+            "body",
+            "It may have written what was watched into the NFO files beside your films and episodes. A file doesn't say who watched, so take this only if it was you.",
+        ));
+        about.push(button("moving", "Mark them as watched for me", "you.watched.nfo", json!({}), "", "secondary"));
+    }
     about.push(button("sign-out", "Sign out", "session.end", json!({}), "Sign out on this device?", "secondary"));
     let mut parts = vec![("about", "You", about)];
     if adult {
@@ -173,11 +199,17 @@ fn may_ask(ask: &Ask) -> bool {
 
 /// What a parent who is there does on a child's own device, without signing it in to another account.
 fn ask_a_parent(ask: &Ask) -> Vec<Section> {
-    let mut s = vec![text(
+    let mut s = Vec::new();
+    if ask.viewer.limits.time.is_some() {
+        s.push(heading("ask-heading", "Ask for more time today"));
+        s.push(text("ask-about", "body", "Whoever looks after this profile is told, and answers on their own device."));
+        s.push(crate::time_asked::choices("ask", "you.time.ask", None));
+    }
+    s.push(text(
         "parent-about",
         "body",
         "For a parent who is here: type the parents' PIN, or your own name and password. This device stays signed in to this profile.",
-    )];
+    ));
     if ask.viewer.limits.time.is_some() {
         s.push(form(
             "more-time",
@@ -388,7 +420,7 @@ async fn away(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
 }
 
 /// Notifications: the bell's list, and the kinds this person is told about.
-fn playing() -> Page {
+fn playing(ask: &Ask) -> Page {
     let part = |id: &str, about: &str, kind: &str| {
         vec![
             text(&format!("{id}-about"), "body", about),
@@ -402,7 +434,7 @@ fn playing() -> Page {
             ),
         ]
     };
-    let parts = vec![
+    let mut parts = vec![
         (
             "skips",
             "Skipping",
@@ -412,18 +444,33 @@ fn playing() -> Page {
                 "server.youSkips",
             ),
         ),
-        (
-            "content",
-            "Content",
-            part(
-                "content",
-                "What to do about parts of a video someone marked. Videos without such marks play as they are.",
-                "server.youContent",
-            ),
-        ),
         ("shown", "What's shown", part("shown", "How things look for you, on every device.", "server.youShown")),
     ];
+    // A Kids or Guest profile's content filters are chosen on its profile, by whoever looks after it.
+    if ask.viewer.account.role.is_adult() {
+        let about = "What to do about parts of a video. Titles only have these when their .wittyinfo file marks them.";
+        parts.insert(1, ("content", "Content filters", part("content", about, "server.youContent")));
+    }
     document("you-playing", "Watching and playing", "play", vec![tabs("parts", parts)])
+}
+
+/// Two rows for each kind of content: what to do, and from how strong a mark.
+pub(crate) fn content_rows(chosen: &serde_json::Value) -> Vec<Item> {
+    let acts = [("off", "Off"), ("warn", "Warn"), ("mute", "Mute"), ("skip", "Skip")];
+    let strengths = [("1", "Mild and stronger"), ("2", "Moderate and stronger"), ("3", "Strong only")];
+    let mut rows = Vec::new();
+    for (id, title) in CONTENT {
+        let kind = chosen.get(id);
+        let act = kind.and_then(|k| k.get("action")).and_then(serde_json::Value::as_str).unwrap_or("off");
+        let from = kind.and_then(|k| k.get("from")).and_then(serde_json::Value::as_i64).unwrap_or(1);
+        rows.push(with_control(item(id, title, ""), select(id, act, &acts)));
+        let strength = format!("from-{id}");
+        rows.push(with_control(
+            item(&strength, &format!("{title}: how strong"), ""),
+            select(&strength, &from.to_string(), &strengths),
+        ));
+    }
+    rows
 }
 
 /// What can be marked in a video, and its words.
@@ -793,29 +840,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             .into()
         }
         "server.youContent" => {
+            if !v.account.role.is_adult() {
+                return Ok(Vec::new().into());
+            }
             let p: Preferences = get(backend, v, Read::Preferences).await?;
-            let chosen = serde_json::to_value(&p.content).unwrap_or_default();
-            let mut rows: Vec<Item> = CONTENT
-                .iter()
-                .map(|(id, title)| {
-                    let now = chosen.get(id).and_then(serde_json::Value::as_str).unwrap_or("play");
-                    let acts = [("play", "Play it"), ("warn", "Warn me"), ("mute", "Mute it"), ("skip", "Skip it")];
-                    with_control(item(id, title, ""), select(id, now, &acts))
-                })
-                .collect();
-            rows.push(with_control(
-                item(
-                    "atLeast",
-                    "Only when it is at least",
-                    "Parts that say how strong something is: milder ones play as they are.",
-                ),
-                select(
-                    "atLeast",
-                    &word(&p.content.at_least),
-                    &[("any", "Any strength"), ("moderate", "Moderate"), ("strong", "Strong")],
-                ),
-            ));
-            rows.into()
+            content_rows(&serde_json::to_value(&p.content_filters).unwrap_or_default()).into()
         }
         "server.youShown" => {
             let p: Preferences = get(backend, v, Read::Preferences).await?;

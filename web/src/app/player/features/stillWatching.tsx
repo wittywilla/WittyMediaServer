@@ -3,7 +3,7 @@
 // "Are you still watching?": after the person's number of episodes started by autoplay with nothing pressed (a key, a
 // pointer, a remote), the player pauses and asks before it goes on. The number is in their preferences (0 is never).
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { t } from '../../../i18n'
 import { getMyPreferences } from '../../api/client.generated'
 import type { Http } from '../../api/http'
@@ -33,6 +33,15 @@ export function useStillWatching(http: Http, playing: string, video: RefObject<H
     events.forEach((e) => window.addEventListener(e, pressed, true))
     return () => events.forEach((e) => window.removeEventListener(e, pressed, true))
   }, [])
+  // Play pressed some other way (a media key, the headset, the small player) answers it too.
+  const answering = useRef<() => void>(() => {})
+  useEffect(() => {
+    const m = video.current
+    if (!waiting || !m) return
+    const on = () => answering.current()
+    m.addEventListener('play', on)
+    return () => m.removeEventListener('play', on)
+  }, [waiting, video])
   const auto = (go: () => void) => {
     if (waiting) return
     if (most.current > 0 && unattended >= most.current) { video.current?.pause(); setWaiting({ go }); return }
@@ -45,14 +54,22 @@ export function useStillWatching(http: Http, playing: string, video: RefObject<H
     setWaiting(null)
     if (on) w?.go()
   }
+  answering.current = () => answer(true)
   return { asking: !!waiting, auto, answer }
 }
 
 export function StillWatching({ onGoOn, onStop }: { onGoOn: () => void; onStop: () => void }) {
   const first = useRef<HTMLButtonElement | null>(null)
   useEffect(() => { first.current?.focus({ preventScroll: true }) }, [])
+  // The arrows of a keyboard or remote go between the two answers.
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || !e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    const all = Array.from(e.currentTarget.querySelectorAll('button'))
+    all.find((b) => b !== document.activeElement)?.focus()
+  }
   return (
-    <div className="apf-ask" role="alertdialog" aria-label={t('Are you still watching?')}>
+    <div className="apf-ask" role="alertdialog" aria-label={t('Are you still watching?')} onKeyDown={arrows}>
       <p>{t('Are you still watching?')}</p>
       <button ref={first} type="button" className="ap-pill ap-accent" onClick={onGoOn}>{t('Keep watching')}</button>
       <button type="button" className="ap-pill" onClick={onStop}>{t('Stop here')}</button>

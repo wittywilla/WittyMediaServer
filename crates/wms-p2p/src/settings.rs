@@ -40,12 +40,19 @@ pub struct OwnRelay {
     pub places: Vec<String>,
     /// Its port.
     pub port: u16,
+    /// It is a relay for everybody: its code holds no key.
+    pub public: bool,
 }
 
 /// What a relay code says, without its key. Why it can't be read is said in words for the person.
 pub fn own_relay(code: &str) -> Result<OwnRelay, Error> {
     let code = RelayCode::read(code).map_err(|e| Error::invalid("/code", e.to_string()))?;
-    Ok(OwnRelay { id: code.id(), places: code.places.iter().map(ToString::to_string).collect(), port: code.port })
+    Ok(OwnRelay {
+        public: code.key == [0; 16],
+        id: code.id(),
+        places: code.places.iter().map(ToString::to_string).collect(),
+        port: code.port,
+    })
 }
 
 /// Everything the owner chooses.
@@ -61,17 +68,23 @@ pub struct Settings {
     pub devices_only: bool,
     /// The most that is sent through a relay, in kilobits a second. 0 means no limit.
     pub relay_kbps: u32,
-    /// Offer this server as a relay for others while it can be reached from outside.
-    pub relay_for_others: bool,
+    /// This server is a relay for whoever has one of its codes. On until the owner turns it off.
+    pub relay_on: bool,
     /// Relays the owner chose, each ending in `/p2p/` and the relay's ID. At most 8.
     pub static_relays: Vec<String>,
-    /// What this server lends others as a relay, in kilobits a second, for everyone together. 0 means no limit.
+    /// What passes through this server as a relay, in kilobits a second, for everyone together. 0 means no limit.
     pub share_kbps: u32,
     /// The picture size streams through this server's relay keep to, in lines. 0 means any.
     pub share_max_height: u32,
     /// The codes of the owner's WittyRelays: registered with, and given a place before any other relay. At most 4.
     /// Secret.
     pub own_relays: Vec<String>,
+    /// The nearest relays for everybody are used too. Off until the owner turns it on.
+    pub public_relay: bool,
+    /// People may make `.wittyrelay` files.
+    pub invite_files: bool,
+    /// Every device that comes with a file waits for an administrator.
+    pub invite_asks: bool,
 }
 
 /// Without the relays' codes.
@@ -95,11 +108,14 @@ impl Default for Settings {
             layers: Layers::default(),
             devices_only: true,
             relay_kbps: 4000,
-            relay_for_others: false,
+            relay_on: true,
             static_relays: Vec::new(),
             share_kbps: 8000,
             share_max_height: 720,
             own_relays: Vec::new(),
+            public_relay: false,
+            invite_files: true,
+            invite_asks: false,
         }
     }
 }
@@ -171,7 +187,7 @@ impl Settings {
             if relay.trim().is_empty() {
                 continue;
             }
-            // A community relay's address is a plain multiaddress.
+            // A relay's address is a plain multiaddress.
             let relay = relay_addr(&relay).map_err(|m| Error::invalid("/staticRelays", format!("{relay:?}: {m}")))?;
             clean.push(relay);
         }
@@ -193,7 +209,8 @@ impl Settings {
 
     pub(crate) fn read(c: &Connection) -> Result<Settings, Error> {
         let sql = "SELECT enabled, port, dht, relay, hole_punch, port_map, ipv6, devices_only, relay_kbps, \
-                   relay_for_others, share_kbps, share_max_height, static_relays, own_relays FROM p2p_settings WHERE id = 1";
+                   relay_on, share_kbps, share_max_height, static_relays, own_relays, invite_files, invite_asks, \
+                   public_relay FROM p2p_settings WHERE id = 1";
         let (mut settings, static_relays, own_relays) = c.query_row(sql, [], |r| {
             let on = |i: usize| r.get::<_, i64>(i).map(|v| v != 0);
             let settings = Settings {
@@ -202,11 +219,14 @@ impl Settings {
                 layers: Layers { dht: on(2)?, relay: on(3)?, hole_punch: on(4)?, port_map: on(5)?, ipv6: on(6)? },
                 devices_only: on(7)?,
                 relay_kbps: u32::try_from(r.get::<_, i64>(8)?).unwrap_or(0),
-                relay_for_others: on(9)?,
+                relay_on: on(9)?,
                 share_kbps: u32::try_from(r.get::<_, i64>(10)?).unwrap_or(0),
                 share_max_height: u32::try_from(r.get::<_, i64>(11)?).unwrap_or(0),
                 static_relays: Vec::new(),
                 own_relays: Vec::new(),
+                invite_files: on(14)?,
+                invite_asks: on(15)?,
+                public_relay: on(16)?,
             };
             Ok((settings, r.get::<_, String>(12)?, r.get::<_, String>(13)?))
         })?;
@@ -218,8 +238,9 @@ impl Settings {
 
     pub(crate) fn write(&self, c: &Connection) -> Result<(), Error> {
         let sql = "UPDATE p2p_settings SET enabled = ?1, port = ?2, dht = ?3, relay = ?4, hole_punch = ?5, port_map = ?6, \
-                   ipv6 = ?7, devices_only = ?8, relay_kbps = ?9, relay_for_others = ?10, share_kbps = ?11, \
-                   share_max_height = ?12, static_relays = ?13, own_relays = ?14 WHERE id = 1";
+                   ipv6 = ?7, devices_only = ?8, relay_kbps = ?9, relay_on = ?10, share_kbps = ?11, \
+                   share_max_height = ?12, static_relays = ?13, own_relays = ?14, invite_files = ?15, invite_asks = ?16, \
+                   public_relay = ?17 WHERE id = 1";
         let l = self.layers;
         c.execute(
             sql,
@@ -233,11 +254,14 @@ impl Settings {
                 l.ipv6,
                 self.devices_only,
                 self.relay_kbps,
-                self.relay_for_others,
+                self.relay_on,
                 self.share_kbps,
                 self.share_max_height,
                 serde_json::to_string(&self.static_relays).map_err(|e| Error::Kept(e.to_string()))?,
                 serde_json::to_string(&self.own_relays).map_err(|e| Error::Kept(e.to_string()))?,
+                self.invite_files,
+                self.invite_asks,
+                self.public_relay,
             ],
         )?;
         Ok(())
@@ -253,7 +277,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_safe_ones() {
         let s = Settings::default();
-        assert!(!s.enabled && s.devices_only && !s.relay_for_others);
+        assert!(!s.enabled && s.devices_only && s.relay_on);
         assert_eq!(s.layers, Layers { dht: true, relay: true, hole_punch: true, port_map: true, ipv6: true });
         assert_eq!((s.relay_kbps, s.share_kbps, s.share_max_height, s.port), (4000, 8000, 720, 0));
     }

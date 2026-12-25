@@ -56,7 +56,7 @@ function One({ title, close, onChanged }: { title: Title; close: () => void; onC
         <Button variant="primary" autoFocus onClick={close}>{t('Done')}</Button>
       </> : !preview ? <Button variant="ghost" onClick={close}>{t('Close')}</Button> : undefined}>
       {err && <p className="error" role="alert">{err}</p>}
-      {batch ? <p role="status">{t('Updated.')}</p> : !preview ? (!err && <Spinner />) : <>
+      {batch ? <p role="status">{t('Updated')}</p> : !preview ? (!err && <Spinner />) : <>
         <PreviewTable preview={preview} picked={picked} setPicked={setPicked} busy={busy} back={close}
           apply={preview.changes.length && !picked.size ? undefined : () => void apply()} applyLabel={preview.changes.length ? t('Update it') : t('Look again anyway')} />
         <Note kind="webResults" />

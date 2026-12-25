@@ -218,11 +218,13 @@ impl ScreensApi for App {
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
             clock: caller.person_clock.clone(),
+            kept: wms_screens::Kept::default(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
         let mut items =
             self.screens.section(ask, &screen_id, &section_id, offset, &season).await.map_err(screen_problem)?;
+        self.mark_pictures(&mut items).await?;
         self.sign_outside(holder, &mut items, &asked);
         let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         let json = (header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -237,7 +239,10 @@ impl ScreensApi for App {
                 .field("/deviceClass"));
         }
         let viewer = caller.viewer()?.clone();
-        let shelf = self.screens.top_shelf(viewer, &class).await.map_err(screen_problem)?;
+        let mut shelf = self.screens.top_shelf(viewer, &class).await.map_err(screen_problem)?;
+        if let Some(mark) = self.mark_pictures(&mut shelf.json).await? {
+            add_to_tag(&mut shelf.etag, &mark);
+        }
         Ok(answer(&caller, shelf).into())
     }
 
@@ -338,7 +343,9 @@ impl ScreensApi for App {
         let (mut item, role, chapter) = match person {
             Some(_) => (0, "poster", None),
             None => {
-                let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
+                // What follows a dot says which picture was meant; the one the title has now is sent.
+                let named = picture_id.split_once('.').map_or(picture_id.as_str(), |(named, _)| named);
+                let (item, role) = named.split_once('-').ok_or_else(none)?;
                 let item = number(item).map_err(|_| none())?;
                 if let Some(sec) = role.strip_prefix("scene-") {
                     scene = Some(sec.parse::<u32>().map_err(|_| none())?);
@@ -576,7 +583,66 @@ impl ScreensApi for App {
     }
 }
 
+/// The titles' pictures whose addresses are in a document: where each address's role ends, and whose picture it is.
+/// Stills and people's photos aren't among them.
+fn pictures_in(json: &[u8]) -> Vec<(usize, i64)> {
+    const AT: &[u8] = b"/api/v2/pictures/";
+    let (mut out, mut from) = (Vec::new(), 0);
+    while let Some(n) = json.get(from..).and_then(|rest| rest.windows(AT.len()).position(|w| w == AT)) {
+        let start = from + n + AT.len();
+        from = start;
+        let rest = &json[start..];
+        let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        let id = std::str::from_utf8(&rest[..digits]).ok().and_then(|d| d.parse::<i64>().ok());
+        let (Some(id), Some(b'-')) = (id, rest.get(digits)) else { continue };
+        let role = &rest[digits + 1..];
+        let role = &role[..role.iter().take_while(|b| b.is_ascii_lowercase()).count()];
+        let end = start + digits + 1 + role.len();
+        let whole = json.get(end).is_none_or(|b| matches!(b, b'?' | b'"' | b'\\'));
+        if whole && matches!(role, b"poster" | b"cover" | b"backdrop" | b"logo" | b"thumbnail") {
+            out.push((end, id));
+        }
+    }
+    out
+}
+
+/// Makes another entity tag of one, for what was changed in its document.
+fn add_to_tag(etag: &mut String, mark: &str) {
+    let tag = etag.trim_end_matches('"');
+    let quote = if tag.len() < etag.len() { "\"" } else { "" };
+    *etag = format!("{tag}.{mark}{quote}");
+}
+
 impl App {
+    /// Puts the mark of which pictures a title has into each address of one in a document, so that an app that has kept
+    /// the old picture asks for the new one. Gives a mark of them all, none when there was nothing to mark.
+    async fn mark_pictures(&self, json: &mut Vec<u8>) -> Result<Option<String>, Problem> {
+        let found = pictures_in(json);
+        if found.is_empty() {
+            return Ok(None);
+        }
+        let ids: std::collections::BTreeSet<i64> = found.iter().map(|(_, id)| *id).collect();
+        let marks = self.library.picture_marks(ids.into_iter().collect()).await.map_err(library_problem)?;
+        let mut marked = Vec::with_capacity(json.len() + found.len() * 9);
+        let (mut from, mut sum) = (0, 0x811c_9dc5_u32);
+        for (end, id) in found {
+            let Some(mark) = marks.get(&id) else { continue };
+            marked.extend_from_slice(&json[from..end]);
+            marked.push(b'.');
+            marked.extend_from_slice(mark.as_bytes());
+            from = end;
+            for b in mark.bytes() {
+                sum = (sum ^ u32::from(b)).wrapping_mul(0x0100_0193);
+            }
+        }
+        if from == 0 {
+            return Ok(None);
+        }
+        marked.extend_from_slice(&json[from..]);
+        *json = marked;
+        Ok(Some(format!("{sum:08x}")))
+    }
+
     /// Gives every `play` action of a document that names an outside address a signed one of this server's, for this
     /// sign-in. Whether anything changed.
     fn sign_outside(&self, holder: Holder, json: &mut Vec<u8>, asked: &[String]) -> bool {
@@ -813,6 +879,7 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest, server: ServerCan) -> Re
         reached: caller.road.reached.clone(),
         server,
         clock: caller.person_clock.clone(),
+        kept: wms_screens::Kept::default(),
     })
 }
 
@@ -942,11 +1009,12 @@ impl App {
         let ask = ask(caller, body, self.server_can().await?)?;
         let (holder, asked) = (Holder::of(&ask.viewer), ask.params.values().cloned().collect::<Vec<_>>());
         let mut page = self.screens.page(ask, screen_id).await.map_err(screen_problem)?;
+        if let Some(mark) = self.mark_pictures(&mut page.json).await? {
+            add_to_tag(&mut page.etag, &mark);
+        }
         if self.sign_outside(holder, &mut page.json, &asked) {
             // Signed addresses are for this sign-in and its limits, and end with the server's run: so does the tag.
-            let tag = page.etag.trim_end_matches('"');
-            let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
-            page.etag = format!("{tag}.{}{quote}", self.signed.mark(holder));
+            add_to_tag(&mut page.etag, &self.signed.mark(holder));
         }
         Ok(page)
     }
@@ -969,6 +1037,7 @@ impl App {
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
             clock: caller.person_clock.clone(),
+            kept: wms_screens::Kept::default(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

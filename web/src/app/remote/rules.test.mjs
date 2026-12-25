@@ -53,8 +53,8 @@ test('events are read however the stream is cut, and comments are passed over', 
 
 test('the list follows the stream', () => {
   let l = withEvent(null, 'snapshot', { devices: [{ id: 'a' }] })
-  l = withEvent(l, 'device', { device: { id: 'b' } })
-  l = withEvent(l, 'device', { device: { id: 'a', name: 'TV' } })
+  l = withEvent(l, 'device', { id: 'b' })
+  l = withEvent(l, 'device', { id: 'a', name: 'TV' })
   assert.deepEqual(l, [{ id: 'a', name: 'TV' }, { id: 'b' }])
   assert.deepEqual(withEvent(l, 'gone', { id: 'a' }), [{ id: 'b' }])
 })

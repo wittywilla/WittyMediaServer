@@ -14,23 +14,28 @@ use tokio::{
     task::{AbortHandle, JoinSet},
     time::sleep,
 };
+use wittyrelay::{desk::Desk, flow::Flow};
 use wms_p2p::{
     Seed,
     control::{
-        Addrs, Command, Connected, Counters, Event, HelperSettings, OwnRelayState, PROTOCOL, Ready, RelayState, State,
+        Addrs, Command, Connected, Counters, Event, HelperSettings, OwnRelayState, PROTOCOL, PublicUse, Ready,
+        RelayState, State,
     },
 };
 
 use crate::{
-    community,
-    frame::{SMALL, write_message},
-    node::{Handle, Node, NodeConfig, RelayLimits},
+    builtin, introducers,
+    node::{Handle, Node, NodeConfig},
     pinholes::{PinholeReport, Pinholes},
-    registrar::{keep_registered, parse_relay_addr, read_code},
+    portmap::PortMap,
+    registrar::{PUBLIC_AT_ONCE, keep_public, keep_registered, parse_relay_addr, read_code},
     selftest,
     shared::{Ctx, Shared, now},
-    streams::{serve_enrol, serve_http, serve_join, serve_where},
-    wire::{PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_RELAY, PROTO_RELAY_INFO, PROTO_WHERE, join_key, relay_key},
+    streams::{serve_enrol, serve_http, serve_join, serve_meet, serve_where},
+    wire::{
+        PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_MEET, PROTO_REGISTER, PROTO_RELAY_INFO, PROTO_WEB, PROTO_WHERE,
+        join_key,
+    },
 };
 
 /// How the server-mode helper is made. The defaults are for the real thing.
@@ -49,6 +54,9 @@ pub struct Options {
 #[derive(Clone, Copy)]
 enum Kind {
     Http,
+    /// The same for a browser.
+    Web,
+    Meet,
     Enrol,
     Join,
     Where,
@@ -59,9 +67,12 @@ struct Running {
     sig: String,
     tasks: Vec<AbortHandle>,
     pinholes: Option<Pinholes>,
+    portmap: Option<PortMap>,
     /// The codes of the owner's relays, and the tasks that keep this server registered with them.
-    own: Vec<String>,
+    own: (Vec<String>, Vec<String>),
     own_tasks: Vec<AbortHandle>,
+    /// The relay this server is for others.
+    desk: Arc<Desk>,
 }
 
 impl Drop for Running {
@@ -69,11 +80,23 @@ impl Drop for Running {
         for task in self.tasks.iter().chain(&self.own_tasks) {
             task.abort();
         }
-        // The router's IPv6 firewall is closed again, behind: nothing waits for it.
-        if let Some(pinholes) = self.pinholes.take()
-            && let Ok(runtime) = tokio::runtime::Handle::try_current()
-        {
-            runtime.spawn(async move { pinholes.close().await });
+        // The router is closed again, behind: nothing waits for it.
+        let (pinholes, portmap) = (self.pinholes.take(), self.portmap.take());
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                tokio::join!(
+                    async {
+                        if let Some(p) = &pinholes {
+                            p.close().await
+                        }
+                    },
+                    async {
+                        if let Some(p) = &portmap {
+                            p.close().await
+                        }
+                    },
+                );
+            });
         }
     }
 }
@@ -86,14 +109,15 @@ struct Server {
 
 /// What makes the node have to be made again when it changes. Everything else is taken in while it runs.
 fn signature(s: &HelperSettings) -> String {
-    let lending = (s.relay_for_others, s.share_kbps, s.share_max_height);
-    serde_json::to_string(&(&s.key, s.port, s.layers, &s.static_relays, lending)).unwrap_or_default()
+    serde_json::to_string(&(&s.key, s.port, s.layers, &s.static_relays)).unwrap_or_default()
 }
 
 fn listen_addrs(port: u16) -> Vec<Multiaddr> {
     [
         format!("/ip4/0.0.0.0/udp/{port}/quic-v1"),
         format!("/ip6/::/udp/{port}/quic-v1"),
+        format!("/ip4/0.0.0.0/udp/{port}/webrtc-direct"),
+        format!("/ip6/::/udp/{port}/webrtc-direct"),
         format!("/ip4/0.0.0.0/tcp/{port}"),
         format!("/ip6/::/tcp/{port}"),
     ]
@@ -103,21 +127,21 @@ fn listen_addrs(port: u16) -> Vec<Multiaddr> {
 }
 
 impl Running {
-    /// Registers with these relays from now on, and no others. Nothing else is disturbed: a film being watched goes on.
-    fn keep_own(&mut self, shared: &Arc<Shared>, codes: &[String]) {
-        if self.own == codes {
+    /// Registers with these relays from now on, and with the nearest of those for everybody, and no others. Nothing else is disturbed: a film being watched goes on.
+    fn keep_own(&mut self, shared: &Arc<Shared>, codes: &[String], public: &[String]) {
+        if self.own.0 == codes && self.own.1 == public {
             return;
         }
         for task in self.own_tasks.drain(..) {
             task.abort();
         }
         let handle = self.node.handle();
-        let ids = |list: &[String]| -> Vec<_> { list.iter().filter_map(|c| read_code(c).ok()).map(|r| r.id).collect() };
-        let now = ids(codes);
-        for gone in ids(&self.own).into_iter().filter(|id| !now.contains(id)) {
+        let now: Vec<libp2p::PeerId> = codes.iter().filter_map(|c| read_code(c).ok()).map(|r| r.id).collect();
+        let had: Vec<libp2p::PeerId> = shared.live(|l| l.own.iter().filter_map(|r| r.id.parse().ok()).collect());
+        for gone in had.into_iter().filter(|id| !now.contains(id)) {
             handle.release(gone);
             shared.live(|l| {
-                l.community.remove(&gone);
+                l.whole.remove(&gone);
                 l.offers.remove(&gone);
             });
         }
@@ -130,13 +154,20 @@ impl Running {
                     ..OwnRelayState::default()
                 })
                 .collect();
+            let chosen = Some(PublicUse { chosen: true, ..PublicUse::default() });
+            let place = OwnRelayState { state: "wait".into(), public: chosen, ..OwnRelayState::default() };
+            l.own.extend(std::iter::repeat_n(place, public.len().min(PUBLIC_AT_ONCE)));
         });
-        shared.reset_passes(codes.len());
+        shared.reset_passes(codes.len() + public.len().min(PUBLIC_AT_ONCE));
         for (index, code) in codes.iter().enumerate() {
-            let task = tokio::spawn(keep_registered(shared.clone(), handle.clone(), index, code.clone()));
+            let task = tokio::spawn(keep_registered(shared.clone(), handle.clone(), index, code.clone(), false));
             self.own_tasks.push(task.abort_handle());
         }
-        self.own = codes.to_vec();
+        if !public.is_empty() {
+            let task = tokio::spawn(keep_public(shared.clone(), handle.clone(), codes.len(), public.to_vec()));
+            self.own_tasks.push(task.abort_handle());
+        }
+        self.own = (codes.to_vec(), public.to_vec());
         handle.status.changed.notify_one();
     }
 }
@@ -158,7 +189,10 @@ impl Server {
             for device in gone {
                 running.node.handle().disconnect(device);
             }
-            running.keep_own(&self.shared, &s.own_relays);
+            builtin::apply(&running.desk, &running.node.handle(), &s);
+            // Those the owner added themself aren't chosen a second time.
+            let public: Vec<String> = s.public_relays.iter().filter(|c| !s.own_relays.contains(c)).cloned().collect();
+            running.keep_own(&self.shared, &s.own_relays, &public);
             sync_joins(&self.shared, &running.node.handle(), false);
         }
     }
@@ -170,21 +204,23 @@ impl Server {
         }
         let keypair = Keypair::ed25519_from_bytes(*seed.bytes()).map_err(|e| e.to_string())?;
         let mut static_relays = Vec::new();
-        let mut community = HashSet::new();
+        let mut whole = HashSet::new();
         for text in &s.static_relays {
             if let Ok((addr, id)) = parse_relay_addr(text) {
                 static_relays.push(addr);
-                community.insert(id);
+                whole.insert(id);
             }
         }
         let listen = self.opts.listen.clone().unwrap_or_else(|| listen_addrs(s.port));
-        let lending = s.relay_for_others.then(|| RelayLimits::lending(s.share_kbps, s.share_max_height));
+        let id = keypair.public().to_peer_id();
+        let web = wittyrelay::web::certhash(&keypair)?;
+        let (desk, circuits) = builtin::open(&self.shared, id, &s.name, web, s.relay.as_ref())?;
         let node = Node::start(NodeConfig {
             listen,
             static_relays,
             local: self.opts.local,
             bootstrap: self.opts.bootstrap.clone(),
-            relay_service: lending,
+            relay: Some(circuits),
             server: true,
             ..NodeConfig::new(keypair, s.layers)
         })?;
@@ -193,21 +229,25 @@ impl Server {
             if s.port != 0 { s.port } else { handle.status.read(|st| st.listen.iter().find_map(port_of)).unwrap_or(0) };
         self.shared.live(|l| {
             l.own = Vec::new();
-            l.community = community;
+            l.whole = whole;
             l.port = port;
             l.started = now();
             l.provided.clear();
             l.offers.clear();
             l.local = self.opts.local;
-            l.lending = lending;
             l.pinholes = PinholeReport::default();
         });
         self.shared.reset_passes(0);
         let ctx = Ctx { shared: self.shared.clone(), handle: handle.clone() };
         let mut tasks = Vec::new();
-        for (proto, kind) in
-            [(PROTO_HTTP, Kind::Http), (PROTO_ENROL, Kind::Enrol), (PROTO_JOIN, Kind::Join), (PROTO_WHERE, Kind::Where)]
-        {
+        for (proto, kind) in [
+            (PROTO_HTTP, Kind::Http),
+            (PROTO_WEB, Kind::Web),
+            (PROTO_MEET, Kind::Meet),
+            (PROTO_ENROL, Kind::Enrol),
+            (PROTO_JOIN, Kind::Join),
+            (PROTO_WHERE, Kind::Where),
+        ] {
             let incoming = handle
                 .control
                 .clone()
@@ -216,21 +256,23 @@ impl Server {
             let task = tokio::spawn(accept_loop(ctx.clone(), incoming, kind));
             tasks.push(task.abort_handle());
         }
-        if let Some(limits) = lending {
-            for (proto, offer) in [(PROTO_RELAY, None), (PROTO_RELAY_INFO, Some(limits.offer()))] {
-                let incoming = handle
-                    .control
-                    .clone()
-                    .accept(StreamProtocol::new(proto))
-                    .map_err(|_| "A second connection node started in this program.".to_owned())?;
-                tasks.push(tokio::spawn(tell_offer(incoming, offer)).abort_handle());
-            }
-            if s.layers.dht {
-                // A minute to find the network first.
-                let announce = Duration::from_secs(if self.opts.local { 1 } else { 60 });
-                tasks.push(tokio::spawn(announce_lending(handle.clone(), announce)).abort_handle());
-            }
+        for (proto, register) in [(PROTO_REGISTER, true), (PROTO_RELAY_INFO, false)] {
+            let incoming = handle
+                .control
+                .clone()
+                .accept(StreamProtocol::new(proto))
+                .map_err(|_| "A second connection node started in this program.".to_owned())?;
+            let task = tokio::spawn(builtin::serve(desk.clone(), handle.clone(), incoming, register));
+            tasks.push(task.abort_handle());
         }
+        tasks.push(tokio::spawn(desk.clone().keep()).abort_handle());
+        let (parting, node_of) = (desk.clone(), handle.clone());
+        let part = async move {
+            loop {
+                parting.parted().await.into_iter().for_each(|server| node_of.disconnect(server));
+            }
+        };
+        tasks.push(tokio::spawn(part).abort_handle());
         // The router's IPv6 firewall, opened for the port on each of this computer's IPv6 addresses.
         let pinholes = (s.layers.ipv6 && port != 0 && !self.opts.local).then(|| {
             let pinholes = Pinholes::new();
@@ -246,10 +288,22 @@ impl Server {
             tasks.push(task.abort_handle());
             pinholes
         });
-        let task = tokio::spawn(report(ctx.clone()));
+        let portmap = (s.layers.port_map && port != 0 && !self.opts.local).then(|| {
+            let portmap = PortMap::default();
+            let (opener, node_of) = (portmap.clone(), handle.clone());
+            tasks.push(tokio::spawn(async move { opener.keep_open(&node_of, port).await }).abort_handle());
+            portmap
+        });
+        let called = handle
+            .control
+            .clone()
+            .accept(StreamProtocol::new(crate::reach::CALL))
+            .map_err(|_| "A second connection node started in this program.".to_owned())?;
+        tasks.push(tokio::spawn(crate::reach::keep(handle.clone(), called)).abort_handle());
+        let task = tokio::spawn(report(ctx.clone(), desk.clone()));
         tasks.push(task.abort_handle());
         if s.layers.relay && s.layers.dht {
-            let task = tokio::spawn(community::keep(ctx, community::Pace::of(self.opts.local)));
+            let task = tokio::spawn(introducers::keep(ctx, introducers::Pace::of(self.opts.local)));
             tasks.push(task.abort_handle());
         }
         self.shared.say(Event::Ready(Ready {
@@ -257,7 +311,7 @@ impl Server {
             protocol: PROTOCOL,
             version: self.opts.version.clone(),
         }));
-        Ok(Running { node, sig, tasks, pinholes, own: Vec::new(), own_tasks: Vec::new() })
+        Ok(Running { node, sig, tasks, pinholes, portmap, own: Default::default(), own_tasks: Vec::new(), desk })
     }
 }
 
@@ -268,44 +322,15 @@ fn port_of(a: &Multiaddr) -> Option<u16> {
     })
 }
 
-/// Answers what this server says to others as a relay: its offer on one protocol, and nothing on the other (a marker,
-/// which others read off what this node says it speaks).
-async fn tell_offer(mut incoming: libp2p_stream::IncomingStreams, offer: Option<crate::wire::Offer>) {
-    while let Some((_, mut stream)) = incoming.next().await {
-        if let Some(offer) = &offer {
-            let _ = tokio::time::timeout(Duration::from_secs(10), write_message(&mut stream, offer, SMALL)).await;
-        }
-        let _ = futures::AsyncWriteExt::close(&mut stream).await;
-    }
-}
-
-/// Tells the public address book that this server lends its connection, while other computers can reach it. The address
-/// book keeps the record going on its own, renewing it twice a day.
-async fn announce_lending(handle: Handle, first: Duration) {
-    sleep(first).await;
-    let mut told = false;
-    loop {
-        let lending = handle.status.read(|s| s.lending);
-        if lending != told {
-            if lending {
-                handle.provide(relay_key());
-            } else {
-                handle.unprovide(relay_key());
-            }
-            told = lending;
-        }
-        // Reachability changes rarely, and the answer to "is it still so" costs nothing.
-        sleep(first).await;
-    }
-}
-
 async fn accept_loop(ctx: Ctx, mut incoming: libp2p_stream::IncomingStreams, kind: Kind) {
     let mut set = JoinSet::new();
     while let Some((peer, stream)) = incoming.next().await {
         while set.try_join_next().is_some() {}
         let ctx = ctx.clone();
         match kind {
-            Kind::Http => set.spawn(serve_http(ctx, peer, stream)),
+            Kind::Http => set.spawn(serve_http(ctx, peer, stream, false)),
+            Kind::Web => set.spawn(serve_http(ctx, peer, Flow::new(stream), true)),
+            Kind::Meet => set.spawn(serve_meet(ctx, peer, stream)),
             Kind::Enrol => set.spawn(serve_enrol(ctx, peer, stream)),
             Kind::Join => set.spawn(serve_join(ctx, peer, stream)),
             Kind::Where => set.spawn(serve_where(ctx, peer, stream)),
@@ -340,12 +365,12 @@ pub fn sync_joins(shared: &Shared, handle: &Handle, again: bool) {
 }
 
 /// How the node is doing, as the server reads it.
-fn build_state(ctx: &Ctx) -> State {
+fn build_state(ctx: &Ctx, desk: &Desk) -> State {
     let shared = &ctx.shared;
     let status = &ctx.handle.status;
-    let (port, started, own, community, offers, lending, pinholes) = shared.live(|l| {
-        (l.port, l.started, l.own.clone(), l.community.clone(), l.offers.clone(), l.lending, l.pinholes.clone())
-    });
+    let (port, started, own, whole, offers, pinholes) =
+        shared.live(|l| (l.port, l.started, l.own.clone(), l.whole.clone(), l.offers.clone(), l.pinholes.clone()));
+    let local = shared.live(|l| l.local);
     status.read(|s| {
         let direct: Vec<String> = s
             .external
@@ -353,14 +378,13 @@ fn build_state(ctx: &Ctx) -> State {
             .filter(|a| crate::node::relay_of(a).is_none() && crate::node::spoken(a))
             .map(ToString::to_string)
             .collect();
-        // What other computers proved when asked (AutoNAT) comes first; until one has, an address they reached this one at
-        // says public, and a place on a relay with none says private.
+        // Only what another computer proved when asked (AutoNAT) is said. An address others saw this one's own connections
+        // come from is no proof: a router that lets nobody in shows one too.
         let reachability = match s.reachability() {
-            "unknown" if !direct.is_empty() => "public",
-            "unknown" if !s.reserved.is_empty() => "private",
+            "unknown" if local && !direct.is_empty() => "public",
+            "unknown" if direct.is_empty() && !s.reserved.is_empty() => "private",
             known => known,
         };
-        let community = |r: &libp2p::PeerId| community.contains(r) || s.lenders.contains(r);
         let mut devices = Vec::new();
         let mut seen = HashSet::new();
         for (peer, _) in s.conns.values() {
@@ -371,7 +395,7 @@ fn build_state(ctx: &Ctx) -> State {
                 devices.push(Connected {
                     id: peer.to_string(),
                     path: path.into(),
-                    limited: relay.is_some_and(|r| !community(&r)),
+                    limited: relay.is_some_and(|r| !whole.contains(&r)),
                 });
             }
         }
@@ -381,13 +405,13 @@ fn build_state(ctx: &Ctx) -> State {
             .iter()
             .map(|r| RelayState {
                 id: r.to_string(),
-                community: community(r),
+                whole: whole.contains(r),
                 allows: offers.get(r).map(|o| o.words()).unwrap_or_default(),
             })
             .collect();
         relays.sort_by(|a, b| a.id.cmp(&b.id));
         let mut reachable: Vec<String> = s.reachable.iter().map(ToString::to_string).collect();
-        for a in direct {
+        for a in direct.into_iter().filter(|_| local) {
             if !reachable.contains(&a) {
                 reachable.push(a);
             }
@@ -410,29 +434,35 @@ fn build_state(ctx: &Ctx) -> State {
             own_relays: own,
             mapping,
             devices,
-            relay_service: s.lending,
-            offer: lending.map(|l| l.offer().words()).unwrap_or_default(),
+            relay: builtin::state(desk),
         }
     })
 }
 
-fn addr_strings(handle: &Handle) -> Vec<String> {
-    handle.status.addrs().iter().map(ToString::to_string).collect()
+fn addrs_of(shared: &Shared, handle: &Handle) -> Addrs {
+    let text = |list: Vec<Multiaddr>| list.iter().map(ToString::to_string).collect();
+    Addrs { addrs: text(handle.status.addrs()), web: text(web_addrs(shared, handle)) }
+}
+
+/// Where a browser finds this server.
+pub fn web_addrs(shared: &Shared, handle: &Handle) -> Vec<Multiaddr> {
+    let relays = shared.live(|l| l.offers.iter().map(|(id, o)| (*id, o.web.clone())).collect());
+    handle.status.web_addrs(&handle.web_hash, &relays)
 }
 
 /// Tells the server how things are, soon after they change and never in a hurry: the first time at once.
-async fn report(ctx: Ctx) {
-    let mut last: Option<(State, Vec<String>, Counters)> = None;
+async fn report(ctx: Ctx, desk: Arc<Desk>) {
+    let mut last: Option<(State, Addrs, Counters)> = None;
     loop {
-        let state = build_state(&ctx);
-        let addrs = addr_strings(&ctx.handle);
+        let state = build_state(&ctx, &desk);
+        let addrs = addrs_of(&ctx.shared, &ctx.handle);
         let counters = ctx.shared.counters();
         let before = last.as_ref();
         if before.is_none_or(|(s, _, _)| *s != state) {
             ctx.shared.say(Event::State(Box::new(state.clone())));
         }
         if before.is_none_or(|(_, a, _)| *a != addrs) {
-            ctx.shared.say(Event::Addrs(Addrs { addrs: addrs.clone() }));
+            ctx.shared.say(Event::Addrs(addrs.clone()));
             sync_joins(&ctx.shared, &ctx.handle, true);
         }
         if before.is_none_or(|(_, _, c)| *c != counters) {
@@ -442,6 +472,8 @@ async fn report(ctx: Ctx) {
         tokio::select! {
             () = ctx.handle.status.changed.notified() => {}
             () = ctx.shared.dirty.notified() => {}
+            // What passes through is counted for the page, while something does.
+            () = sleep(Duration::from_secs(5)), if desk.used().circuits > 0 => {}
         }
         sleep(Duration::from_secs(2)).await;
     }
@@ -498,7 +530,7 @@ where
             }
             Command::Addrs => {
                 if let Some(r) = &server.running {
-                    shared.say(Event::Addrs(Addrs { addrs: addr_strings(&r.node.handle()) }));
+                    shared.say(Event::Addrs(addrs_of(&shared, &r.node.handle())));
                 }
             }
             Command::Test(ask) => {

@@ -37,6 +37,10 @@
       "react-dom/*": [
         "./node_modules/@types/react-dom/*"
       ],
+      "@wittywilla/wittyrelay-browser": [
+        "./src/connect/pkg/wittyrelay_browser.d.ts",
+        "./src/connect/browser.unbuilt.d.ts"
+      ],
       "pdfjs-dist": [
         "./node_modules/pdfjs-dist"
       ],

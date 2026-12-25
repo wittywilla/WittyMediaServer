@@ -61,10 +61,14 @@ paths:
       operationId: removeP2pDevice
       tags: [p2p]
       summary: Take a device off the list. Its connections close at once.
-      description: Your own, or anyone's for an administrator. Someone else's device answers 404, as one that isn't there does.
+      description: >-
+        Your own, or anyone's for an administrator. Someone else's device answers 404, as one that isn't there does. The
+        invitation it came with ends too. Someone else's device that an administrator removes stays out until an
+        administrator invites it again.
       x-witty-auth: user
       parameters:
         - { name: deviceId, in: path, required: true, schema: { type: string } }
+        - { name: added, in: query, schema: { type: boolean }, description: 'Also remove every device it let in, and end every invitation made on it: for one that was taken over.' }
       responses:
         '204': { description: Removed. }
         default: { $ref: '#/components/responses/Problem' }
@@ -90,6 +94,85 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/P2pInvite' }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/invitations:
+    get:
+      operationId: listP2pInvitations
+      tags: [p2p]
+      summary: Every way in that was made and is still kept, whatever its kind, with who used it and who waits for a yes.
+      description: >-
+        Your own; everyone's for an administrator. A used one is kept for 30 days, so that what it let in can be taken back
+        with it. The secret in it is never shown again.
+      x-witty-auth: adult
+      responses:
+        '200':
+          description: The invitations, the newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pInvitationList' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: endP2pInvitations
+      tags: [p2p]
+      summary: Take back every invitation that is still open. Devices that are in stay in.
+      x-witty-auth: adult
+      responses:
+        '204': { description: Taken back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/invitations/file:
+    post:
+      operationId: createP2pInvitationFile
+      tags: [p2p]
+      summary: Make a .wittyrelay file, an invitation that can be sent or put on a USB stick.
+      description: >-
+        For this profile, or a kids' or guest profile it looks after. A file that lasts longer than 24 hours, works more than
+        once or lets someone in without asking is locked with words the server makes: lock none or own answers 400 then. A
+        file for an administrator's profile is always locked, works once, and always asks. The file and its password are in
+        this answer and are kept nowhere: show the password once, apart from the file. The same limits as createP2pInvite.
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/P2pInvitationFileNew' }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pInvitationFile' }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/invitations/{invitationId}:
+    delete:
+      operationId: endP2pInvitation
+      tags: [p2p]
+      summary: Take an invitation back. Nobody gets in with it from now on.
+      x-witty-auth: adult
+      parameters:
+        - { name: invitationId, in: path, required: true, schema: { type: string } }
+        - { name: devices, in: query, schema: { type: boolean }, description: 'Also remove the devices it let in. They are cut off at once, also while something plays.' }
+      responses:
+        '204': { description: Taken back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/invitations/{invitationId}/answer:
+    post:
+      operationId: answerP2pInvitation
+      tags: [p2p]
+      summary: Let in a device that waits, with the number it shows, or turn it away.
+      description: >-
+        The waiting device shows six digits; whoever holds it says them. A name isn't proof: it is whatever the device calls
+        itself. 400 when the number isn't that device's; after three wrong ones it is turned away. Administrators, and
+        whoever made the invitation unless administrators are asked for all.
+      x-witty-auth: adult
+      parameters:
+        - { name: invitationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/P2pInvitationAnswer' }
+      responses:
+        '204': { description: Done. The device goes on by itself. }
         default: { $ref: '#/components/responses/Problem' }
   /p2p/join:
     post:
@@ -256,6 +339,120 @@ paths:
       responses:
         '204': { description: It is no longer used. }
         default: { $ref: '#/components/responses/Problem' }
+  /p2p/relays/{relayId}/first:
+    post:
+      operationId: preferP2pRelay
+      tags: [p2p]
+      summary: Put one of the owner's WittyRelays before the others. Devices away are sent to it first.
+      x-witty-auth: admin
+      parameters:
+        - { name: relayId, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '204': { description: It comes first. }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/relay:
+    get:
+      operationId: getP2pRelay
+      tags: [p2p]
+      summary: The relay this server is for whoever has one of its codes, and how it is used now.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The relay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pRelay' }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/relay/restart:
+    post:
+      operationId: restartP2pRelay
+      tags: [p2p]
+      summary: Start the connection helper again, and the relay with it.
+      description: Devices that are connected from away connect again by themselves within seconds.
+      x-witty-auth: admin
+      responses:
+        '204': { description: It started again. }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/relay/codes:
+    post:
+      operationId: createP2pRelayCode
+      tags: [p2p]
+      summary: Make a code that lets other servers use this one as their relay.
+      description: >-
+        Refused while nothing has shown that this server can be reached from outside, as the code would lead nowhere.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/P2pRelayCodeNew' }
+      responses:
+        '200':
+          description: The code. It lets servers in until it is taken back.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pRelayCodeText' }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/relay/codes/{codeId}:
+    get:
+      operationId: getP2pRelayCode
+      tags: [p2p]
+      summary: A relay code again, with where this server is found now.
+      x-witty-auth: admin
+      parameters:
+        - { name: codeId, in: path, required: true, schema: { type: string, maxLength: 40 } }
+      responses:
+        '200':
+          description: The code.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pRelayCodeText' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: takeBackP2pRelayCode
+      tags: [p2p]
+      summary: Take a relay code back. The servers that came in with it are cut off now.
+      x-witty-auth: admin
+      parameters:
+        - { name: codeId, in: path, required: true, schema: { type: string, maxLength: 40 } }
+      responses:
+        '204': { description: It lets nobody in any more. }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/relay/codes/{codeId}/file:
+    post:
+      operationId: createP2pRelayCodeFile
+      tags: [p2p]
+      summary: The relay code as a .wittyrelay file, locked with words the server makes.
+      description: A relay code works until it is taken back, so its file is always locked. The file and its password are kept nowhere.
+      x-witty-auth: admin
+      parameters:
+        - { name: codeId, in: path, required: true, schema: { type: string, maxLength: 40 } }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pRelayFile' }
+        default: { $ref: '#/components/responses/Problem' }
+  /p2p/relays/file:
+    post:
+      operationId: openP2pRelayFile
+      tags: [p2p]
+      summary: Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes.
+      description: 400 with field /filePassword when it is locked and the password is missing or wrong, and with field /file when it can't be used.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/P2pRelayFileOpen' }
+      responses:
+        '200':
+          description: What is in it. Show whose it is, and pass the code to addP2pRelay once the person agrees.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/P2pRelayFileContents' }
+        default: { $ref: '#/components/responses/Problem' }
   /p2p/attempts:
     get:
       operationId: listP2pAttempts
@@ -362,6 +559,100 @@ components:
         expiresInSec: { type: integer, format: int32 }
         user: { $ref: '#/components/schemas/Account' }
         idEnding: { type: string, description: 'The end of the server''s ID, to compare by eye with what the device shows.' }
+    P2pWay:
+      type: string
+      description: link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it.
+      enum: [link, code, file, tv]
+    P2pInvitationState:
+      type: string
+      description: used means that nobody else gets in with it.
+      enum: [open, used, expired]
+    P2pInvitation:
+      type: object
+      required: [id, way, name, user, by, madeAt, until, uses, used, asks, state, others, devices, waiting]
+      properties:
+        id: { type: string }
+        way: { $ref: '#/components/schemas/P2pWay' }
+        name: { type: string, description: 'What its maker called it; may be empty.' }
+        user: { type: string, description: The name of the profile a device is signed in as. }
+        by: { type: string, description: The name of whoever made it. }
+        madeAt: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        uses: { type: integer, format: int32, description: How many devices it lets in. }
+        used: { type: integer, format: int32 }
+        asks: { type: boolean, description: 'Each device waits for a yes.' }
+        state: { $ref: '#/components/schemas/P2pInvitationState' }
+        others: { type: integer, format: int32, description: 'How many more devices showed it after it was used up. Above 0, somebody else has it too: say so, and offer to take back all of it.' }
+        devices: { type: array, items: { $ref: '#/components/schemas/P2pInvitationDevice' } }
+        waiting: { type: array, description: 'More than one on an invitation for one means that two devices have it: say so.', items: { $ref: '#/components/schemas/P2pInvitationDevice' } }
+    P2pInvitationDevice:
+      type: object
+      required: [id, name, platform, at]
+      properties:
+        id: { type: string }
+        name: { type: string, description: What the device calls itself. }
+        platform: { type: string }
+        at: { type: string, format: date-time }
+    P2pInvitationList:
+      type: object
+      required: [invitations]
+      properties:
+        invitations: { type: array, items: { $ref: '#/components/schemas/P2pInvitation' } }
+    P2pInvitationAnswer:
+      type: object
+      additionalProperties: false
+      required: [device]
+      properties:
+        device: { type: string, maxLength: 100 }
+        number: { type: string, maxLength: 12, description: 'The six digits that the device shows. Left out, the device is turned away.' }
+    P2pFileLock:
+      type: string
+      description: made is six words the server makes, own is the password sent along, none is no password.
+      enum: [made, own, none]
+    P2pInvitationFileNew:
+      type: object
+      additionalProperties: false
+      properties:
+        userId: { type: string, description: 'The profile a device will sign in as. Left out for your own.' }
+        password: { type: string, format: password, maxLength: 256, description: 'Your password again, when the device will sign in as an administrator.' }
+        twoFactorCode: { type: string, maxLength: 32 }
+        name: { type: string, maxLength: 80, description: 'Who or what it is for, as you will find it in the list.' }
+        hours: { type: integer, format: int32, minimum: 1, maximum: 720, description: 'How long it works. 24 when left out.' }
+        uses: { type: integer, format: int32, minimum: 1, maximum: 20, description: 'How many devices it lets in. 1 when left out.' }
+        asks: { type: boolean, description: 'Ask before each device is let in. On when left out.' }
+        lock: { $ref: '#/components/schemas/P2pFileLock' }
+        tv: { type: boolean, description: 'For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it.' }
+        filePassword: { type: string, format: password, maxLength: 256, description: 'For lock own. At least 12 characters, and hard to guess.' }
+    P2pInvitationFile:
+      type: object
+      required: [id, fileName, file, until]
+      properties:
+        id: { type: string }
+        fileName: { type: string }
+        file: { type: string, format: password, description: 'The file, base64.' }
+        filePassword: { type: string, format: password, description: 'The words that were made for it. Shown once.' }
+        until: { type: string, format: date-time }
+    P2pRelayFile:
+      type: object
+      required: [fileName, file, filePassword]
+      properties:
+        fileName: { type: string }
+        file: { type: string, format: password, description: 'The file, base64.' }
+        filePassword: { type: string, format: password, description: 'The words that were made for it. Shown once.' }
+    P2pRelayFileOpen:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file: { type: string, format: password, maxLength: 180000, description: 'The file, base64.' }
+        filePassword: { type: string, format: password, maxLength: 256 }
+    P2pRelayFileContents:
+      type: object
+      required: [code, server, from]
+      properties:
+        code: { type: string, format: password }
+        server: { type: string, description: The name of the server it is from. }
+        from: { type: string, description: Who made it; may be empty. }
     P2pJoinRequest:
       type: object
       additionalProperties: false
@@ -391,11 +682,42 @@ components:
         state: { $ref: '#/components/schemas/P2pRelayState' }
         error: { type: string, description: 'Why it doesn''t work, in words.' }
         allows: { type: string, description: 'What the relay allows, in words.' }
+        public: { $ref: '#/components/schemas/P2pPublicUse' }
+    P2pPublicUse:
+      type: object
+      description: How this server stands with a relay for everybody. Only with one of those.
+      required: [chosen, usedMb, mostMb, slowKbps, introductions]
+      properties:
+        chosen: { type: boolean, description: 'It was picked from the list because it is near, not added by the owner.' }
+        name: { type: string }
+        region: { type: string, description: Where it stands. }
+        contact: { type: string, description: 'Where to write to whoever runs it.' }
+        rules: { type: string, description: The page with its rules. }
+        privacy: { type: string, description: The page that says what it keeps. }
+        message: { type: string, description: What whoever runs it wants everybody to know. }
+        usedMb: { type: integer, format: int64, description: 'What it passed on for this server this month, in megabytes.' }
+        mostMb: { type: integer, format: int64, description: 'How much of that goes at full speed. 0 when it doesn''t say.' }
+        slowKbps: { type: integer, format: int64, description: 'How fast it goes now that this is used up. 0 for full speed.' }
+        introductions: { type: boolean, description: 'The relay''s own month is used up: it introduces devices and passes no films.' }
+        until: { type: string, format: date-time, description: When a new month begins. }
+    P2pPublicRelay:
+      type: object
+      description: A relay for everybody that may be chosen.
+      required: [id, code, name]
+      properties:
+        id: { type: string }
+        code: { type: string, description: What adding it takes. It holds no secret. }
+        name: { type: string }
+        region: { type: string }
+        contact: { type: string }
+        rules: { type: string }
+        privacy: { type: string }
     P2pRelayList:
       type: object
-      required: [relays]
+      required: [relays, public]
       properties:
         relays: { type: array, items: { $ref: '#/components/schemas/P2pOwnRelay' } }
+        public: { type: array, items: { $ref: '#/components/schemas/P2pPublicRelay' }, description: 'The relays for everybody there are to choose from. Empty when there is no list.' }
     P2pRelayNew:
       type: object
       additionalProperties: false
@@ -403,18 +725,78 @@ components:
       properties:
         code: { type: string, format: password, minLength: 1, maxLength: 1000, description: 'What wittyrelay code shows, beginning with wittyrelay:' }
         accept: { type: boolean, description: 'The owner read who is contacted. Needed when private connections are off.' }
+    P2pRelayReached:
+      type: string
+      description: >-
+        Whether servers elsewhere can use this relay. yes means another computer reached this server from outside, no
+        that others tried and couldn't, untried that nobody has yet, off that it is turned off.
+      enum: ['yes', 'no', 'untried', 'off']
+    P2pRelay:
+      type: object
+      required: ['on', reached, circuits, bytes, bps, servers, codes, happened]
+      properties:
+        'on': { type: boolean, description: The administrator's switch. }
+        reached: { $ref: '#/components/schemas/P2pRelayReached' }
+        circuits: { type: integer, format: int64, description: Connections through it now. }
+        bytes: { type: integer, format: int64, description: What it passed on since it started. }
+        bps: { type: integer, format: int64, description: 'What it passes on now, in bits a second.' }
+        servers: { type: array, items: { $ref: '#/components/schemas/P2pRelayServer' }, description: The servers connected to it now. }
+        codes: { type: array, items: { $ref: '#/components/schemas/P2pRelayCode' } }
+        happened: { type: array, items: { $ref: '#/components/schemas/P2pRelayHappened' }, description: 'Who came and who was turned away since it started, the newest first.' }
+    P2pRelayServer:
+      type: object
+      required: [id, name, circuits, bytes]
+      properties:
+        id: { type: string }
+        name: { type: string, description: What the server calls itself. }
+        circuits: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+    P2pRelayCode:
+      type: object
+      description: A code that was given out, without what lets a server in.
+      required: [id, name, most, used, madeAt]
+      properties:
+        id: { type: string }
+        name: { type: string, description: Whose it is. }
+        most: { type: integer, format: int32, description: How many servers it lets in. }
+        used: { type: integer, format: int32, description: How many came in with it. }
+        madeAt: { type: string, format: date-time }
+    P2pRelayCodeNew:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: Whose server it is for. }
+        servers: { type: integer, format: int32, minimum: 1, maximum: 20, description: How many servers it lets in. One when left out. }
+    P2pRelayCodeText:
+      type: object
+      required: [id, code]
+      properties:
+        id: { type: string }
+        code: { type: string, description: 'wittyrelay:... For a QR code too. It lets servers in: keep it out of logs.' }
+    P2pRelayHappened:
+      type: object
+      required: [at, server, name]
+      properties:
+        at: { type: string, format: date-time }
+        server: { type: string, description: The server's ID. }
+        name: { type: string, description: What the server calls itself. }
+        refused: { type: string, description: 'Why it was turned away: key (a code that was taken back, or never was one), full, busy or bad. Missing when it was let in.' }
     P2pSettings:
       type: object
-      required: [enabled, port, layers, devicesOnly, relayKbps, relayForOthers, staticRelays, shareKbps, shareMaxHeight]
+      required: [enabled, port, layers, devicesOnly, relayKbps, inviteFiles, inviteAsks, relayOn, staticRelays, publicRelay, shareKbps, shareMaxHeight]
       properties:
         enabled: { type: boolean }
         port: { type: integer, format: int32, description: 'UDP and TCP. 0 until it is chosen, once, when this is first turned on.' }
         layers: { $ref: '#/components/schemas/P2pLayers' }
         devicesOnly: { type: boolean, description: 'Only devices on the list may connect. Off, anyone who has the server''s ID reaches the sign-in page.' }
         relayKbps: { type: integer, format: int32, description: 'The most sent through a relay, in kilobits a second. 0 for no limit.' }
-        relayForOthers: { type: boolean, description: This server is offered as a relay to others while it can be reached from outside. }
+        inviteFiles: { type: boolean, description: 'People may make .wittyrelay files.' }
+        inviteAsks: { type: boolean, description: 'Every device that comes with a file waits for an administrator.' }
+        relayOn: { type: boolean, description: This server is a relay for whoever has one of its relay codes. }
         staticRelays: { type: array, items: { type: string } }
-        shareKbps: { type: integer, format: int32, description: 'What is lent others as a relay, in kilobits a second. 0 for no limit.' }
+        publicRelay: { type: boolean, description: 'The nearest relays for everybody are used too. Off until it is turned on.' }
+        shareKbps: { type: integer, format: int32, description: 'The most that passes through this server as a relay, in kilobits a second. 0 for no limit.' }
         shareMaxHeight: { type: integer, format: int32, description: 'The picture size through this server''s relay, in lines. 0 for any.' }
     P2pSettingsChange:
       type: object
@@ -425,8 +807,11 @@ components:
         layers: { $ref: '#/components/schemas/P2pLayers' }
         devicesOnly: { type: boolean }
         relayKbps: { type: integer, format: int32, minimum: 0, maximum: 1000000, description: '0, or 250 to 1000000.' }
-        relayForOthers: { type: boolean }
+        inviteFiles: { type: boolean }
+        inviteAsks: { type: boolean }
+        relayOn: { type: boolean }
         staticRelays: { type: array, maxItems: 8, items: { type: string, maxLength: 300 }, description: 'Each ends in /p2p/ and the relay''s ID.' }
+        publicRelay: { type: boolean }
         shareKbps: { type: integer, format: int32, minimum: 0, maximum: 1000000, description: '0, or 500 to 1000000.' }
         shareMaxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: '0, or 144 to 4320.' }
         accept: { type: boolean, description: 'The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page.' }
@@ -491,8 +876,6 @@ components:
         relays: { type: integer, format: int32, description: How many relays hold a place for this server. }
         connected: { type: integer, format: int32, description: How many devices are connected now. }
         startedAt: { type: string, format: date-time }
-        relayService: { type: boolean, description: This server lends its connection to others as a relay now. }
-        relayOffer: { type: string, description: 'What it allows others as a relay, in words, while it lends.' }
     P2pStatus:
       type: object
       required: [running, addrs, counters, steps]

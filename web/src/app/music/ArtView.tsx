@@ -87,10 +87,12 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
   // song has played, and goes in and comes out again around a change of song, the sleeve changing while it is in.
   const parts = ART_PARTS[look.art]
   const slides = !!parts?.sleeve && !still
+  // A canvas in the cover's place lies over the cover, which stays until the video really plays.
+  const moving = (under: ReactNode) => (canvas ? <span className="mu-moving">{under}{canvas}</span> : under)
   const [started, setStarted] = useState(playing)
   const song = songKey ?? src
   const [seated, setSeated] = useState({ song, src })
-  useEffect(() => { if (playing) setStarted(true) }, [playing])
+  useEffect(() => { if (playing || progress > 0) setStarted(true) }, [playing, progress])
   useEffect(() => {
     if (seated.song === song && seated.src === src) return
     // The same song with another picture (it came late), or no slide at all: change in place.
@@ -116,7 +118,7 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
       ...(parts.arm && { '--ar-arm': (playing ? parts.arm[1] + (parts.arm[2] - parts.arm[1]) * at : parts.arm[0]) + 'deg' }),
       ...(parts.reels && { '--ar-full': parts.reels.full, '--ar-left': 1 - (1 - parts.reels.empty / parts.reels.full) * at, '--ar-right': parts.reels.empty / parts.reels.full + (1 - parts.reels.empty / parts.reels.full) * at }),
     } as CSSProperties
-    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} title={title} /> : canvas ?? <Cover key={src} className="mu-art" src={src || undefined} title={title} />
+    const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} title={title} /> : moving(<Cover key={src} className="mu-art" src={src || undefined} title={title} />)
     const picture = (url: string) => <Cover key={url} className="mu-art" src={url || undefined} title={title} />
     return (
       <div ref={box} style={sizes} className={'mu-cover ar ar-look-' + look.art + (out ? ' ar-out' : '') + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}>
@@ -128,17 +130,17 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
             </div>
             <span className="ar-sheen" aria-hidden="true" />
           </div>}
-          {parts.sleeve && <div className="ar-sleeve-face">{canvas ?? picture(shown)}</div>}
+          {parts.sleeve && <div className="ar-sleeve-face">{moving(picture(shown))}</div>}
           {parts.arm && <span className="ar-arm" aria-hidden="true" />}
           {parts.reels && <>
-            <div className="ar-shell">{canvas ?? picture(src)}</div>
+            <div className="ar-shell">{moving(picture(src))}</div>
             <div className="ar-window" aria-hidden="true">
               {['left', 'right'].map((side) => <span key={side} className={'ar-reel ar-reel-' + side}><span className="ar-tape" /><span className="ar-hub" /></span>)}
             </div>
           </>}
           {!!parts.behind && <>
             {(next ?? []).slice(0, parts.behind).map((url, i) => <div key={i} className="ar-card ar-behind" style={{ '--ar-n': i + 1 } as CSSProperties} aria-hidden="true">{picture(url)}</div>).reverse()}
-            <div className="ar-card">{canvas ?? picture(src)}</div>
+            <div className="ar-card">{moving(picture(src))}</div>
             {!!gone && <div key={'gone' + song} className="ar-card ar-gone" aria-hidden="true" onAnimationEnd={() => setGone('')}>{picture(gone)}</div>}
           </>}
         </div>
@@ -149,7 +151,7 @@ export function ArtView({ src, look, playing, title, graph, canvas, songKey, pro
     <div ref={box} className={'mu-cover mu-cover-' + look.art + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}
       onPointerMove={tilt} onPointerLeave={rest}>
       <div className="mu-cover-in">
-        {canvas ?? <Cover key={src} className="mu-art" src={src || undefined} title={title} />}
+        {moving(<Cover key={src} className="mu-art" src={src || undefined} title={title} />)}
       </div>
       {look.art === 'polaroid' && <bdi className="mu-caption" aria-hidden="true">{title}</bdi>}
     </div>

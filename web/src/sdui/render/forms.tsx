@@ -5,6 +5,7 @@
 // that saves them together. Outside a Form a control runs its row's command when it changes, or its own `save`; inside
 // one it runs nothing, and Save runs the Form's command with every named value. What shows, what can be changed, what is
 // sent and what is wrong are worked out in ../controlsModel.ts.
+import { elsewhere } from '../../elsewhere'
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../ui/Button'
 import { Input, Select, Switch, Textarea } from '../../ui/Field'
@@ -177,6 +178,8 @@ function SecretInput({ common, control, value, typed, send }: { common: Common; 
   const setId = useId()
   const stored = !!control.hasValue && !value
   const no = (e: { preventDefault: () => void }) => e.preventDefault()
+  // On the Connect page no password is typed into a screen a server describes: all servers share the page's address.
+  if (elsewhere()) return <p className="muted">{t('Passwords are set on your server’s own network, not from here.')}</p>
   return <>
     <Input {...common} inputSize="sm" type={seen ? 'text' : 'password'} aria-describedby={[common['aria-describedby'], stored && setId].filter(Boolean).join(' ') || undefined}
       inputMode={pin ? 'numeric' : undefined} pattern={pin ? '[0-9]*' : undefined} maxLength={control.maxLength} autoComplete={control.autocomplete || 'off'} required={control.required && !control.hasValue}

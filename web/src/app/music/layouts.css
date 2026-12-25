@@ -33,3 +33,9 @@
 .mu-full[data-layout="minimal"] .mu-under { inline-size: min(100%, 60rem); gap: var(--sp-3); }
 .mu-full[data-layout="minimal"] .mu-under h1 { font-size: clamp(var(--text-4xl), 9vmin, var(--lay-title)); }
 .mu-full[data-layout="minimal"] .mu-under > .mu-controls { inline-size: min(100%, 36rem); margin-block-start: var(--sp-4); }
+
+/* On a screen wider than it is high, filling the width would cut the cover to a blurred close-up: it is shown whole, as
+   high as the screen, with its own colours around it. */
+@media (min-aspect-ratio: 1 / 1) {
+  .mu-full[data-layout="big"] .mu-cover:is(.mu-cover-square, .mu-cover-drift, .mu-cover-tilt) .mu-art { object-fit: contain; object-position: center; }
+}

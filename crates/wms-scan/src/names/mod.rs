@@ -109,7 +109,9 @@ pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts
         Some(Skipped::ConvertedCopy)
     } else if dirs.iter().any(|d| skip_dir(kind, d)) {
         Some(Skipped::Folder)
-    } else if !opts.disc && classify(&file) == FileClass::Video && is_sample(kind, &file, opts.size.unwrap_or(u64::MAX))
+    } else if !opts.disc
+        && classify(&file) == FileClass::Video
+        && is_sample(kind, &dirs.iter().map(String::as_str).collect::<Vec<_>>(), &file, opts.size.unwrap_or(u64::MAX))
     {
         Some(Skipped::Sample)
     } else {
@@ -120,7 +122,12 @@ pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts
     out.id = id_tag(&path.to_string_lossy());
     out.rule = opts.rules.and_then(|r| r.test(path));
 
-    if kind.is_video() && !opts.disc {
+    // A commercial for a film is often named a trailer. It is a clip like the others and belongs to no title.
+    if kind == LibraryKind::Commercials {
+        if let Some(rule) = &mut out.rule {
+            rule.extra = None;
+        }
+    } else if kind.is_video() && !opts.disc {
         let dir_refs: Vec<&str> = dirs.iter().map(String::as_str).collect();
         out.extra = extra_from_path(&dir_refs, &file);
     }
@@ -212,6 +219,14 @@ mod tests {
         assert_eq!((r.title.as_str(), r.year), ("Quiet Pier", Some(1987)));
         let top = p(LibraryKind::Movies, "movie.mkv");
         assert_eq!(top.year, None);
+    }
+
+    #[test]
+    fn a_commercial_is_never_an_extra() {
+        for name in ["Paper Lantern trailer.mp4", "Paper Lantern-teaser.mp4", "Trailers/Quiet Pier.mp4"] {
+            assert_eq!(p(LibraryKind::Commercials, name).extra, None, "{name}");
+        }
+        assert_eq!(p(LibraryKind::Commercials, "Paper Lantern trailer.mp4").title, "Paper Lantern trailer");
     }
 
     #[test]

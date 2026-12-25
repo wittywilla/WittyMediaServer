@@ -23,8 +23,11 @@ pub mod describe;
 pub mod helper;
 pub mod history;
 pub mod identity;
+pub mod invitations;
 mod invites;
 pub mod process;
+pub mod public;
+pub mod relay;
 mod service;
 pub mod settings;
 mod store;
@@ -32,8 +35,9 @@ mod tries;
 
 use std::time::Duration;
 
-pub use helper::{DEVICE_HEADER, FakeHelper, Helper, NoHelper, PATH_HEADER, Run, SECRET_HEADER, Seen};
+pub use helper::{DEVICE_HEADER, FakeHelper, Helper, NoHelper, PATH_HEADER, Run, SECRET_HEADER, Seen, WEB_HEADER};
 pub use identity::Seed;
+pub use invitations::{FileWish, Lock, Maker, News, Way, What};
 pub use invites::{Invite, invite_addrs};
 pub use process::ProcessHelper;
 pub use service::{
@@ -107,7 +111,12 @@ impl Error {
 }
 
 /// The area's steps from no tables to the newest. A released step never changes.
-const STEPS: &[&str] = &[include_str!("../migrations/0001_p2p.sql")];
+const STEPS: &[&str] = &[
+    include_str!("../migrations/0001_p2p.sql"),
+    include_str!("../migrations/0002_relay.sql"),
+    include_str!("../migrations/0003_invitations.sql"),
+    include_str!("../migrations/0004_public.sql"),
+];
 
 /// This crate's area of the database. A backup is only restored into a server that lists it.
 pub fn area() -> wms_db::Area {

@@ -27,6 +27,8 @@ import { RemoteProvider } from './remote/RemoteProvider'
 import { Spinner } from './ui/parts'
 import { why } from './words'
 import { useTvMode } from '../tvmode/mode'
+import { useTvLook } from './tvLook'
+import { canKeep, keptBefore, keptFor, setKeptFor } from './kept/flag'
 
 const Settings = lazy(() => import('./settings/Settings'))
 // TV mode's You tab.
@@ -58,6 +60,8 @@ const MusicVideosPage = lazy(() => import('./music/MusicVideos').then((m) => ({ 
 const PartyPage = lazy(() => import('./together/PartyPage').then((m) => ({ default: m.PartyPage })))
 const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
+const KeptPage = lazy(() => import('./kept/KeptPage'))
+const KeptPlay = lazy(() => import('./kept/KeptPlayer'))
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
 // Making a link to a title for someone without an account.
 const ShareRoute = lazy(() => import('./share/ShareRoute'))
@@ -105,6 +109,23 @@ function useLimits() {
   })
 }
 
+/** What this person keeps on this device goes on by itself: fetching, renewing, telling the server where they got to. */
+function useKeeping() {
+  const { http, me } = useSession()
+  const id = me?.id
+  useEffect(() => {
+    if (!id || !canKeep() || !keptBefore()) return
+    if (keptFor()?.account !== id) setKeptFor({ account: id, any: false })
+    let keeper: typeof import('./kept/keeper') | undefined, left = false
+    const look = () => void keeper?.lookAfter()
+    // After the page itself.
+    const timer = window.setTimeout(() => void import('./kept/keeper').then((k) => { if (!left) { keeper = k; return k.startKeeping(http, id) } }).catch(() => {}), 3000)
+    window.addEventListener('online', look)
+    const hourly = window.setInterval(look, 3600_000)
+    return () => { left = true; window.clearTimeout(timer); window.clearInterval(hourly); window.removeEventListener('online', look); keeper?.stopKeeping() }
+  }, [http, id])
+}
+
 /** The signed-in app: the server's menu (ServerFrame) around the page. */
 export default function Frame({ arrived }: { arrived: boolean }) {
   const { http, me, signOut, refresh } = useSession()
@@ -116,12 +137,14 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   // The modules' views are read again once a module changes.
   useChanges(['module'], () => forgetViews(http))
   useLimits()
+  useKeeping()
   const here = useLocation().pathname
   const go = useNavigate()
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
   useAccountLook()
+  useTvLook(here)
   useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
@@ -146,6 +169,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
+              <Route path="downloads" element={<KeptPage />} />
+              <Route path="downloads/:item" element={<KeptPlay />} />
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="you" element={tv ? <You /> : <Navigate to="/settings/account" replace />} />
               <Route path="legal" element={<Navigate to="/settings/legal" replace />} />
@@ -160,6 +185,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
               <Route path="play-module/:module" element={<ModuleRoute />} />
+              <Route path="tv/look" element={<Navigate to="/tv?look=1" replace />} />
               <Route path="tv/watch/:key" element={<Navigate to={ownAddress(here)} replace />} />
               <Route path="modules/:module/tv/watch/:key" element={<Navigate to={ownAddress(here)} replace />} />
               <Route path="m/:module/:page" element={<ModulePageRoute />} />

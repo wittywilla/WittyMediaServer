@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { t, tn } from '../../i18n'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Select } from '../../ui/Field'
 import type { Answer } from '../../sdui/screens'
@@ -11,6 +11,7 @@ import { changeSettings, checkStores, getModuleSettings, getSettings, installFro
 import { Failed } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { AppSduiHost } from '../screens/host'
 import { DefaultChannel } from '../settings/modules/Channels'
 import { useModules } from '../settings/modules/data'
 import { mainOffer, pick } from '../settings/modules/list'
@@ -23,13 +24,15 @@ import { why } from '../words'
 import type { StepProps } from './more'
 import '../settings/modules/modules.css'
 
+const ScreenPage = lazy(() => import('../screens/ScreenPage'))
+
 type Outcome = { id: string; name: string; state: 'waiting' | 'working' | 'done' | 'failed'; why?: string }
 
 // Without it, choosing a folder from a TV or a phone means typing its path.
 const RECOMMENDED = ['wittyintegratedfilebrowser']
 
 /** The official store's modules, on the chosen channel (stable unless changed), and whether they update by themselves. */
-export function ModulesStep({ head, actions, changed, advanced }: StepProps & { changed: () => void; advanced: boolean }) {
+export function ModulesStep({ head, row, next, changed, advanced }: Pick<StepProps, 'head'> & { row: (buttons: ReactNode) => ReactNode; next: () => void; changed: () => void; advanced: boolean }) {
   const modules = useModules()
   const { http } = useSession()
   const { install, busy, dialog, channelOf } = useInstall(modules)
@@ -54,12 +57,13 @@ export function ModulesStep({ head, actions, changed, advanced }: StepProps & { 
   useEffect(() => { gone.current = false; return () => { gone.current = true } }, [])
 
   // One at a time: the server does one change to modules at once.
-  const installChosen = async () => {
+  const installChosen = async (): Promise<boolean> => {
+    let all = true
     const todo = picks.map((i) => ({ id: i.id, name: i.name, offer: mainOffer(i)!, version: pick(mainOffer(i), channelOf(i.id))! }))
     setGoing(todo.map((x) => ({ id: x.id, name: x.name, state: 'waiting' })))
     const say = (id: string, part: Partial<Outcome>) => setGoing((was) => was.map((g) => (g.id === id ? { ...g, ...part } : g)))
     for (const x of todo) {
-      if (gone.current) return
+      if (gone.current) return false
       say(x.id, { state: 'working' })
       const body: StoreInstall = { store: x.offer.store, version: x.version.version }
       try {
@@ -74,11 +78,15 @@ export function ModulesStep({ head, actions, changed, advanced }: StepProps & { 
           await new Promise((done) => window.setTimeout(done, 1000))
           now = (await listTasks(http)).tasks.find((k) => k.id === task.id) ?? { ...task, state: 'done' }
         }
+        if (now.state !== 'done') all = false
         say(x.id, now.state === 'done' ? { state: 'done' } : { state: 'failed', why: now.detail })
-      } catch (e) { say(x.id, { state: 'failed', why: why(e) }) }
+      } catch (e) { all = false; say(x.id, { state: 'failed', why: why(e) }) }
     }
     if (!gone.current) reload()
+    return all && !gone.current
   }
+  // What a module brought may add a step, so the steps are asked for again before moving on.
+  const installAndGo = async () => { if (await installChosen()) { changed(); next() } }
   const check = async () => {
     setChecking(true)
     try { await checkStores(http); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
@@ -101,9 +109,6 @@ export function ModulesStep({ head, actions, changed, advanced }: StepProps & { 
             ))}
           </Section>
         )}
-      {tickable.length > 0 && (
-        <p><Button variant="primary" busy={running} disabled={!picks.length || running || !!working} onClick={() => void installChosen()}>{tn('Install {count} module', 'Install {count} modules', picks.length)}</Button></p>
-      )}
       {going.length > 0 && (
         <ul className="app-setup-libs" role="status" aria-label={t('What is being installed')}>
           {going.map((g) => <li key={g.id}><div><bdi>{g.name}</bdi> <span className="muted">{g.state === 'waiting' ? t('Waiting') : g.state === 'working' ? t('Installing…') : g.state === 'done' ? t('Installed') : t('It couldn’t be installed. {why}', { why: g.why ?? '' })}</span></div></li>)}
@@ -112,7 +117,10 @@ export function ModulesStep({ head, actions, changed, advanced }: StepProps & { 
       {advanced && modules.channels && <DefaultChannel channels={modules.channels} off={!!working} changed={reload} follow={modules.follow} />}
       {advanced && <Updates />}
       {dialog}
-      {actions}
+      {row(picks.length || running ? <>
+        <Button size="big" disabled={running} onClick={next}>{t('Continue without installing')}</Button>
+        <Button variant="primary" size="big" busy={running} disabled={running || !!working} onClick={() => void installAndGo()}>{t('Install and continue')}</Button>
+      </> : <Button variant="primary" size="big" onClick={next}>{t('Continue')}</Button>)}
     </section>
   )
 }
@@ -170,6 +178,8 @@ export function ModuleStepPage({ module, step, label, run, open, back, next }: {
     if (await ask({ title: t('Finish setup and open it?'), body: t('The steps left are all in Settings.'), confirm: t('Finish and open') })) open(to)
   }
   const route = run?.kind === 'page' || run?.kind === 'view' ? appRoute(run.to) : ran?.to
+  // A page the module has the server draw is shown here, as a step of setup; a view of its own still needs the app.
+  const inside = run?.kind === 'page' && route?.startsWith('/page/') ? decodeURIComponent(route.slice('/page/'.length).split('?')[0]) : ''
   const lead: ReactNode = run ? t('This module has a step of its own.') : has ? t('What this module lets you set for everyone.') : t('This module has nothing to fill in here. You can set it up from its own pages after setup.')
   return (
     <section className="su-narrow">
@@ -179,7 +189,8 @@ export function ModuleStepPage({ module, step, label, run, open, back, next }: {
         : has && <SettingsForm module={module} scope="server" title={label} saved={sheet.value} changed={sheet.set} />}
       {run?.kind === 'call' && <p><Button busy={running} onClick={() => void runIt()}>{t('Run it now')}</Button></p>}
       <p role="status">{ran?.message}</p>
-      {route && <p><Button onClick={() => void openRoute(route)}>{t('Finish setup and open it')}</Button></p>}
+      {inside && <Suspense fallback={<Spinner />}><AppSduiHost><ScreenPage key={inside} page={inside} params={{}} /></AppSduiHost></Suspense>}
+      {route && !inside && <p><Button onClick={() => void openRoute(route)}>{t('Finish setup and open it')}</Button></p>}
       <div className="oobe-actions su-actions">
         {back ? <Button variant="ghost" onClick={back}>{t('Back')}</Button> : <span />}
         <span className="su-actions-go">

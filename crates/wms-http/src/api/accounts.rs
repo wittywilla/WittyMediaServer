@@ -221,8 +221,16 @@ pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
     }
 }
 
+pub(crate) fn time_asked(a: core::TimeAsked) -> TimeAsked {
+    TimeAsked { minutes: a.minutes.into(), asked_at: when(a.at), given: a.answer.map(i32::from) }
+}
+
 /// The same choices in the contract's words: the two are written alike.
 fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
+    serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
+}
+
+fn filters(kept: &wms_core::ContentFilters) -> Result<ContentFilters, Problem> {
     serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
 }
 
@@ -522,6 +530,26 @@ impl AccountsApi for App {
         Ok(().into())
     }
 
+    async fn get_content_filters(&self, caller: Caller, account_id: String) -> Outcome<ContentFilters> {
+        let kept = self.core.content_filters_of(caller.viewer()?, number(&account_id)?).await;
+        Ok(filters(&kept.map_err(problem)?)?.into())
+    }
+
+    async fn set_content_filters(
+        &self,
+        caller: Caller,
+        account_id: String,
+        body: ContentFiltersChange,
+    ) -> Outcome<ContentFilters> {
+        let account = number(&account_id)?;
+        let change = match serde_json::to_value(&body) {
+            Ok(serde_json::Value::Object(change)) => change,
+            _ => serde_json::Map::new(),
+        };
+        let now = self.core.set_content_filters(caller.viewer()?, account, change).await;
+        Ok(filters(&now.map_err(problem)?)?.into())
+    }
+
     async fn get_limits(&self, caller: Caller, account_id: String) -> Outcome<Limits> {
         let limits = self.core.limits(caller.viewer()?, number(&account_id)?).await;
         Ok(shown_limits(limits.map_err(problem)?).into())
@@ -580,8 +608,25 @@ impl AccountsApi for App {
 
     async fn give_extra_time(&self, caller: Caller, account_id: String, body: ExtraTime) -> Outcome<ScreenTime> {
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
-        let verdict = self.core.give_extra_time(caller.viewer()?, number(&account_id)?, minutes).await;
-        Ok(screen_time(verdict.map_err(problem)?).into())
+        let (viewer, account) = (caller.viewer()?, number(&account_id)?);
+        let asked = self.core.time_asked(viewer, account).await.map_err(problem)?;
+        let verdict = self.core.give_extra_time(viewer, account, minutes).await.map_err(problem)?;
+        if asked.is_some_and(|a| a.answer.is_none()) {
+            self.tell_of_time_answer(account, minutes).await;
+        }
+        Ok(screen_time(verdict).into())
+    }
+
+    async fn get_time_request(&self, caller: Caller, account_id: String) -> Outcome<TimeAsked> {
+        let asked = self.core.time_asked(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        Ok(asked.map(time_asked).ok_or_else(Problem::not_found)?.into())
+    }
+
+    async fn refuse_extra_time(&self, caller: Caller, account_id: String) -> Outcome<()> {
+        let account = number(&account_id)?;
+        self.core.refuse_time(caller.viewer()?, account).await.map_err(problem)?;
+        self.tell_of_time_answer(account, 0).await;
+        Ok(().into())
     }
 
     async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {

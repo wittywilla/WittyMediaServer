@@ -59,6 +59,11 @@ impl Input {
         self.checked.as_path()
     }
 
+    /// The one file FFmpeg reads it from; None when it reads several, or the server's own answers.
+    pub fn single_file(&self) -> Option<&Path> {
+        (self.kind == InputKind::File).then(|| self.checked.as_path())
+    }
+
     /// The options that open it, ending in `-i` and the input.
     pub fn args(&self) -> Vec<OsString> {
         match self.kind {
@@ -216,6 +221,12 @@ pub struct Spec {
     /// The shorter side of the source picture when known; with `max_height` it says how big the output is, which
     /// decides the number of threads.
     pub height: Option<u32>,
+    /// The longer side of the source picture, when known.
+    pub width: Option<u32>,
+    /// The source's pictures in a second, when known.
+    pub frame_rate: Option<(u32, u32)>,
+    /// Pictures in a second to convert, when that is fewer than the source has. None converts them all.
+    pub keep_rate: Option<(u32, u32)>,
     /// The source picture's codec (as FFprobe names it); empty when not known, which decodes on the processor.
     pub video_codec: String,
     /// The source picture's pixel format; empty when not known.
@@ -277,6 +288,9 @@ impl Spec {
             max_height: None,
             video_bitrate: None,
             height: None,
+            width: None,
+            frame_rate: None,
+            keep_rate: None,
             video_codec: String::new(),
             pix_fmt: String::new(),
             target_codec: "h264".to_string(),
@@ -358,6 +372,22 @@ impl Spec {
         } else {
             4.0
         }
+    }
+
+    /// Pixels to convert for a second of the picture, when its size and rate are known.
+    pub fn pixels(&self) -> Option<f64> {
+        let (w, h, (n, d)) = (f64::from(self.width?), f64::from(self.height?), self.frame_rate?);
+        let shrunk = f64::from(self.out_height()) / h.max(1.0);
+        Some(w * h * shrunk.min(1.0).powi(2) * f64::from(n) / f64::from(d.max(1)))
+    }
+
+    /// Takes the size and the rate of the source picture from what its probe says.
+    pub fn sized_as(&mut self, facts: &wms_media::VideoFacts) {
+        self.height = Some(facts.height);
+        self.width = Some(facts.width);
+        // An old probe may have kept the ticks of the file's clock for its rate; FFmpeg takes such a file at 60.
+        self.frame_rate = facts.frame_rate.map(|(n, d)| if n / d.max(1) > 1000 { (60, 1) } else { (n, d) });
+        self.pix_fmt = facts.pixel_format.clone().unwrap_or_default();
     }
 
     /// The lines of the picture that comes out: the source's, or less when capped.

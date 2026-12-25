@@ -85,7 +85,7 @@ An episode's own file beats the season's, which beats the show's. Season and sho
 | `live` | For channels. | kept |
 | `ambience` | Colours for lights. | kept |
 | `notes` | Free text. | kept |
-| `translations` | The file's words in other languages. | kept |
+| `translations` | The file's words in other languages: title, tagline, overview and what playing names. | used |
 | `extensions` | A tool's own data under its own name (`tool.key`). Kept, never used, left out of a copy to share. | kept |
 
 ## Segments
@@ -279,19 +279,19 @@ A **safety mark** is about harm. It is not hidden behind the filters' settings.
 
 | Field | What it is | Status |
 | --- | --- | --- |
-| `id` (required) | Its id. | kept |
-| `file` | The member. | kept |
+| `id` (required) | Its id. | used |
+| `file` | The member. | used |
 | `beside` | A file in the same folder. | kept |
-| `language` | Its language. | kept |
-| `label` | What to call it. | kept |
-| `kind` | What it is for. Default `full`. Known: `full`, `forced`, `sdh`, `easy-read`, `signs`, `commentary`, `karaoke`. | kept |
+| `language` | Its language. | used |
+| `label` | What to call it. | used |
+| `kind` | What it is for. Default `full`. Known: `full`, `forced`, `sdh`, `easy-read`, `signs`, `commentary`, `karaoke`. | used |
 | `style` | A style in `access.subtitleStyles`. | kept |
 | `cut` | The cut it is timed for. | kept |
 | `offset` | Seconds to show it later. | kept |
 | `source` | A source. | kept |
 | `license` | Its licence. | kept |
 
-Today the converter puts them in and takes them out. The player does not offer them from inside the file, so they are kept.
+A file in the item's own `.wittyinfo` (`file`, on the base cut) is offered while playing, with its `language`, `label` and `kind` (`forced`, `sdh` and `commentary` mark the track). `offset` is not applied yet.
 
 ### Styles
 

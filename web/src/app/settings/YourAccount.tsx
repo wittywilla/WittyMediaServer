@@ -10,7 +10,7 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
   answerPairing, cancelDeviceInvite, clearWatchHistory, getWatchHistory, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getMySecurity, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
-  exportMyHistory, importMyHistory, type HistoryFile, type HistoryRead, type Session,
+  exportMyHistory, importMyHistory, readWatchedFromNfo, type HistoryFile, type HistoryRead, type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
 import { mayEditNames, mayEditSelf, passwordMin, pinOf } from '../people/rules'
@@ -335,7 +335,7 @@ export function Invite() {
   )
 }
 
-// Two-factor sign-in: a code from an authenticator app as well as the password. Adults only.
+// Two-step sign-in: a code from an authenticator app as well as the password. Adults only.
 export function TwoStep() {
   const { http, refresh } = useSession()
   const state = useReload(() => getTwoFactor(http))
@@ -351,16 +351,16 @@ export function TwoStep() {
     try { setSetup(await startTwoFactor(http)) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
   const off = async () => {
-    const body = mine.value?.twoFactorAsked ? t('This server asks your account for two-factor sign-in, so you have to set it up again at once. Your recovery codes stop working.') : t('Your password alone signs in again, and your recovery codes stop working.')
-    if (!await ask({ title: t('Turn off two-factor sign-in?'), body, confirm: t('Turn it off'), danger: true })) return
-    try { await turnOffTwoFactor(http); state.reload(); await refresh(); toast(t('Two-factor sign-in is off')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    const body = mine.value?.twoFactorAsked ? t('This server asks your account for two-step sign-in, so you have to set it up again at once. Your recovery codes stop working.') : t('Your password alone signs in again, and your recovery codes stop working.')
+    if (!await ask({ title: t('Turn off two-step sign-in?'), body, confirm: t('Turn it off'), danger: true })) return
+    try { await turnOffTwoFactor(http); state.reload(); await refresh(); toast(t('Two-step sign-in is off')) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
-    <Section title={t('Two-factor sign-in')} desc={t('Signing in takes a code from an authenticator app on your phone as well as your password.')}>
-      {state.failed && !s ? <LoadFailed what={t('Two-factor sign-in')} why={why(state.failed)} retry={state.reload} />
+    <Section title={t('Two-step sign-in')} desc={t('Signing in takes a code from an authenticator app on your phone as well as your password.')}>
+      {state.failed && !s ? <LoadFailed what={t('Two-step sign-in')} why={why(state.failed)} retry={state.reload} />
         : !s ? <Spinner />
         : s.on ? (
-          <Row label={t('On')} desc={t('{n} recovery codes left', { n: s.recoveryLeft })}>
+          <Row label={t('On')} desc={tn('{count} recovery code left', '{count} recovery codes left', s.recoveryLeft)}>
             <Button size="sm" onClick={() => void off()}>{t('Turn off')}</Button>
           </Row>
         ) : (
@@ -397,7 +397,7 @@ export function SetUpDialog({ setup, close, done }: { setup: TwoFactorSetup; clo
   }
   const grouped = setup.secret.replace(/(.{4})/g, '$1 ').trim()
   return (
-    <Dialog title={t('Turn on two-factor sign-in')} size="sm" onClose={close}>
+    <Dialog title={t('Turn on two-step sign-in')} size="sm" onClose={close}>
       <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
         <p className="set-prose">{t('Scan this with an authenticator app on your phone, or type the key into it. Then type the code it shows.')}</p>
         <div className="app-qr"><QrCode text={setup.uri} label={t('QR code for your authenticator app')} /></div>
@@ -512,6 +512,11 @@ function YourHistory() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setSaving(false) }
   }
+  const [nfo, setNfo] = useState(false)
+  const readNfo = async () => {
+    setNfo(true)
+    try { await readWatchedFromNfo(http); setRound((n) => n + 1); toast(t('Watched titles read from the NFO files.'), { tone: 'ok' }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setNfo(false) }
+  }
   const readIn = async () => {
     const file = await pickFile(['.json', 'application/json'])
     if (!file) return
@@ -528,6 +533,9 @@ function YourHistory() {
       <Row label={t('Take it with you')} desc={t('A file of everything you watched, liked and saved for later. Read it in here or on another server.')}>
         <Button busy={saving} onClick={() => void save()}>{t('Save as a file')}</Button>
         <Button busy={busy} onClick={() => void readIn()}>{t('Read a file in')}</Button>
+      </Row>
+      <Row label={t('Read NFO files')} desc={t('Marks as watched the movies and episodes whose NFO files say they were.')}>
+        <Button busy={nfo} onClick={() => void readNfo()}>{t('Read NFO files')}</Button>
       </Row>
       {read && <div className="app-pad" role="status">
         <p>{tn('{count} title found here.', '{count} titles found here.', read.found)}</p>

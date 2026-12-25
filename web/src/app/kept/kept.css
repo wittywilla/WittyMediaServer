@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* What is kept on this device (src/app/kept): the choice of a size, the line on a title's page, and the list. Loaded with
+   the first of them, never at the start. */
+
+/* ---------------------------------------------------------------- the choice */
+.modal.kp-dialog { max-inline-size: 32rem; }
+.kp-body { display: grid; gap: var(--sp-4); }
+.kp-body p { margin: 0; line-height: var(--leading-body); }
+.kp-note, .kp-notes { color: var(--fg-2); font-size: var(--text-sm); }
+.kp-notes { display: grid; gap: var(--sp-1); }
+.kp-sizes { display: grid; gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.kp-sizes legend { padding: 0; margin-block-end: var(--sp-2); font-weight: 600; }
+.kp-size { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: var(--sp-3); min-block-size: 44px; box-sizing: border-box; padding: var(--sp-2) var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-3); cursor: pointer; }
+.kp-size.on { border-color: var(--accent); background: var(--accent-soft); }
+.kp-size:has(:focus-visible) { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: 2px; }
+.kp-size:has(:disabled) { color: var(--fg-3); cursor: default; }
+.kp-size-name { font-weight: 600; }
+.kp-size-note { grid-column: 2; color: var(--fg-2); font-size: var(--text-sm); }
+.kp-size-bytes { grid-column: 3; grid-row: 1; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- the line on a title's page */
+.kp-line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--sp-1) var(--sp-4); max-inline-size: 34rem; margin-block-start: var(--sp-4); padding: var(--sp-2) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); text-align: start; }
+.kp-line-main { display: flex; align-items: center; gap: var(--sp-3); min-block-size: 44px; min-inline-size: 0; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.kp-line-main svg { flex: none; color: var(--accent-text, var(--accent)); }
+.kp-line-main.bad svg { color: var(--danger); }
+.kp-line-main > span { display: grid; min-inline-size: 0; }
+.kp-line-main > span > span { color: var(--fg-2); font-size: var(--text-sm); }
+.kp-line > a { display: inline-flex; align-items: center; min-block-size: 44px; }
+.kp-line > .ui-progress { grid-column: 1 / -1; padding-block-end: var(--sp-2); }
+
+/* ---------------------------------------------------------------- the list */
+.kp-page { inline-size: 100%; max-inline-size: 54rem; margin-inline: auto; }
+.kp-page > .set-head { display: block; margin: var(--sp-1) 0 var(--sp-6); text-align: center; }
+.kp-page > .set-head h1 { margin: 0; font-size: var(--page-title); letter-spacing: var(--tracking-display); }
+.kp-page > .set-head p { margin: var(--sp-2) auto 0; color: var(--fg-2); }
+.kp-list { display: grid; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); list-style: none; overflow: clip; }
+.kp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3) var(--sp-4); padding: var(--sp-4); }
+.kp-row + .kp-row { border-block-start: 1px solid var(--border); }
+.kp-picture { display: grid; place-items: center; inline-size: 72px; aspect-ratio: 2 / 3; border-radius: var(--r-sm); background: var(--bg-3); color: var(--fg-3); overflow: clip; }
+.kp-picture img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.kp-words { display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.kp-words h2 { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
+.kp-words h2 a { color: inherit; text-decoration: none; }
+.kp-words h2 a:hover { text-decoration: underline; }
+.kp-words p { margin: 0; color: var(--fg-2); font-size: var(--text-md); }
+.kp-words .kp-how { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.kp-words .kp-how.bad { color: var(--danger-text, var(--danger)); }
+.kp-words .ui-progress { margin-block-start: var(--sp-1); max-inline-size: 26rem; }
+.kp-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.kp-acts .btn { min-block-size: 44px; }
+.kp-room { display: grid; gap: var(--sp-2); margin-block-start: var(--sp-6); text-align: center; }
+.kp-room p { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-1) var(--sp-4); margin: 0; color: var(--fg-2); }
+.kp-room strong { color: var(--fg); }
+.kp-room .kp-note { display: block; max-inline-size: 60ch; margin-inline: auto; }
+.kp-meter { display: flex; block-size: 8px; border-radius: var(--r-full); background: color-mix(in srgb, var(--fg) 14%, transparent); overflow: clip; }
+.kp-meter i { min-inline-size: 4px; background: var(--accent); }
+.kp-meter i.others { min-inline-size: 0; background: var(--fg-3); }
+
+/* ---------------------------------------------------------------- with no network: the list is the whole app */
+.kp-alone { box-sizing: border-box; min-block-size: 100vh; min-block-size: 100dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-6); padding: max(var(--sp-6), env(safe-area-inset-top, 0px)) max(var(--sp-4), env(safe-area-inset-right, 0px)) max(var(--sp-6), env(safe-area-inset-bottom, 0px)) max(var(--sp-4), env(safe-area-inset-left, 0px)); }
+.kp-alone:focus { outline: none; }
+.kp-alone .kp-room { margin-block-start: 0; }
+.kp-head { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; }
+.kp-head h1 { margin: 0; font-size: var(--page-title, 1.75rem); letter-spacing: var(--tracking-display); text-wrap: balance; }
+.kp-head p { margin: 0; max-inline-size: 48ch; color: var(--fg-2); text-wrap: balance; }
+.kp-head .btn { min-block-size: 44px; }
+
+@media (max-width: 640px) {
+  .kp-line { grid-template-columns: 1fr; }
+  .kp-line > .ui-progress { order: 1; padding-block: var(--sp-1) 0; }
+  .kp-line > a { order: 2; margin-inline-start: calc(1em + var(--sp-5)); }
+  .kp-row { grid-template-columns: auto minmax(0, 1fr); }
+  .kp-acts { grid-column: 1 / -1; }
+  .kp-acts .btn { flex: 1; justify-content: center; }
+}
+
+/* ---------------------------------------------------------------- TV mode, from across the room */
+html.tv-mode .kp-page { max-inline-size: calc(var(--tvu) * 1400); }
+html.tv-mode .kp-alone { gap: calc(var(--tvu) * 36); }
+html.tv-mode .kp-alone .brand { font-size: var(--tvm-title); }
+html.tv-mode .kp-head h1 { font-size: var(--tvm-pagetitle); }
+html.tv-mode :is(.kp-words h2, .kp-line strong) { font-size: var(--tvm-title); }
+html.tv-mode :is(.kp-head p, .kp-room p, .kp-body p, .kp-size, .kp-words p, .kp-line > a) { font-size: var(--tvm-body); }
+html.tv-mode :is(.kp-words .kp-how, .kp-note, .kp-notes p, .kp-size-note, .kp-line-main > span > span) { font-size: var(--tvm-caption); }
+html.tv-mode .kp-picture { inline-size: calc(var(--tvu) * 120); }
+html.tv-mode .kp-line { max-inline-size: calc(var(--tvu) * 1000); }
+html.tv-mode .modal.kp-dialog { max-inline-size: calc(var(--tvu) * 1000); inline-size: calc(var(--tvu) * 1000); }

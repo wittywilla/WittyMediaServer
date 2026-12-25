@@ -1,32 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The app's own screens in TV mode. The units, the type sizes and what every page shares are tvmode/tvmode.css's: --tvu is
-   one point of a 1920 by 1080 screen in this window, so one layout fills a small television's browser and a 4K one. */
-
-/* What a remote lands on is never smaller than 48 pixels. */
-html.tv-mode :is(.btn, .input, select, .sm-row, .tvm-key) { min-block-size: max(48px, var(--tvm-pill-h)); }
-html.tv-mode :is(.sm-row, .tvl-looking section):focus { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
-html.tv-mode :is(.set-row-label, .sm-name) { font-size: var(--tvm-body); }
-html.tv-mode :is(.set-row-desc, .set-head p, .set-card-head p, .sm-group-h) { font-size: var(--tvm-caption); }
-html.tv-mode .set-head h1 { font-size: var(--tvm-pagetitle); }
-html.tv-mode .set-card-head h2 { font-size: var(--tvm-title); }
-html.tv-mode .back-link { font-size: var(--tvm-secondary); }
-/* Settings' search field and the rows' marks were a desk's (a 40 field with 14 words, 32 marks holding 18 icons). */
-html.tv-mode .set-search { min-block-size: var(--tvm-pill-h); padding-inline: calc(var(--tvu) * 24); gap: calc(var(--tvu) * 16); border-radius: var(--tvm-r-key); }
-html.tv-mode .set-search input { font-size: var(--tvm-body); }
-html.tv-mode .set-search > svg { inline-size: calc(var(--tvu) * 32); block-size: calc(var(--tvu) * 32); }
-html.tv-mode .sm-ic { inline-size: calc(var(--tvu) * 48); block-size: calc(var(--tvu) * 48); }
-html.tv-mode .sm-ic svg { inline-size: calc(var(--tvu) * 28); block-size: calc(var(--tvu) * 28); }
-html.tv-mode .sm-go { inline-size: calc(var(--tvu) * 24); block-size: calc(var(--tvu) * 24); }
-
-/* Who's watching. */
-html.tv-mode .who-card .avatar-tile { inline-size: calc(var(--tvu) * var(--tv-card-circle)); block-size: calc(var(--tvu) * var(--tv-card-circle)); font-size: calc(var(--tvu) * 86); }
-/* More accounts than fit stay one row, which scrolls inside the card (Choose.tsx keeps the focused one in the middle).
-   The room around the tiles holds the focused one's lift and ring, which a scrolling box would cut off. */
-html.tv-mode .who-card .who-grid { justify-content: safe center; overflow-x: auto; scrollbar-width: none; min-inline-size: 0; padding: calc(var(--tvu) * 24) calc(var(--tvu) * 40) calc(var(--tvu) * 12);
-  /* Both ends fade out, so a face cut by the edge reads as more to come. */
-  mask-image: linear-gradient(90deg, transparent, #000 calc(var(--tvu) * 40) calc(100% - var(--tvu) * 40), transparent); } /* design-ok: a mask, only its opacity counts */
-html.tv-mode .who-card .who-grid > li { flex: none; }
+   one point of a 1920 by 1080 screen in this window, so one layout fills a small television's browser and a 4K one. What
+   applies only with TV mode on is in tvmode/tv-mode.css. */
 
 /* Back for a mouse or a finger, on a screen opened from a tab. With no pointer it isn't there. */
 .tv-back { display: none; }
@@ -35,25 +11,6 @@ html.tv-mode .who-card .who-grid > li { flex: none; }
   .tv-back svg { inline-size: 50%; block-size: 50%; }
   .tv-back:hover { background: var(--bg-3); }
 }
-
-/* Pages laid out for a desk: across the room their words take a television's sizes. */
-html.tv-mode :is(.app-settings, .help, .ro-page, .sm-home, .screen-shuffle, .screen-card, .br-page, .br-feed, .br-watch, .view-bar, .rd-deck, .rd-side) {
-  --text-2xs: var(--tvm-caption); --text-xs: var(--tvm-caption); --text-sm: var(--tvm-caption); --text-md: var(--tvm-secondary); --text-base: var(--tvm-secondary); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --text-2xl: var(--tvm-title);
-  font-size: var(--tvm-secondary);
-}
-html.tv-mode .br-watch { grid-template-columns: minmax(0, 1fr) calc(var(--tvu) * 520); }
-html.tv-mode .view-bar { gap: calc(var(--tvu) * 24); padding: calc(var(--tvu) * 12) calc(var(--tvu) * 24); }
-html.tv-mode .ro-page { max-inline-size: calc(var(--tvu) * 1100); }
-html.tv-mode .ro-page .su-tick-words b { font-size: var(--tvm-body); }
-html.tv-mode .ro-icon svg { inline-size: calc(var(--tvu) * 40); block-size: calc(var(--tvu) * 40); }
-
-/* A settings page has no side menu on a television (Settings.tsx leaves it out), so it has one column, not the menu's. */
-html.tv-mode .app-settings {
-  grid-template-columns: minmax(0, 1fr); max-width: calc(var(--tvu) * 1400);
-}
-html.tv-mode .app-settings .app-facts { grid-template-columns: repeat(auto-fit, minmax(calc(var(--tvu) * 360), 1fr)); }
-/* Reading, not a row of facts: as wide as the card, as the type is twice a desk's. */
-html.tv-mode .app-settings :is(.legal p, .legal-updated, .legal-services, .set-card-body > p) { max-inline-size: none; }
 
 /* You: the person in a third, the rows in the rest. */
 .tv-you { display: grid; grid-template-columns: 1fr 2fr; gap: calc(var(--tvu) * 64); align-items: start; }
@@ -92,10 +49,3 @@ html.tv-mode .app-settings :is(.legal p, .legal-updated, .legal-services, .set-c
 /* The way back, in the normal layout. */
 .tv-return { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-4); padding: var(--sp-3); border-radius: var(--radius); background: var(--accent-soft); }
 .tv-return p { flex: 1; margin: 0; }
-
-/* Help is long reading. */
-html.tv-mode .help {
-  grid-template-columns: calc(var(--tvu) * 400) minmax(0, calc(var(--tvu) * 1100)); gap: calc(var(--tvu) * 64); max-width: none;
-}
-html.tv-mode .help h1 { font-size: var(--tvm-pagetitle); }
-html.tv-mode .help :is(.help-row, .help-side-link) { min-block-size: calc(var(--tvu) * 64); }

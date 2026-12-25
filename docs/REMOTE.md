@@ -94,7 +94,7 @@ A good defense starts by naming the attacker. These are the realistic ones, most
 
 **If you aren't sure, choose Tailscale.** It's easier than port forwarding, and it also works when your internet provider shares one address between customers, where port forwarding can't work at all.
 
-A hosted **WittyRelay** that needs no setup is planned as a free service, and doesn't exist yet. [Your own WittyRelay](#your-own-wittyrelay) is optional and free: private connections work without one, and it helps on networks where a direct connection can't be made.
+[Your own WittyRelay](#your-own-wittyrelay) is optional and free: private connections work without one, and it helps on networks where a direct connection can't be made.
 
 **The master switch:** **Settings → Remote access** starts as **Home network only**. While that's chosen, the server refuses every connection from outside your home network, including through a VPN, even if your router or firewall lets it through. Devices at home aren't affected. The choice is made on that page, under **Who can connect**. Each choice says who it lets in:
 
@@ -253,11 +253,11 @@ Each line says how one way of connecting is doing. The app tries them best first
 | **Port on your router** | Whether your router opened a port when asked. If it says your provider **shares addresses (CGNAT)** or there's **a second router**, an open port can't be reached and isn't used |
 | **Hole punching** | Your device and your server connect to each other at the same moment, so both routers let it through. Works with most home and mobile networks. A router described as **strict** or **symmetric** usually defeats it |
 | **Public address book** | Whether your server has reached the network apps find it on |
-| **Relays** | Which relays your server has a place on. **Public relays** only introduce; **community relays** can carry a whole film, slowly, when nothing else works |
+| **Relays** | Which relays your server has a place on. **Public relays** only introduce. A relay you have a code for carries whole films when nothing else works |
 
-**When it can't connect.** If hole punching fails (a strict router at home, or on the network your phone is on) and there's no community relay, the app says a direct connection couldn't be made. Try another network: a different Wi-Fi, or mobile data. If your home router is the strict one, look for a setting called UPnP in it, add [your own WittyRelay](#your-own-wittyrelay), or use a private network instead.
+**When it can't connect.** If hole punching fails (a strict router at home, or on the network your phone is on) and you have no relay, the app says a direct connection couldn't be made. Try another network: a different Wi-Fi, or mobile data. If your home router is the strict one, look for a setting called UPnP in it, add [your own WittyRelay](#your-own-wittyrelay), or use a private network instead.
 
-**Community relays** are other WittyMediaServer owners who turned on **Help other servers**. If your server can be reached from outside, you can turn it on too: up to 16 other people's connections may then pass through your internet connection, 2 GiB each at most, and you see none of it.
+**A friend's server as your relay.** Every WittyMediaServer that can be reached from outside can be the relay for a friend's server that can't. Your friend opens **Settings → Relay** on theirs and chooses **Make a code**. You add it on yours under **Settings → Away from home → Add a relay**. Their server passes your films on without being able to read them, and they can take the code back at any time. A server nobody can reach from outside can't be a relay for anyone, itself included: that page says which yours is.
 
 ### Testing private connections
 
@@ -303,39 +303,16 @@ If anything goes differently, the server's log has every step under **Settings �
 
 Some networks never let a direct connection through: a router that changes ports for every connection (a "symmetric NAT"), an internet provider that shares one address between many homes (CGNAT) on both ends, and office, school and hotel networks that block everything but web browsing. Then a device needs a **relay**: a computer both ends can reach, which passes the connection on. It can't read what it passes on: that stays encrypted between your device and your server.
 
-A hosted WittyRelay is planned as a **free** service. Until it exists, and whenever you'd rather, you can run your own. **WittyRelay** is a small program that runs in Docker. It needs a machine with its own public internet address that you can open a port on: a small rented server (a VPS), or a computer at a friend's or family member's home with a forwarded port. A relay in the same home as your server doesn't help.
+**The quickest: a friend's server.** One that can be reached from outside makes a code for yours under **Settings → Relay**. See above.
 
-**Run it** (on that machine, with Docker installed):
+**A relay of your own.** A small rented computer with Linux and a public address is enough; the smallest a provider offers will do. A relay in the same home as your server doesn't help.
 
-1. Copy `docker-compose.yml` from [WittyRelay](https://github.com/wittywilla/WittyRelay) onto it.
-2. Make an access key, and put it into the file after `WITTYRELAY_KEYS:`:
+1. On that computer, paste the line that **Settings → Away from home → Add a relay → Or run a relay of your own** shows. It asks nothing, and ends by showing a code that begins with `wittyrelay:`.
+2. In the same window, paste the code and choose **Add it**. The server tries the relay and says **Your relay works**, or what is wrong.
 
-   ```bash
-   docker compose run --rm wittyrelay key
-   ```
+Your devices then use it by themselves wherever a network blocks the direct way. With more than one, **Use first** says which is tried first. WittyRelay's own page and its limits are described in [its repository](https://github.com/wittywilla/WittyRelay).
 
-3. In the same file, set `WITTYRELAY_ANNOUNCE` to the machine's name or public address, for example `/dns4/relay.example.com/udp/4001/quic-v1,/dns4/relay.example.com/tcp/4001`. Change the limits if you like: speed per connection, speed for everyone together, picture size, and how long and how much each connection may use.
-4. Open **port 4001, UDP and TCP**, in that machine's firewall (and its provider's, for a rented server).
-5. Start it, and copy its address:
-
-   ```bash
-   docker compose up -d
-   docker compose logs wittyrelay | grep "relay address"
-   ```
-
-   The address looks like `/dns4/relay.example.com/udp/4001/quic-v1/p2p/12D3KooW…`.
-
-**Use it**, on your server, in **Settings → Remote access → Private connections → Relays of your own**:
-
-6. Paste the address, and the access key.
-7. Choose **Check**. The page asks the relay what it allows and shows it, for example *Up to 8 Mbit/s per connection, 50 Mbit/s for everyone together, pictures up to 1080p.* Read it before going on: that is what your devices get when they use it.
-8. Choose **Use this relay**. Within a few seconds it says **Working**, with the same limits. The box at the top changes to **Connections will go through your relay** if your network blocks direct connections, or keeps **Direct connection works** (the relay is then only used from networks that need it).
-
-Under **Working** is the relay's health, a dot and a line: **good**, **busy** (most of what it allows is in use, so streams through it may be slower), **full** (it takes no new servers, and yours keeps its place) or **starting**, with how much is in use. It's renewed every five minutes. A WittyRelay older than 0.2 doesn't say, and no line is shown.
-
-The server tells the relay which of your devices may come through it, and keeps telling it every five minutes: a device you remove is cut off from the relay within minutes as well. Nobody else's devices can use it to reach your server. With `WITTYRELAY_ACCESS: "open"`, other servers may register with it too, within its limits; with `"key"` (the default), only servers you gave a key to.
-
-**What a relay sees**: your server's and your device's internet addresses, when, and how much. Never what's sent.
+**A free public relay.** Anybody may run a relay for everybody. When there is a list of them, **Use free public relays** appears on the same page. It is off until you press it, takes no account, and uses the two nearest. Such a relay sees which addresses are connected and how much passes, never what: not your server's name, not your films. Each server gets an amount for the month; when it is used up the relay slows down or only introduces devices, and the page says so, until when, and what else helps. You can also pick one from the list under **Add a relay**. There is no list yet, so for now the switch isn't shown.
 
 ### Limits on relays
 
@@ -343,7 +320,7 @@ Every relay that carries whole connections says what it allows **before** it is 
 
 - **Speed** is held to by the relay itself. This server also keeps to its own **Most sent through a relay, in kilobits a second** (under **How devices connect**), whichever is lower.
 - **Picture size** can't be held to by the relay, which can't see inside what it carries. This server makes everything it sends through that relay the size the relay asks for, or smaller, and at a data rate that fits through it, so a film plays smoothly rather than stalling.
-- **Help other servers**: when your server helps as a relay, you choose **Most lent to others as a relay, in kilobits a second** (for everyone together) and **Picture size through this server’s relay, in lines**, and other servers are told both before they use it.
+- **Your server as a friend's relay**: under **Settings → Relay** you choose the most speed for everyone together and the largest picture. Friends' servers are told both before they use it.
 
 ### Taking a device off
 
@@ -359,6 +336,8 @@ Devices connected this way count as *away from home*: they get the [limits](#lim
 >
 > **Turning off "Only paired devices can connect"** lets anyone with your connection ID reach the sign-in page and try passwords. Leave it on.
 >
+> **An invitation file can be locked with a password.** Send the password another way than the file, for example by phone. Take a file back at any time under **Away from home**.
+
 > **An invite link is a way in for fifteen minutes.** Don't post one, and don't send one over something you wouldn't send a password over.
 >
 > **Every device on the list can reach the sign-in page.** Remove old phones and laptops. A forgotten device is a way in.

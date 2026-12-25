@@ -9,6 +9,7 @@ use witty_screens as ws;
 use witty_screens::catalogue::{PropSpec, SourceSpec};
 
 /// What a search that found nothing says.
+const THIS_WEEK_THEN: &str = "This week in past years";
 const NOTHING_FOUND: &str = "Nothing here matches that.";
 /// What to try then.
 const NOTHING_HINT: &str = "Check the spelling, or search for fewer words.";
@@ -52,6 +53,7 @@ pub(crate) const SHELVES: &str = "shelves";
 /// The words of the music library's own tabs.
 const PLAYLISTS: &str = "Playlists";
 const MUSIC_VIDEOS: &str = "Music videos";
+const VIDEOS_AND_SONGS: &str = "Tie videos to their songs";
 const FIND_ALBUM: &str = "Find an album";
 const FIND_ARTIST: &str = "Find an artist";
 const FIND_PLAYLIST: &str = "Find a playlist";
@@ -83,6 +85,8 @@ const COMING_UP: &str = "Coming up";
 const LEFT_FOR_YOU: &str = "Left for you";
 /// Asking for a title the search didn't find.
 const ASK_FOR_IT: &str = "Not here? Ask for it";
+/// The button on the Collections page that leads to the list the whole house shares.
+const HOUSE_LIST: &str = "The house's list";
 /// What Home's greeting is called where its sections are arranged.
 pub(crate) const GREETING_NAME: &str = "Greeting";
 /// Finding something for everyone on the sofa.
@@ -110,12 +114,27 @@ const NO_BOOKS: &str = "No audiobooks here.";
 const NO_AUTHORS: &str = "No authors here.";
 const BY_PLAYS: &str = "Most played";
 
+const IN_BREAKS: &str = "These play in the breaks of your channels. They aren't shown anywhere else.";
+const FIND_COMMERCIAL: &str = "Find a commercial";
+const NO_COMMERCIALS: &str = "No commercials here yet. Put video files into this library's folders, then scan it.";
+const NO_COMMERCIAL_FOUND: &str = "No commercial here is called that.";
+const ITS_FOLDERS: &str = "Check its folders";
+const NOTHING_TO_WATCH: &str = "Nothing to watch here";
+const ONLY_IN_BREAKS: &str = "What this library holds plays between the programmes of the channels.";
+
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
 pub(crate) const WORDS: &[&str] = &[
     ADD_LIBRARY,
     ADD_LIBRARY_BUTTON,
     FINISH_SETUP,
     NOTHING_SHARED,
+    IN_BREAKS,
+    FIND_COMMERCIAL,
+    NO_COMMERCIALS,
+    NO_COMMERCIAL_FOUND,
+    ITS_FOLDERS,
+    NOTHING_TO_WATCH,
+    ONLY_IN_BREAKS,
     NEEDS_MODULE,
     NEEDS_MODULE_ADMIN,
     NEEDS_MODULE_ASK,
@@ -127,6 +146,7 @@ pub(crate) const WORDS: &[&str] = &[
     RULE_GENRES,
     PLAYLISTS,
     MUSIC_VIDEOS,
+    VIDEOS_AND_SONGS,
     FIND_ALBUM,
     FIND_ARTIST,
     FIND_PLAYLIST,
@@ -151,7 +171,9 @@ pub(crate) const WORDS: &[&str] = &[
     GREETING_NAME,
     WHAT_TO_WATCH,
     ASK_FOR_IT,
+    HOUSE_LIST,
     COMING_UP,
+    THIS_WEEK_THEN,
     EMPTY_MUSIC,
     EMPTY_BOOKS,
     EMPTY_PODCASTS,
@@ -206,6 +228,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         module: crate::SERVER.into(),
         sources: vec![
             source("ruleChoices", "A smart playlist's choices", "view", "tile", &["part", "page"]),
+            source("photos", "Photos by the day they were taken", "photo", "photo", &["library", "part"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
@@ -234,6 +257,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             ),
             source("albumVersions", OTHER_VERSIONS, "album", "album", &["library", "artist", "album"]),
             source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
+            source("commercials", "Commercials", "video", "landscape", &["library", "filterable"]),
             source("notesForMe", LEFT_FOR_YOU, "view", "tile", &[]),
         ],
         ..ws::ModuleUi::default()
@@ -286,7 +310,7 @@ fn shows(sections: &[ws::Section], kind: &str) -> bool {
 }
 
 /// Puts what is on TV on a built-in Home: a row for every module source offered for home screens (`topShelf`) that
-/// gives channels, after what the person was in the middle of. No module is named; with none there is no row. Whoever
+/// gives channels; [`to_watch_first`] gives them their place. No module is named; with none there is no row. Whoever
 /// is kept from a module has none of its sources in `ui`, and each row is answered within the profile's limits.
 pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
     if page.id != "home" {
@@ -295,8 +319,6 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
     let live: Vec<_> = ui.top_shelf().filter(|s| s.yields.iter().any(|y| y == "channel")).collect();
     let lists = std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections));
     for sections in lists {
-        let found = |id: &str| sections.iter().position(|s| s.id == id);
-        let mut at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
         for (n, source) in live.iter().enumerate() {
             if shows(sections, &source.kind) {
                 continue;
@@ -306,8 +328,7 @@ pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
             let id = format!("tv-now-{}", source.kind.replace('.', "-"));
             let mut row = section(&id, "Shelf", json!({"title": title}), json!({"type": source.kind}));
             row.scope = source.kind.split_once('.').map(|(module, _)| module.to_owned()).unwrap_or_default();
-            sections.insert(at, row);
-            at += 1;
+            sections.push(row);
         }
     }
 }
@@ -325,6 +346,49 @@ pub(crate) fn needs_module(page: &mut ws::Page, admin: bool) {
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
         sections.insert(0, section("needs-module", "Notice", props.clone(), Value::Null));
     }
+}
+
+/// Draws a library of commercials that is kept off the menus: to an administrator what is in it, as a plain list, and
+/// to anyone else nothing. The usual page would say that nothing was found in its folders.
+pub(crate) fn commercials(page: &mut ws::Page, admin: bool, nothing: bool) {
+    page.variants.clear();
+    page.sections.clear();
+    // There is nothing on it for a person to arrange.
+    page.personal = Some(ws::PersonalPolicy::default());
+    if admin && nothing {
+        let button = |id: &str, props: Value| section(id, "Button", props, Value::Null);
+        page.sections = vec![
+            section("none-yet", "Text", json!({"text": NO_COMMERCIALS}), Value::Null),
+            ws::Section {
+                children: vec![
+                    button(
+                        "scan",
+                        json!({"label": SCAN, "icon": "refresh", "variant": "primary", "op": "library.scan", "item": "$library"}),
+                    ),
+                    button(
+                        "folders",
+                        json!({"label": ITS_FOLDERS, "variant": "secondary", "to": "/settings/libraries"}),
+                    ),
+                ],
+                ..section("fill-it", "Stack", json!({"direction": "row", "gap": "s", "wrap": true}), Value::Null)
+            },
+        ];
+    } else if admin {
+        let source = json!({"type": "server.commercials", "library": "$library", "filterable": true});
+        let list = json!({"empty": "message", "emptyText": NO_COMMERCIAL_FOUND});
+        page.sections = vec![search_box("commercials", FIND_COMMERCIAL), section("commercials", "List", list, source)];
+    }
+}
+
+/// Says above it where they play.
+pub(crate) fn about_commercials(page: &mut ws::Page, admin: bool) {
+    let about = if admin {
+        section("in-breaks", "Text", json!({"text": IN_BREAKS}), Value::Null)
+    } else {
+        let notice = json!({"tone": "info", "title": NOTHING_TO_WATCH, "text": ONLY_IN_BREAKS});
+        section("in-breaks", "Notice", notice, Value::Null)
+    };
+    page.sections.insert(0, about);
 }
 
 /// Text as it goes into an address.
@@ -369,16 +433,22 @@ fn coming_up(page: &mut ws::Page) {
     }
 }
 
-/// Puts the way to something to watch together on Home, after what the person was in the middle of.
+/// Puts the way to something to watch together on Home, on the greeting's line.
 pub(crate) fn what_to_watch(page: &mut ws::Page) {
     if page.id != "home" {
         return;
     }
-    let props = json!({"label": WHAT_TO_WATCH, "icon": "users", "to": "/page/together%2Fpick"});
+    let props = json!({"label": WHAT_TO_WATCH, "icon": "users", "variant": "secondary", "to": "/page/together%2Fpick"});
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
-        let found = |id: &str| sections.iter().position(|s| s.id == id);
-        let at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
-        sections.insert(at, section("what-to-watch", "Button", props.clone(), Value::Null));
+        let button = section("what-to-watch", "Button", props.clone(), Value::Null);
+        let Some(line) = sections.iter_mut().find(|s| s.id == "greeting" && s.component == "Text") else {
+            sections.push(button);
+            continue;
+        };
+        let across = json!({"direction": "row", "gap": "l", "align": "center", "wrap": true});
+        let mut hello = std::mem::replace(line, section("greeting", "Stack", across, Value::Null));
+        hello.id = "greeting-text".into();
+        line.children = vec![hello, button];
     }
 }
 
@@ -425,6 +495,61 @@ fn left_for_you(page: &mut ws::Page) {
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
         let at = sections.iter().position(|s| s.id == "greeting").map_or(0, |n| n + 1);
         sections.insert(at, row.clone());
+    }
+}
+
+/// A row of the photos taken this week in past years, on Home and on top of a photo library. The library itself goes by
+/// the day a photo was taken.
+fn photos_then(page: &mut ws::Page) {
+    let kind = format!("{}.photos", crate::SERVER);
+    let props = json!({"title": THIS_WEEK_THEN, "cardStyle": "square", "empty": "hide", "seeAll": "never"});
+    let home = page.id == "home";
+    let library = json!(if home { "" } else { "$library" });
+    let mut source = json!({"type": kind.clone(), "part": "then"});
+    if !home {
+        source["library"] = library.clone();
+    }
+    let row = section("photos-then", "Shelf", props, source);
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        for all in sections.iter_mut().filter(|s| !home && s.id == "all" && s.source_type() == "recentlyAdded") {
+            all.source = section("all", "Grid", json!({}), json!({"type": kind.clone(), "library": library})).source;
+            // The row above it is of photos too, so this one says what it is.
+            all.props.entry("title").or_insert_with(|| json!("All photos"));
+        }
+        let at =
+            if home { sections.iter().position(|s| s.id == "recent").map_or(sections.len(), |n| n + 1) } else { 0 };
+        sections.insert(at, row.clone());
+    }
+}
+
+/// Puts Home in order: the big picture, the greeting, what the person was in the middle of, the next episodes and what is
+/// new, then what modules have, such as what is on TV now, and only then the libraries, which the menu has too, and what
+/// else there is. What a module has to say, in a notice or a banner, stays by the greeting.
+pub(crate) fn to_watch_first(page: &mut ws::Page) {
+    if page.id != "home" {
+        return;
+    }
+    const ORDER: [&str; 11] = [
+        "setup",
+        "welcome",
+        "welcome-guest",
+        "hero",
+        "greeting",
+        "left-for-you",
+        "jump",
+        "nextup",
+        "recent",
+        "new-music-videos",
+        "photos-then",
+    ];
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        let greeting = ORDER.iter().position(|id| *id == "greeting").unwrap_or_default();
+        sections.sort_by_key(|s| match ORDER.iter().position(|id| *id == s.id) {
+            Some(at) => at,
+            None if s.scope.is_empty() && s.id != "modules" => ORDER.len() + 1,
+            None if matches!(s.component.as_str(), "Notice" | "Banner") => greeting,
+            None => ORDER.len(),
+        });
     }
 }
 
@@ -669,10 +794,13 @@ fn more_music(page: &mut ws::Page) {
     views.children.push(tab);
 }
 
-/// Puts a way to the page of every music video above what is on a music library's page.
+/// Puts, on the tab of a music library's videos, a way to the page that ties each video to its song.
 pub(crate) fn to_music_videos(page: &mut ws::Page) {
-    let props = json!({"label": MUSIC_VIDEOS, "to": "/music/videos"});
-    page.sections.insert(0, section("music-videos-link", "Button", props, Value::Null));
+    let props = json!({"label": VIDEOS_AND_SONGS, "icon": "music", "variant": "secondary", "to": "/music/videos"});
+    let views = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs");
+    if let Some(tab) = views.and_then(|v| v.children.iter_mut().find(|t| t.id == "music-videos")) {
+        tab.children.insert(0, section("music-videos-link", "Button", props, Value::Null));
+    }
 }
 
 /// The buttons of a title that plays. Each is drawn only when the title and the profile may use it.
@@ -871,6 +999,15 @@ fn ticks_the_rule(page: &mut ws::Page) {
     }
 }
 
+/// Puts, beside the lists of one's own, the way to the list the whole house shares.
+fn to_house_list(page: &mut ws::Page) {
+    if page.actions.iter().any(|s| s.id == "house-list") {
+        return;
+    }
+    let props = json!({"label": HOUSE_LIST, "icon": "users", "variant": "secondary", "to": "/page/house%2Flist"});
+    page.actions.push(section("house-list", "Button", props, Value::Null));
+}
+
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
@@ -878,6 +1015,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             title_links(&mut page, "$item");
             where_to_watch(&mut page, "$item");
         }
+        "collections" => to_house_list(&mut page),
         "detail-artist" => artist_rows(&mut page),
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),
@@ -899,7 +1037,9 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             welcomes(&mut page);
             newest_music_videos(&mut page);
             left_for_you(&mut page);
+            photos_then(&mut page);
         }
+        "library-photos" => photos_then(&mut page),
         "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),
         "library-music" => {
@@ -1051,8 +1191,10 @@ mod tests {
         on_tv_now(&mut page, &none);
         assert_eq!(page.sections, home().sections);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
+        to_watch_first(&mut page);
         let at = page.sections.iter().position(|s| s.id == "tv-now-aerial-now").expect("a row");
-        assert_eq!(page.sections[at - 1].id, "jump");
+        assert!(page.sections.iter().position(|s| s.id == "new-music-videos") < Some(at));
+        assert!(page.sections.iter().position(|s| s.id == "libraries") > Some(at));
         assert_eq!(page.sections[at].props["title"], ON_TV_NOW);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
         assert_eq!(page.sections.iter().filter(|s| s.id.starts_with("tv-now-")).count(), 1);
@@ -1096,10 +1238,16 @@ mod tests {
 
     #[test]
     fn home_greets_once() {
-        let page = finished(stock_page("home").expect("home"));
+        let mut page = finished(stock_page("home").expect("home"));
+        to_watch_first(&mut page);
         assert_eq!(page.sections.iter().filter(|s| s.id == "greeting").count(), 1);
         let at = |id: &str| page.sections.iter().position(|s| s.id == id);
-        assert!(at("greeting") < at("libraries"));
+        let order = ["hero", "greeting", "jump", "nextup", "recent", "libraries"].map(at);
+        assert!(order[0].is_some() && order.is_sorted(), "{order:?}");
+        what_to_watch(&mut page);
+        let line = page.sections.iter().find(|s| s.id == "greeting").expect("the greeting");
+        assert_eq!(line.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["greeting-text", "what-to-watch"]);
+        assert!(!page.sections.iter().any(|s| s.id == "what-to-watch"));
     }
 
     #[test]

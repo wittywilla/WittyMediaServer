@@ -323,7 +323,10 @@ fn video(
         }
     };
     let mut vf: Vec<String> = Vec::new();
+    // Pictures left out come out first, so nothing is done to them; it takes a picture on the chip as well.
+    let fewer = spec.keep_rate.map(|(n, d)| format!("fps={n}/{d}"));
     if let Some(pipe) = on_chip {
+        vf.extend(fewer);
         // Deinterlaced and brought to size on the chip, which is where the picture stays unless the processor has work to
         // do on it.
         if let Some(d) = spec.video_filter.as_deref().and_then(|f| pipe.deinterlace(f)) {
@@ -342,6 +345,7 @@ fn video(
         if let Some((keep, shift)) = hole_exprs(&spec.holes, read) {
             vf.push(format!("select='{keep}',setpts='{shift}'"));
         }
+        vf.extend(fewer);
         if let Some(f) = &spec.video_filter {
             vf.push(f.clone());
         }

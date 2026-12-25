@@ -28,12 +28,10 @@ html.tv-mode, html[data-input="remote"].ten-foot { --focus-width: calc(var(--tv-
 
 /* ---- surfaces step by tone: dialogs and menus are the top step ---- */
 .modal, [role=menu], .ui-menu { background: var(--elev-3-fill); border: 1px solid var(--elev-3-line); box-shadow: var(--elev-3-shadow); }
-.ui-card { background: var(--elev-1-fill); border-color: var(--elev-1-line); box-shadow: var(--elev-1-shadow); }
 
 /* ---- the Dock: a screen's own controls, in one row that never moves ---- */
 .dock { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-s) var(--space-l); padding: var(--space-s) var(--gutter); background: var(--elev-1-fill); border-top: 1px solid var(--elev-1-line); }
 .dock.sticky { position: sticky; bottom: calc(var(--dock-space) + max(var(--tabbar-space), var(--frame-bottom, 0px))); z-index: var(--z-sticky); }
-.dock.legend-only { justify-content: flex-end; background: transparent; border-top: 0; padding-block: var(--space-m); }
 .dock-row { display: flex; flex-wrap: wrap; gap: var(--space-s); }
 /* The bar is ONE row at every size and text size: its buttons keep their words, and the key hints take what is left,
    dropping whole hints from the end (the least needed are last) rather than wrapping under the buttons or being cut
@@ -70,6 +68,8 @@ html.tv-mode, html[data-input="remote"].ten-foot { --focus-width: calc(var(--tv-
 .dock-btn kbd, .key-legend kbd { min-width: 1.5em; text-align: center; }
 html.tv-mode .dock:not(.ctv-dock) .dock-btn { min-height: 66px; padding: 0 28px; font-size: var(--text-xl); }
 html.tv-mode .dock { padding-block: 24px; }
+/* A bar with nothing to press is only the remote's key hints: no band under them, the page fades out behind. */
+html.tv-mode .app .dock:not(:has(button, a[href])) { background: linear-gradient(transparent, var(--bg) 35%); border-width: 0; padding-block: var(--space-l) 24px; }
 
 /* ---- the key legend: glyphs for the input in use; the component draws nothing on touch ---- */
 .key-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-m); margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--text-sm); }
@@ -152,12 +152,6 @@ html.tv-mode .sdui-widgets { gap: var(--space-l); }
 
 /* ---- the rail: closed (icons and the mark), open (the full menu, on hover, focus or kept open), and a library's drawer ---- */
 
-/* ---- the layout editor ---- */
-.shell-regions { display: grid; gap: var(--space-s); margin-top: var(--space-m); }
-.shell-region { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-m); padding: var(--space-s) var(--space-m); border: 1px solid var(--elev-1-line); border-radius: var(--r-md); background: var(--elev-1-fill); }
-.shell-region > b { flex: 1 1 8rem; }
-.shell-region label { display: flex; align-items: center; gap: var(--space-s); color: var(--fg-2); font-size: var(--text-sm); }
-
 /* ---- regions placed by the layout editor (data-r-* on the frame) ---- */
 .app[data-r-hero="hidden"] .hero, .app[data-r-dock="hidden"] .dock, .app[data-r-legend="hidden"] .key-legend, .app[data-r-clock="hidden"] .clock { display: none; }
 @media (min-width: 901px) { .app[data-r-nav="end"] { flex-direction: row-reverse; }  }
@@ -175,9 +169,6 @@ html.tv-mode .sdui-widgets { gap: var(--space-l); }
 
 /* When they don't fit, the row fades out at its end, as a phone's row of sections does, rather than cutting the
    last category off against the search, and the last one can scroll clear of the fade. */
- /* design-ok: a mask only reads how solid it is */
-
-.ctv-banner-more { margin-top: var(--space-s); }
 
 /* ---- Carousel (Marquee): one big title at a time, centred; the neighbours smaller and quieter; only the centred one says its name ---- */
 .sdui-carousel .row { justify-content: safe center; scroll-snap-type: x mandatory; gap: var(--space-l); padding-block: var(--space-xl) var(--space-l); align-items: flex-end; scroll-padding-inline: 50%; }
@@ -228,16 +219,6 @@ html[data-card-set="list"] .sdui-row:is(:hover, :focus-visible) { background: va
 html[data-card-set="list"] .sdui-row:is(:hover, :focus-visible) :is(.muted, .sdui-row-go, .sdui-row-num) { color: inherit; }
 html[data-card-set="list"] .sdui-row-text b { text-transform: uppercase; letter-spacing: var(--tracking-label); }
 
-.ctv-info-list { display: grid; gap: var(--space-s); margin: 0; }
-.ctv-info-list > div { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-m); }
-.ctv-info-list dt { color: var(--fg-2); }
-.ctv-info-list dd { margin: 0; }
-
-.ctv-more-head { display: flex; align-items: center; gap: var(--space-m); margin-bottom: var(--space-m); }
-.ctv-more-facts { color: var(--fg-2); }
-.ctv-more-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-xs) var(--space-m); }
-.ctv-more h3 { font-size: var(--role-title-size); margin: var(--space-m) 0 var(--space-xs); }
-
 /* The drawer starts where the open rail ends, so it is never under it; its views read from the start. */
 
 /* One thing at a time at the foot: a film's mini player sits above the music bar, never across it. */
@@ -250,48 +231,9 @@ html[data-card-set="list"] .sdui-row-text b { text-transform: uppercase; letter-
 
 body:has(.audio-bar:not(.full)) .player.mini { inset-block-end: 108px; }
 
-/* Search is last before You, so a bar this wide wraps on a narrow window rather than running off it; the music bar never
-   covers the foot of a WittyTV page or its Dock. */
-@media (max-width: 700px) { .tvm-tabs { flex-wrap: wrap; } .tvm-you { margin-left: 0; } }
-body:has(.audio-bar:not(.full)) .ctv-page, body:has(.audio-bar:not(.full)) .tvm-main { padding-bottom: calc(var(--dock-space, 0px) + var(--space-m)); }
-
-/* ---- a look's layout wireframe, in the colours of the theme it is drawn for ---- */
-.layout-thumb { display: block; inline-size: 100%; block-size: auto; border-radius: var(--r-sm); overflow: hidden; --lt-bg: var(--bg); --lt-surface: var(--bg-2); --lt-accent: var(--accent); }
-.layout-thumb .lt-bg { fill: var(--lt-bg); }
-.layout-thumb .lt-surface { fill: var(--lt-surface); }
-.layout-thumb .lt-surface2 { fill: color-mix(in srgb, var(--lt-surface) 70%, var(--fg-3)); }
-.layout-thumb .lt-accent { fill: var(--lt-accent); }
-.layout-thumb .lt-onaccent { fill: var(--accent-fg); }
-.layout-thumb .lt-fg { fill: var(--fg-2); }
-.layout-thumb .lt-mute { fill: var(--fg-3); }
-.layout-thumb .lt-scrim { fill: color-mix(in srgb, var(--picture-bg) 55%, transparent); }
-.layout-thumb .lt-red { fill: var(--danger); }
-.layout-thumb .lt-green { fill: var(--ok); }
-.layout-thumb .lt-yellow { fill: var(--warn); }
-
 /* ---- From away (peer to peer): three plain ways in ---- */
 .away { max-inline-size: 46rem; margin-inline: auto; padding-block: var(--space-l); display: grid; gap: var(--space-l); }
 .away h1 { margin: 0; font-size: var(--role-page-title-size); text-align: center; }
-.away-lead { color: var(--fg-2); margin: 0; text-align: center; }
-.away-card { padding: var(--space-l); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--elev-1-fill); display: grid; gap: var(--space-m); }
-.away-card h2 { margin: 0; font-size: var(--role-heading-size); }
-.away-card p { margin: 0; }
-.away-steps { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--space-s); }
-.away-fields { display: grid; gap: var(--space-m); }
-.away-err { color: var(--danger); }
-.away-invite { display: grid; grid-template-columns: 11rem 1fr; gap: var(--space-l); align-items: start; }
-.away-invite .qr { inline-size: 11rem; block-size: 11rem; }
-.away-link-text { overflow-wrap: anywhere; font-size: var(--text-sm); }
-@media (max-width: 600px) { .away-invite { grid-template-columns: 1fr; } }
-
-/* The look picker: big readable cards, two to a row on a phone and never under 10rem, the chosen one ringed. */
-.look-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-m); }
-@media (max-width: 600px) { .look-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.look-opts .layout-opt { display: grid; gap: var(--space-s); align-content: start; text-align: start; padding: var(--space-s); }
-.look-opts .layout-opt.on { outline: 3px solid var(--focus); outline-offset: 2px; }
-.look-opts .layout-opt .layout-thumb { inline-size: 100%; }
-/* Settings, Look: two pages, layout then colours, each a page of cards. */
-.look-step { margin: 0 0 var(--space-s); font-size: var(--text-lg); }
 
 /* ---- focusGrow: the focused card grows (1.45 on a television, 1.25 on a tablet or desktop, none on a phone); reduced motion keeps the ring.
    A shelf with focus-grow does it by width instead (play.css), the same sizes. ---- */
@@ -306,7 +248,7 @@ body:has(.audio-bar:not(.full)) .ctv-page, body:has(.audio-bar:not(.full)) .tvm-
 }
 
 /* A card whose action is a command is a button: it takes the card's face, not the browser's. */
-button.card, button.sdui-tile, button.lib-tile, button.sdui-person, button.sdui-image-link { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+button.card, button.sdui-tile, button.sdui-person, button.sdui-image-link { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 button.card { display: block; }
 
 .sdui-qr { margin: 0; display: grid; justify-items: center; gap: var(--space-s); }
@@ -360,5 +302,3 @@ html[data-scene] .hero .shade { background: linear-gradient(90deg, rgb(var(--bg-
    starts under the see-through top bar, so its top edge fades in from the page too (--hero-top, styles.css) instead of
    starting on a hard line. Only then: a billboard at the very top keeps its picture right up under the bar. */
 .sdui > :not(.hero, .sr-only) ~ .hero, .sdui > :not(.sdui-detail, .hero, .sr-only) ~ .sdui-detail .detail-hero { --hero-top: var(--hero-top-in); }
-/* An upright frame (a phone, a tablet) is sized by its height, so it doesn't grow taller than the card beside it. */
-.look-opts .layout-opt .layout-thumb:is(.lt-phone, .lt-tablet), .ap-looks .layout-thumb:is(.lt-phone, .lt-tablet), .su-card .layout-thumb:is(.lt-phone, .lt-tablet) { inline-size: auto; width: auto; block-size: 9rem; height: 9rem; max-inline-size: 100%; margin-inline: auto; }

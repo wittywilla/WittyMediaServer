@@ -3,8 +3,11 @@
 
 //! Who asks for a page, on what, and the render context made from it.
 
-use std::collections::BTreeMap;
+use std::any::Any;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use tokio::sync::OnceCell;
 use witty_screens as ws;
 use wms_core::{Feature, Library, LibraryKind, Role, Settings, Viewer};
 
@@ -40,6 +43,36 @@ pub struct Ask {
     pub server: ServerCan,
     /// How the person reads times.
     pub clock: PersonClock,
+    /// What was worked out for this request already.
+    pub kept: Kept,
+}
+
+type Slot = Arc<OnceCell<Arc<dyn Any + Send + Sync>>>;
+
+/// What several parts of one page need, worked out once. It lasts as long as the request and is only for the person who
+/// asked, so nothing in it can be old or somebody else's.
+#[derive(Clone, Default)]
+pub struct Kept(Arc<Mutex<HashMap<String, Slot>>>);
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Kept")
+    }
+}
+
+impl Kept {
+    /// What is kept under a name, worked out by the first who asks; the others wait for it. A failure isn't kept.
+    pub async fn once<T, E, F>(&self, name: String, work: F) -> Result<Arc<T>, E>
+    where
+        T: Any + Send + Sync,
+        F: Future<Output = Result<T, E>>,
+    {
+        let slot = self.0.lock().unwrap_or_else(PoisonError::into_inner).entry(name).or_default().clone();
+        let kept = slot
+            .get_or_try_init(|| async move { work.await.map(|v| Arc::new(v) as Arc<dyn Any + Send + Sync>) })
+            .await?;
+        Ok(kept.clone().downcast().expect("a name stands for one type"))
+    }
 }
 
 /// How a person reads times, as their app says it, for the modules. Nothing where it doesn't.
@@ -76,7 +109,7 @@ const FEATURES: [Feature; 12] = [
     Feature::SeePlaces,
 ];
 
-/// adult, kids or guest. An administrator is an adult.
+/// The one kind a person is: adult, kids or guest. An administrator is an adult.
 pub(crate) fn profile_kind(viewer: &Viewer) -> &'static str {
     match viewer.account.role {
         Role::Admin | Role::Adult => "adult",

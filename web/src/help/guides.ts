@@ -32,21 +32,22 @@ export type GuideGroup = { title: string; quiet?: boolean; guides: Guide[] }
 
 export const GROUPS: GuideGroup[] = [
   { title: tk('Start here'), guides: [
-    { file: 'GETTING_STARTED', title: tk('Getting started'), about: tk('From installing to your first film playing.') },
+    { file: 'GETTING_STARTED', title: tk('Getting started'), about: tk('From installing to your first movie playing.') },
     { file: 'FIRST-TIME-SETUP', title: tk('First-time setup, step by step'), about: tk('Every page of setup, with a picture of each.') },
     { file: 'POST-UPDATE-SETUP', title: tk('Setup after an update'), about: tk('Updating or removing the modules made for an older version, and what everyone else sees meanwhile.') },
     { file: 'LIBRARIES', title: tk('Libraries'), about: tk('Adding your folders, and how to name what’s in them.') },
-    { file: 'ACCOUNTS', title: tk('Accounts and profiles'), about: tk('People, kids and guests, passwords and two-factor sign-in.') },
+    { file: 'ACCOUNTS', title: tk('Accounts and profiles'), about: tk('People, kids and guests, passwords and two-step sign-in.') },
     { file: 'PROFILES', title: tk('Profiles and parental controls'), about: tk('Switching on a shared screen, limits by age and kind, screen time and reports.') },
     { file: 'APPS', title: tk('Apps and devices'), about: tk('Every way to reach your server, and what works where.') },
     { file: 'PLAYING', title: tk('Watching and listening'), about: tk('The player, its shortcuts, subtitles and TV remotes.') },
     { file: 'SYNCPLAY', title: tk('Watch parties'), about: tk('Watching together, in step, from different places.') },
     { file: 'SETTINGS', title: tk('Settings tour'), about: tk('Where to change what, page by page.') },
+    { file: 'HOME-AUTOMATION', title: tk('Home automation'), about: tk('Lights and more that follow what is playing, through a hub in your house.') },
     { file: 'PAGES', title: tk('Pages and the menu'), about: tk('Customise a page for yourself, and change Home, the libraries and the menu for everyone.') },
     { file: 'TROUBLESHOOTING', title: tk('Troubleshooting'), about: tk('Something’s wrong: find it by what you’re seeing.') },
   ] },
   { title: tk('Your media'), guides: [
-    { file: 'MEDIA-TYPES', title: tk('What each media type supports'), about: tk('Films to games: what works, and what needs a module.') },
+    { file: 'MEDIA-TYPES', title: tk('What each media type supports'), about: tk('Movies to games: what works, and what needs a module.') },
     { file: 'SUPPORTED-FORMATS', title: tk('Supported formats'), about: tk('Every file type, and how it plays.') },
     { file: 'TV', title: tk('TV shows'), about: tk('Seasons, episodes, specials and naming.') },
     { file: 'CHANNELS', title: tk('Channels and live TV'), about: tk('WittyTV: your own channels, the guide, bumpers, tuners and recordings.') },
@@ -69,8 +70,8 @@ export const GROUPS: GuideGroup[] = [
     { file: 'METADATA-FOLDER', title: tk('The metadata folder'), about: tk('What’s in it, and what’s safe to change by hand.') },
   ] },
   { title: tk('Converting video'), guides: [
-    { file: 'TRANSCODING', title: tk('Live transcoding'), about: tk('Converting while someone watches: quality and hardware.') },
-    { file: 'LIBRARY-TRANSCODING', title: tk('Library transcoding'), about: tk('Converting your files ahead of time, with what can go wrong.') },
+    { file: 'TRANSCODING', title: tk('Converting while you watch'), about: tk('Converting while someone watches: quality and hardware.') },
+    { file: 'LIBRARY-TRANSCODING', title: tk('Converting your library'), about: tk('Converting your files ahead of time, with what can go wrong.') },
     { file: 'TDARR', title: tk('Using Tdarr'), about: tk('Connecting your own Tdarr server, and what it can and can’t do here.') },
   ] },
   { title: tk('Looking after the server'), guides: [
@@ -163,6 +164,8 @@ export const settingsPages: Record<string, string> = {
   'Game PCs': 'couch',
   'Live transcoding': 'transcoding',
   'Library transcoding': 'library-transcoding',
+  'Converting while you watch': 'transcoding',
+  'Converting your library': 'library-transcoding',
   Network: 'network',
   'Data folder': 'data-folder',
   'Remote access': 'remote',

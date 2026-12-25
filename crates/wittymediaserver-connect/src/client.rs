@@ -140,23 +140,24 @@ fn tell(last: &mut String, why: String) {
     }
 }
 
-/// How much of a start QUIC gets at a relay before TLS and TCP are tried beside it: a straight connection is made far
-/// more often from the address a relay saw over UDP.
-const QUIC_FIRST: Duration = Duration::from_millis(800);
+/// How much of a start QUIC gets before TLS and TCP are tried beside it. A film over TCP crawls on a line that loses a
+/// packet now and then, as mobile ones do, and a straight connection is made far more often from the address a relay saw
+/// over UDP.
+const QUIC_FIRST: Duration = Duration::from_millis(250);
 
-/// Connects to a relay at whichever of its addresses answers.
-pub async fn dial_relay(handle: &Handle, relay: PeerId, at: &[Multiaddr], wait: Duration) -> Result<(), String> {
+/// Connects to a relay or a server at whichever of its addresses answers.
+pub async fn quic_first(handle: &Handle, peer: PeerId, at: &[Multiaddr], wait: Duration) -> Result<(), String> {
     let (quic, rest): (Vec<_>, Vec<_>) =
         at.iter().cloned().partition(|a| a.iter().any(|p| matches!(p, Protocol::QuicV1)));
     if quic.is_empty() || rest.is_empty() {
-        return handle.dial_any(at.to_vec(), relay, wait).await;
+        return handle.dial_any(at.to_vec(), peer, wait).await;
     }
-    let mut first = std::pin::pin!(handle.dial_any(quic, relay, wait));
+    let mut first = std::pin::pin!(handle.dial_any(quic, peer, wait));
     let head = timeout(QUIC_FIRST, &mut first).await;
     if let Ok(Ok(())) = head {
         return Ok(());
     }
-    let mut second = std::pin::pin!(handle.dial_any(rest, relay, wait));
+    let mut second = std::pin::pin!(handle.dial_any(rest, peer, wait));
     if head.is_ok() {
         // UDP is refused here: there is nothing to wait for on it.
         return second.await;
@@ -203,14 +204,15 @@ async fn dial_ways(handle: &Handle, server: PeerId, list: &[Multiaddr], wait: Du
         .into_iter()
         .map(|(relay, at)| {
             async move {
-                dial_relay(handle, relay, &at, wait).await?;
+                quic_first(handle, relay, &at, wait).await?;
                 handle.dial(with_peer(&at[0].clone().with(Protocol::P2pCircuit), server), server, wait).await
             }
             .boxed()
         })
         .collect();
     if !straight.is_empty() {
-        ways.push(handle.dial_any(straight, server, wait).boxed());
+        let straight = async move { quic_first(handle, server, &straight, wait).await };
+        ways.push(straight.boxed());
     }
     let mut last = String::new();
     while let Some(way) = ways.next().await {
@@ -572,6 +574,10 @@ pub enum ClientEvent {
         /// Why not, in words.
         #[serde(skip_serializing_if = "String::is_empty")]
         error: String,
+        /// While it waits for a yes (`reason` is `waiting`): what to show, for whoever says yes. This device goes on
+        /// asking by itself, and another of these follows.
+        #[serde(skip_serializing_if = "String::is_empty")]
+        number: String,
         /// A code that signs this device in, once, within a few minutes.
         #[serde(skip_serializing_if = "String::is_empty")]
         code: String,
@@ -595,7 +601,11 @@ pub enum ClientEvent {
 
 /// Reads addresses, leaving out what isn't one.
 pub fn parse_addrs(list: &[String]) -> Vec<Multiaddr> {
-    list.iter().filter_map(|a| a.trim().parse().ok()).collect()
+    list.iter()
+        .filter_map(|a| a.trim().parse().ok())
+        // Those are for browsers.
+        .filter(|a: &Multiaddr| !a.iter().any(|p| p == libp2p::multiaddr::Protocol::WebRTCDirect))
+        .collect()
 }
 
 /// A device's node: listening anywhere (a hole is punched from a port that is listened on), and never asking a router.
@@ -740,6 +750,7 @@ where
     });
     let kick = Arc::new(Notify::new());
     let doubt = Arc::new(Notify::new());
+    let mut enrolling: Option<tokio::task::AbortHandle> = None;
     let tasks = [
         tokio::spawn(proxy(listener, handle.clone(), server, Arc::new(secret), doubt.clone())),
         tokio::spawn(check_life(handle.clone(), server, doubt)),
@@ -759,14 +770,15 @@ where
         };
         match command {
             ClientCommand::Quit => break,
-            ClientCommand::NetworkChanged => {
-                handle.network_changed();
-                kick.notify_one();
-            }
+            ClientCommand::NetworkChanged => handle.network_changed(),
             ClientCommand::Addrs => {
                 let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints_now(&hints)) });
             }
             ClientCommand::Enrol { secret, name, platform } => {
+                // One at a time: a new one ends one that waits.
+                if let Some(before) = enrolling.take() {
+                    before.abort();
+                }
                 let (out, handle, hints, relays, seed, opts, kick) = (
                     out.clone(),
                     handle.clone(),
@@ -776,10 +788,10 @@ where
                     opts.clone(),
                     kick.clone(),
                 );
-                tokio::spawn(async move {
+                let task = tokio::spawn(async move {
                     let request = EnrolRequest { v: 1, secret, name, platform, ..EnrolRequest::default() };
                     let way = Way { handle: &handle, device: &seed, server, hints: hints_now(&hints), relays, opts };
-                    let (answer, via_relay) = show_invite(&way, request).await;
+                    let (answer, via_relay) = until_answered(&way, request, &out).await;
                     if let Ok(r) = &answer
                         && r.ok
                         && via_relay
@@ -791,39 +803,21 @@ where
                         kick.notify_one();
                     }
                     let _ = out.send(match answer {
-                        Ok(r) => ClientEvent::Enrol {
-                            ok: r.ok,
-                            reason: r.reason,
-                            error: r.error,
-                            code: r.code,
-                            server_name: r.server_name,
-                            addrs: r.addrs,
-                            relay_ready: r.relay_ready,
-                        },
-                        Err(why) if why == crate::node::TURNED_AWAY => ClientEvent::Enrol {
-                            ok: false,
-                            reason: "turned-away".into(),
-                            error: "The server didn't take this invitation. Check that the server is on. If it is, the \
-                                    invitation was used already or ran out: ask for a new one."
-                                .into(),
-                            code: String::new(),
-                            server_name: String::new(),
-                            addrs: Vec::new(),
-                            relay_ready: false,
-                        },
-                        Err(why) => ClientEvent::Enrol {
-                            ok: false,
-                            reason: "unreachable".into(),
-                            error: format!(
+                        Ok(r) => told(r),
+                        Err(why) if why == crate::node::TURNED_AWAY => told(EnrolResponse::no(
+                            "turned-away",
+                            "The server didn't take this invitation. Check that the server is on. If it is, the \
+                             invitation was used already or ran out: ask for a new one.",
+                        )),
+                        Err(why) => told(EnrolResponse::no(
+                            "unreachable",
+                            &format!(
                                 "The server can't be reached: {why}. Check that it is on, then open the invitation again."
                             ),
-                            code: String::new(),
-                            server_name: String::new(),
-                            addrs: Vec::new(),
-                            relay_ready: false,
-                        },
+                        )),
                     });
                 });
+                enrolling = Some(task.abort_handle());
             }
         }
     }
@@ -835,6 +829,61 @@ where
     let _ = timeout(Duration::from_secs(2), writer).await;
     Ok(0)
 }
+
+/// The server's answer, for the app.
+fn told(r: EnrolResponse) -> ClientEvent {
+    ClientEvent::Enrol {
+        ok: r.ok,
+        reason: r.reason,
+        error: r.error,
+        number: r.number,
+        code: r.code,
+        server_name: r.server_name,
+        addrs: r.addrs,
+        relay_ready: r.relay_ready,
+    }
+}
+
+/// Shows an invite, and shows it again for as long as somebody still has to say yes.
+async fn until_answered(
+    way: &Way<'_>,
+    request: EnrolRequest,
+    out: &mpsc::UnboundedSender<ClientEvent>,
+) -> (Result<EnrolResponse, String>, bool) {
+    let waits = |r: &Result<EnrolResponse, String>| r.as_ref().is_ok_and(|r| r.reason == "waiting");
+    let (mut answer, mut by_key) = show_invite(way, request.clone()).await;
+    let mut number = String::new();
+    let mut lost = 0;
+    while waits(&answer) || (lost > 0 && lost < LOST) {
+        if let Ok(r) = &answer
+            && r.number != number
+        {
+            number.clone_from(&r.number);
+            let _ = out.send(told(r.clone()));
+        }
+        // The server holds each of these for a while, so this is a few times a minute.
+        tokio::time::sleep(Duration::from_secs(1 + 5 * lost)).await;
+        answer = match &by_key {
+            Some((node, request)) => enrol(&node.handle(), way.server, request).await,
+            None => enrol(way.handle, way.server, &request).await,
+        };
+        if answer.is_err() {
+            // The connection went, as it does when a phone sleeps: from the start.
+            (answer, by_key) = show_invite(way, request.clone()).await;
+        }
+        lost = if answer.is_err() { lost + 1 } else { 0 };
+    }
+    (answer, by_key.is_some())
+}
+
+/// How many times in a row a device that waits may fail to reach the server before it gives up.
+const LOST: u64 = 6;
+
+/// The invite's own node, and what is said from it, to say it again.
+type ByKey = Option<(Node, EnrolRequest)>;
+
+/// The answer to one shown from its own key.
+type Shown = Result<(EnrolResponse, (Node, EnrolRequest)), String>;
 
 /// What showing an invite needs.
 struct Way<'a> {
@@ -856,36 +905,43 @@ const RELAY_HEARS: Duration = Duration::from_secs(12);
 /// Shows an invite as an app does: with the device's own connection if that gets through, else from the invite's own
 /// key (a relay of the owner's admits only keys the server lists, and this device isn't listed yet). With a relay
 /// known, both ways go together after a few seconds, and the first answer that takes is kept: an invite shown again by
-/// the same device is answered again, not spent twice. The flag says the answer came through the invite's own key.
-async fn show_invite(way: &Way<'_>, request: EnrolRequest) -> (Result<EnrolResponse, String>, bool) {
+/// the same device is answered again, not spent twice. What comes with the answer is the invite's own key, when it
+/// came through that.
+async fn show_invite(way: &Way<'_>, request: EnrolRequest) -> (Result<EnrolResponse, String>, ByKey) {
     let knows_relay = !way.relays.is_empty() || way.hints.iter().any(|h| crate::node::relay_of(h).is_some());
     let first = if knows_relay { RELAY_AFTER } else { DIRECT_WAIT };
     let own = async {
         connect_any(way.handle, way.server, &way.hints, &way.relays, DIRECT_WAIT).await?;
         enrol(way.handle, way.server, &request).await
     };
+    // A yes, or that somebody has to say it: nothing more to learn from another way.
+    let settled = |r: &EnrolResponse| r.ok || r.reason == "waiting";
+    let split = |answer: Shown| match answer {
+        Ok((r, by_key)) => (Ok(r), Some(by_key)),
+        Err(e) => (Err(e), None),
+    };
     tokio::pin!(own);
     let mut own_done: Option<Result<EnrolResponse, String>> = None;
     // The device's own way, alone for a moment.
     match timeout(first, &mut own).await {
-        Ok(answer) if answer.is_ok() || !knows_relay => return (answer, false),
+        Ok(answer) if answer.is_ok() || !knows_relay => return (answer, None),
         Ok(answer) => own_done = Some(answer),
         Err(_) => {}
     }
     let by_key = by_invite_key(way, request.clone());
     tokio::pin!(by_key);
-    let mut key_done: Option<Result<EnrolResponse, String>> = None;
+    let mut key_done: Option<Shown> = None;
     while own_done.is_none() || key_done.is_none() {
         tokio::select! {
             answer = &mut own, if own_done.is_none() => {
-                if answer.as_ref().is_ok_and(|r| r.ok) {
-                    return (answer, false);
+                if answer.as_ref().is_ok_and(settled) {
+                    return (answer, None);
                 }
                 own_done = Some(answer);
             }
             answer = &mut by_key, if key_done.is_none() => {
-                if answer.as_ref().is_ok_and(|r| r.ok) {
-                    return (answer, true);
+                if answer.as_ref().is_ok_and(|(r, _)| settled(r)) {
+                    return split(answer);
                 }
                 key_done = Some(answer);
             }
@@ -893,17 +949,17 @@ async fn show_invite(way: &Way<'_>, request: EnrolRequest) -> (Result<EnrolRespo
     }
     // Neither took. The server's own refusal (used, expired) says more than a connection that didn't come up.
     match (own_done, key_done) {
-        (Some(Ok(r)), _) => (Ok(r), false),
-        (_, Some(Ok(r))) => (Ok(r), true),
+        (Some(Ok(r)), _) => (Ok(r), None),
+        (_, Some(answer @ Ok(_))) => split(answer),
         // The device's own key is turned away by any relay before it is listed; the invite's own key says more.
-        (_, Some(Err(e))) | (Some(Err(e)), _) => (Err(e), false),
-        (None, None) => (Err("the server wasn't found".into()), false),
+        (_, Some(Err(e))) | (Some(Err(e)), _) => (Err(e), None),
+        (None, None) => (Err("the server wasn't found".into()), None),
     }
 }
 
 /// Shows the invite from the invite's own key, speaking for the device, through whatever way in the addresses and
 /// relays give.
-async fn by_invite_key(way: &Way<'_>, mut request: EnrolRequest) -> Result<EnrolResponse, String> {
+async fn by_invite_key(way: &Way<'_>, mut request: EnrolRequest) -> Shown {
     let invite = identity::enrol_seed(&request.secret);
     let keypair = Keypair::ed25519_from_bytes(*invite.bytes()).map_err(|e| e.to_string())?;
     // It only goes where the device was told the server is: no address book.
@@ -921,7 +977,8 @@ async fn by_invite_key(way: &Way<'_>, mut request: EnrolRequest) -> Result<Enrol
     request.device = way.device.id();
     request.device_sig = STANDARD
         .encode(way.device.sign(&identity::enrol_binding(&way.server.to_string(), &by_invite.peer_id.to_string())));
-    enrol(&by_invite, way.server, &request).await
+    let answer = enrol(&by_invite, way.server, &request).await?;
+    Ok((answer, (node, request)))
 }
 
 /// The server's addresses to keep: what was given, and where the connections to it are.
@@ -966,6 +1023,19 @@ const SAY_AFTER: Duration = Duration::from_secs(10);
 /// The longest a device waits between tries, while the app is open.
 const MOST_WAIT: Duration = Duration::from_secs(10);
 
+/// What `ask` says, unless the way to the server goes meanwhile: then nothing is waited for, another is to be found.
+async fn while_there<T>(handle: &Handle, server: PeerId, ask: impl Future<Output = T>) -> Option<T> {
+    let gone = async {
+        while handle.status.path_of(&server).is_some() {
+            sleep(Duration::from_millis(50)).await;
+        }
+    };
+    tokio::select! {
+        said = ask => Some(said),
+        () = gone => None,
+    }
+}
+
 /// Keeps the connection to the server, and says how it is, and where the server is once it is reached.
 async fn keep(
     handle: Handle,
@@ -1003,7 +1073,9 @@ async fn keep(
             let limits = match through {
                 Some(relay) => {
                     if allows.is_none_or(|(asked, _)| asked != relay) {
-                        allows = Some((relay, relay_allows(&handle, relay).await));
+                        let said = while_there(&handle, server, relay_allows(&handle, relay)).await;
+                        let Some(said) = said else { continue };
+                        allows = Some((relay, said));
                     }
                     allows.and_then(|(_, said)| said)
                 }
@@ -1011,7 +1083,7 @@ async fn keep(
             };
             let mut news = say(path, "", limits, &mut last);
             if news || tokio::time::Instant::now() >= ask_again {
-                if let Some(fresh) = ask_where(&handle, server).await {
+                if let Some(fresh) = while_there(&handle, server, ask_where(&handle, server)).await.flatten() {
                     news |= found_at(&hints, fresh);
                 }
                 ask_again = tokio::time::Instant::now() + WHERE_EVERY;
@@ -1027,12 +1099,20 @@ async fn keep(
                 () = handle.status.moved.notified() => {}
                 () = tokio::time::sleep_until(ask_again) => {}
             }
-            sleep(Duration::from_millis(300)).await;
+            // Several things change together. But when the way is gone, another is looked for at once.
+            for _ in 0..15 {
+                if handle.status.path_of(&server).is_none() {
+                    break;
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
             continue;
         }
         if lost.is_none_or(|at| at.elapsed() < SAY_AFTER) {
             say("connecting", "", None, &mut last);
         }
+        // What ended the last connection is no reason to end the new try.
+        let _ = handle.status.moved.notified().now_or_never();
         let known = hints_now(&hints);
         let connecting = connect_any(&handle, server, &known, &relays, Duration::from_secs(90));
         let tried = tokio::select! {
@@ -1154,26 +1234,34 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
             let open = async {
                 loop {
                     while handle.status.path_of(&server).is_none() {
-                        sleep(Duration::from_millis(100)).await;
+                        sleep(Duration::from_millis(20)).await;
                     }
+                    let mut left = handle.status.left.subscribe();
                     let mut control = handle.control.clone();
                     let opening = control.open_stream(server, StreamProtocol::new(PROTO_HTTP));
                     tokio::pin!(opening);
-                    let opened = match timeout(QUIET, &mut opening).await {
-                        Ok(opened) => opened,
-                        Err(_) => {
-                            doubt.notify_one();
-                            opening.await
+                    let opening = async {
+                        match timeout(QUIET, &mut opening).await {
+                            Ok(opened) => opened,
+                            Err(_) => {
+                                doubt.notify_one();
+                                opening.await
+                            }
                         }
                     };
+                    let opened = tokio::select! {
+                        opened = opening => opened,
+                        // Asked on a network left behind: once more, on the new one.
+                        _ = left.changed() => continue,
+                    };
                     match opened {
-                        Ok(stream) => return stream,
+                        Ok(stream) => return (stream, left),
                         // The connection went while it was asked: there is another in a moment.
                         Err(_) => sleep(Duration::from_millis(100)).await,
                     }
                 }
             };
-            let Ok(stream) = timeout(OPEN_WAIT, open).await else {
+            let Ok((stream, mut left)) = timeout(OPEN_WAIT, open).await else {
                 let answer = crate::forward::refusal(
                     "502 Bad Gateway",
                     "server_away",
@@ -1185,7 +1273,6 @@ async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Ar
             };
             let (at, again) = (Arc::new(Mutex::new(tokio::time::Instant::now())), Arc::new(Notify::new()));
             let mut remote = Heard { stream: stream.compat(), at: at.clone(), again: again.clone() };
-            let mut left = handle.status.left.subscribe();
             // A request from a network left behind is ended at once, so that the app asks again.
             tokio::select! {
                 _ = crate::forward::pipe(&mut local, &mut remote, &head, &rest) => {}

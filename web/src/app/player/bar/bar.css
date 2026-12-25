@@ -31,7 +31,7 @@
 .pb-note { margin: 0; font-size: var(--text-xs); text-align: center; color: color-mix(in srgb, var(--on-image) 78%, transparent); }
 
 /* A control with a word: the player's chip. */
-.pb-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-block-size: 2.25rem; padding: 0 var(--sp-2); border: 1px solid var(--pb-line); border-radius: var(--r-md); background: var(--pb-chip); color: var(--on-image); font: inherit; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-2), transform var(--dur-1); }
+.pb-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-block-size: 2.25rem; padding: 0 var(--sp-2); border: 1px solid var(--pb-line); border-radius: var(--r-md); background: var(--pb-chip); color: var(--on-image); font: inherit; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-2), transform var(--dur-2); }
 .pb-chip:hover:not([disabled]) { background: color-mix(in srgb, var(--on-image) 20%, transparent); }
 .pb-chip:active:not([disabled]) { transform: scale(.96); }
 .pb-chip svg, .pb-ibtn svg { inline-size: 1.125rem; block-size: 1.125rem; fill: currentColor; flex: none; }
@@ -76,14 +76,14 @@
 /* ---- the timeline: a thin line that thickens under the pointer, loaded part lighter, gaps where chapters start */
 .pb-seek { position: relative; block-size: 1.5rem; cursor: pointer; touch-action: none; overflow: visible; }
 .pb-seek[aria-disabled="true"] { cursor: default; }
-.pb-track, .pb-buf, .pb-fill { position: absolute; inset-inline-start: 0; inset-block-start: 50%; block-size: 4px; translate: 0 -50%; border-radius: var(--r-full); transition: block-size var(--dur-1); }
+.pb-track, .pb-buf, .pb-fill { position: absolute; inset-inline-start: 0; inset-block-start: 50%; block-size: 4px; translate: 0 -50%; border-radius: var(--r-full); transition: block-size var(--dur-2); }
 .pb-track { inline-size: 100%; background: var(--pb-line); }
 .pb-buf { background: color-mix(in srgb, var(--on-image) 45%, transparent); }
 .pb-fill { background: var(--accent); }
 .pb-seek:hover :is(.pb-track, .pb-buf, .pb-fill), .pb-seek:focus-visible :is(.pb-track, .pb-buf, .pb-fill), .pb-scrubbing :is(.pb-track, .pb-buf, .pb-fill) { block-size: 6px; }
 .pb-chap { position: absolute; inset-block-start: 50%; inline-size: 3px; block-size: 8px; translate: -50% -50%; background: var(--picture-bg); }
 [dir="rtl"] .pb-chap, [dir="rtl"] .pb-knob { translate: 50% -50%; }
-.pb-knob { position: absolute; inset-block-start: 50%; inline-size: .875rem; block-size: .875rem; translate: -50% -50%; border-radius: var(--r-full); background: var(--on-image); opacity: 0; transition: opacity var(--dur-1), scale var(--dur-1); }
+.pb-knob { position: absolute; inset-block-start: 50%; inline-size: .875rem; block-size: .875rem; translate: -50% -50%; border-radius: var(--r-full); background: var(--on-image); opacity: 0; transition: opacity var(--dur-2), scale var(--dur-2); }
 .pb-seek:hover .pb-knob, .pb-seek:focus-visible .pb-knob, .pb-scrubbing .pb-knob { opacity: 1; }
 .pb-scrubbing .pb-knob { scale: 1.2; }
 .pb-tip { position: absolute; inset-block-end: calc(100% + var(--sp-1)); translate: -50% 0; display: grid; justify-items: center; gap: 2px; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--pb-line); border-radius: var(--r-md); background: color-mix(in srgb, var(--picture-bg) 84%, transparent); color: var(--on-image); font-size: var(--text-xs); pointer-events: none; z-index: 2; }
@@ -175,7 +175,7 @@
 /* While the timeline is dragged, its scene preview has the picture: the three buttons make way. */
 .pbs:has(.pb-scrubbing) .pbs-mid { visibility: hidden; }
 .pb-hidden .pbs-mid > button { pointer-events: none; }
-.pbs-step, .pbs-play { display: inline-grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--pb-line); border-radius: var(--r-full); background: var(--pb-chip); color: var(--on-image); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--dur-2), transform var(--dur-1); }
+.pbs-step, .pbs-play { display: inline-grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--pb-line); border-radius: var(--r-full); background: var(--pb-chip); color: var(--on-image); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--dur-2), transform var(--dur-2); }
 .pbs-step { min-inline-size: 3.5rem; min-block-size: 3.5rem; padding-inline: var(--sp-2); font-size: var(--text-md); }
 .pbs-play { inline-size: 4.5rem; block-size: 4.5rem; border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
 .pbs-play svg { inline-size: 2.25rem; block-size: 2.25rem; fill: currentColor; }
@@ -249,6 +249,8 @@
 .pbk-btn:focus-visible, .pbn-btn:focus-visible { outline: 2px solid var(--on-image); outline-offset: 2px; }
 .pbk-said { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-3); padding: var(--sp-2); padding-inline-start: var(--sp-4); border-radius: var(--r-md); background: var(--scrim); color: var(--on-image); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pbk-note { max-inline-size: calc(100% - 2 * var(--sp-5)); }
+/* Content filters' note: at the top, clear of the skip button and its note below. */
+.pbk.pbk-content { inset-block: calc(6.5rem + env(safe-area-inset-top)) auto; z-index: 4; }
 
 /* ---- Up next (bar/UpNext.tsx): the card near the end of an episode. */
 .pbn-wrap { position: absolute; inset-inline-end: calc(var(--sp-5) + env(safe-area-inset-right)); inset-block-end: calc(7rem + env(safe-area-inset-bottom)); z-index: 3; pointer-events: none; }
@@ -281,3 +283,8 @@
   .pb-fill, .pb-knob { background: Highlight; }
   .pb-vol { appearance: auto; }
 }
+
+/* Choices under the picker's tiles, such as how subtitles look. */
+.pb-picker-look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-block-start: var(--sp-3); }
+.pb-picker-look > span { flex-basis: 100%; text-align: center; font-weight: 600; }
+.pb-picker-look .pb-chip { min-block-size: 44px; }

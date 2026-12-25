@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The Connect page: one column in the middle, at every width. */
+.cn { font-size: clamp(1rem, 0.5vw + 0.6rem, 1.3rem); --text-sm: 0.875em; --text-base: 1em; --text-lg: 1.15em; min-block-size: 100dvh; display: grid; place-items: center; padding: var(--sp-4); box-sizing: border-box; }
+.cn-card { inline-size: min(100%, 34em); box-sizing: border-box; padding: var(--sp-8) var(--sp-5); background: var(--bg-2); border-radius: var(--r-lg); display: flex; flex-direction: column; gap: var(--sp-4); text-align: center; align-items: center; }
+.cn-card h1, .cn-card p { margin: 0; }
+.cn-card h1 { font-size: 1.75em; }
+.cn-promise { font-size: var(--text-lg); font-weight: 600; }
+.cn-kept { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.cn-kept li { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }
+.cn-drop { inline-size: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4); border: 2px dashed color-mix(in srgb, var(--fg) 45%, transparent); border-radius: var(--r-lg); cursor: pointer; overflow-wrap: anywhere; }
+.cn-drop[data-over], .cn-drop:hover { border-color: var(--accent); }
+.cn-drop:focus-within { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+.cn-choose { inline-size: 100%; justify-content: center; }
+.cn-brand { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; font-size: var(--text-lg); }
+.cn-brand b { color: var(--accent-text); }
+.cn-card .btn { font-size: 1em; }
+/* A finger has nothing to drag: the button alone. */
+@media (pointer: coarse) { .cn-drop { border: 0; padding: 0; } .cn-drop-words { display: none; } }
+.cn-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: center; align-items: center; }
+.cn-server { display: flex; flex-direction: column; gap: var(--sp-3); align-items: center; }
+.cn-check { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 44px; }
+.cn-card .btn { min-block-size: 44px; }
+.cn-state { min-block-size: 1.5em; }
+.cn-small { font-size: var(--text-sm); }
+
+.cn-strip { position: fixed; inset-block-start: env(safe-area-inset-top, 0px); inset-inline: 0; margin-inline: auto; inline-size: fit-content; max-inline-size: 60vw; z-index: 2147483000; /* design-ok: above anything a server can describe */ display: flex; align-items: center; gap: var(--sp-2); padding-block: 2px; padding-inline: var(--sp-3) var(--sp-1); background: var(--bg-3); color: var(--fg); border: 1px solid var(--border); border-block-start: 0; border-end-start-radius: var(--r-lg); border-end-end-radius: var(--r-lg); font-size: var(--text-sm); }
+.cn-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cn-mark { display: inline-flex; flex: none; }
+.cn-mark i { inline-size: 6px; block-size: 14px; background: hsl(var(--h) 70% 55%); }
+/* Where there is width, the server's own bar is at the top: the strip stands in the bottom corner, off it. */
+@media (min-width: 761px) { .cn-strip { inset-block: auto var(--sp-2); inset-inline: var(--sp-2) auto; margin-inline: 0; border-block-start: 1px solid var(--border); border-radius: var(--r-lg); } }
+@media (pointer: coarse) { .cn-strip .btn { min-block-size: 44px; } }
+/* A phone's top bar has the server's name at its start: the strip stands at its end, with a mark for Disconnect. */
+.cn-short { display: none; }
+@media (max-width: 760px) { .cn-strip { inset-inline: auto var(--sp-2); margin-inline: 0; max-inline-size: 42vw; } .cn-long { display: none; } .cn-short { display: inline; } .cn-mark { display: none; } .cn-strip .btn { min-inline-size: 44px; } }

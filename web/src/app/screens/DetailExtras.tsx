@@ -3,7 +3,7 @@
 // A title's page, what the app adds: beside the header's buttons Play on and Watch party where the server offers
 // neither; under it the way up (its library, its show and season) and its genres; at the end TitleFacts.
 
-import { useContext, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
@@ -13,6 +13,8 @@ import type { NodeOf } from '../../sdui/screens'
 import { toast } from '../../ui/Toast'
 import { getItem, getMyLimits, getSyncplay, type Item } from '../api/client.generated'
 import { useReload } from '../forms'
+import { canKeep } from '../kept/flag'
+import { KEEPS } from '../kept/model.ts'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { useSession } from '../session'
@@ -23,6 +25,8 @@ import { AppLibraries } from './libraries'
 import { addedButtons, plainId } from './title'
 import TitleFacts from './TitleFacts'
 import './screens.css'
+
+const KeptTitle = lazy(() => import('../kept/KeptTitle'))
 
 type Way = { item: Item; above: Item[] }
 type Props = { place: 'tools' | 'below'; header: NodeOf<'DetailHeader'> }
@@ -90,15 +94,20 @@ function Below({ header }: { header: Props['header'] }) {
   const item = found?.item
   const above = found?.above ?? []
   const library = list?.find((l) => l.id === item?.libraryId)
+  // An album or a song keeps no line to its library: its More menu goes there.
+  const trail = item?.kind === 'album' || item?.kind === 'track' ? undefined : library
   const show = above.find((a) => a.kind === 'show')
   const season = above.find((a) => a.kind === 'season')
   const up = (i: Item) => (i.kind === 'show' ? '/show/' + encodeURIComponent(i.id) : '/item/' + encodeURIComponent(i.id))
+  // Offered where the server offers it (this profile may download) and this browser can keep it.
+  const keeps = !!id && KEEPS.includes(kind) && item?.source !== 'disc-image' && item?.source !== 'disc-folder' && canKeep() && !!header.props?.actions?.some((a) => a.id === 'download')
   return (
     <div ref={here} className="screen-way">
-      {item && (library || above.length > 0) && (
+      {keeps && item && <Suspense fallback={null}><KeptTitle key={id} item={id} /></Suspense>}
+      {item && (trail || show || season) && (
         <nav className="screen-trail" aria-label={t('Where this is')}>
-          {library && <span className="screen-way-label">{t('Library')}</span>}
-          {library && <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link>}
+          {trail && <span className="screen-way-label">{t('Library')}</span>}
+          {trail && <Link to={'/library/' + encodeURIComponent(trail.id)}><bdi>{trail.name}</bdi></Link>}
           {show && <Link to={up(show)}><bdi>{show.title}</bdi></Link>}
           {season && <Link to={show ? up(show) + '?season=' + (season.index ?? 0) : up(season)}>{season.index === 0 ? t('Specials') : t('Season {number}', { number: season.index ?? 0 })}</Link>}
           {item.kind === 'episode' && item.index !== undefined && <span>{t('Episode {number}', { number: item.index })}</span>}

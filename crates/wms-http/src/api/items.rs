@@ -26,12 +26,15 @@ pub(super) fn progress(p: lib::Progress) -> Progress {
 
 /// The ids of a title's pictures, by role. The picture route turns them into pictures. A photo is its own poster: the
 /// route draws it from the photo's file.
-fn pictures(id: i64, kind: lib::ItemKind, roles: &[String]) -> Option<Pictures> {
-    let has = |role: &str| roles.iter().any(|r| r == role).then(|| format!("{id}-{role}"));
+/// Each ends in the mark of which pictures the title has, so another picture is another id.
+fn pictures(i: &lib::Item) -> Option<Pictures> {
+    let mark = i.pictures_mark.as_ref().map(|m| format!(".{m}")).unwrap_or_default();
+    let named = |role: &str| format!("{}-{role}{mark}", i.id);
+    let has = |role: &str| i.pictures.iter().any(|r| r == role).then(|| named(role));
     let found = Pictures {
         poster: has("poster")
             .or_else(|| has("cover"))
-            .or_else(|| (kind == lib::ItemKind::Photo).then(|| format!("{id}-poster"))),
+            .or_else(|| (i.kind == lib::ItemKind::Photo).then(|| named("poster"))),
         backdrop: has("backdrop"),
         logo: has("logo"),
         thumbnail: has("thumbnail"),
@@ -76,8 +79,8 @@ pub(super) fn by_module(
 
 /// An item as someone sees it who may be told of these modules ([`App::told_modules`]).
 pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[String]>) -> Item {
+    let pictures = pictures(&i);
     let (module, module_kind) = by_module(i.module, i.module_kind, told);
-    let pictures = pictures(i.id, i.kind, &i.pictures);
     let tmdb_id = i.ids.get("tmdb").filter(|id| !id.is_empty()).cloned();
     let service_ids: Vec<ItemServiceId> =
         i.ids.into_iter().filter(|(_, id)| !id.is_empty()).map(|(service, id)| ItemServiceId { service, id }).collect();
@@ -252,7 +255,9 @@ impl ItemsApi for App {
     async fn get_item(&self, caller: Caller, item_id: String) -> Outcome<Item> {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;
-        let found = self.library.item(viewer, id).await.map_err(library_problem)?;
+        let mut found = self.library.item(viewer, id).await.map_err(library_problem)?;
+        // Before what is hidden as a spoiler is taken out, so a translation brings none of it back.
+        self.library.translate_item(&mut found, &caller.reads(&self.core)).await;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
         let told = self.told_modules(viewer);
         let secret = self.spoilers(viewer, std::slice::from_ref(&found)).await;
@@ -335,9 +340,11 @@ impl ItemsApi for App {
     }
 
     async fn save_progress(&self, caller: Caller, item_id: String, body: ProgressInput) -> Outcome<()> {
-        let viewer = caller.viewer()?;
+        let (viewer, item) = (caller.viewer()?, number(&item_id)?);
         let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched };
-        self.library.save_progress(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
+        let what = wms_notify::Played::Item(item);
+        self.player_did(wms_notify::Heard::Goes { session: viewer.session, what, paused: body.paused });
+        self.library.save_progress(viewer, item, input).await.map_err(library_problem)?;
         // Counted as watching, and never refused: where they got to is kept when their time is up.
         self.core.still_watching(viewer).await;
         self.core.tell(Change::Progress { account: viewer.account.id });

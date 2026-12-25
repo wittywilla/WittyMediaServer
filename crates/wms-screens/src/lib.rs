@@ -30,6 +30,7 @@ mod store;
 mod themes;
 pub mod words;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
@@ -42,13 +43,15 @@ use witty_screens as ws;
 use wms_core::{Core, Viewer};
 use wms_words::{Words, isolate};
 
-pub use ask::{Ask, PersonClock, ServerCan};
+pub use ask::{Ask, Kept, PersonClock, ServerCan};
 pub use builtin::wish_address;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{
-    Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups,
+    Brought, ItemOffer, Matter, Matters, Modules, SetupStep, kept_from_module, kept_from_views, opened_daily,
+    views_for_grown_ups,
 };
+pub use policy::{LookPolicy, LookRules};
 pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
@@ -64,6 +67,10 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub const MENU_PAGE: &str = ":menu";
 /// The flag of a library that waits for a module that isn't there or is turned off.
 pub const WAITS_FOR_MODULE: &str = "waitsForModule";
+/// The flag of a library's page when what is in the library is kept off the menus: commercials.
+pub const KEPT_OFF_MENUS: &str = "keptOffMenus";
+/// The flag of such a library's page when nothing has been found in its folders yet.
+pub const HOLDS_NOTHING: &str = "holdsNothing";
 /// Where the groups people gave the menu's entries are kept: no page has this ID either.
 pub const MENU_GROUPS: &str = ":menu-extras";
 
@@ -118,6 +125,10 @@ pub trait Titles: Send + Sync {
     /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
     /// the search page `hasRecentSearches`.
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
+        Box::pin(async { Vec::new() })
+    }
+    /// The libraries that are kept off the menus: commercials, unless the owner shows them with the rest.
+    fn off_the_menus<'a>(&'a self, _ask: &'a Ask) -> BoxFuture<'a, Vec<i64>> {
         Box::pin(async { Vec::new() })
     }
     /// Which of these file endings the titles this person sees in a library have. Nothing when it can't be told.
@@ -460,6 +471,7 @@ impl Screens {
             reached: None,
             server: ServerCan::default(),
             clock: PersonClock::default(),
+            kept: Kept::default(),
         };
         // The shelf's own words are said in the server's language: tvOS asks for it without saying one.
         let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
@@ -778,7 +790,12 @@ impl Screens {
             kind: ask::library_kind(l.kind).into(),
             count: 0,
         };
-        let mut menu_libraries: Vec<ws::MenuLibrary> = libraries.iter().map(of).collect();
+        let kept_off = match &self.0.titles {
+            Some(titles) => titles.off_the_menus(&ask).await,
+            None => Vec::new(),
+        };
+        let mut menu_libraries: Vec<ws::MenuLibrary> =
+            libraries.iter().filter(|l| !kept_off.contains(&l.id)).map(of).collect();
         // Someone's own order still counts after this.
         menu_libraries.sort_by_key(|l| !modules::opened_daily(&l.kind));
         modules::live_tv_among_libraries(&mut nav, &ui, &menu_libraries, &placed, &form_factor);
@@ -859,8 +876,15 @@ impl Screens {
         setup: Setup,
         work: impl FnOnce(&ws::RenderContext<'_>, &Words) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
-        let libraries = self.0.core.libraries(&ask.viewer).await?;
+        let mut libraries = self.0.core.libraries(&ask.viewer).await?;
+        libraries.sort_by_key(|l| !opened_daily(l.kind.word()));
         let settings = self.0.core.settings().await?;
+        // A page made of a row for each library leaves out those that are kept off the menus, as the menu does.
+        let kept_off = match &self.0.titles {
+            Some(titles) => titles.off_the_menus(&ask).await,
+            None => Vec::new(),
+        };
+        let on_menus: Vec<_> = libraries.iter().filter(|l| !kept_off.contains(&l.id)).cloned().collect();
         let inner = self.0.clone();
         let handle = tokio::runtime::Handle::current();
         let job = tokio::task::spawn_blocking(move || {
@@ -876,7 +900,8 @@ impl Screens {
                 titles: inner.titles.as_deref(),
                 outside: inner.outside.get().map(AsRef::as_ref),
                 offers: &setup.ui.actions,
-                libraries: &libraries,
+                libraries: &on_menus,
+                own: RefCell::default(),
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);
             // The rest of the page's address is its own state: the open tab, the filters and the order.
@@ -1050,6 +1075,7 @@ impl Screens {
         let page = if source == "builtin" {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));
             builtin::on_tv_now(&mut page, &ui.set);
+            builtin::to_watch_first(&mut page);
             if ask.viewer.account.role.is_adult() {
                 builtin::what_to_watch(&mut page);
             }
@@ -1061,19 +1087,27 @@ impl Screens {
             }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
-                if let Some(titles) = &self.0.titles
-                    && titles.flags(ask, id).await.contains(&WAITS_FOR_MODULE)
-                {
+                let flags = match &self.0.titles {
+                    Some(titles) => titles.flags(ask, id).await,
+                    None => Vec::new(),
+                };
+                if flags.contains(&WAITS_FOR_MODULE) {
                     builtin::needs_module(&mut page, ask.viewer.is_admin());
                 }
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
                 let who = (ask.viewer.is_admin(), modules::is_child(&ask.viewer));
-                // The page of every music video is the web app's own, so only it is sent there.
-                if kind == "music" && ask.platform == "web" && self.has_music_videos(ask).await {
+                // The page that ties videos to songs is the web app's own, and for whoever looks after the server.
+                if kind == "music" && who.0 && ask.platform == "web" && self.has_music_videos(ask).await {
                     builtin::to_music_videos(&mut page);
                 }
+                if flags.contains(&KEPT_OFF_MENUS) {
+                    builtin::commercials(&mut page, who.0, flags.contains(&HOLDS_NOTHING));
+                }
                 modules::with_library_buttons(&mut page, &ui.library_actions, (library, kind), who);
+                if flags.contains(&KEPT_OFF_MENUS) {
+                    builtin::about_commercials(&mut page, who.0);
+                }
             }
             page
         } else {

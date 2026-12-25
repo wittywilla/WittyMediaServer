@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* What each look of live TV is beyond its colours, rows and corners: the preview's title, the clock, how focus and
+   progress are drawn, and the marks only some looks have. The values are witty-screens' (guideLook.ts). */
+
+.sdui-guide .sdui-guide-about > b { font-weight: var(--g-title-weight, 700); font-family: var(--g-title-family, inherit); }
+.sdui-guide[data-accent] :is(.sdui-guide-about > b, .sdui-guide-times, .sdui-guide-clock b) { color: var(--g-accent); }
+
+.sdui-guide-clock { flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0; padding-inline: var(--sdui-m, 1rem); white-space: nowrap; font-family: var(--g-numbers); }
+.sdui-guide-clock b { font-size: calc(1.5 * var(--sdui-text-pageTitle, 1.75rem)); line-height: 1.1; font-weight: var(--g-title-weight, 700); font-variant-numeric: tabular-nums; } /* design-ok: the clock is the look's own large figure, sized from the title role */
+.sdui-guide-clock span { font-size: var(--sdui-text-caption, .75rem); color: var(--g-soft); }
+.sdui-guide-clock[data-figures=digits] b { font-family: "Witty Mono", monospace; letter-spacing: .08em; }
+.sdui-guide-clock[data-figures=blocks] b { font-family: "Witty Mono", monospace; font-weight: 700; }
+.sdui-guide-preview[data-side=left] > .sdui-guide-clock[data-side=start], .sdui-guide-preview[data-side=right] > .sdui-guide-clock[data-side=end] { order: -1; }
+[data-edges=rules] .sdui-guide-clock { border-inline: 1px solid var(--g-line); }
+[data-edges=bevel] .sdui-guide-clock { background: var(--g-second-panel); }
+/* A guide too narrow for words, a clock and a picture side by side keeps the first and the last. */
+.sdui-guide { container-type: inline-size; }
+@container (max-width: 56rem) { .sdui-guide-clock { display: none; } }
+
+.sdui-guide[data-focus=ring] .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide[data-focus=ring] .sdui-guide-slot:focus { --s-ink: var(--g-cell-text); --s-soft: var(--g-cell-soft); --s-ground: var(--g-cell); background: var(--g-cell); outline: var(--g-focus-width) solid var(--g-highlight); outline-offset: calc(-1 * var(--g-focus-width)); }
+.sdui-guide[data-focus] .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide[data-focus] .sdui-guide-slot:focus { outline-width: var(--g-focus-width); }
+
+.sdui-guide[data-progress=line] .sdui-guide-slot .progress { height: 2px; background: none; }
+.sdui-guide[data-progress=blocks] .sdui-guide-slot .progress { height: 4px; mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); } /* design-ok: a mask takes only alpha */
+
+.sdui-guide[data-number-blocks] .sdui-guide-channel .sdui-guide-number { align-self: stretch; display: grid; place-items: center; min-inline-size: 2.5em; margin-block: calc(-1 * var(--sdui-s, .5rem)); margin-inline-start: calc(-1 * var(--sdui-s, .5rem)); background: var(--g-accent); color: var(--g-background); }
+.sdui-guide[data-double-rule] .sdui-guide-times { border-bottom: calc(3 * var(--g-rule)) double var(--g-line); }
+.sdui-guide[data-flat] .sdui-guide-slot:not([data-kind]):not(:focus) { background: none; }
+.sdui-guide[data-plate] .sdui-guide-preview { background: var(--g-panel); padding: var(--sdui-xs, .25rem); }
+
+@media (prefers-reduced-motion: no-preference) { .sdui-guide .sdui-guide-slot { transition: background-color var(--g-motion, 0ms), color var(--g-motion, 0ms); } }
+@media (forced-colors: active) { .sdui-guide[data-focus=ring] .sdui-guide-slot:focus-visible { outline-color: Highlight; } }
+
+/* The big picture: the preview stands beside the grid, with its words under it. */
+@container (min-width: 70rem) {
+  .sdui-guide[data-split] > .sdui-guide-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sdui-l, 1.5rem); align-items: stretch; min-block-size: 0; }
+  .sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) { flex-direction: column; justify-content: flex-start; margin: 0; }
+  .sdui-guide[data-split] .sdui-guide-preview .sdui-guide-box { width: 100%; }
+  .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { flex: 1; min-block-size: 0; justify-content: flex-start; }
+  .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about { flex: 1; }
+  .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-about > b { flex: none; font-size: var(--sdui-text-pageTitle); }
+  .sdui-guide[data-split] .sdui-guide-sheet { --guide-col: min(30%, calc(15rem * var(--sdui-pt, 1))); }
+}
+
+/* Satellite's own shape, as its banner has it: thin silver bars, cells cut at an angle, large logos. */
+.sdui-guide[data-look=satellite] .sdui-guide-times { border-block: 2px solid #c3c8d0; } /* design-ok: the look's silver */
+.sdui-guide[data-look=satellite] .sdui-guide-slot:not(:focus) { clip-path: polygon(.6rem 0, 100% 0, calc(100% - .6rem) 100%, 0 100%); }
+.sdui-guide[data-look=satellite] .sdui-guide-preview { border-block-end: 2px solid #c3c8d0; } /* design-ok: the look's silver */
+.sdui-guide[data-look=satellite] .sdui-guide-channel img { block-size: 80%; max-block-size: 3rem; inline-size: auto; min-inline-size: 3.5rem; object-fit: contain; }
+
+/* Beside a clock the times have their own line: on the name's line they cut the channel's name short. */
+.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact]) .sdui-guide-of { flex-wrap: wrap; row-gap: 0; }
+.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact]) .sdui-guide-of > span:not(.sdui-guide-number, .sdui-guide-at) { flex: 1 1 0; min-inline-size: 0; }
+.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact]) .sdui-guide-of > .sdui-guide-at { flex-basis: 100%; }
+.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact]) .sdui-guide-of > .sdui-guide-at::before { content: none; }
+
+/* What a guide has to say for itself is one small line above it, not a panel. */
+[data-sdui-section=note]:has(~ .sdui-guide, ~ * .sdui-guide) { font-size: var(--sdui-text-caption, .75rem); }
+[data-sdui-section=note]:has(~ .sdui-guide, ~ * .sdui-guide) :is(li, .sdui-row) { min-block-size: 0; padding-block: 0; background: none; border: 0; }
+
+/* Beside a clock the picture keeps the look's own share: grown into the spare height it left the words no room. */
+.sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact], [data-own]) .sdui-guide-box { width: clamp(180px, var(--g-wide), 40%); }
+/* Few channels, not a TV: the picture has some of the room the rows leave. */
+html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact], [data-own]) .sdui-guide-box { width: clamp(180px, max(var(--g-wide), min(46%, var(--guide-spare, 0px) * 16 / 9)), 46%); }
+
+/* Big picture's picture fills its column (the grid's usual widths are for a picture beside words), and what moves in
+   it is drawn in the words' own colour, never the app's accent. */
+@container (min-width: 70rem) {
+  .sdui-guide.sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-box { width: 100%; max-width: 100%; }
+}
+.sdui-guide[data-look=cinema] { --g-accent: var(--g-text) !important; --g-progress: var(--g-text) !important; --g-accent-text: var(--g-background) !important; }
+/* Its words stand in a narrow column: the channel's name keeps a line of its own. */
+.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of { flex-wrap: wrap; row-gap: 0; }
+.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > span:not(.sdui-guide-number, .sdui-guide-at) { flex: 1 1 0; min-inline-size: 0; }
+.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > .sdui-guide-at { flex-basis: 100%; }
+.sdui-guide[data-split] .sdui-guide-preview:not([data-compact]) .sdui-guide-of > .sdui-guide-at::before { content: none; }

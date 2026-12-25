@@ -3,6 +3,10 @@
   "short_name": "Witty",
   "start_url": "/",
   "display": "standalone",
+  "id": "/",
+  "shortcuts": [
+    { "name": "Search", "url": "/search", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ],
   "background_color": "#121418",
   "theme_color": "#121418",
   "icons": [

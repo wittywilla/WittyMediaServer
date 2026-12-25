@@ -323,7 +323,8 @@ impl Shares {
         let checked = self.checked.clone();
         tokio::task::spawn_blocking(move || {
             let Clip { path, size, split, info } = clip;
-            let info = info.filter(|_| !split)?;
+            let mut info = info.filter(|_| !split)?;
+            wms_media::webm::settle(&mut info, &path);
             if !plays_in_a_browser(&info) {
                 return None;
             }

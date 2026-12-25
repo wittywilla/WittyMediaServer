@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { num, t } from '../../i18n'
+import { num, t, tn } from '../../i18n'
 import { Tabs } from '../../ui/Choice'
 import { Field, Input, Select } from '../../ui/Field'
 import { getMatchQueue, listLibraries } from '../api/client.generated'
@@ -80,7 +80,7 @@ function AdminMatches() {
     <>
       <PageHead title={t('Fix matches')} desc={t('Titles the server wasn’t sure about when it looked them up. Choose the right one, or leave a title as it is.')} />
       <Tabs value={tab} label={t('Fix matches')} panelId="mx-panel" onChange={(v) => put({ tab: v === 'review' ? '' : v, page: '' })}
-        items={TABS.map((v) => ({ value: v, label: <span>{tabName(v)}</span>, badge: counts.has(v) ? <span className="mx-count" aria-label={t('{n} titles', { n: num(counts.get(v)!) })}>{num(counts.get(v)!)}</span> : undefined }))} />
+        items={TABS.map((v) => ({ value: v, label: <span>{tabName(v)}</span>, badge: counts.has(v) ? <span className="mx-count" aria-label={tn('{count} title', '{count} titles', counts.get(v)!)}>{num(counts.get(v)!)}</span> : undefined }))} />
       <div className="mx-filters">
         <Field label={t('Library')}>
           <Select value={library} onChange={(e) => put({ library: e.target.value, page: '' })}

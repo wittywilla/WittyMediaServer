@@ -31,7 +31,16 @@ export type Addresses = {
 }
 let addresses: Addresses = { media: (p) => p, poster: () => '', origin: () => window.location.origin }
 export function setAddresses(a: Addresses) { addresses = a }
-export const media = (path: string) => addresses.media(path)
+// A title's picture keeps its address when it is changed, and a browser that has drawn an address doesn't ask for it again.
+// What follows the # is never sent: it only makes the address another one, which the server is asked about once.
+let changes = 0
+export const asOfNow = (url: string) => (changes && url ? url.split('#')[0] + '#' + changes : url)
+export const media = (path: string) => asOfNow(addresses.media(path))
+/** A title's picture was changed: those on the page are asked for again, and later ones too. */
+export function picturesChanged() {
+  changes++
+  for (const img of document.images) if (/\/api\/v2\/(pictures\/\d+-|music\/artists\/\d+\/photo)/.test(img.src)) img.src = asOfNow(img.src)
+}
 export const poster = (itemId: string, width: number) => addresses.poster(itemId, width)
 export const origin = () => addresses.origin()
 
@@ -63,6 +72,10 @@ export type SongTools = {
   playOn?: (id: string, title: string) => void
   /** Only where this profile may keep lists of its own. */
   addTo?: (id: string) => void
+  /** Only for administrators: the editor for a song's words and their times. */
+  lyrics?: (id: string, title: string) => void
+  /** Only for administrators: the editor for a song's details and picture. */
+  edit?: (id: string) => void
   /** A whole album, artist or playlist, after what plays now. */
   playNext?: (id: string) => void
   /** What the app has open over the list, such as the choice of playlist. */

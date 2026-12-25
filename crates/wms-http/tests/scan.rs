@@ -448,8 +448,8 @@ async fn a_companion_file_is_written_beside_the_media_only_while_both_saving_set
     let film =
         owner.list_items(&query).await.unwrap().items.iter().find(|i| i.title == "Paper Lantern").unwrap().id.clone();
     let beside = films_dir.join("Paper Lantern (2011).wittyinfo");
-    let manifest = serde_json::json!({"format": "wittyinfo", "version": 1, "scope": "item",
-        "metadata": {"title": "The Paper Lantern"}});
+    let manifest = serde_json::json!({"format": "wittyinfo", "version": 2, "scope": "item",
+        "details": {"title": "The Paper Lantern"}});
     let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
     for (metadata, companion) in [(true, false), (false, true), (true, true)] {
         let choice = [("saveMetadata", serde_json::json!(metadata)), ("saveWittyinfo", serde_json::json!(companion))];
@@ -887,35 +887,28 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
 
     // An edit is written beside the media, checked, with an id on each time and who saved it.
     let manifest = serde_json::json!({
-        "format": "wittyinfo", "version": 1, "scope": "item",
-        "segments": [{"type": "credits", "start": "1:10:00"}, {"type": "intro", "start": 10, "end": "1:30"}],
-        "metadata": {"title": "The Paper Lantern"}
+        "format": "wittyinfo", "version": 2, "scope": "item",
+        "segments": [{"id": "s1", "type": "intro", "start": 10, "end": "1:30"}],
+        "details": {"title": "The Paper Lantern"}
     });
     let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
     let saved = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
     assert_eq!(saved.origin, "file");
     assert!(beside.is_file(), "written beside the media");
     let info = saved.info.unwrap();
-    assert_eq!(info["segments"][0]["type"], "intro", "in order");
-    assert!(info["segments"][1]["id"].as_str().unwrap().starts_with("seg-"));
-    assert_eq!(info["authorship"]["tool"]["name"], "WittyMediaServer");
-    let bad = serde_json::json!({"format": "wittyinfo", "segments": [{"type": "intro", "start": 50, "end": 5}]});
+    assert_eq!(info["segments"][0]["type"], "intro");
+    let makers = info["record"]["makers"].as_array().unwrap();
+    assert!(makers.iter().any(|m| m["name"] == "WittyMediaServer" && m["kind"] == "program"), "{makers:?}");
+    let bad = serde_json::json!({"format": "wittyinfo", "version": 2, "segments": [{"type": "intro", "start": 50, "end": 5}]});
     let bad = WittyInfoEdit { info: bad.as_object().unwrap().clone() };
     assert_eq!(code(owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &bad).await), "invalid");
 
     // Pictures and subtitles ride along in the file.
     let with_poster = owner
-        .put_wittyinfo_image(
-            "item",
-            &film,
-            "poster",
-            &PutWittyinfoImageQuery::default(),
-            "image/png",
-            Bytes::from_static(b"\x89PNG\r\n"),
-        )
+        .put_wittyinfo_image("item", &film, "poster", &PutWittyinfoImageQuery::default(), "image/png", png())
         .await
         .unwrap();
-    assert_eq!(with_poster.info.unwrap()["artwork"]["poster"], "images/poster.png");
+    assert_eq!(with_poster.info.unwrap()["pictures"][0]["file"], "images/poster.png");
     assert!(with_poster.files.iter().any(|f| f.name == "images/poster.png" && f.url.is_some()));
     assert_eq!(
         code(
@@ -1002,14 +995,13 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
             .unwrap()
             .force
     );
-    let png = || Bytes::from_static(b"\x89PNG\r\n");
     let add = PutWittyinfoImageQuery { add: Some(true), ..Default::default() };
     owner
         .put_wittyinfo_image("item", &film, "poster", &PutWittyinfoImageQuery::default(), "image/png", png())
         .await
         .unwrap();
     let two = owner.put_wittyinfo_image("item", &film, "poster", &add, "image/png", png()).await.unwrap();
-    assert_eq!(two.info.unwrap()["artwork"]["poster"], serde_json::json!(["images/poster.png", "images/poster-2.png"]));
+    assert_eq!(posters(two.info), ["images/poster.png", "images/poster-2.png"]);
     let first = owner
         .show_wittyinfo_image_first(
             "item",
@@ -1019,7 +1011,22 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
         )
         .await
         .unwrap();
-    assert_eq!(first.info.unwrap()["artwork"]["poster"][0], "images/poster-2.png");
+    assert_eq!(posters(first.info)[0], "images/poster-2.png");
+}
+
+/// A small real picture.
+fn png() -> Bytes {
+    let img = image::RgbaImage::from_pixel(6, 9, image::Rgba([20, 120, 200, 255]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    Bytes::from(out.into_inner())
+}
+
+/// The files of a manifest's posters, in order.
+fn posters(info: Option<serde_json::Map<String, serde_json::Value>>) -> Vec<String> {
+    let info = info.unwrap_or_default();
+    let list = info.get("pictures").and_then(|p| p.as_array()).cloned().unwrap_or_default();
+    list.iter().filter(|p| p["role"] == "poster").filter_map(|p| p["file"].as_str().map(str::to_owned)).collect()
 }
 
 /// Waits until a library's scan is in a state.
@@ -1509,4 +1516,36 @@ async fn where_a_title_can_be_watched_is_answered_for_what_a_viewer_may_see() {
     assert_eq!(kinds, [(WatchKind::Subscription, "Kite Plus"), (WatchKind::Rent, "Shop")]);
     assert!(got.here.is_none() && got.reason.is_none() && got.credit.is_some());
     assert_eq!(code(owner.find_watch_offers(&by_number("7x")).await), "invalid");
+}
+
+#[tokio::test]
+async fn an_owner_names_chapters_in_a_home_video() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::File::create(folder.path().join("Garden party.mp4")).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    let input = LibraryInput {
+        name: "Home videos".into(),
+        kind: LibraryKind::Videos,
+        folders: vec![folder.path().to_string_lossy().into_owned()],
+    };
+    let library = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &library).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let video = owner.list_items(&query).await.unwrap().items.remove(0).id;
+    // Filed as a film: the web app goes by the library's kind to call the editor "Chapters".
+    let item = owner.get_item(&video).await.unwrap();
+    assert_eq!((item.kind, item.library_kind), (ItemKind::Movie, Some(LibraryKind::Videos)));
+
+    let manifest = serde_json::json!({"format": "wittyinfo", "version": 2, "scope": "item",
+        "chapters": [{"id": "c1", "title": "The cake", "start": 65}]});
+    let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
+    let refused = kid.put_wittyinfo("item", &video, &PutWittyinfoQuery::default(), &edit).await;
+    assert_eq!(code(refused), "forbidden");
+    let saved = owner.put_wittyinfo("item", &video, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+    assert_eq!(saved.info.unwrap()["chapters"][0]["title"], "The cake");
+    let played = server.library.wittyinfo_playback(video.parse().unwrap()).await.unwrap();
+    assert_eq!(played.scenes.len(), 1);
+    assert_eq!(played.scenes[0].title, "The cake");
 }

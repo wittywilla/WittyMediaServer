@@ -30,6 +30,10 @@ fn word(s: &str) -> Option<&'static str> {
 /// Reads a list: 0 (cut) and 3 (advert) become commercials, 1 (mute) a filter, 2 (scene) a chapter at its second time,
 /// and words segments.
 pub fn import(p: &mut Package, data: &[u8]) -> Result<Lost, Error> {
+    p.batch(|p| read_into(p, data))
+}
+
+fn read_into(p: &mut Package, data: &[u8]) -> Result<Lost, Error> {
     let mut lost = Lost::new();
     let text = decode(data, &mut lost)?;
     let had_chapters = raw(p, "chapters").next().is_some();

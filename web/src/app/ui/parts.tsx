@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode, useEffect, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import { markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
 import { BrandText } from '../../components/BrandText'
@@ -49,18 +49,22 @@ export function StandaloneCard({ children, server, wide, label, className, foot 
 }
 
 export function Spinner() {
-  return <div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>
+  // Words put into a status after a moment are read; a name on an empty one often isn't.
+  const [late, setLate] = useState(false)
+  useEffect(() => { const timer = window.setTimeout(() => setLate(true), 1000); return () => window.clearTimeout(timer) }, [])
+  return <div className="loading-box" role="status">{late && <span className="sr-only">{t('Loading')}</span>}<div className="spinner" /></div>
 }
 
 
 /** A page that couldn't be read. It is announced, and the person may try again. */
-export function LoadFailed({ what, why, retry }: { what: string; why: string; retry?: () => void }) {
+export function LoadFailed({ what, why, retry, children }: { what: string; why: string; retry?: () => void; children?: ReactNode }) {
   return (
     <div className="empty" role="alert">
       <span className="empty-ic" aria-hidden="true"><IconInfo /></span>
       <h2 className="empty-title">{t('{what} couldn’t be loaded', { what })}</h2>
       <p>{why}</p>
       {retry && <button type="button" className="btn" onClick={retry}>{t('Try again')}</button>}
+      {children}
     </div>
   )
 }

@@ -147,6 +147,8 @@ pub struct Item {
     pub added_at: i64,
     /// Pictures that exist, by role.
     pub pictures: Vec<String>,
+    /// Which pictures those are: another word when one is exchanged or a photo is turned. None with no picture.
+    pub pictures_mark: Option<String>,
     /// A line under its name.
     pub tagline: Option<String>,
     /// A song's or album's artist.
@@ -259,7 +261,8 @@ pub(crate) const CANVAS: &str = canvas_column!();
 pub(crate) const COLUMNS: &str = concat!(
     "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
-    (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
+    concat_ws(char(31), json_extract(i.extra, '$.rotation'), \
+      (SELECT group_concat(role || ':' || location, char(31)) FROM item_pictures p WHERE p.item_id = i.id)), \
     i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
     CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
     json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind'), \
@@ -272,9 +275,25 @@ fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// The roles of a title's pictures and the mark of which they are, from what [`COLUMNS`] reads of them: how far a photo
+/// is turned, then each role with where its picture is.
+fn pictures(kept: &str) -> (Vec<String>, Option<String>) {
+    let mut parts: Vec<&str> = kept.split('\u{1f}').filter(|p| !p.is_empty()).collect();
+    if parts.is_empty() {
+        return (Vec::new(), None);
+    }
+    let roles = parts.iter().filter_map(|p| Some(p.split_once(':')?.0.to_owned())).collect();
+    parts.sort_unstable();
+    let mut sum: u32 = 0x811c_9dc5;
+    for b in parts.iter().flat_map(|p| p.bytes().chain([0x1f])) {
+        sum = (sum ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    }
+    (roles, Some(format!("{sum:08x}")))
+}
+
 pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
     let kind: String = r.get(3)?;
-    let pictures: Option<String> = r.get(17)?;
+    let (pictures, pictures_mark) = pictures(&r.get::<_, String>(17)?);
     Ok(Item {
         id: r.get(0)?,
         library_id: r.get(1)?,
@@ -293,7 +312,8 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         runtime_ms: r.get(14)?,
         ids: json(r.get(15)?),
         added_at: r.get(16)?,
-        pictures: pictures.map(|p| p.split(',').map(str::to_owned).collect()).unwrap_or_default(),
+        pictures,
+        pictures_mark,
         tagline: r.get(18)?,
         artist: r.get(19)?,
         album_artist: r.get(20)?,
@@ -314,6 +334,11 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
 /// The rows a list reads: a title, what holds it and what holds that. A tree is at most three deep (show, season,
 /// episode; artist, album, track).
 pub(crate) const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
+
+/// That the title `i` is directly in the title bound to the first `?`, or in something that one holds: a show's
+/// episodes, in seasons or not. Both marks are the same title. Said on `i.parent_id` alone, so its index finds them:
+/// `i.parent_id = ? OR p.parent_id = ?` reads every episode there is.
+pub(crate) const WITHIN: &str = "i.parent_id IN (SELECT ? UNION ALL SELECT k.id FROM items k WHERE k.parent_id = ?)";
 
 /// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
 /// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
@@ -354,7 +379,19 @@ pub(crate) const TOLD_KIND: &str = "coalesce(nullif(json_extract(i.extra, '$.mod
 /// Someone's limits as SQL over [`FROM`], with its values.
 pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
     let clause = limits.clause(&LIMIT_COLUMNS);
-    (clause.sql, clause.args.into_iter().map(Value::Text).collect())
+    let mut args: Vec<Value> = clause.args.into_iter().map(Value::Text).collect();
+    if clause.sql == "1=1" {
+        return (clause.sql, args);
+    }
+    // What is attached to a title, a trailer or another copy, is only for whoever may see that title. The inner names
+    // are the title's own.
+    let held = format!(
+        "({0}) AND NOT EXISTS (SELECT 1 FROM item_links attached WHERE attached.item_id = i.id
+           AND NOT EXISTS (SELECT 1 FROM {FROM} WHERE i.id = attached.main_id AND ({0})))",
+        clause.sql
+    );
+    args.extend(args.clone());
+    (held, args)
 }
 
 /// The cursor: the sort value and id of the last row, so new titles added during a scan don't shift the pages.
@@ -535,12 +572,14 @@ impl Library {
     }
 
     /// How many titles the viewer finds in each library, counted as [`Library::items`] lists them: a series once, and
-    /// what is attached to a title not at all. A library with none isn't there.
+    /// what is attached to a title not at all. An administrator is told of commercials that are kept off the menus too. A
+    /// library with none isn't there.
     pub async fn title_counts(&self, viewer: &Viewer) -> Result<std::collections::HashMap<i64, i64>, Error> {
         let (limits_sql, args) = limits(viewer);
+        let shown = if viewer.is_admin() { "1" } else { "i.hidden = 0" };
         let read = self.db.read(move |c| {
             let sql = format!(
-                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND {shown} AND ({limits_sql})
                  AND i.parent_id IS NULL AND i.kind != 'extra' AND i.id NOT IN (SELECT item_id FROM item_links)
                  GROUP BY i.library_id"
             );
@@ -939,6 +978,23 @@ impl Library {
             .await
     }
 
+    /// The mark of which pictures each of these titles has, for the addresses of its pictures ([`Item::pictures_mark`]).
+    /// One without pictures isn't there. It tells nothing of a title, so nobody's limits are asked.
+    pub async fn picture_marks(&self, ids: Vec<i64>) -> Result<std::collections::HashMap<i64, String>, Error> {
+        let read = self.db.read(move |c| {
+            let sql = "SELECT i.id, concat_ws(char(31), json_extract(i.extra, '$.rotation'),
+                         (SELECT group_concat(role || ':' || location, char(31)) FROM item_pictures p
+                          WHERE p.item_id = i.id))
+                       FROM items i WHERE i.id IN (SELECT value FROM json_each(?1))";
+            let mut query = c.prepare_cached(sql)?;
+            let rows = query.query_map([serde_json::json!(ids).to_string()], |r| {
+                Ok((r.get::<_, i64>(0)?, pictures(&r.get::<_, String>(1)?).1))
+            })?;
+            Ok(rows.filter_map(|r| r.map(|(id, mark)| Some((id, mark?))).transpose()).collect::<Result<_, _>>()?)
+        });
+        read.await
+    }
+
     /// The first file of a title the viewer may see, when it has one.
     pub async fn item_file(&self, viewer: &Viewer, id: i64) -> Result<Option<ItemFile>, Error> {
         self.item_file_at(viewer, id, 0).await
@@ -979,6 +1035,7 @@ impl Item {
             return;
         }
         self.pictures.clear();
+        self.pictures_mark = None;
         self.overview = None;
         self.tagline = None;
         if how == wms_core::Spoilers::NamesToo {

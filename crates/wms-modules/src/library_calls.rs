@@ -1105,7 +1105,9 @@ impl Inner {
     /// The file of a picture, by its id: of an item the person may see.
     pub(crate) async fn picture_file(&self, c: &Call, id: &str) -> Result<PathBuf, Problem> {
         let none = || missing("picture", id);
-        let (item, kind) = id.rsplit_once('-').filter(|(_, k)| PICTURES.contains(k)).ok_or_else(none)?;
+        // The server's own ids end in a mark of which picture was meant.
+        let named = id.split_once('.').map_or(id, |(named, _)| named);
+        let (item, kind) = named.rsplit_once('-').filter(|(_, k)| PICTURES.contains(k)).ok_or_else(none)?;
         self.found(c, item).await.map_err(|e| if e.status == 404 { none() } else { e })?;
         self.catalogue()?.picture(item.to_owned(), kind.to_owned()).await?.ok_or_else(none)
     }

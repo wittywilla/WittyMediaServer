@@ -40,6 +40,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/HistoryRead' }
         default: { $ref: '#/components/responses/Problem' }
+  /me/history/nfo:
+    post:
+      operationId: readWatchedFromNfo
+      tags: [history]
+      summary: Mark as watched, for you, the films and episodes whose NFO files say they were watched.
+      description: >-
+        Another media server may have written that beside the files. The server looks in the background, for the titles your
+        limits let you see, and sends a notification with how many it marked. What was watched here stays. 409 while it is
+        looking for you already. Sends the event progress.
+      x-witty-auth: user
+      responses:
+        '204': { description: It is looking. }
+        default: { $ref: '#/components/responses/Problem' }
   /accounts/{accountId}/history:
     get:
       operationId: getAccountHistory

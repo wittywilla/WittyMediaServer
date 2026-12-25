@@ -5,7 +5,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t, tk, tx } from '../../i18n'
-import { IconBack15, IconClose, IconDown, IconExpand, IconFf, IconForward30, IconFull, IconMenu, IconMic, IconMute, IconNext, IconPalette, IconPause, IconPlay, IconPrev, IconRew, IconStack, IconVisualizer, IconVolume } from '../../icons'
+import { IconBack15, IconClose, IconDevices, IconDown, IconExpand, IconFf, IconForward30, IconFull, IconMenu, IconMic, IconMute, IconNext, IconPalette, IconPause, IconPlay, IconPrev, IconRew, IconStack, IconVisualizer, IconVolume } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { Dialog } from '../../ui/Overlay'
 import { isBackKey } from '../../ui/spatial'
@@ -28,20 +28,21 @@ import { openWatchParty, useRemote, useSteered } from '../remote/RemoteProvider'
 import { stateOf, steer } from '../remote/steer'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { Karaoke, useKaraoke } from './Karaoke'
+import { GUIDE, Karaoke, useKaraoke } from './Karaoke'
 import { isSong, nextEntry, nextRepeat } from './model'
+import { setNowSong } from './nowSong'
 import { ArtView, useArtColour } from './ArtView'
 import { FixLyrics } from './FixLyrics'
 import { mayTie, placeIn } from './linkModel'
 import { TieDialog } from './TieDialog'
 import { useIdle } from './idle'
 import { Cover, coverUrl } from './cover'
-import { useMusicPrefs, DEFAULT_LOOK, layoutOf } from './look'
+import { useMusicPrefs, DEFAULT_LOOK, layoutOf, setSongLook } from './look'
 import { LookPanel } from './LookPanel'
 import { ReadPanel } from './ReadPanel'
 import { useLike } from './useLike'
 import { AddToPlaylist } from './Playlist'
-import { collapsedKept, keepCollapsed } from './prefs'
+import { collapsedKept, keepCollapsed, keepLevels, levelsKept, SLEEP_MINUTES, type Levels } from './prefs'
 import { SoundPanel } from './SoundPanel'
 import { useVisualizer, useVisualizerWithPlayer, VisualizerSlot, type VizShows } from './VisualizerSlot'
 import { QueuePanel } from './QueuePanel'
@@ -57,6 +58,7 @@ const KEYS: [string, string][] = [
   [tk('Esc'), tk('Close a window, or shrink the player')], ['?', tk('This list')],
 ]
 
+const LyricTiming = lazy(() => import('../edit/TitleFile').then((m) => ({ default: m.SongEditor })))
 const LyricsPanel = lazy(() => import('../player/LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
 const SKIP_S = 15
@@ -67,6 +69,7 @@ const STEP_BACK_S = 10
 const OTHER_PLAYERS = /^\/(play\/disc|stream|game)\/|^\/couch\/[^/]+\/play\/|^\/rigs\/play\//
 type Panel = 'none' | 'queue' | 'lyrics' | 'karaoke' | 'sound' | 'look' | 'read'
 
+const ROUND = new Set(['circle', 'vinyl', 'cd'])
 const typing = (el: Element | null) => !!el?.closest('input:not([type=range]), textarea, select, [contenteditable=""], [contenteditable="true"]')
 const pressable = (el: Element | null) => !!el?.closest('button, a, input, summary, [role="button"], [role="menuitem"], [role="slider"], [role="tab"], [role="checkbox"], [role="switch"]')
 
@@ -82,6 +85,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const [prefs, change] = useMusicPrefs(http)
   const karaoke = useKaraoke(http, song ? itemId : null, prefs.karWay)
   const inKaraoke = !!itemId && singing === itemId
+  useEffect(() => { setNowSong(itemId, !time.paused) }, [itemId, time.paused])
+  useEffect(() => () => setNowSong(null, false), [])
   const sounding = useCallback((on: boolean) => setSingingParts(on), [])
 
   // Whether this title can have words: the server says, and looks nothing up online for that.
@@ -96,13 +101,17 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const lyrics = itemId && words?.item === itemId ? words.lyrics : null
   const hasWords = !!lyrics
   const me = useMe()
+  const [levels, setAllLevels] = useState(() => levelsKept(me.id))
+  const setLevels = useCallback((to: Partial<Levels>) => setAllLevels((was) => { const now = { ...was, ...to }; keepLevels(me.id, now); return now }), [me.id])
   const [dialog, setDialog] = useState<'none' | 'fix' | 'playlist' | 'canvas' | 'videos' | 'keys'>('none')
   const [queued, setQueued] = useState(false)
+  // The song whose lyrics are being timed: it stays that one, whatever the queue does meanwhile.
+  const [timing, setTiming] = useState<{ item: string; title: string } | null>(null)
 
   // Where the song is from, for the way to its album and its artist.
   const [from, setFrom] = useState<{ item: string; album?: string; artist?: string } | null>(null)
   useEffect(() => {
-    if (!itemId || view.docked) return
+    if (!itemId) return
     let on = true
     void (async () => {
       const album = (await getItem(http, itemId)).parentId
@@ -110,7 +119,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       if (on) setFrom({ item: itemId, album, artist })
     })().catch(() => {})
     return () => { on = false }
-  }, [http, itemId, view.docked])
+  }, [http, itemId])
   const about = from?.item === itemId ? from : null
 
   // The song's music videos, asked for once the whole player is up.
@@ -140,7 +149,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     return () => { on = false }
   }, [http, view.docked])
   const like = useLike(http, song ? itemId : null)
-  const look = { ...prefs.look, ...(itemId ? prefs.songLooks[itemId] : undefined) }
+  const albumId = about?.album
+  const look = { ...prefs.look, ...(albumId ? prefs.albumLooks[albumId] : undefined), ...(itemId ? prefs.songLooks[itemId] : undefined) }
   const canVisual = useVisualizer(http, song)
   // The visualizer is one of the things that can be behind the player.
   const visual = look.backdrop === 'visualizer'
@@ -148,6 +158,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const [vizShows, setVizShows] = useState<VizShows>('show')
   // Turned off in its own controls, which go with it: the keyboard goes on at the button that turns it on.
   const vizOffHere = useRef(false)
+  // Nothing for the light show to draw yet (not played): the cover and its colours are shown until there is.
+  const quiet = visualizing && vizShows === 'waits'
   useEffect(() => {
     if (visualizing) return
     setVizShows('show')
@@ -159,7 +171,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const big = layout.id === 'big'
   const setVisual = (on: boolean) => {
     const backdrop = on ? 'visualizer' as const : DEFAULT_LOOK.backdrop
-    if (itemId && prefs.songLooks[itemId]?.backdrop) change({ songLooks: { ...prefs.songLooks, [itemId]: { ...prefs.songLooks[itemId], backdrop } } })
+    if (itemId && prefs.songLooks[itemId]?.backdrop) change({ songLooks: setSongLook(prefs.songLooks, itemId, { backdrop }) })
+    else if (albumId && prefs.albumLooks[albumId]?.backdrop) change({ albumLooks: setSongLook(prefs.albumLooks, albumId, { backdrop }) })
     else change({ look: { ...prefs.look, backdrop } })
   }
   const vizOff = () => { vizOffHere.current = true; setVisual(false) }
@@ -340,7 +353,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
   const back = (e: KeyboardEvent) => {
     // A dialog over the player closes itself first (its keys reach here through the portal).
-    if (view.docked || dialog !== 'none' || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
+    if (view.docked || dialog !== 'none' || timing || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
     e.preventDefault()
     if (panel !== 'none') { setPanel('none'); root.current?.focus({ preventScroll: true }) } else view.dock()
   }
@@ -348,10 +361,10 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
   const after = q ? q.items.slice(q.items.findIndex((x) => x.entryId === q.current) + 1) : []
   const upNext = after.flatMap((x) => (x.picture ? [coverUrl(x.picture, { w: 720 })] : [])).slice(0, 3)
-  const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} title={entry?.title} />
+  const art = (w: number) => <Cover className={'mu-art' + (ROUND.has(look.art) ? ' mu-art-round' : '') + ((look.art === 'vinyl' || look.art === 'cd') && !time.paused ? ' mu-art-spin' : '')} src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} title={entry?.title} />
   const cover = (inPlace?: boolean) => <ArtView src={big && entry?.picture ? coverUrl(entry.picture, { w: 1440 }) : picture} songKey={entry?.itemId} look={big ? { ...look, reflection: false } : look}
     progress={time.duration > 0 ? Math.floor(time.now) / time.duration : 0} next={upNext} playing={!time.paused} title={title} graph={engine.graph.current}
-    canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />
+    canvas={inPlace && moving ? canvasHere('mu-art-live') : undefined} />
   const listening = (el: 'first' | 'second') => {
     const on = (what: string) => (e: { currentTarget: HTMLAudioElement }) => engine.heard(e.currentTarget, what)
     return (
@@ -362,7 +375,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   }
   const seekBar = <SeekBar engine={engine} />
   const transport = (
-    <div className="mu-transport">
+    <div className="mu-transport" dir="ltr">
       <IconButton label={t('Previous')} hideTip={!view.docked} className="mu-prev" disabled={!entry} onClick={engine.previous}><IconPrev /></IconButton>
       <IconButton label={time.paused ? t('Play') : t('Pause')} hideTip={!view.docked} variant="primary" round className="mu-play" disabled={!q?.items.length} onClick={engine.toggle}>
         {time.paused ? <IconPlay /> : <IconPause />}
@@ -376,17 +389,30 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   )
   const speeds = SPEEDS.filter((x) => x <= 1 || x <= engine.maxSpeed)
   const sleeps: [string, string][] = [
-    ['off', t('Off')], ...[15, 30, 45, 60, 90].map((n): [string, string] => [String(n), t('{n} minutes', { n })]),
+    ['off', t('Off')], ...SLEEP_MINUTES.map((n): [string, string] => [String(n), t('{n} minutes', { n })]),
     ['track', song ? t('End of this song') : t('End of this episode')],
     ...(!song && engine.chapters.length > 1 ? [['chapter', t('End of this chapter')] as [string, string]] : []),
   ]
   const asleep = engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind
   const repeatLabel = q?.repeat === 'one' ? t('Repeat: one') : q?.repeat === 'all' ? t('Repeat: all') : t('Repeat: off')
+  const timeLyrics = () => {
+    if (!itemId) return
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    engine.pause()
+    setDialog('none')
+    setTiming({ item: itemId, title: entry?.title ?? '' })
+  }
+  const lyricsEntry: MenuEntry[] = song && itemId && me.role === 'admin' ? [{ key: 'lyrics-time', label: t('Lyrics'), onSelect: timeLyrics }] : []
+
+  const playElsewhere = () => { if (entry) remote.open({ item: entry.itemId, title: entry.title, kind: 'audio', stop: view.close, now: () => ({ positionSec: engine.media.current?.currentTime ?? 0 }) }) }
+
   const barMore: MenuEntry[] = [
     ...(hasWords ? [{ key: 'lyrics', label: t('Lyrics'), hint: keyHint('L'), onSelect: () => show('lyrics') }] : []),
     ...(song && karaoke.state ? [{ key: 'karaoke', label: t('Karaoke'), hint: keyHint('K'), onSelect: () => { view.expand(); startKaraoke() } }] : []),
     ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: keyHint('V'), onSelect: () => { setVisual(true); view.expand() } }] : []),
     ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => setDialog('playlist') }] : []),
+    ...lyricsEntry,
+    ...(entry && remote.allowed ? [{ key: 'devices', label: t('Play on another device'), onSelect: playElsewhere }] : []),
     // A phone's bar is one row: what it has no room for is here.
     ...(oneRow ? [
       { key: 'queue', label: t('Queue'), hint: keyHint('Q'), onSelect: () => show('queue') },
@@ -398,7 +424,11 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       { key: 'mute', label: engine.muted ? t('Unmute') : t('Mute'), onSelect: engine.toggleMute },
       { key: 'small', label: t('Make the player small'), onSelect: () => collapse(true) },
       { key: 'stop', label: t('Stop and close the player'), onSelect: view.close },
-    ] : []),
+    ] : [
+      { kind: 'separator' as const, key: 'c' },
+      { key: 'small', label: t('Make the player small'), onSelect: () => collapse(true) },
+      { key: 'stop', label: t('Stop and close the player'), onSelect: view.close },
+    ]),
   ]
   const fullMore: MenuEntry[] = [
     { kind: 'heading', key: 'sleep', label: t('Sleep timer') },
@@ -406,10 +436,17 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ...(!song ? [{ kind: 'heading' as const, key: 'speed', label: t('Speed') },
       ...speeds.map((x) => ({ key: 'speed-' + x, label: x === 1 ? t('Normal') : x + '×', checked: engine.speed === x, onSelect: () => engine.setSpeed(x) }))] : []),
     { kind: 'separator', key: 'a' },
+    ...(song && karaoke.state ? [
+      { kind: 'heading' as const, key: 'voice', label: t('Voice') },
+      ...([['off', t('Off'), 0], ['guide', t('Guide'), GUIDE], ['on', t('On'), 1]] as const).map(([id, label, voice]) => ({
+        key: 'voice-' + id, label, checked: (inKaraoke ? levels.voice : 1) === voice,
+        onSelect: () => { setLevels({ voice }); if (voice < 1 && itemId) setSinging(itemId) },
+      })),
+      { kind: 'separator' as const, key: 'v' },
+    ] : []),
     ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => over('playlist') }] : []),
     ...(party && entry ? [{ key: 'party', label: t('Listening party'), onSelect: () => openWatchParty(entry.itemId, engine.media.current?.currentTime ?? 0) }] : []),
-    ...(entry && remote.allowed ? [{ key: 'devices', label: t('Play on another device'),
-      onSelect: () => remote.open({ item: entry.itemId, title: entry.title, kind: 'audio', stop: view.close, now: () => ({ positionSec: engine.media.current?.currentTime ?? 0 }) }) }] : []),
+    ...(entry && remote.allowed ? [{ key: 'devices', label: t('Play on another device'), onSelect: playElsewhere }] : []),
     // A phone's top row has no room for the volume, and its own buttons set it.
     ...(narrow ? [{ key: 'mute', label: engine.muted ? t('Unmute') : t('Mute'), onSelect: engine.toggleMute }] : []),
     { key: 'sound', label: t('Sound settings'), onSelect: () => show('sound') },
@@ -434,7 +471,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ...(q?.items.length ? [{ key: 'save', label: t('Save queue as playlist'), onSelect: () => { setQueued(true); over('playlist') } }] : []),
     ...(panel === 'lyrics' && lyrics?.canEdit ? [{ key: 'fix', label: t('Fix lyrics'), onSelect: () => over('fix') }] : []),
     ...(panel === 'lyrics' && me.role === 'admin' && lyrics && !lyrics.online && !lyrics.lines.length && !lyrics.plain ? [{ key: 'online', label: t('Turn on online lyrics'), to: '/settings/lyrics' }] : []),
-    ...(song && me.role === 'admin' ? [{ key: 'canvas', label: t('Canvas studio'), onSelect: () => over('canvas') }] : []),
+    ...lyricsEntry,
+    ...(song && me.role === 'admin' ? [{ key: 'canvas', label: t('Add a moving cover'), onSelect: () => over('canvas') }] : []),
     ...(!touch && !tv ? [{ key: 'keys', label: t('Keyboard shortcuts'), hint: '?', onSelect: () => over('keys') }] : []),
     { kind: 'separator', key: 'b' },
     { key: 'stop', label: t('Stop and close the player'), onSelect: view.close },
@@ -442,7 +480,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   // The cover's colours fill the whole view: with "Blurred cover", and under a canvas video where that is chosen (as it
   // comes), so a song without one is not a flat page.
   const behind = !view.docked && look.backdrop === 'canvas' && !inArt && panel !== 'karaoke' ? canvasHere('mu-behind') : null
-  const washed = !view.docked && (big || ((look.backdrop === 'blur' || look.backdrop === 'canvas') && !!(entry?.picture || behind)))
+  const washed = !view.docked && (big || ((look.backdrop === 'blur' || look.backdrop === 'canvas' || quiet) && !!(entry?.picture || behind)))
 
   const lyricsHere = panel === 'lyrics' && itemId && (
     <div className="mu-panel mu-lyrics">
@@ -455,7 +493,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const repeat = q && <IconButton label={repeatLabel} className={'mu-bar-x' + (q.repeat === 'off' ? '' : ' mu-on')} aria-pressed={q.repeat !== 'off'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}><Repeat one={q.repeat === 'one'} /></IconButton>
 
   return (
-    <div ref={root} className={view.docked ? 'mu mu-bar' + (oneRow ? ' mu-one' : '') : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
+    <div ref={root} className={view.docked ? 'mu mu-bar' + (oneRow ? ' mu-one' : '') : 'mu mu-full mu-back-' + look.backdrop + (washed ? ' mu-washed' : '') + (quiet ? ' mu-viz-waits' : visualizing ? ' mu-viz-on mu-viz-' + vizShows + ' mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
       style={view.docked ? undefined : { '--cover': colour || undefined, '--lay-art': layout.art + 'rem', '--lay-under': layout.under + 'rem', '--lay-title': layout.title + 'rem' } as CSSProperties}
       data-layout={view.docked ? undefined : layout.id} tabIndex={view.docked ? undefined : -1}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
@@ -468,31 +506,33 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
         </div>
       ) : view.docked ? (
         <div className="mu-bar-in">
-          <button type="button" className="mu-bar-what" onClick={view.expand} aria-label={t('Open Now playing: {title}', { title })}>
-            {art(96)}
-            <span className="mu-words"><bdi className="mu-title">{title}</bdi>{entry?.subtitle && <bdi className="mu-sub">{entry.subtitle}</bdi>}</span>
-          </button>
+          <div className="mu-bar-start">
+            <button type="button" className="mu-bar-what" onClick={view.expand} aria-label={t('Open Now playing: {title}', { title })}>
+              {art(96)}
+              <span className="mu-words"><bdi className="mu-title">{title}</bdi>{entry?.subtitle && <bdi className="mu-sub">{entry.subtitle}</bdi>}</span>
+            </button>
+            {liked}
+          </div>
           <span className="mu-bar-line" aria-hidden="true" style={{ '--done': (time.duration > 0 ? (time.now / time.duration) * 100 : 0) + '%' } as CSSProperties} />
           <div className="mu-bar-mid">
             <div className="mu-row">
+              {shuffle}
               {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} className="mu-bar-x" onClick={() => engine.seekBy(-SKIP_S)}><IconRew /></IconButton>}
               {transport}
               {entry && !song && <IconButton label={t('Forward {n} seconds', { n: SKIP_AHEAD_S })} className="mu-bar-x" onClick={() => engine.seekBy(SKIP_AHEAD_S)}><IconFf /></IconButton>}
-              {shuffle}
               {repeat}
             </div>
             {seekBar}
           </div>
           <div className="mu-bar-end">
             {!!engine.failed && <span className="error" role="alert">{why(engine.failed)}</span>}
-            {liked}
+            {hasWords && <IconButton label={t('Lyrics')} className="mu-bar-x mu-bar-extra" onClick={() => show('lyrics')}><LyricsIcon /></IconButton>}
             <IconButton label={t('Queue')} className="mu-bar-x" onClick={() => show('queue')}><IconStack /></IconButton>
+            {entry && remote.allowed && <IconButton label={t('Play on another device')} className="mu-bar-x mu-bar-extra" onClick={playElsewhere}><IconDevices /></IconButton>}
             {sound}
-            {!!barMore.length && <Menu label={t('More')} items={barMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip className="mu-bar-more"><IconMenu /></IconButton>} />}
             {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} className="mu-bar-x mu-bar-extra" onClick={() => { view.expand(); fill() }}><IconFull /></IconButton>}
-            <IconButton label={t('Make the player small')} className="mu-bar-x" onClick={() => collapse(true)}><IconDown /></IconButton>
-            <IconButton label={t('Open Now playing')} className="mu-bar-x mu-bar-extra" onClick={view.expand}><IconExpand /></IconButton>
-            <IconButton label={t('Stop and close the player')} className="mu-bar-x mu-bar-close" onClick={view.close}><IconClose /></IconButton>
+            {!!barMore.length && <Menu label={t('More')} items={barMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip className="mu-bar-more"><IconMenu /></IconButton>} />}
+            {tv && <IconButton label={t('Stop and close the player')} className="mu-bar-x mu-bar-close" onClick={view.close}><IconClose /></IconButton>}
           </div>
         </div>
       ) : (
@@ -513,11 +553,10 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             <Menu label={t('More')} items={fullMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip><IconMenu /></IconButton>} />
           </header>
           <div className="mu-main">
-            {!visualizing ? cover(inArt) : prefs.vizArt !== 'off' && <div className={'mu-over mu-over-' + prefs.vizArt}>{cover(prefs.vizArt === 'canvas')}</div>}
+            {!visualizing || quiet ? cover(inArt) : prefs.vizArt !== 'off' && <div className={'mu-over mu-over-' + prefs.vizArt}>{cover(prefs.vizArt === 'canvas')}</div>}
             <div className="mu-under">
               <h1 key={'t' + entry?.entryId}><bdi>{title}</bdi></h1>
               {entry?.subtitle && <p key={'s' + entry.entryId} className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
-              {visualizing && vizShows === 'waits' && !engine.failed && !time.waiting && <p className="mu-sub" role="status">{t('Press play, and the light show follows the music.')}</p>}
               {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
               <div className="mu-controls mu-fades">
                 {seekBar}
@@ -532,7 +571,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
                   </div>
                   <div className="mu-row mu-icons">
                     {hasWords && <IconButton label={t('Lyrics')} aria-pressed={panel === 'lyrics'} onClick={() => show('lyrics')}><LyricsIcon /></IconButton>}
-                    {song && karaoke.state && <IconButton label={t('Karaoke')} aria-pressed={inKaraoke} onClick={startKaraoke}><IconMic /></IconButton>}
+                    {song && karaoke.state && <IconButton label={t('Karaoke')} aria-pressed={inKaraoke && panel === 'karaoke'} onClick={startKaraoke}><IconMic /></IconButton>}
                     <IconButton label={t('Look')} aria-pressed={panel === 'look'} onClick={() => show('look')}><IconPalette /></IconButton>
                     {canVisual && <IconButton label={t('Visualizer')} className="mu-viz-key" aria-pressed={visual} onClick={() => setVisual(!visual)}><IconVisualizer /></IconButton>}
                   </div>
@@ -546,13 +585,13 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
           </div>
           {panel === 'sound' && <SoundPanel engine={engine} close={() => setPanel('none')} />}
           {panel === 'queue' && <QueuePanel http={http} engine={engine} close={() => setPanel('none')} />}
-          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} visualizer={canVisual} close={() => setPanel('none')} cover={picture} smallCover={entry?.picture ? coverUrl(entry.picture, { w: 24 }) : ''} />}
+          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} albumId={song ? albumId ?? null : null} visualizer={canVisual} close={() => setPanel('none')} cover={picture} smallCover={entry?.picture ? coverUrl(entry.picture, { w: 24 }) : ''} />}
           {panel === 'read' && itemId && <ReadPanel key={itemId} http={http} songId={itemId} close={() => setPanel('none')} />}
           {layout.id !== 'side' && lyricsHere}
         </>
       )}
       {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} engine={engine} prefs={prefs} change={change}
-        art={art(720)} colour={colour} canvas={canvasHere('mu-behind')} findWords={lyrics?.canEdit ? () => over('fix') : undefined} fixed={fixed}
+        art={art(720)} levels={levels} setLevels={setLevels} colour={colour} canvas={canvasHere('mu-behind')} findWords={lyrics?.canEdit ? () => over('fix') : undefined} fixed={fixed}
         hidden={view.docked || panel !== 'karaoke'} onSounding={sounding} close={() => { setSinging(''); setPanel('none') }} />}
       {dialog === 'keys' && <Dialog title={t('Keyboard shortcuts')} onClose={() => setDialog('none')} className="pb-keys">
         <dl className="pb-key-list">{KEYS.map(([k, what]) => <div key={k}><dt><kbd>{tx(k)}</kbd></dt><dd>{tx(what)}</dd></div>)}</dl>
@@ -560,7 +599,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       {dialog === 'videos' && itemId && <TieDialog http={http} itemId={itemId} close={() => { setDialog('none'); setRetied((n) => n + 1) }} />}
       {dialog === 'canvas' && itemId && <CanvasManager itemId={itemId} close={() => setDialog('none')} />}
       {dialog === 'playlist' && <AddToPlaylist http={http} items={queued ? (q?.items.map((x) => x.itemId) ?? []) : itemId ? [itemId] : []} close={() => { setDialog('none'); setQueued(false) }} />}
-      {dialog === 'fix' && lyrics && <FixLyrics http={http} lyrics={lyrics} media={engine.media} saved={() => setFixed((n) => n + 1)} close={() => setDialog('none')} />}
+      {dialog === 'fix' && lyrics && <FixLyrics http={http} lyrics={lyrics} time={timeLyrics} saved={() => setFixed((n) => n + 1)} close={() => setDialog('none')} />}
+      {timing && <Suspense fallback={null}><LyricTiming http={http} songId={timing.item} title={timing.title} saved={() => setFixed((n) => n + 1)} close={() => setTiming(null)} /></Suspense>}
     </div>
   )
 }
@@ -577,7 +617,7 @@ function SeekBar({ engine }: { engine: Engine }) {
     setHeld(null)
   }
   return (
-    <div className="mu-seek">
+    <div className="mu-seek" dir="ltr">
       <span className="mu-num">{clock(at)}</span>
       <input type="range" min={0} max={Math.max(1, Math.round(time.duration))} step={1} value={Math.round(at)} disabled={!engine.entry}
         aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(at), total: clock(time.duration) })}
@@ -611,7 +651,7 @@ function LyricsIcon() {
 function Volume({ engine, tip }: { engine: Engine; tip?: boolean }) {
   const percent = Math.round((engine.muted ? 0 : engine.volume) * 100)
   return (
-    <div className="mu-volume">
+    <div className="mu-volume" dir="ltr">
       <IconButton label={engine.muted ? t('Unmute') : t('Mute')} hideTip={!tip} aria-pressed={engine.muted} onClick={engine.toggleMute}>{engine.muted ? <IconMute /> : <IconVolume />}</IconButton>
       <input type="range" min={0} max={100} step={2} value={percent} aria-label={t('Volume')} aria-valuetext={t('{n}%', { n: percent })}
         style={{ '--done': percent + '%' } as CSSProperties} onChange={(e) => engine.setVolume(Number(e.target.value) / 100)} />

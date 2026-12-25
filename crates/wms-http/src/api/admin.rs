@@ -21,9 +21,9 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi, LooksApi,
-    MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi, SettingsApi, StoreApi,
-    SystemApi, TasksApi, UpdateApi, UpdateChannelApi,
+    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, HomeAutomationApi, ItemsApi, LibrariesApi,
+    LogsApi, LooksApi, MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi,
+    SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi, UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -249,6 +249,7 @@ impl App {
             Read::P2pStatus => value(self.get_p2p_status(c).await),
             Read::P2pAttempts => value(self.list_p2p_attempts(c, ListP2pAttemptsQuery::default()).await),
             Read::NotificationChannels => value(self.get_notification_channels(c).await),
+            Read::HomeAutomation => value(self.get_home_automation(c).await),
             Read::NotificationChoices => value(self.get_notification_choices(c).await),
             Read::Notifications => {
                 // Unsaid: the page is said as a whole, in the language it was asked for in.
@@ -261,9 +262,11 @@ impl App {
             Read::Sessions => value(self.list_sessions(c).await),
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),
+            Read::ContentFilters(id) => value(self.get_content_filters(c, id).await),
             Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
             Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::TimeAsked(id) => value(self.get_time_request(c, id).await),
             Read::HiddenByRating(id) => {
                 if !viewer.is_admin() {
                     return Err(problem(wms_core::Error::NotAllowed("Only an administrator may see this.")));
@@ -525,6 +528,23 @@ impl App {
             }
             op if op.starts_with("admin.remote.") => self.remote_command(c, op, &form).await,
             op if op.starts_with("admin.p2p.") => self.p2p_command(c, op, request, &form).await,
+            "admin.home.save" => {
+                let mut save = Map::new();
+                save.insert("on".into(), form.flag("on").unwrap_or(false).into());
+                save.insert("url".into(), form.text("url").unwrap_or_default().trim().into());
+                put(&mut save, "secret", form.typed("secret"));
+                put(&mut save, "music", form.flag("music"));
+                self.save_home_automation(c, body(Value::Object(save))?).await?;
+                Ok(done("Saved."))
+            }
+            "admin.home.test" => {
+                self.test_home_automation(c).await?;
+                Ok(done("Your hub took the call."))
+            }
+            "admin.home.forget" => {
+                self.forget_home_automation(c).await?;
+                Ok(done("Forgotten."))
+            }
             op if op.starts_with("admin.notifications.") => self.notifications_command(c, op, request, &form).await,
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }
@@ -808,7 +828,7 @@ impl App {
                 }
                 put(&mut m, "devicesOnly", form.flag("devicesOnly"));
                 put(&mut m, "relayKbps", form.int("relayKbps"));
-                put(&mut m, "relayForOthers", form.flag("relayForOthers"));
+                put(&mut m, "relayOn", form.flag("relayOn"));
                 put(&mut m, "shareKbps", form.int("shareKbps"));
                 put(&mut m, "shareMaxHeight", form.int("shareMaxHeight"));
                 if let Some(list) = form.text("staticRelays") {
@@ -871,7 +891,7 @@ impl App {
                 Ok(done("The device was added."))
             }
             "admin.p2p.removeDevice" => {
-                self.remove_p2p_device(c, id_of(form, request, "id")?).await?;
+                self.remove_p2p_device(c, id_of(form, request, "id")?, RemoveP2pDeviceQuery::default()).await?;
                 Ok(done("The device was removed."))
             }
             _ => Err(Problem::not_found().detail("There's no such command.")),

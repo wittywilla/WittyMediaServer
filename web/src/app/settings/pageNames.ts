@@ -7,10 +7,10 @@ import { t, tk, tx } from '../../i18n'
 import { filled, idWords } from './pageDoc'
 
 const NAMES: Record<string, string> = {
-  library: tk('Library page'), 'library-movies': tk('Library page: films'), 'library-shows': tk('Library page: shows'), 'library-anime': tk('Library page: anime'),
+  library: tk('Library page'), 'library-movies': tk('Library page: movies'), 'library-shows': tk('Library page: shows'), 'library-anime': tk('Library page: anime'),
   'library-music': tk('Library page: music'), 'library-audiobooks': tk('Library page: audiobooks'), 'library-podcasts': tk('Library page: podcasts'),
   'library-photos': tk('Library page: photos'), 'library-books': tk('Library page: books'), 'library-games': tk('Library page: games'),
-  detail: tk('Title page: film, book or game'), 'detail-show': tk('Title page: show'), 'detail-episode': tk('Title page: episode'), 'detail-album': tk('Title page: album'),
+  detail: tk('Title page: movie, book or game'), 'detail-show': tk('Title page: show'), 'detail-episode': tk('Title page: episode'), 'detail-album': tk('Title page: album'),
   'detail-artist': tk('Title page: artist'), 'detail-collection': tk('Title page: collection'), 'detail-person': tk('Title page: person'),
   creator: tk('Creator page'), markers: tk('Intro and credits markers'), canvas: tk('Looping video behind a title'), studio: tk('Studio page'), network: tk('Network page'),
   category: tk('Category page'), versions: tk('Versions of a title'),

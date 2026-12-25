@@ -550,6 +550,8 @@ pub(crate) struct Runner {
     pub(crate) lookahead: usize,
     pub(crate) offline: Vec<PathBuf>,
     pub(crate) cache: HashMap<(String, String), i64>,
+    /// Files read since the last save that gave nothing to play, and why, in words.
+    pub(crate) unread: HashMap<String, String>,
     permit: Option<OwnedSemaphorePermit>,
     pub(crate) done: u64,
     /// Items taken in so far.
@@ -590,6 +592,7 @@ impl Runner {
             lookahead,
             offline: Vec::new(),
             cache: HashMap::new(),
+            unread: HashMap::new(),
             permit: None,
             done: 0,
             found: 0,
@@ -797,9 +800,9 @@ impl Runner {
     pub(crate) async fn blocking<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> R<T> {
         let work: Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send> = Box::new(move || Box::new(work()));
         let made = self.blocking_dyn(work).await?;
-        made.downcast::<T>()
-            .map(|b| *b)
-            .map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")))
+        made.downcast::<T>().map(|b| *b).map_err(|_| {
+            Fail::Error(Error::invalid("scan", "the scan stopped while reading a folder. Scan the library again"))
+        })
     }
 
     /// What `blocking` does, once for every kind of answer.
@@ -817,7 +820,7 @@ impl Runner {
             }
             tokio::select! {
                 r = &mut task => {
-                    return r.map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")));
+                    return r.map_err(|_| Fail::Error(Error::invalid("scan", "the scan stopped while reading a folder. Scan the library again")));
                 }
                 () = &mut n => {}
             }
@@ -829,7 +832,8 @@ impl Runner {
         let mut answer = None;
         let slot = &mut answer;
         self.raced_unit(Box::pin(async move { *slot = Some(work.await) })).await?;
-        answer.ok_or_else(|| Fail::Error(Error::invalid("scan", "the server hit a fault while waiting")))
+        answer
+            .ok_or_else(|| Fail::Error(Error::invalid("scan", "the scan stopped unexpectedly. Scan the library again")))
     }
 
     /// What `raced` does, once for every kind of answer.
@@ -919,7 +923,14 @@ impl Runner {
         });
         let (result, problems, files) = match task.await {
             Ok(x) => x,
-            Err(_) => (Err(Fail::Error(Error::invalid("scan", "the scan stopped on a fault in the server"))), 0, 0),
+            Err(_) => (
+                Err(Fail::Error(Error::invalid(
+                    "scan",
+                    "the scan stopped unexpectedly. Scan the library again. If it stops again, look in Settings, Logs",
+                ))),
+                0,
+                0,
+            ),
         };
         watching.abort();
         if let Some(waiting) = stopping_task {
@@ -1023,6 +1034,12 @@ impl Runner {
             return Ok(());
         } else {
             Box::pin(super::claims::scan(self)).await?;
+            if self.kind == wms_scan::names::LibraryKind::Commercials {
+                let (library, at) = (self.library, now());
+                let changed = self.write(move |tx| store::extras_to_clips(tx, library, at)).await?;
+                self.counted[1] += changed.len() as u64;
+                self.inner.library.emit_items(library, ItemChange::Changed, changed).await;
+            }
             Box::pin(self.walk_roots()).await?;
         }
         Box::pin(self.tidy()).await?;

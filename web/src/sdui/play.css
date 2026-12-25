@@ -4,15 +4,16 @@
    panel under it, key glyphs on buttons, and the module scope's look (glossy tiles, rounded, presence dots). */
 
 /* ---- Shelf focusGrow: the focused card is large, the rest stay small ---- */
-.sdui-shelf.focus-grow .row { padding-block: var(--sp-4); align-items: center; }
+.sdui-shelf.focus-grow .row { padding-block: calc(var(--sp-4) + var(--card-w, 140px) * (var(--grow, 1.25) - 1)); align-items: center; }
 /* The detail panel says what the grown card's own caption would. */
 .sdui-shelf.focus-grow.has-detail .sdui-item.grown .card .title, .sdui-shelf.focus-grow.has-detail .sdui-item.grown .card .sub { display: none; }
-.sdui-shelf.focus-grow .sdui-item { transition: margin var(--dur-2) var(--ease-out); }
-.sdui-shelf.focus-grow .sdui-item .card { transition: width var(--dur-2) var(--ease-out), box-shadow var(--dur-2); }
-.sdui-shelf.focus-grow .sdui-item.grown .card { width: calc(var(--card-w, 140px) * var(--grow, 1.25)); box-shadow: var(--e-3), 0 0 0 3px var(--fg); }
+/* Every card has the room the grown one needs, so growing moves nothing. */
+.sdui-shelf.focus-grow .sdui-item { margin-inline: calc(var(--card-w, 140px) * (var(--grow, 1.25) - 1) / 2); }
+.sdui-shelf.focus-grow .sdui-item .card { transition: scale var(--dur-2) var(--ease-out), box-shadow var(--dur-2); }
+.sdui-shelf.focus-grow .sdui-item.grown .card { scale: var(--grow, 1.25); box-shadow: var(--e-3), 0 0 0 3px var(--fg); }
 html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 @media (max-width: 599px) { .sdui-shelf.focus-grow { --grow: 1.2; } }
-@media (prefers-reduced-motion: reduce) { .sdui-shelf.focus-grow .sdui-item .card { transition: none; } .sdui-shelf.focus-grow .sdui-item.grown .card { width: var(--card-w, 140px); } }
+@media (prefers-reduced-motion: reduce) { .sdui-shelf.focus-grow .sdui-item .card { transition: none; } .sdui-shelf.focus-grow .sdui-item.grown .card { scale: 1; } }
 
 /* ---- the consoles of a games row, over it: chips that scroll sideways (arrows to page them only where a fine pointer is) ---- */
 .sdui-console-bar { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
@@ -106,11 +107,16 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 .sdui-form { display: grid; gap: var(--sp-4); max-inline-size: 60rem; }
 html.tv-mode .sdui-form { max-inline-size: 72rem; }
 .sdui-form > .hub-head { margin: 0; }
+/* Two groups (a form and one more) take two columns where there is room for both. */
+@media (min-width: 1280px) {
+  html:not(.tv-mode) .sdui.sdui.kind-custom:has(> .sdui-form + :is(.sdui-text, .sdui-form, .sdui-list-section, .sdui-table-wrap, section):last-child) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: start; column-gap: var(--sp-8); max-inline-size: 90rem; }
+  html:not(.tv-mode) .sdui.kind-custom:has(> .sdui-form + :last-child) > :not(.sdui-form, .sdui-form ~ *) { grid-column: 1 / -1; }
+}
 /* A form's questions stand under each other, also in a look whose lists have two columns. */
 .app.app.app .sdui-form .sdui-list-section .sdui-list, html.tv-mode .app.app .sdui-form .sdui-list-section .sdui-list { grid-template-columns: minmax(0, 1fr); columns: 1; }
 html.tv-mode .sdui .sdui-control-row .select { padding-inline-end: calc(var(--tvu) * 56); }
 .sdui-form-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; }
-@media (max-width: 599px) { .sdui-form-actions { position: sticky; inset-block-end: calc(var(--frame-bottom, 0px) + var(--dock-space) + env(safe-area-inset-bottom)); z-index: 1; padding-block: var(--sp-3); background: var(--bg); } .sdui-form-actions > .btn { flex: 1; } }
+@media (max-width: 599px) { .sdui-form-actions > .btn { flex: 1; } }
 
 /* A track list's tick boxes: one above them all, and one before each row. */
 .tl-all { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
@@ -120,3 +126,15 @@ html.tv-mode .sdui .sdui-control-row .select { padding-inline-end: calc(var(--tv
 .sdui-ask { display: grid; gap: var(--sp-3); }
 .sdui-problem { display: grid; gap: var(--sp-1); margin-block-end: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .sdui-problem p { margin: 0; }
+
+/* A list row's buttons stand at its end where there is room, so more rows are in view; a narrow screen lets a long
+   title or line of facts take a second line instead of cutting it. */
+@media (min-width: 48rem) {
+  .sdui-list > li:has(> .sdui-item-actions:not(.is-song)) { display: flex; align-items: center; gap: var(--sp-3); }
+  .sdui-list > li:has(> .sdui-item-actions:not(.is-song)) > .sdui-row { flex: 1; min-width: 0; }
+  .sdui-list > li > .sdui-item-actions:not(.is-song) { flex: none; flex-wrap: nowrap; padding-block: 0; container-type: normal; }
+  .sdui-list > li > .sdui-item-actions:not(.is-song) .btn:first-child:not(:only-child, [data-icon^="heart"]) { flex: none; padding-inline: var(--sp-4); }
+}
+@media (max-width: 40rem) {
+  .sdui-list-section:not(.dense) .sdui-row-text > .sdui-clamp { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ white-space: normal; }
+}

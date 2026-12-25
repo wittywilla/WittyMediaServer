@@ -321,10 +321,15 @@ fn gives(brought: &[Brought]) -> BTreeSet<String> {
     kinds
 }
 
-/// The parental switches that these modules' sources are behind, as `<module>.<switch>`, less the ones that are `off`.
+/// The parental switches that these modules' sources, pages and worlds' menus are behind, as `<module>.<switch>`, less
+/// the ones that are `off`.
 fn switches_on(brought: &[Brought], off: &[String]) -> Vec<String> {
     let screens = brought.iter().flat_map(|b| b.screens.iter().filter(|ui| ui.module == b.module));
-    let behind = screens.flat_map(|ui| ui.sources.iter().map(move |s| (&ui.module, &s.parental)));
+    let behind = screens.flat_map(|ui| {
+        let sources = ui.sources.iter().map(|s| &s.parental);
+        let entries = ui.worlds.iter().flat_map(|w| &w.menu).map(|e| &e.parental);
+        sources.chain(ui.pages.iter().map(|p| &p.parental)).chain(entries).map(move |switch| (&ui.module, switch))
+    });
     let named = behind.filter(|(_, switch)| !switch.is_empty()).map(|(module, switch)| format!("{module}.{switch}"));
     named.filter(|s| !off.contains(s)).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -508,6 +513,14 @@ impl Screens {
         let switches = limits.modules_off.iter().cloned().collect();
         let channels = (!limits.allows_channels(false), !limits.allows_channels(true));
         self.ui_without(Off { features: limits.off.clone(), channels, switches }).await
+    }
+
+    /// Whether a theme of one of a module's worlds has this picture behind it, for a person the module is on for.
+    pub async fn names_world_picture(&self, viewer: &Viewer, module: &str, file: &str) -> Result<bool, crate::Error> {
+        let ui = self.ui_for(viewer).await?;
+        let of = ui.set.modules().iter().filter(|u| u.module == module);
+        let mut themes = of.flat_map(|u| &u.worlds).flat_map(|w| &w.themes);
+        Ok(!file.is_empty() && themes.any(|t| t.background.picture == file))
     }
 
     /// It is made when a page first needs it, and again once a module was turned on or off.
@@ -719,7 +732,8 @@ impl Screens {
         })
     }
 
-    /// Says on an administrator's Home, in one line, how many things wait for them. Not where there is no comfortable
+    /// Says on an administrator's Home how many things wait for them: on the greeting's line, or on a line of its own
+    /// where the page has no such line. Not where there is no comfortable
     /// way to go through them: a television and a headset.
     pub(crate) async fn add_to_do(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
         if page.kind != "home" || !ask.viewer.is_admin() || matches!(ask.form_factor.as_str(), "tv" | "headset") {
@@ -733,12 +747,21 @@ impl Screens {
         // Two steps of one module are one name.
         let mut names: Vec<String> = waiting.into_iter().map(|m| m.name).collect();
         names.dedup();
+        let title = counted("{count} thing to finish", "{count} things to finish", count);
+        let to = "/page/admin%2Fto-do";
+        let button = json!({"label": title, "icon": "check", "variant": "secondary", "to": to});
+        let button = ws::Section {
+            id: "to-do".into(),
+            component: "Button".into(),
+            props: button.as_object().cloned().unwrap_or_default(),
+            ..ws::Section::default()
+        };
         let props = json!({
             "tone": "info",
-            "title": counted("{count} thing to finish", "{count} things to finish", count),
+            "title": title,
             "text": names.join(", "),
             "buttonLabel": "Show",
-            "to": "/page/admin%2Fto-do",
+            "to": to,
         });
         let notice = ws::Section {
             id: "to-do".into(),
@@ -747,11 +770,13 @@ impl Screens {
             ..ws::Section::default()
         };
         // The big title stays at the very top.
-        let below = |sections: &[ws::Section]| usize::from(sections.first().is_some_and(|s| s.component == "Hero"));
-        for variant in &mut page.variants {
-            variant.sections.insert(below(&variant.sections), notice.clone());
+        let below = |sections: &[ws::Section]| sections.iter().position(|s| s.component == "Hero").map_or(0, |n| n + 1);
+        for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+            match sections.iter_mut().find(|s| s.id == "greeting" && s.component == "Stack") {
+                Some(line) => line.children.push(button.clone()),
+                None => sections.insert(below(sections), notice.clone()),
+            }
         }
-        page.sections.insert(below(&page.sections), notice);
         Ok(())
     }
 }
@@ -781,8 +806,9 @@ pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, all: &InUse, ask
     nav
 }
 
-/// Whether a kind of library is one most people open every day: films, shows and music. A bar has room for a few.
-pub(crate) fn opened_daily(kind: &str) -> bool {
+/// Whether a kind of library is one most people open every day: films, shows and music. A bar has room for a few, and
+/// the menu's and Home's rows begin with them.
+pub fn opened_daily(kind: &str) -> bool {
     matches!(kind, "movies" | "shows" | "music")
 }
 
@@ -886,15 +912,19 @@ mod tests {
         let ui = json!({"sdui": ws::VERSION, "module": "aerial", "sources": [
             {"type": "aerial.now", "label": "Now", "yields": ["channel"], "parental": "live", "cardStyle": "poster"},
             {"type": "aerial.kept", "label": "Kept", "yields": ["recording"], "parental": "keep", "cardStyle": "poster"},
-            {"type": "aerial.all", "label": "All", "yields": ["channel"], "cardStyle": "poster"}]});
+            {"type": "aerial.all", "label": "All", "yields": ["channel"], "cardStyle": "poster"}],
+            "pages": [{"id": "aerial", "kind": "custom", "title": "Aerial", "parental": "page", "sections": []}],
+            "worlds": [{"id": "sky", "title": "Sky", "icon": "tv", "home": "/page/aerial", "menu": [
+                {"id": "one", "label": "One", "icon": "tv", "route": "/page/aerial", "parental": "entry"}]}]});
         let brought = Brought {
             module: "aerial".into(),
             screens: vec![serde_json::from_value(ui).expect("a module's screens")],
             ..Brought::default()
         };
         let brought = [brought];
-        assert_eq!(switches_on(&brought, &[]), ["aerial.keep", "aerial.live"]);
-        assert_eq!(switches_on(&brought, &["aerial.live".to_owned()]), ["aerial.keep"]);
+        assert_eq!(switches_on(&brought, &[]), ["aerial.entry", "aerial.keep", "aerial.live", "aerial.page"]);
+        let off = ["aerial.live".to_owned(), "aerial.entry".to_owned()];
+        assert_eq!(switches_on(&brought, &off), ["aerial.keep", "aerial.page"]);
     }
 
     #[test]

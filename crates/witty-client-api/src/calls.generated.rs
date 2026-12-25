@@ -201,6 +201,20 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "password"])?, None::<&()>).await
     }
 
+    /// The content filters of a Kids or Guest profile you look after.
+    pub async fn get_content_filters(&self, account_id: &str) -> Result<ContentFilters, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "content-filters"])?, None::<&()>).await
+    }
+
+    /// Change the content filters of a Kids or Guest profile you look after. An adult chooses their own.
+    pub async fn set_content_filters(
+        &self,
+        account_id: &str,
+        body: &ContentFiltersChange,
+    ) -> Result<ContentFilters, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id, "content-filters"])?, Some(body)).await
+    }
+
     /// What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.
     pub async fn get_limits(&self, account_id: &str) -> Result<Limits, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "limits"])?, None::<&()>).await
@@ -243,6 +257,16 @@ impl<T: Transport> Client<T> {
     /// Give an account more time today, and as long past its hours from now.
     pub async fn give_extra_time(&self, account_id: &str, body: &ExtraTime) -> Result<ScreenTime, Error> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
+    }
+
+    /// The extra time an account asked for today. 404 when it asked for none.
+    pub async fn get_time_request(&self, account_id: &str) -> Result<TimeAsked, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
+    /// Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.
+    pub async fn refuse_extra_time(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
     }
 
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
@@ -647,6 +671,21 @@ impl<T: Transport> Client<T> {
         query: &GetNextInCollectionQuery,
     ) -> Result<NextInCollection, Error> {
         self.send(Method::GET, with_query(path(&["collections", collection_id, "next"])?, query)?, None::<&()>).await
+    }
+
+    /// Make a collection of your own from a file that exportCollection gave, here or on another server.
+    pub async fn import_collection(&self, body: &CollectionFile) -> Result<CollectionRead, Error> {
+        self.send(Method::POST, path(&["collections", "file"])?, Some(body)).await
+    }
+
+    /// A collection as a small file, to keep or give to someone with a server of their own.
+    pub async fn export_collection(&self, collection_id: &str) -> Result<CollectionFile, Error> {
+        self.send(Method::GET, path(&["collections", collection_id, "file"])?, None::<&()>).await
+    }
+
+    /// Put one of your own collections in this order, such as the order a story is told in.
+    pub async fn order_collection(&self, collection_id: &str, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["collections", collection_id, "order"])?, Some(body)).await
     }
 
     /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
@@ -1065,6 +1104,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "history", "file"])?, Some(body)).await
     }
 
+    /// Mark as watched, for you, the films and episodes whose NFO files say they were watched.
+    pub async fn read_watched_from_nfo(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["me", "history", "nfo"])?, None::<&()>).await
+    }
+
     /// What a kids' or guest profile watched and listened to, for whoever looks after it.
     pub async fn get_account_history(
         &self,
@@ -1077,6 +1121,56 @@ impl<T: Transport> Client<T> {
     /// Forget what a kids' or guest profile watched and listened to, for whoever looks after it.
     pub async fn clear_account_history(&self, account_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "history"])?, None::<&()>).await
+    }
+
+    /// The address in the house that is called when playing starts, pauses, goes on and stops. The secret is never sent back.
+    pub async fn get_home_automation(&self) -> Result<HomeAutomation, Error> {
+        self.send(Method::GET, path(&["home-automation"])?, None::<&()>).await
+    }
+
+    /// Set it up, or turn it on or off. 400 says what to change.
+    pub async fn save_home_automation(&self, body: &HomeAutomationSave) -> Result<HomeAutomation, Error> {
+        self.send(Method::PUT, path(&["home-automation"])?, Some(body)).await
+    }
+
+    /// Turn it off and forget the address and the secret.
+    pub async fn forget_home_automation(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["home-automation"])?, None::<&()>).await
+    }
+
+    /// Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason.
+    pub async fn test_home_automation(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["home-automation", "test"])?, None::<&()>).await
+    }
+
+    /// The house's list, the most voted first.
+    pub async fn get_house_list(&self) -> Result<HouseList, Error> {
+        self.send(Method::GET, path(&["house-list"])?, None::<&()>).await
+    }
+
+    /// Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't.
+    pub async fn clear_watched_from_house_list(&self) -> Result<HouseCleared, Error> {
+        self.send(Method::DELETE, path(&["house-list", "watched"])?, None::<&()>).await
+    }
+
+    /// Where a title stands on the house's list.
+    pub async fn get_house_list_title(&self, item_id: &str) -> Result<HouseState, Error> {
+        self.send(Method::GET, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Put a film or a show on the house's list, with this account's vote. Guests can't.
+    pub async fn add_to_house_list(&self, item_id: &str) -> Result<HouseState, Error> {
+        self.send(Method::PUT, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Take a title off the house's list, for whoever added it or an administrator.
+    pub async fn remove_from_house_list(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["house-list", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Give or take back this account's vote for a title on the list. Guests can't.
+    pub async fn vote_on_house_list(&self, item_id: &str, body: &HouseVote) -> Result<HouseState, Error> {
+        self.send(Method::PUT, path(&["house-list", "items", item_id, "vote"])?, Some(body)).await
     }
 
     /// Titles, filtered and sorted by the server.
@@ -1101,7 +1195,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
     }
 
-    /// Keep where this account got to. Send it every 10 seconds and when stopping.
+    /// Keep where this account got to. Send it every 10 seconds, when it is paused or goes on, and when stopping.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
     }
@@ -1504,7 +1598,7 @@ impl<T: Transport> Client<T> {
         with_query(path(&["wittyinfo", target, id, "export"])?, query)
     }
 
-    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).
     pub async fn import_wittyinfo(
         &self,
         target: &str,
@@ -1573,6 +1667,29 @@ impl<T: Transport> Client<T> {
             None::<&()>,
         )
         .await
+    }
+
+    /// Every subtitle a film or an episode has, and where each comes from.
+    pub async fn list_wittyinfo_subtitles(&self, target: &str, id: &str) -> Result<WittyInfoSubtitles, Error> {
+        self.send(Method::GET, path(&["wittyinfo", target, id, "subtitles"])?, None::<&()>).await
+    }
+
+    /// A subtitle file kept in a .wittyinfo, to save.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_wittyinfo_subtitle_path(&self, target: &str, id: &str, name: &str) -> Result<String, Error> {
+        path(&["wittyinfo", target, id, "subtitles", name])
+    }
+
+    /// Change what a subtitle file in a .wittyinfo says of itself.
+    pub async fn edit_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        body: &WittyInfoSubtitleEdit,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::PATCH, path(&["wittyinfo", target, id, "subtitles", name])?, Some(body)).await
     }
 
     /// Add or replace a subtitle file kept in a .wittyinfo.
@@ -2015,6 +2132,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
+    pub async fn request_extra_time(&self, body: &ExtraTime) -> Result<TimeAsked, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
+    }
+
     /// Your streaming quality choices, and what applies where you are now.
     pub async fn get_my_streaming(&self) -> Result<MyStreaming, Error> {
         self.send(Method::GET, path(&["me", "streaming"])?, None::<&()>).await
@@ -2432,6 +2554,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
     }
 
+    /// The details of songs, an album or an artist, for editing.
+    pub async fn get_music_details(&self, kind: &str, query: &GetMusicDetailsQuery) -> Result<MusicDetails, Error> {
+        self.send(Method::GET, with_query(path(&["music", "details", kind])?, query)?, None::<&()>).await
+    }
+
+    /// Change the details or the picture of songs, an album or an artist.
+    pub async fn edit_music_details(&self, kind: &str, body: &MusicEdit) -> Result<MusicEdited, Error> {
+        self.send(Method::POST, path(&["music", "details", kind])?, Some(body)).await
+    }
+
+    /// Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes.
+    pub async fn stage_music_picture(&self, content_type: &str, body: bytes::Bytes) -> Result<StagedPicture, Error> {
+        self.upload(Method::PUT, path(&["music", "details-picture"])?, content_type, body).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
@@ -2555,13 +2692,39 @@ impl<T: Transport> Client<T> {
     }
 
     /// Take a device off the list. Its connections close at once.
-    pub async fn remove_p2p_device(&self, device_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["p2p", "devices", device_id])?, None::<&()>).await
+    pub async fn remove_p2p_device(&self, device_id: &str, query: &RemoveP2pDeviceQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["p2p", "devices", device_id])?, query)?, None::<&()>).await
     }
 
     /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
     pub async fn create_p2p_invite(&self, body: &P2pInviteRequest) -> Result<P2pInvite, Error> {
         self.send(Method::POST, path(&["p2p", "invite"])?, Some(body)).await
+    }
+
+    /// Every way in that was made and is still kept, whatever its kind, with who used it and who waits for a yes.
+    pub async fn list_p2p_invitations(&self) -> Result<P2pInvitationList, Error> {
+        self.send(Method::GET, path(&["p2p", "invitations"])?, None::<&()>).await
+    }
+
+    /// Take back every invitation that is still open. Devices that are in stay in.
+    pub async fn end_p2p_invitations(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "invitations"])?, None::<&()>).await
+    }
+
+    /// Make a .wittyrelay file, an invitation that can be sent or put on a USB stick.
+    pub async fn create_p2p_invitation_file(&self, body: &P2pInvitationFileNew) -> Result<P2pInvitationFile, Error> {
+        self.send(Method::POST, path(&["p2p", "invitations", "file"])?, Some(body)).await
+    }
+
+    /// Take an invitation back. Nobody gets in with it from now on.
+    pub async fn end_p2p_invitation(&self, invitation_id: &str, query: &EndP2pInvitationQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["p2p", "invitations", invitation_id])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Let in a device that waits, with the number it shows, or turn it away.
+    pub async fn answer_p2p_invitation(&self, invitation_id: &str, body: &P2pInvitationAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "invitations", invitation_id, "answer"])?, Some(body)).await
     }
 
     /// Type in the code a device away from home is showing, to sign that device in.
@@ -2612,6 +2775,46 @@ impl<T: Transport> Client<T> {
     /// Stop using one of the owner's WittyRelays.
     pub async fn remove_p2p_relay(&self, relay_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["p2p", "relays", relay_id])?, None::<&()>).await
+    }
+
+    /// Put one of the owner's WittyRelays before the others. Devices away are sent to it first.
+    pub async fn prefer_p2p_relay(&self, relay_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "relays", relay_id, "first"])?, None::<&()>).await
+    }
+
+    /// The relay this server is for whoever has one of its codes, and how it is used now.
+    pub async fn get_p2p_relay(&self) -> Result<P2pRelay, Error> {
+        self.send(Method::GET, path(&["p2p", "relay"])?, None::<&()>).await
+    }
+
+    /// Start the connection helper again, and the relay with it.
+    pub async fn restart_p2p_relay(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["p2p", "relay", "restart"])?, None::<&()>).await
+    }
+
+    /// Make a code that lets other servers use this one as their relay.
+    pub async fn create_p2p_relay_code(&self, body: &P2pRelayCodeNew) -> Result<P2pRelayCodeText, Error> {
+        self.send(Method::POST, path(&["p2p", "relay", "codes"])?, Some(body)).await
+    }
+
+    /// A relay code again, with where this server is found now.
+    pub async fn get_p2p_relay_code(&self, code_id: &str) -> Result<P2pRelayCodeText, Error> {
+        self.send(Method::GET, path(&["p2p", "relay", "codes", code_id])?, None::<&()>).await
+    }
+
+    /// Take a relay code back. The servers that came in with it are cut off now.
+    pub async fn take_back_p2p_relay_code(&self, code_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "relay", "codes", code_id])?, None::<&()>).await
+    }
+
+    /// The relay code as a .wittyrelay file, locked with words the server makes.
+    pub async fn create_p2p_relay_code_file(&self, code_id: &str) -> Result<P2pRelayFile, Error> {
+        self.send(Method::POST, path(&["p2p", "relay", "codes", code_id, "file"])?, None::<&()>).await
+    }
+
+    /// Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes.
+    pub async fn open_p2p_relay_file(&self, body: &P2pRelayFileOpen) -> Result<P2pRelayFileContents, Error> {
+        self.send(Method::POST, path(&["p2p", "relays", "file"])?, Some(body)).await
     }
 
     /// The tries devices made at connecting from away, the newest first, with the step where each failed.
@@ -2921,6 +3124,50 @@ impl<T: Transport> Client<T> {
         body: &QueueAdvanceInput,
     ) -> Result<QueueAdvance, Error> {
         self.send(Method::POST, with_query(path(&["queue", "advance"])?, query)?, Some(body)).await
+    }
+
+    /// What this profile can hear of a book or comic, its own first.
+    pub async fn list_read_alouds(&self, item_id: &str) -> Result<ReadAloudList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "read-aloud"])?, None::<&()>).await
+    }
+
+    /// Begin a book read aloud. Its sound is sent next, with sendReadAloudSound.
+    pub async fn begin_read_aloud(&self, item_id: &str, body: &ReadAloudEdit) -> Result<ReadAloud, Error> {
+        self.send(Method::POST, path(&["items", item_id, "read-aloud"])?, Some(body)).await
+    }
+
+    /// Change one of this profile's own. What isn't given stays.
+    pub async fn change_read_aloud(
+        &self,
+        item_id: &str,
+        read_aloud_id: &str,
+        body: &ReadAloudEdit,
+    ) -> Result<ReadAloud, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "read-aloud", read_aloud_id])?, Some(body)).await
+    }
+
+    /// Delete one with its sound.
+    pub async fn delete_read_aloud(&self, item_id: &str, read_aloud_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "read-aloud", read_aloud_id])?, None::<&()>).await
+    }
+
+    /// The sound, in pieces when a Range header asks for them.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_read_aloud_sound_path(&self, item_id: &str, read_aloud_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "read-aloud", read_aloud_id, "sound"])
+    }
+
+    /// Send the sound of one of this profile's own, once.
+    pub async fn send_read_aloud_sound(
+        &self,
+        item_id: &str,
+        read_aloud_id: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<ReadAloud, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "read-aloud", read_aloud_id, "sound"])?, content_type, body)
+            .await
     }
 
     /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
@@ -3595,6 +3842,17 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_module_icon_path(&self, module_id: &str) -> Result<String, Error> {
         path(&["store", "installed", module_id, "icon"])
+    }
+
+    /// A picture behind the pages of a world of a module's.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_module_world_picture_path(
+        &self,
+        module_id: &str,
+        query: &GetModuleWorldPictureQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["store", "installed", module_id, "world-picture"])?, query)
     }
 
     /// The licences of a module, and of what it is made of.

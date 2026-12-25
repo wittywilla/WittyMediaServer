@@ -39,7 +39,7 @@ The finished backup is listed under **Backups on this server**. It's in the `bac
 | **Libraries and metadata** | Your libraries and everything known about what's in them: titles, matches, edits, locks and history | Included |
 | **Settings** | Everything under Settings, your server's name and logo, and your own themes | Included |
 | **Accounts and profiles** | Everyone's name, profile and password, kept only as a hash | Included |
-| **Watch history and personal data** | Progress, what's been watched, favourites, ratings, playlists, collections, notes and share links | Included |
+| **Watch history and personal data** | Progress, what's been watched, favourites, ratings, playlists, collections, notes, share links and books read aloud | Included |
 | **Channels and TV** | WittyTV channels, tuners, the guide, scheduled recordings, bumpers and channel logos | Included |
 | **Artwork** | Posters, backdrops and logos the server saved. They can be fetched again, so leave this out if space is tight | Included |
 | **Game saves** | Saves, saved states, game settings, bezels and backgrounds, for every account | Included |
@@ -75,6 +75,7 @@ These are never in a backup, whatever you tick:
 - this server's identity
 - logins inside addresses, such as a TV source's
 - the notification mail server's password, and each webhook's address and secret (that webhook is turned off)
+- the address and secret of your [home automation](HOME-AUTOMATION.md) hub (it is turned off)
 
 Account passwords are in it as hashes. A hash can't be turned back into a password, but it can be guessed at, and titles and file names can be read. Keep a plain archive private.
 

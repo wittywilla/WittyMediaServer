@@ -9,7 +9,7 @@ Licence of this text and the schemas: CC0-1.0. Anyone may use them.
 Version 2 does not read version 1. A file with `version` 1 is refused with the words "This file is from an older test version."
 
 **Status words.** Everything is marked **used** or **kept**.
-- **used**: our server or players act on it today. The code was read on 24 December 2026. It reads version 1, so "used" means that the same thing works there now and must go on working after the change to version 2.
+- **used**: our server or players act on it today. The code was read on 24 December 2026.
 - **kept**: stored, checked and saved again, nothing more. No button may be shown for it.
 
 In the schemas the same mark is `x-status`.
@@ -243,7 +243,7 @@ No badges where people watch or listen, and no percentages. Only the editor and 
 
 ## 4. Privacy
 
-Never in a file: watched state or resume points, a person's own settings, names of accounts, profiles or servers, paths, server addresses, stream addresses, tokens. File names are not kept either (version 1 did). `beside` is the one exception, and the summary shows it.
+Never in a file: watched state or resume points, a person's own settings, names of accounts, profiles or servers, paths, server addresses, stream addresses, tokens. File names are not kept either (version 1 did). A person's own copy of a game file (wittyplay-2.md) is the one place for their settings and play time, under `extensions`. `beside` is the one exception, and the summary shows it.
 
 Writers take EXIF, XMP and other added data out of pictures and clips. Orientation is applied first.
 
@@ -266,7 +266,7 @@ Writers take EXIF, XMP and other added data out of pictures and clips. Orientati
 | One member in `data/` | 8 MB |
 | One member in `fingerprints/` | 1 MB |
 | `signature.json` | 64 KB |
-| One member in `saves/` (`.wittyplay` only) | 8 MB, 32 MB together |
+| One member in `saves/` (`.wittyplay` only) | 96 MB, 96 MB together; they do not count toward the size of the whole file |
 | Any other member | 4 MB, 16 MB together |
 | Packing | no member over 1 MB packed more than 100 to 1 |
 | JSON depth | 16 |
@@ -318,11 +318,11 @@ Writers take EXIF, XMP and other added data out of pictures and clips. Orientati
 "translations": { "de": { "entries": { "s3": { "label": "Traum" } }, "details": { "title": "Laternenberg" } } }
 ```
 
-The nearest language wins: the same tag, then the same language, then the file's own. Tags are written in their usual form (`ger` is `de`, `pt_br` is `pt-BR`). Status: kept; no reader in Rust uses `translations` today.
+The nearest language wins: the same tag, then the same language, then the file's own. Tags are written in their usual form (`ger` is `de`, `pt_br` is `pt-BR`). The server uses a `.wittyinfo`'s translations of the title, tagline and overview (on the title's page) and of the entries' texts that playing shows; the rest is kept. Someone's languages are those their device asks for, or the server's when it is set to one.
 
 ## 8. The crate
 
-`crates/witty-format` reads and writes version 2, without a web server, a database or FFmpeg. The server and the `wittyinfo` program still use version 1 ([wittyinfo.md](wittyinfo.md), [wittyaudio.md](wittyaudio.md)); those two pages and their readers go when both have moved.
+`crates/witty-format` reads and writes version 2, without a web server, a database or FFmpeg. The server and the `wittyinfo` program use it.
 
 | Module | Does |
 | --- | --- |
@@ -334,11 +334,11 @@ The nearest language wins: the same tag, then the same language, then the file's
 | `convert` | NFO, skip file, EDL, chapters, LRC and ReplayGain in; NFO, skip file and LRC out |
 
 - The manifest stays a JSON map with its order. The typed views read from it and write single entries into it. That is what keeps unknown things.
-- A format is a small record: its name, folders with their limits, its list of versions (`cuts`, or `versions`) and its table of fields. `.wittyplay` is one more record. It has a folder `saves/`: only the game's own saves (battery memory, memory card), each tied to a version, added by the person, never save states (those are only described). A patch is never inside: it is named with `beside` and its checksum, with the checksum of the base and, if known, of the result, and an order; it is applied to a copy at start. The container never accepts a game, a BIOS file or a key: `wittyplay` allows no other members at all.
+- A format is a small record: its name, folders with their limits, its list of versions (`cuts`, or `versions`) and its table of fields. `.wittyplay` is one more record. It has a folder `saves/`: only the game's own saves (battery memory, memory card), each tied to a version, added by the person, and in a person's own copy their save states (wittyplay-2.md). A patch is never inside: it is named with `beside` and its checksum, with the checksum of the base and, if known, of the result, and an order; it is applied to a copy at start. The container never accepts a game, a BIOS file or a key: `wittyplay` allows no other members at all.
 - One family of icons: a page with our corner and a small drawing inside (film frame, note, controller). They are told apart by shape, never by colour alone, and must read at 16 px.
 - The two schemas each stand alone, so shared parts are in both. A test compares them.
 - `x-status` and `x-known` are our own keywords. Validators ignore them; some want to be told.
 
 ## 9. Not built yet
 
-`pieces`, `disc-structure-v1`, translations, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.
+`pieces`, `disc-structure-v1`, translations of songs, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.

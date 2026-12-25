@@ -55,6 +55,8 @@ struct Known {
     counts: HashMap<i64, Counts>,
     /// Whose picture shows an artist.
     faces: HashMap<i64, i64>,
+    /// The albums that have a cover, for their songs that have no picture of their own.
+    covers: std::collections::HashSet<i64>,
     kinds: HashMap<i64, LibraryKind>,
     /// Their screen time is over: nothing offers to play.
     no_play: bool,
@@ -97,6 +99,15 @@ impl Shown<'_> {
             homes: self.library.homes_of(&episodes).await?,
             counts: self.library.counts(viewer, &held).await?,
             faces: self.library.artist_pictures(viewer, &of_kind(&[ItemKind::Artist])).await?,
+            covers: {
+                let bare = |i: &&Item| i.kind == ItemKind::Track && i.pictures.is_empty();
+                let albums: Vec<i64> = list.iter().filter(bare).filter_map(|i| i.parent_id).collect();
+                if albums.is_empty() {
+                    std::collections::HashSet::new()
+                } else {
+                    self.library.picture_marks(albums).await?.into_keys().collect()
+                }
+            },
             kinds: self.library_kinds().await,
             no_play: false,
             send: viewer.is_admin() && self.library.manager_link().await.is_ok_and(|l| l.enabled && !l.url.is_empty()),
@@ -195,7 +206,7 @@ impl Shown<'_> {
             kind: kind.into(),
             title: i.title.clone(),
             overview: i.overview.clone().unwrap_or_default(),
-            tagline: i.tagline.clone().unwrap_or_default(),
+            tagline: i.tagline.clone().filter(|t| !is_licence(t)).unwrap_or_default(),
             content_rating: i.content_rating.clone().unwrap_or_default(),
             runtime_sec: i.runtime_ms.map_or(0.0, |ms| ms as f64 / 1000.0),
             genres: i.genres.clone(),
@@ -265,6 +276,9 @@ impl Shown<'_> {
                 out.artist = artist;
                 out.track = i.number.unwrap_or(0);
                 out.disc = i.disc_number.unwrap_or(0);
+                if let Some(album) = i.parent_id.filter(|a| i.pictures.is_empty() && known.covers.contains(a)) {
+                    out.images.insert("poster".into(), format!("/api/v2/pictures/{album}-poster"));
+                }
                 if let Some(p) = out.images.get("poster").cloned() {
                     out.images.insert("square".into(), p);
                 }
@@ -296,6 +310,10 @@ impl Shown<'_> {
         if i.kind.playable() && !matches!(i.kind, ItemKind::Photo) {
             out.play_id = id;
             out.can = self.can(true);
+            // A book is read by one person: there is nothing to keep in step.
+            if matches!(i.kind, ItemKind::Book | ItemKind::Comic) {
+                out.can.retain(|c| c != "watchParty");
+            }
         }
         if known.send && matches!(i.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video) {
             out.actions.push(ws::ItemAction {
@@ -350,4 +368,31 @@ pub(crate) fn person_images(id: i64, photo: bool) -> std::collections::BTreeMap<
     }
     let url = format!("/api/v2/pictures/person-{id}");
     [("poster".to_owned(), url.clone()), ("square".to_owned(), url)].into()
+}
+
+/// Whether a tagline is only the licence a title is given away under, as files of free films often have it. It is a fact
+/// about the title, not its line.
+pub(crate) fn is_licence(tagline: &str) -> bool {
+    let words = tagline.trim().to_lowercase().replace('-', " ");
+    let by_name = ["cc by", "cc0", "creative commons", "public domain"]
+        .iter()
+        .any(|l| words.strip_prefix(l).is_some_and(|rest| !rest.starts_with(char::is_alphabetic)));
+    by_name && words.chars().count() <= 60 && !words.ends_with(['!', '?'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_licence;
+
+    #[test]
+    fn a_licence_is_no_tagline() {
+        for yes in ["CC BY 3.0", "CC-BY-SA 4.0", "CC0", "Creative Commons Attribution", "Public Domain"] {
+            assert!(is_licence(yes), "{yes}");
+        }
+        for no in
+            ["", "CC Byron rides again", "Free at last", "The licence to thrill", "Public domain? Not this house!"]
+        {
+            assert!(!is_licence(no), "{no}");
+        }
+    }
 }

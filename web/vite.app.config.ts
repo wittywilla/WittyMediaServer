@@ -77,7 +77,7 @@ const git = (...argv: string[]) => { try { return execFileSync('git', ['-C', her
 // runs those scripts first; `vite build` on its own doesn't, and would put whatever copy lies in the folder into the
 // app without a word. So the build stops when a copy is missing or from other sources, and says what to run. The dev
 // server only warns: pages without that part still work.
-function pinned(): Plugin {
+export function pinned(): Plugin {
   const parts = [
     { what: 'the frame (src/sdui/frame/pkg)', pin: pinOf('sdui-sdk.json'), stamps: [path.join(here, 'src/sdui/frame/pkg/.rev')], files: ['src/sdui/frame/pkg/witty_screens.js', 'src/sdui/frame/pkg/witty_screens_bg.wasm'], run: 'node scripts/frame-wasm.mjs' },
     { what: 'the visualizer (.cache/wittyvisualizer)', pin: pinOf('visualizer.json'), stamps: [path.join(VISUALIZER, 'web/wasm/.commit'), path.join(VISUALIZER, 'web/dist/.commit')], files: ['.cache/wittyvisualizer/web/wasm/witty_visualizer_bg.wasm', '.cache/wittyvisualizer/web/dist/index.js'], run: 'node scripts/visualizer.mjs' },
@@ -103,7 +103,7 @@ function pinned(): Plugin {
 
 // The catalogues are the old app's: some 9000 messages in 24 languages, 35 files each. This app gets one file for each
 // language, with the messages its own files have.
-function words(): Plugin {
+export function words(entries: string[] = ['src/app/main.tsx']): Plugin {
   const locales = path.join(here, 'src/i18n/locales')
   let used = new Set<string>()
   return {
@@ -111,7 +111,7 @@ function words(): Plugin {
     apply: 'build',
     enforce: 'pre',
     buildStart() {
-      used = new Set([...walk(path.join(here, 'src/app/main.tsx')).keys()].filter((f) => /\.tsx?$/.test(f)).flatMap((f) => keysIn(readFileSync(f, 'utf8'))))
+      used = new Set(entries.flatMap((entry) => [...walk(path.join(here, entry)).keys()]).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => keysIn(readFileSync(f, 'utf8'))))
       // The visualizer draws its own controls with the app's translations: every English text it can show.
       const list = path.join(VISUALIZER, 'dist/words.json')
       if (existsSync(list)) for (const text of JSON.parse(readFileSync(list, 'utf8')) as string[]) used.add(text)
@@ -133,8 +133,40 @@ function words(): Plugin {
   }
 }
 
+// What the app takes to open and play what is kept on this device with no network (src/app/kept/shell.ts): the page's own
+// scripts and styles, those of what is drawn then, and each language's words. Written as kept-files.json.
+export function keptFiles(roots: string[] = ['src/app/main.tsx', 'src/app/kept/Unreachable.tsx', 'src/app/offlinePage.ts']): Plugin {
+  return {
+    name: 'kept-files',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const chunks = Object.values(bundle).flatMap((c) => (c.type === 'chunk' ? [c] : []))
+      const from = (id: string | null | undefined) => (id ? path.relative(here, id.split('?')[0]).split(path.sep).join('/') : '')
+      const seen = new Set<string>(), files = new Set<string>()
+      const add = (name: string) => {
+        const c = bundle[name]
+        if (seen.has(name) || c?.type !== 'chunk') return
+        seen.add(name)
+        files.add('/' + name)
+        for (const css of (c as { viteMetadata?: { importedCss: Set<string> } }).viteMetadata?.importedCss ?? []) files.add('/' + css)
+        c.imports.forEach(add)
+      }
+      const at = (root: string) => chunks.filter((c) => c.isEntry ? root === 'src/app/main.tsx' : from(c.facadeModuleId) === root)
+      if (!at('src/app/kept/Unreachable.tsx').length) return
+      for (const root of roots) at(root).forEach((c) => add(c.fileName))
+      for (const c of chunks) if (from(c.facadeModuleId) === 'src/i18n/server-plurals.json') add(c.fileName)
+      // TV mode's styles are fetched by their address.
+      for (const a of Object.values(bundle)) if (a.type === 'asset' && a.names.includes('tv-mode.css')) files.add('/' + a.fileName)
+      const words: Record<string, string> = {}
+      for (const c of chunks) { const m = /^src\/i18n\/locales\/([^/]+)\/server\.json$/.exec(from(c.facadeModuleId)); if (m) words[m[1]] = '/' + c.fileName }
+      this.emitFile({ type: 'asset', fileName: 'kept-files.json', source: JSON.stringify({ files: [...files], words }) })
+    },
+  }
+}
+
 // Help carries the changelog's newest releases only: the whole history is too big to send (bundle-budget.json).
-function changelog(): Plugin {
+export function changelog(): Plugin {
   return {
     name: 'changelog',
     apply: 'build',
@@ -153,8 +185,18 @@ export default defineConfig(({ command }) => ({
   // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
   // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
   // element. A change to main.tsx loads the page again. The build has no refresh.
-  plugins: [pinned(), words(), changelog(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
-  build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  plugins: [pinned(), words(), changelog(), keptFiles(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
+  build: {
+    outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+    // React and the router are files of their own: no one script is too big (bundle-budget.json), and they stay in the
+    // browser's cache over updates that change only the app.
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+      { name: 'router', test: /[\\/]node_modules[\\/](react-router|react-router-dom)[\\/]/, priority: 1 },
+      // What else the app needs to start is one file, not one for each part a later page shares with it.
+      { name: 'start', tags: ['$initial'], priority: 0 },
+    ] } } },
+  },
   resolve: {
     alias: [
       { find: '@wittywilla/wittyvisualizer', replacement: path.join(VISUALIZER, 'web/dist/index.js') },

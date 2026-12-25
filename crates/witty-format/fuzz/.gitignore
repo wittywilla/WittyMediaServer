@@ -1,0 +1,5 @@
+*
+!.gitignore
+!Cargo.toml
+!fuzz_targets/
+!fuzz_targets/*.rs

@@ -129,7 +129,8 @@ impl Library {
                 .db
                 .write(move |tx| {
                     let mut changed = tx.execute(
-                        "UPDATE items SET year = ?2 WHERE id = ?1 AND year IS NULL AND ?2 IS NOT NULL",
+                        "UPDATE items SET year = ?2 WHERE id = ?1 AND year IS NULL AND ?2 IS NOT NULL
+                           AND NOT EXISTS (SELECT 1 FROM json_each(locks) WHERE value = 'year')",
                         params![id, year],
                     )?;
                     if let Some(picture) = picture {

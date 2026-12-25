@@ -22,7 +22,7 @@ const WORDS: Record<string, string> = {
   'not-streaming': tk('Nothing streams from these services. This server plays only the files already on it. No account with any service is used or needed, and listing a title doesn’t give anyone access to it there.'),
   'no-affiliation': tk('WittyMediaServer has no connection with any streaming service. Their names appear only to say which of your own titles they list. They haven’t made, approved or checked this.'),
   'may-be-wrong': tk('Listings can be out of date or wrong, and depend on the region I choose. They’re dated wherever they appear. They come from JustWatch, through TMDB, whose terms apply and don’t allow commercial use.'),
-  'sends-titles': tk('My server will send TMDB the names or TMDB ids of the titles in my film and TV libraries, using my own TMDB key, about once every two weeks. No files and nothing about me are sent.'),
+  'sends-titles': tk('My server will send TMDB the names or TMDB ids of the titles in my movie and TV libraries, using my own TMDB key, about once every two weeks. No files and nothing about me are sent.'),
 }
 
 export function ListingsStep({ head, actions }: StepProps) {
@@ -35,7 +35,7 @@ export function ListingsStep({ head, actions }: StepProps) {
   return (
     <section className="su-narrow">
       {head}
-      {!v ? (all.failed ? <LoadFailed what={t('Streaming listings')} why={why(all.failed)} retry={all.reload} /> : <Spinner />)
+      {!v ? (all.failed ? <LoadFailed what={t('Where to watch')} why={why(all.failed)} retry={all.reload} /> : <Spinner />)
         : <Question status={v.status} hasKey={v.hasKey} changed={(status, hasKey) => all.set({ status, hasKey })} />}
       {actions}
     </section>

@@ -16,7 +16,7 @@
 //   key presses, by the mapping in ui/gamepad.ts. The controller is only polled
 //   while one is connected, so this costs nothing otherwise.
 
-import { offerPads, padKeys } from './ui/gamepad'
+import { offerPads, padInView, padKeys } from './ui/gamepad'
 import { installControllerRelease } from './ui/controllerRelease'
 import { noteInput, trackInput } from './ui/inputKind'
 import { installShortcuts, runAction } from './ui/shortcuts'
@@ -203,7 +203,11 @@ function move(dir: Dir): boolean {
   const line = dir === 'up' || dir === 'down' ? cur.closest('[data-nav-row]') : null
   const onward = (dir === 'left' || dir === 'right' ? others : others.filter((el) => { const c = el.closest(COLUMNS); return c === col || (col?.matches('.set-nav') && el.closest('.topbar')) }))
     .filter((el) => !line?.contains(el))
-  let best = ranked(boxes.get(cur)!, onward, (el) => boxes.get(el)!, dir).find(can)
+  // Cards in columns side by side (data-nav-beside): sideways is the same line, then the column on that side, never a
+  // control above or below that only happens to end a little further along.
+  const side = dir === 'left' || dir === 'right' ? cur.closest<HTMLElement>('[data-nav-beside] > *') : null
+  const beside = side ? besideIn(side, cur, dir as 'left' | 'right', others, boxes) : []
+  let best = ranked(boxes.get(cur)!, beside, (el) => boxes.get(el)!, dir).find(can) ?? ranked(boxes.get(cur)!, onward, (el) => boxes.get(el)!, dir).find(can)
   // A programme grid is never jumped over on the way up or down the page, however far to the side it starts
   // and however close what's beyond it. It's the reason for the page.
   const grid = best && (dir === 'up' || dir === 'down') ? scope.querySelector('[role=grid]') : null
@@ -250,6 +254,15 @@ function move(dir: Dir): boolean {
 
 // Where a remote starts on a page: its main action if that's on the screen, or else its first control that isn't
 // a field, as landing in a text box can open a TV's on-screen keyboard.
+function besideIn(side: HTMLElement, cur: HTMLElement, dir: 'left' | 'right', others: HTMLElement[], boxes: Map<HTMLElement, DOMRect>): HTMLElement[] {
+  const a = boxes.get(cur)!, edge = side.getBoundingClientRect()
+  return others.filter((el) => {
+    const b = boxes.get(el)!
+    if (side.contains(el)) return b.top < a.bottom && b.bottom > a.top
+    return !!side.parentElement?.contains(el) && (dir === 'right' ? b.left >= edge.right : b.right <= edge.left)
+  })
+}
+
 function firstOf(list: HTMLElement[], boxes: Map<HTMLElement, DOMRect>): HTMLElement | undefined {
   const shown = list.filter((el) => visible(el, boxes.get(el)!) && !hiddenInScroller(el, boxes.get(el)!, document.body))
   const onScreen = (el: HTMLElement) => { const r = boxes.get(el)!; return r.top >= 0 && r.bottom <= window.innerHeight }
@@ -477,7 +490,7 @@ function poll() {
   if (document.hidden) { held.clear(); return } // nobody is looking, and browsers stop updating pads
   if (changed) { lastDown = keysDown(pads); sinceFullRead = 0 }
   const down = lastDown
-  if (inGame()) {
+  if (inGame() || padInView(document.activeElement)) {
     // Whatever is down belongs to the game, including the buttons that open its menu: they
     // aren't presses in that menu until they've been let go and pressed again.
     held.clear()

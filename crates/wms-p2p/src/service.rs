@@ -24,14 +24,13 @@ use wms_db::rusqlite::params;
 use crate::{
     Error, codes,
     control::{
-        Ask, Attempt, Command, Counters, EnrolAnswer, EnrolEvent, Event, HelperSettings, Join, Limits, State, TestStep,
-        Tested,
+        Ask, Attempt, Command, Counters, Event, HelperSettings, Join, Limits, OwnRelayState, PublicUse, State,
+        TestStep, Tested,
     },
     describe::{self, Check, Verdict},
     helper::{Helper, Run},
     history::History,
     identity::{self, Seed},
-    invites::{self, Invite},
     now,
     settings::{self, Layers, OwnRelay, Settings},
     store::{self, Device},
@@ -131,6 +130,8 @@ pub struct RelayView {
     pub error: String,
     /// What it allows, in words.
     pub allows: String,
+    /// How this server stands with it, when it is a relay for everybody.
+    pub public: Option<PublicUse>,
 }
 
 /// Changes to the settings. What's `None` stays.
@@ -146,8 +147,14 @@ pub struct SettingsChange {
     pub devices_only: Option<bool>,
     /// See [`Settings::relay_kbps`].
     pub relay_kbps: Option<u32>,
-    /// See [`Settings::relay_for_others`].
-    pub relay_for_others: Option<bool>,
+    /// See [`Settings::relay_on`].
+    pub relay_on: Option<bool>,
+    /// See [`Settings::invite_files`].
+    pub invite_files: Option<bool>,
+    /// See [`Settings::invite_asks`].
+    pub invite_asks: Option<bool>,
+    /// See [`Settings::public_relay`].
+    pub public_relay: Option<bool>,
     /// See [`Settings::static_relays`].
     pub static_relays: Option<Vec<String>>,
     /// See [`Settings::share_kbps`].
@@ -169,14 +176,15 @@ pub struct Changed {
 
 /// What exists only while the helper runs.
 #[derive(Default)]
-struct Runtime {
+pub(crate) struct Runtime {
     run: Option<Box<dyn Run>>,
     /// Proves a request came from the helper. Made at each start, kept only here.
     secret: Option<String>,
     /// The choices the helper was last told.
     settings: Option<Settings>,
-    server_id: String,
-    addrs: Vec<String>,
+    pub(crate) server_id: String,
+    pub(crate) addrs: Vec<String>,
+    web_addrs: Vec<String>,
     state: State,
     counters: Counters,
     error: String,
@@ -206,38 +214,44 @@ const TEST_WAIT: Duration = Duration::from_secs(90);
 /// How long a relay that was just added has to give this server a place.
 const RELAY_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 25 });
 
-struct Cached {
-    device: Device,
+pub(crate) struct Cached {
+    pub(crate) device: Device,
     /// When the last connection was written to the database.
-    saved: i64,
+    pub(crate) saved: i64,
 }
 
-struct Inner {
-    db: Db,
+pub(crate) struct Inner {
+    pub(crate) db: Db,
     helper: Arc<dyn Helper>,
     /// One change of the helper at a time.
     gate: tokio::sync::Mutex<()>,
-    run: Mutex<Runtime>,
-    devices: RwLock<HashMap<String, Cached>>,
+    pub(crate) run: Mutex<Runtime>,
+    pub(crate) devices: RwLock<HashMap<String, Cached>>,
     /// When the server's key was made, or 0 while it has none.
     key_made: AtomicI64,
     history: Mutex<History>,
-    name: Mutex<String>,
+    pub(crate) name: Mutex<String>,
     /// The port the machine's setting forces, or 0.
     port_override: AtomicU16,
     /// The port the server's own HTTP listener is on, which the helper forwards to.
     http_port: AtomicU16,
     pair_tries: TryLimit,
-    enrol_all: TryLimit,
-    enrol_peer: TryLimit,
-    enrol_addr: TryLimit,
+    pub(crate) enrol_all: TryLimit,
+    pub(crate) enrol_peer: TryLimit,
+    pub(crate) enrol_addr: TryLimit,
     /// The `ref` of the next test.
     refs: AtomicU64,
-    enrols: AtomicU64,
-    enrols_refused: AtomicU64,
+    pub(crate) enrols: AtomicU64,
+    pub(crate) enrols_refused: AtomicU64,
     refused_not_listed: AtomicU64,
-    /// Makes the code that signs in a device an invite put on the list.
-    sign_in: OnceLock<SignInCode>,
+    /// Makes the code that signs in a device an invitation put on the list.
+    pub(crate) sign_in: OnceLock<SignInCode>,
+    /// Who hears of devices that wait or came in.
+    pub(crate) tells: OnceLock<crate::invitations::Tells>,
+    /// Somebody answered a device that waits.
+    pub(crate) answered: tokio::sync::Notify,
+    /// Opening a locked file takes 64 MiB, so one at a time.
+    pub(crate) unlocking: tokio::sync::Mutex<()>,
 }
 
 /// Makes a code that signs one device in as an account, for whoever invited it: the account, who made the invite, and the
@@ -248,7 +262,7 @@ pub type SignInCode = Arc<dyn Fn(i64, i64, &str) -> Option<String> + Send + Sync
 /// Private connections, over the server's database and its helper. Cloning it is cheap.
 #[derive(Clone)]
 pub struct Service {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 impl std::fmt::Debug for Service {
@@ -261,7 +275,7 @@ fn stopped() -> Error {
     Error::Helper("The connection helper stopped before it answered.".into())
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -296,6 +310,9 @@ impl Service {
             enrols_refused: AtomicU64::new(0),
             refused_not_listed: AtomicU64::new(0),
             sign_in: OnceLock::new(),
+            tells: OnceLock::new(),
+            answered: tokio::sync::Notify::new(),
+            unlocking: tokio::sync::Mutex::new(()),
         };
         Ok(Service { inner: Arc::new(inner) })
     }
@@ -342,6 +359,33 @@ impl Service {
         *rt = Runtime::default();
     }
 
+    /// Stops the helper and starts it again. Whoever is connected from away connects again by themselves.
+    pub async fn restart(&self, server_name: &str) -> Result<(), Error> {
+        let _one_at_a_time = self.inner.gate.lock().await;
+        *lock(&self.inner.name) = server_name.to_owned();
+        self.stop_now();
+        self.apply_now().await
+    }
+
+    pub(crate) fn db(&self) -> &Db {
+        &self.inner.db
+    }
+
+    /// Whether the helper runs, and what it last said of itself.
+    pub(crate) fn reported(&self) -> (bool, State) {
+        let rt = lock(&self.inner.run);
+        (rt.run.is_some(), rt.state.clone())
+    }
+
+    /// Where browsers find the server.
+    pub fn web_addrs(&self) -> Vec<String> {
+        lock(&self.inner.run).web_addrs.clone()
+    }
+
+    pub(crate) fn addrs(&self) -> Vec<String> {
+        lock(&self.inner.run).addrs.clone()
+    }
+
     /// Makes the helper match the saved settings: started and told, or stopped.
     pub async fn apply(&self, server_name: &str) -> Result<(), Error> {
         let _one_at_a_time = self.inner.gate.lock().await;
@@ -350,7 +394,7 @@ impl Service {
     }
 
     /// Tells a running helper what changed: the devices, the invites, the codes. Does nothing while it's off.
-    async fn refresh(&self) {
+    pub(crate) async fn refresh(&self) {
         if !self.running() {
             return;
         }
@@ -377,7 +421,7 @@ impl Service {
         let command = self.command(&settings, &seed, &name, if forced > 0 { forced } else { settings.port }).await?;
         let mut rt = lock(&self.inner.run);
         if rt.run.is_none() {
-            let secret = invites::token(32).map_err(|e| Error::Crypto(e.to_string()))?;
+            let secret = crate::invites::token(32).map_err(|e| Error::Crypto(e.to_string()))?;
             match self.inner.helper.start(&secret) {
                 Ok(run) => {
                     *rt = Runtime { run: Some(run), secret: Some(secret), started_at: now(), ..Runtime::default() };
@@ -418,11 +462,20 @@ impl Service {
 
     async fn command(&self, settings: &Settings, seed: &Seed, name: &str, port: u16) -> Result<Command, Error> {
         let at = now();
-        let (enrol_ids, joins) = self
+        let chosen = settings.clone();
+        let (enrol_ids, joins, relay, public) = self
             .inner
             .db
-            .read(move |c| Ok::<_, Error>((store::invite_enrol_ids(c, at)?, store::joins_live(c, at)?)))
+            .read(move |c| {
+                Ok::<_, Error>((
+                    crate::invitations::enrol_ids(c, at)?,
+                    store::joins_live(c, at)?,
+                    crate::relay::told(c, &chosen)?,
+                    if chosen.public_relay { crate::public::listed(c)? } else { Vec::new() },
+                ))
+            })
             .await?;
+        let public_relays = public.into_iter().map(|r| r.entry.code).collect();
         let mut devices: Vec<String> =
             self.inner.devices.read().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
         devices.sort();
@@ -444,11 +497,10 @@ impl Service {
             layers: settings.layers,
             devices_only: settings.devices_only,
             relay_kbps: settings.relay_kbps,
-            relay_for_others: settings.relay_for_others,
-            share_kbps: settings.share_kbps,
-            share_max_height: settings.share_max_height,
+            relay,
             static_relays: settings.static_relays.clone(),
             own_relays: settings.own_relays.clone(),
+            public_relays,
             devices,
             enrol_ids,
             joins,
@@ -457,7 +509,7 @@ impl Service {
     }
 
     /// Sends the helper a command, when one runs.
-    fn tell(&self, command: &Command) {
+    pub(crate) fn tell(&self, command: &Command) {
         let mut rt = lock(&self.inner.run);
         if let Some(run) = rt.run.as_mut()
             && let Err(error) = run.send(command)
@@ -544,7 +596,10 @@ impl Service {
                 }
             }
             Event::State(state) => lock(&self.inner.run).state = *state,
-            Event::Addrs(a) => lock(&self.inner.run).addrs = a.addrs,
+            Event::Addrs(a) => {
+                let mut run = lock(&self.inner.run);
+                (run.addrs, run.web_addrs) = (a.addrs, a.web);
+            }
             Event::Counters(c) => lock(&self.inner.run).counters = c,
             // The answer to the owner's connection test goes to whoever waits for it. One nobody waits for any
             // more (it timed out) is dropped.
@@ -554,207 +609,18 @@ impl Service {
                     let _ = waiter.send(t);
                 }
             }
+            Event::RelayJoined(j) => self.relay_joined(j.code, j.server).await,
             Event::Attempt(a) => lock(&self.inner.history).note(a, now()),
             Event::Error(failure) => {
                 tracing::warn!(target: "p2p", fatal = failure.fatal, message = %failure.message, "the connection helper reported a problem");
                 lock(&self.inner.run).error = failure.message;
             }
-            Event::Enrol(e) => {
-                let answer = self.enrol(e).await;
-                // The new list first: the helper tells the owner's relays about the device before it answers it
-                // (`relayReady`), and it reads its input in order.
-                if answer.ok {
-                    self.refresh().await;
-                    self.tell(&Command::Enrol(answer));
-                } else {
-                    self.tell(&Command::Enrol(answer));
-                    self.refresh().await;
-                }
-            }
+            Event::Enrol(e) => self.shown(e).await,
         }
     }
 
-    fn note(&self, attempt: Attempt) {
+    pub(crate) fn note(&self, attempt: Attempt) {
         lock(&self.inner.history).note(attempt, now());
-    }
-
-    /// Answers a device that showed an invite or a code: the one thing a device that isn't on the list may do.
-    async fn enrol(&self, e: EnrolEvent) -> EnrolAnswer {
-        let (name, server_id, addrs) = {
-            let rt = lock(&self.inner.run);
-            (lock(&self.inner.name).clone(), rt.server_id.clone(), rt.addrs.clone())
-        };
-        let device_name = store::clean_name(&e.name, 60);
-        let refuse = |reason: &str, words: &str, device: &str| {
-            self.inner.enrols_refused.fetch_add(1, Ordering::Relaxed);
-            tracing::info!(target: "p2p", device = identity::short(device), why = reason, from = %e.from, "a peer-to-peer invite was refused");
-            self.note(Attempt {
-                device: device.to_owned(),
-                name: device_name.clone(),
-                kind: e.kind.clone(),
-                step: "sign-in".into(),
-                code: reason.to_owned(),
-                reason: words.to_owned(),
-                ..Attempt::default()
-            });
-            EnrolAnswer {
-                reference: e.reference,
-                ok: false,
-                reason: reason.to_owned(),
-                error: words.to_owned(),
-                code: String::new(),
-                server_name: String::new(),
-                addrs: Vec::new(),
-            }
-        };
-        let Ok(shown_by) = identity::check_id(&e.id) else {
-            return refuse("wrong", "That isn't a device's connection ID.", &e.id);
-        };
-        let allowed = (e.from.is_empty() || self.inner.enrol_addr.allow(&e.from))
-            && self.inner.enrol_peer.allow(&shown_by)
-            && self.inner.enrol_all.allow("all");
-        if !allowed {
-            self.inner.enrols_refused.fetch_add(1, Ordering::Relaxed);
-            return EnrolAnswer {
-                reference: e.reference,
-                ok: false,
-                reason: "too-many-tries".into(),
-                error: "Too many tries from this device. Wait a minute and try again.".into(),
-                code: String::new(),
-                server_name: String::new(),
-                addrs: Vec::new(),
-            };
-        }
-        let at = now();
-        // Which invite does it stand for, and which key is its own?
-        let (hash, enrol_key, join) = match e.kind.as_str() {
-            "invite" if invites::SECRET_LEN.contains(&e.secret.len()) => {
-                (invites::secret_hash(&e.secret), identity::enrol_id(&e.secret), None)
-            }
-            "code" => {
-                let find = e.find.clone();
-                let looked = self.inner.db.read(move |c| store::join_get(c, &find, at)).await;
-                let Ok(Some(waiting)) = looked else {
-                    return refuse("wrong", "No such code is waiting on this server.", &shown_by);
-                };
-                if !e.proved {
-                    // A guess at the code. A few wrong ones and it gives up.
-                    let find = waiting.find.clone();
-                    let _ = self
-                        .inner
-                        .db
-                        .write(move |tx| {
-                            tx.execute("UPDATE p2p_joins SET wrong = wrong + 1 WHERE find = ?1", [&find])?;
-                            tx.execute(
-                                "DELETE FROM p2p_joins WHERE find = ?1 AND wrong >= ?2",
-                                params![find, codes::MAX_WRONG],
-                            )?;
-                            Ok::<_, Error>(())
-                        })
-                        .await;
-                    return refuse("wrong", "That code isn't right.", &shown_by);
-                }
-                let key = codes::unhex(&waiting.find).map(|f| identity::join_enrol_id(&f)).unwrap_or_default();
-                (waiting.invite, key, Some(waiting.find))
-            }
-            _ => return refuse("wrong", "That invite isn't right. Ask for a new one.", &shown_by),
-        };
-        let Ok(listed) = identity::listed_key(&e.device, &e.device_sig, &shown_by, &server_id, Some(&enrol_key)) else {
-            return refuse("wrong", "That invite was shown on behalf of a device it couldn't speak for.", &shown_by);
-        };
-        if listed == server_id {
-            return refuse("refused", "That is this server's own ID.", &listed);
-        }
-        let (platform, cleaned) = (e.platform.clone(), device_name.clone());
-        let device = listed.clone();
-        let outcome = self
-            .inner
-            .db
-            .write(move |tx| {
-                let Some(invite) = store::invite_get(tx, &hash)? else {
-                    return Ok::<_, Error>(Outcome::No("wrong", "That invite isn't right. Ask for a new one."));
-                };
-                let again =
-                    !invite.used_by.is_empty() && invite.used_by == device && invite.reshows < invites::MAX_RESHOWS;
-                if at > invite.expires_at {
-                    return Ok(Outcome::No(
-                        "expired",
-                        "That invite has expired. Invites last fifteen minutes: ask for a new one.",
-                    ));
-                }
-                if !invite.used_by.is_empty() && !again {
-                    return Ok(Outcome::No("used", "That invite has already been used. Ask for a new one."));
-                }
-                if !still_for_them(tx, invite.made_by, invite.account_id)? {
-                    return Ok(Outcome::No(
-                        "expired",
-                        "That invite is no longer good for that profile. Ask for a new one.",
-                    ));
-                }
-                // Everything that could still refuse the device is asked before the invite is used.
-                let listed = match store::add_device(tx, invite.account_id, &device, &cleaned, &platform, "invite", at)?
-                {
-                    Ok(listed) => listed,
-                    Err(refusal) => return Ok(Outcome::Refused(refusal.error().to_string())),
-                };
-                if again {
-                    tx.execute("UPDATE p2p_invites SET reshows = reshows + 1 WHERE hash = ?1", [&invite.hash])?;
-                } else {
-                    tx.execute("UPDATE p2p_invites SET used_by = ?1 WHERE hash = ?2", params![device, invite.hash])?;
-                }
-                if let Some(find) = &join {
-                    tx.execute("DELETE FROM p2p_joins WHERE find = ?1", [find])?;
-                }
-                Ok(Outcome::Yes(Box::new(listed), again, (invite.account_id, invite.made_by)))
-            })
-            .await;
-        match outcome {
-            Ok(Outcome::Yes(device, again, (account, by))) => {
-                let code = self.inner.sign_in.get().and_then(|make| make(account, by, &device.id)).unwrap_or_default();
-                self.inner
-                    .devices
-                    .write()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(device.id.clone(), Cached { saved: device.last_seen, device: (*device).clone() });
-                self.inner.enrols.fetch_add(1, Ordering::Relaxed);
-                self.note(Attempt {
-                    device: device.id.clone(),
-                    name: device.name.clone(),
-                    kind: e.kind.clone(),
-                    ok: true,
-                    ..Attempt::default()
-                });
-                if again {
-                    tracing::info!(target: "p2p", device = identity::short(&device.id), "a device showed the invite that put it on the list again");
-                } else {
-                    tracing::info!(
-                        target: "p2p",
-                        audit = true,
-                        device = identity::short(&device.id),
-                        name = %device.name,
-                        platform = %device.platform,
-                        through_relay = device.id != shown_by,
-                        from = %e.from,
-                        "a device was added to the peer-to-peer list by invite"
-                    );
-                }
-                EnrolAnswer {
-                    reference: e.reference,
-                    ok: true,
-                    reason: String::new(),
-                    error: String::new(),
-                    code,
-                    server_name: name,
-                    addrs,
-                }
-            }
-            Ok(Outcome::No(reason, words)) => refuse(reason, words, &listed),
-            Ok(Outcome::Refused(words)) => refuse("refused", &words, &listed),
-            Err(error) => {
-                tracing::warn!(target: "p2p", %error, "an invite couldn't be used");
-                refuse("refused", "The server couldn't use that invite just now. Try again.", &listed)
-            }
-        }
     }
 
     // ---------------------------------------------------------------- requests that came through the helper
@@ -830,6 +696,24 @@ impl Service {
         }
     }
 
+    /// Notes that a device is a web page, whatever it said about itself when it was let in.
+    pub fn is_browser(&self, key: &str) {
+        const BROWSER: &str = "browser";
+        {
+            let mut devices = self.inner.devices.write().unwrap_or_else(PoisonError::into_inner);
+            let Some(cached) = devices.get_mut(key).filter(|c| c.device.platform != BROWSER) else { return };
+            cached.device.platform = BROWSER.to_owned();
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let (db, id) = (self.inner.db.clone(), key.to_owned());
+        runtime.spawn(async move {
+            let sql = "UPDATE p2p_devices SET platform = ?1 WHERE id = ?2";
+            if let Err(error) = db.write(move |tx| Ok::<_, Error>(tx.execute(sql, params![BROWSER, id])?)).await {
+                tracing::warn!(target: "p2p", %error, "could not note that a device is a web page");
+            }
+        });
+    }
+
     // ---------------------------------------------------------------- settings
 
     /// The owner's choices.
@@ -866,8 +750,17 @@ impl Service {
         if let Some(v) = change.relay_kbps {
             now.relay_kbps = v;
         }
-        if let Some(v) = change.relay_for_others {
-            now.relay_for_others = v;
+        if let Some(v) = change.invite_files {
+            now.invite_files = v;
+        }
+        if let Some(v) = change.invite_asks {
+            now.invite_asks = v;
+        }
+        if let Some(v) = change.relay_on {
+            now.relay_on = v;
+        }
+        if let Some(v) = change.public_relay {
+            now.public_relay = v;
         }
         if let Some(v) = change.static_relays {
             now.static_relays = v;
@@ -899,7 +792,10 @@ impl Service {
         let rt = lock(&self.inner.run);
         let running = rt.run.is_some() && settings.layers.relay;
         let view = |relay: OwnRelay| {
-            let own = rt.state.own_relays.iter().find(|r| r.id == relay.id);
+            // One the owner just added may still be told of as one that was chosen from the list.
+            let chosen = |r: &&OwnRelayState| r.public.as_ref().is_some_and(|p| p.chosen);
+            let given = settings.own().iter().any(|r| r.id == relay.id);
+            let own = rt.state.own_relays.iter().find(|r| r.id == relay.id && chosen(r) != given);
             let state = match own {
                 _ if !running => "off",
                 Some(own) if !own.state.is_empty() => &own.state,
@@ -908,11 +804,20 @@ impl Service {
             RelayView {
                 state: state.to_owned(),
                 error: own.filter(|_| running).map(|r| r.error.clone()).unwrap_or_default(),
+                public: own.filter(|_| running).and_then(|r| r.public.clone()),
                 allows: rt.state.relays.iter().find(|r| r.id == relay.id).map(|r| r.allows.clone()).unwrap_or_default(),
                 relay,
             }
         };
-        Ok(settings.own().into_iter().map(view).collect())
+        let mut all = settings.own();
+        // Those chosen from the list, as long as they are in use.
+        for used in rt.state.own_relays.iter().filter(|r| r.public.as_ref().is_some_and(|p| p.chosen)) {
+            let known = all.iter().any(|r| r.id == used.id);
+            if settings.public_relay && running && !known && !used.id.is_empty() {
+                all.push(OwnRelay { id: used.id.clone(), places: Vec::new(), port: 0, public: true });
+            }
+        }
+        Ok(all.into_iter().map(view).collect())
     }
 
     /// Adds a WittyRelay by its code, or takes the new code of one that is there already, and waits until it has given
@@ -938,6 +843,15 @@ impl Service {
         }
     }
 
+    /// Puts one of the owner's WittyRelays before the others: devices away are sent to it first.
+    pub async fn prefer_relay(&self, id: &str, server_name: &str) -> Result<(), Error> {
+        let mut now = self.settings().await?;
+        let is = |c: &String| settings::own_relay(c).is_ok_and(|r| r.id == id);
+        let at = now.own_relays.iter().position(is).ok_or(Error::NotFound)?;
+        now.own_relays[..=at].rotate_right(1);
+        self.save(now, server_name).await
+    }
+
     /// Stops using one of the owner's WittyRelays, by its ID.
     pub async fn remove_relay(&self, id: &str, server_name: &str) -> Result<(), Error> {
         let mut now = self.settings().await?;
@@ -958,7 +872,7 @@ impl Service {
 
     // ---------------------------------------------------------------- the key
 
-    async fn seed(&self) -> Result<Seed, Error> {
+    pub(crate) async fn seed(&self) -> Result<Seed, Error> {
         let kept = self.inner.db.read(store::seed).await?;
         if let Some(seed) = kept.and_then(|text| Seed::parse(&text).ok()) {
             return Ok(seed);
@@ -1168,17 +1082,35 @@ impl Service {
     }
 
     /// Puts a device on the list for an account: an app does this once, while it can reach the server some other way.
-    pub async fn add_device(&self, account: i64, id: &str, name: &str, platform: &str) -> Result<Device, Error> {
+    /// `from` is the listed device that asks, when it isn't this one.
+    pub async fn add_device(
+        &self,
+        account: i64,
+        id: &str,
+        name: &str,
+        platform: &str,
+        from: &str,
+    ) -> Result<Device, Error> {
         let id = identity::check_id(id).map_err(|_| Error::invalid("/id", "That isn't a device's connection ID."))?;
         if lock(&self.inner.run).server_id == id {
             return Err(Error::invalid("/id", "That is this server's own ID."));
         }
+        let from = if from == id { String::new() } else { from.to_owned() };
         let (name, platform, key) = (name.to_owned(), platform.to_owned(), id.clone());
         let at = now();
         let added = self
             .inner
             .db
-            .write(move |tx| store::add_device(tx, account, &key, &name, &platform, "signed-in", at))
+            .write(move |tx| {
+                let sql = "SELECT EXISTS (SELECT 1 FROM p2p_removed WHERE id = ?1)";
+                if tx.query_row(sql, [&key], |r| r.get(0))? {
+                    return Err(Error::Conflict(
+                        "An administrator took this device off the list. Only an administrator can let it back in."
+                            .into(),
+                    ));
+                }
+                store::add_device(tx, account, &key, &name, &platform, "signed-in", &from, at)
+            })
             .await?;
         let device = added.map_err(store::Refusal::error)?;
         self.inner
@@ -1195,27 +1127,54 @@ impl Service {
         Ok(device)
     }
 
-    /// Takes a device off the list and has its connections closed: its own account's, or anyone's for `admin`.
-    pub async fn remove_device(&self, id: &str, by: i64, admin: bool) -> Result<Device, Error> {
+    /// Takes a device off the list and has its connections closed: its own account's, or anyone's for `admin`. The
+    /// invitation it came with ends, or it could show it again. With `added` everything it let in goes too, and every
+    /// invitation that was made on it. Gives those that were removed.
+    pub async fn remove_device(&self, id: &str, by: i64, admin: bool, added: bool) -> Result<Vec<Device>, Error> {
         let Some(device) = self.device(id) else { return Err(Error::NotFound) };
         // Someone else's looks the same as none.
         if device.account_id != by && !admin {
             return Err(Error::NotFound);
         }
         let key = id.to_owned();
-        self.inner
+        let gone: Vec<String> = self
+            .inner
             .db
             .write(move |tx| {
-                // The invite that let it in goes too, or it could show it again.
-                tx.execute("DELETE FROM p2p_invites WHERE used_by = ?1", [&key])?;
-                tx.execute("DELETE FROM p2p_devices WHERE id = ?1", [&key])?;
-                Ok::<_, Error>(())
+                let sql = if added {
+                    "WITH RECURSIVE gone (id) AS (VALUES (?1) UNION SELECT d.id FROM p2p_devices d JOIN gone g ON d.added_by = g.id) \
+                     SELECT id FROM gone"
+                } else {
+                    "SELECT ?1"
+                };
+                let gone: Vec<String> =
+                    tx.prepare(sql)?.query_map([&key], |r| r.get(0))?.collect::<Result<_, _>>()?;
+                for id in &gone {
+                    if admin {
+                        // Taken away by somebody else, it doesn't come back by signing in.
+                        tx.execute(
+                            "INSERT OR REPLACE INTO p2p_removed SELECT id, ?2 FROM p2p_devices WHERE id = ?1 AND account_id <> ?3",
+                            params![id, now(), by],
+                        )?;
+                    }
+                    tx.execute(
+                        "DELETE FROM p2p_invites WHERE (?2 AND from_device = ?1) OR hash IN \
+                         (SELECT invite FROM p2p_arrivals WHERE device = ?1)",
+                        params![id, added],
+                    )?;
+                    tx.execute("DELETE FROM p2p_devices WHERE id = ?1", [id])?;
+                }
+                Ok::<_, Error>(gone)
             })
             .await?;
-        self.inner.devices.write().unwrap_or_else(PoisonError::into_inner).remove(id);
-        lock(&self.inner.history).forget(id);
+        let mut removed = Vec::new();
+        for id in &gone {
+            let was = self.inner.devices.write().unwrap_or_else(PoisonError::into_inner).remove(id);
+            removed.extend(was.map(|c| c.device));
+            lock(&self.inner.history).forget(id);
+        }
         self.refresh().await;
-        Ok(device)
+        Ok(removed)
     }
 
     /// Accounts were deleted, and their devices went with them: reads the list again.
@@ -1266,107 +1225,6 @@ impl Service {
                 .into(),
         ))
     }
-
-    /// Makes an invite for a device to sign in as `account`, for `by` who made it with `session`. It ends when that
-    /// sign-in does.
-    pub async fn make_invite(&self, by: i64, session: i64, account: i64) -> Result<Invite, Error> {
-        self.require_running()?;
-        let invite = self.new_invite(by, session, account, None).await?;
-        self.refresh().await;
-        Ok(invite)
-    }
-
-    async fn new_invite(
-        &self,
-        by: i64,
-        session: i64,
-        account: i64,
-        join: Option<codes::Keys>,
-    ) -> Result<Invite, Error> {
-        let secret = invites::new_secret().map_err(|e| Error::Crypto(e.to_string()))?;
-        let at = now();
-        let row = store::InviteRow {
-            hash: invites::secret_hash(&secret),
-            made_by: by,
-            session_id: session,
-            account_id: account,
-            enrol_id: identity::enrol_id(&secret),
-            expires_at: at + invites::TTL,
-            used_by: String::new(),
-            reshows: 0,
-        };
-        let invite = Invite { secret, enrol_id: row.enrol_id.clone(), expires_at: row.expires_at, account_id: account };
-        let waiting = join.map(|k| store::JoinRow {
-            find: k.find,
-            proof: k.proof,
-            invite: row.hash.clone(),
-            expires_at: row.expires_at,
-            wrong: 0,
-        });
-        self.inner
-            .db
-            .write(move |tx| {
-                store::invites_purge(tx, at)?;
-                let busy = |words: &str| Error::Busy { words: words.into(), wait: Duration::from_secs(60) };
-                if store::invites_open(tx, at)? >= invites::MAX_OPEN {
-                    return Err(busy("Too many invites are waiting to be used. Try again in a few minutes."));
-                }
-                if waiting.is_some() && store::joins_live(tx, at)?.len() >= codes::MAX_WAITING {
-                    return Err(busy("Too many devices are waiting to join. Try again in a few minutes."));
-                }
-                store::invite_insert(tx, &row)?;
-                if let Some(waiting) = &waiting {
-                    store::join_insert(tx, waiting)?;
-                }
-                Ok(())
-            })
-            .await?;
-        Ok(invite)
-    }
-
-    /// Takes a code typed in by someone signed in: the server makes itself findable by whoever shows it, and puts that
-    /// device on the list once, as it does for an invite. What the code is worth is what an invite is worth. The code is
-    /// never kept, only the two keys made from it.
-    pub async fn offer_code(&self, by: i64, session: i64, account: i64, typed: &str) -> Result<Offer, Error> {
-        let clean = codes::clean(typed).ok_or_else(|| Error::invalid("/code", codes::NOT_A_CODE))?;
-        self.can_take_codes()?;
-        // Argon2id costs 32 MiB and some tens of milliseconds, so it doesn't run on the executor.
-        let keys = tokio::task::spawn_blocking(move || codes::keys(&clean))
-            .await
-            .map_err(|_| Error::Crypto("the code couldn't be worked on".into()))?
-            .ok_or_else(|| Error::Crypto("the code couldn't be worked on".into()))?;
-        self.new_invite(by, session, account, Some(keys)).await?;
-        self.refresh().await;
-        Ok(Offer { expires_in_secs: codes::TTL })
-    }
-}
-
-/// What using an invite came to.
-enum Outcome {
-    /// The device, whether it showed the invite before, and the account it is for with who made it.
-    Yes(Box<Device>, bool, (i64, i64)),
-    No(&'static str, &'static str),
-    Refused(String),
-}
-
-/// Whether whoever made an invite may still sign a device in as the profile it is for: an adult, or an administrator,
-/// for themselves or for a kids' or guest profile.
-fn still_for_them(c: &wms_db::rusqlite::Connection, by: i64, account: i64) -> Result<bool, Error> {
-    use wms_db::rusqlite::OptionalExtension;
-    let roles: Option<(String, String)> = c
-        .query_row(
-            "SELECT m.role, t.role FROM accounts m, accounts t WHERE m.id = ?1 AND t.id = ?2",
-            params![by, account],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    Ok(match roles {
-        Some((maker, target)) => {
-            matches!(maker.as_str(), "admin" | "adult")
-                && (by == account || matches!(target.as_str(), "kids" | "guest"))
-        }
-        None => false,
-    })
 }
 
 #[cfg(test)]

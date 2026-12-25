@@ -15,7 +15,7 @@ use witty_client_api::Validate;
 use witty_client_api::types::*;
 use witty_screens::{Action, Answer, Node};
 use wms_api::Problem;
-use wms_api::server::{AccountsApi, ItemsApi, MeApi, NotificationsApi, P2pApi, SettingsApi};
+use wms_api::server::{AccountsApi, HistoryApi, ItemsApi, MeApi, NotificationsApi, P2pApi, SettingsApi};
 use wms_words::{counted, isolate};
 
 use super::admin::{Form, answer_or_problem, body, done, id_of, noted, put, said};
@@ -188,6 +188,15 @@ impl App {
                     minutes.unsigned_abs().into(),
                 )))
             }
+            "you.watched.nfo" => {
+                self.read_watched_from_nfo(c).await?;
+                Ok(done("Looking through the files. You get a notification when it's done."))
+            }
+            "you.time.ask" => {
+                let asked: ExtraTime = body(json!({"minutes": form.int("minutes").unwrap_or(0)}))?;
+                self.request_extra_time(c, asked).await?;
+                Ok(done("Asked. You'll see the answer here."))
+            }
             "you.parent.limits" => {
                 let asked: MyLimitsChange = body(from_a_parent(&form, own_limits(&form)))?;
                 self.change_my_limits(c, asked).await?;
@@ -215,19 +224,10 @@ impl App {
                 }
                 let skips = ["intros", "recaps", "credits", "adverts", "previews", "others", "asFileSays"];
                 change.insert("autoSkip".into(), flags(&skips).into());
-                let content = [
-                    "violence",
-                    "language",
-                    "nudity",
-                    "sex",
-                    "drugs",
-                    "frightening",
-                    "flashing",
-                    "discrimination",
-                    "other",
-                    "atLeast",
-                ];
-                change.insert("content".into(), typed(&content).into());
+                let content = content_filters(&form);
+                if !content.is_empty() {
+                    change.insert("contentFilters".into(), content.into());
+                }
                 let change: PreferencesChange = body(change.into())?;
                 self.change_my_preferences(c, change).await?;
                 Ok(done("Saved."))
@@ -306,7 +306,7 @@ impl App {
                 Ok(Answer::go(copy(made.link)).with_replace([shown]).with_message(words, "success"))
             }
             "you.away.remove" => {
-                self.remove_p2p_device(c, id_of(&form, request, "id")?).await?;
+                self.remove_p2p_device(c, id_of(&form, request, "id")?, RemoveP2pDeviceQuery::default()).await?;
                 Ok(done("The device was removed."))
             }
             "you.pair.check" => {
@@ -368,7 +368,7 @@ impl App {
                 Ok(done("Cleared."))
             }
             "you.notifications.choices" => {
-                let kinds = ["episodes", "recordings", "scans", "modules", "server", "messages"];
+                let kinds = wms_notify::Kind::ALL.map(wms_notify::Kind::as_str);
                 let choices: Vec<Value> =
                     kinds.iter().filter_map(|k| form.flag(k).map(|on| json!({"kind": k, "on": on}))).collect();
                 let set: NotificationChoices = body(json!({"choices": choices}))?;
@@ -489,6 +489,10 @@ impl App {
                     minutes.unsigned_abs().into(),
                 )))
             }
+            "profiles.noTime" => {
+                self.refuse_extra_time(c, id).await?;
+                Ok(done(&format!("{name} is told that the answer is no for now.")))
+            }
             "profiles.remove" => {
                 self.delete_account(c, id).await?;
                 Ok(Answer::go(Action::navigate(PROFILES))
@@ -504,6 +508,11 @@ impl App {
             "profiles.forget" => {
                 self.clear_activity(c, id).await?;
                 Ok(done("Forgotten."))
+            }
+            "profiles.content" => {
+                let change: ContentFiltersChange = body(content_filters(form).into())?;
+                self.set_content_filters(c, id, change).await?;
+                Ok(done("Saved."))
             }
             "profiles.genre" | "profiles.title" => {
                 let mut l = self.get_limits(c.clone(), id.clone()).await?.into_value();
@@ -547,6 +556,25 @@ impl App {
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }
     }
+}
+
+/// The content filters a form was sent with: only the kinds it holds.
+fn content_filters(form: &Form<'_>) -> Map<String, Value> {
+    let mut all = Map::new();
+    for kind in ["violence", "language", "nudity", "sex", "drugs", "frightening", "flashing", "discrimination", "other"]
+    {
+        let mut one = Map::new();
+        if let Some(act) = form.typed(kind) {
+            one.insert("action".into(), act.into());
+        }
+        if let Some(from) = form.int(&format!("from-{kind}")) {
+            one.insert("from".into(), from.into());
+        }
+        if !one.is_empty() {
+            all.insert(kind.into(), one.into());
+        }
+    }
+    all
 }
 
 /// Hides a genre, shows only the ones chosen so, or lets it go.

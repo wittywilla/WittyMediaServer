@@ -15,9 +15,10 @@ use std::time::Duration;
 use wms_core::{AgeLimit, Core, Feature, KindAges, LibraryDraft, LibraryKind, Limits, Role};
 use wms_db::Db;
 use wms_library::{
-    Boxed, ItemKind, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    ScanNotes, Scanner, Started, State,
+    Boxed, HealthQuery, ItemKind, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode,
+    ScanModules, ScanNotes, Scanner, Started, State,
 };
+use wms_media::{Locate, Tools};
 
 const HERE: wms_core::Origin = wms_core::Origin {
     address: IpAddr::V4(Ipv4Addr::LOCALHOST),
@@ -486,6 +487,52 @@ async fn commercials_keep_small_files_and_stay_hidden() {
     assert_eq!(w.library.items(&w.admin, Query::default()).await.unwrap().total, 2);
     w.library.show_commercials(id, false).await.unwrap();
     assert_eq!(w.library.items(&w.admin, Query::default()).await.unwrap().total, 0);
+}
+
+#[tokio::test]
+async fn a_commercial_named_a_trailer_is_a_clip_like_the_others() {
+    let w = world().await;
+    let root = w.folder("ads");
+    for name in ["Paper Lantern trailer.mp4", "Paper Lantern.mp4", "Quiet Pier-teaser.mp4"] {
+        big(&root.join(name), 2000);
+    }
+    let id = w.add(LibraryKind::Commercials, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let kinds = "SELECT count(*) FROM items WHERE kind = 'movie' AND parent_id IS NULL AND missing = 0";
+    assert_eq!(w.rows(kinds).await, vec![vec!["3"]]);
+    let clips = async || {
+        let all = wms_library::Browse { libraries: vec![id], off_the_menus: true, limit: 10, ..Default::default() };
+        let found = w.library.browse(&w.admin, all).await.unwrap();
+        (found.total, found.items.iter().map(|i| i.id).collect::<BTreeSet<_>>())
+    };
+    let before = clips().await;
+    assert_eq!((before.0, before.1.len()), (3, 3));
+
+    // Those an older scan filed as extras are put right by the next one, and stay the items they were.
+    w.db.write(|tx| {
+        tx.execute(
+            "UPDATE items SET kind = 'extra', extra = json_set(extra, '$.extraType', 'trailer'),
+               parent_id = (SELECT id FROM items WHERE title = 'Paper Lantern')
+             WHERE title != 'Paper Lantern'",
+            [],
+        )?;
+        Ok::<_, wms_db::Error>(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(clips().await.0, 1);
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(clips().await, before);
+    assert_eq!(w.library.title_counts(&w.admin).await.unwrap()[&id], 3);
+    let film = w.rows("SELECT id FROM items WHERE title = 'Paper Lantern'").await[0][0].parse().unwrap();
+    let place = wms_library::NeighbourPlace::Library;
+    let (_, next) = w.library.neighbours(&w.admin, film, place, None, false).await.unwrap();
+    assert_eq!(next.unwrap().title, "Paper Lantern trailer");
+    assert_eq!(
+        w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.extraType') IS NOT NULL").await,
+        [["0"]]
+    );
 }
 
 #[tokio::test]
@@ -1892,8 +1939,8 @@ async fn two_shows_in_one_library_each_have_their_own_season_one() {
 #[tokio::test]
 async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_give_defaults() {
     // LIB-057: the file says which cut it was made for; another cut is not used unless someone says so; what playing
-    // takes from the files is skips, scenes, filters and where to start; a show's file is the fallback.
-    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    // takes from the files is skips, chapters, filters and where to start; a show's file is the fallback.
+    use witty_format::{Package, WITTYINFO};
     let w = world().await;
     let root = w.folder("series");
     big(&root.join("Harbour Nights/Season 1/Harbour Nights S01E01.mkv"), MB6);
@@ -1915,21 +1962,23 @@ async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_
     assert_eq!(chapters.len(), 2);
     assert_eq!((chapters[1].start_sec, chapters[0].title.as_str()), (60.0, "Start"));
 
-    let mut file = Archive::new("item");
-    let manifest = serde_json::json!({
-        "identity": {"durationSec": 3000},
-        "segments": [{"type": "intro", "start": 10, "end": 40}],
-        "scenes": [{"title": "One", "start": 0}, {"title": "Two", "start": "10:00", "thumbnailAt": 605}],
-        "filters": [{"category": "violence", "severity": 2, "start": 100, "end": 110, "action": "mute"}],
+    let filled = |manifest: serde_json::Value| {
+        let mut file = Package::new(&WITTYINFO);
+        file.change(|m| m.extend(manifest.as_object().cloned().unwrap_or_default())).unwrap();
+        assert_eq!(file.doc.report.problems, vec![]);
+        file
+    };
+    let file = filled(serde_json::json!({
+        "cuts": [{"id": "main", "duration": 3000}],
+        "segments": [{"id": "s1", "type": "intro", "start": 10, "end": 40}],
+        "chapters": [{"title": "One", "start": 0}, {"title": "Two", "start": "10:00", "thumbnailAt": 605}],
+        "filters": [{"category": "violence", "level": 2, "start": 100, "end": 110, "action": "mute"}],
         "playback": {"startAt": 5, "volumeDb": 3, "subtitleMode": "forced"}
-    });
-    for (k, v) in manifest.as_object().unwrap() {
-        file.manifest.insert(k.clone(), v.clone());
-    }
+    }));
     let at = "2026-12-18T10:00:00Z";
     w.library.info_save(wms_library::InfoTarget::Item(episode), file, "Someone", "1", at, true).await.unwrap();
 
-    // The same cut: its skips, scenes, filters and start are used.
+    // The same cut: its skips, chapters, filters and start are used.
     let p = w.library.wittyinfo_playback(episode).await.unwrap();
     assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("same-cut", true)));
     assert_eq!(p.segments.len(), 1);
@@ -1953,8 +2002,8 @@ async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_
     assert_eq!(p.scenes.len(), 2);
 
     // A show's file adds times for every episode, after the episode's own.
-    let mut shows = Archive::new("show");
-    shows.manifest.insert("segments".into(), serde_json::json!([{"type": "credits", "start": 2900}]));
+    let shows =
+        filled(serde_json::json!({"scope": "show", "segments": [{"id": "c", "type": "credits", "start": 2900}]}));
     w.library.info_save(wms_library::InfoTarget::Show(show), shows, "Someone", "1", at, true).await.unwrap();
     let infos = w.library.item_infos(episode).await.unwrap();
     assert!(
@@ -1965,25 +2014,23 @@ async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_
     assert!(p.defaults);
     assert_eq!(p.segments.iter().map(|l| l.source.as_str()).collect::<Vec<_>>(), vec!["wittyinfo", "wittyinfo-show"]);
 
-    // A file with things wrong is refused with everything that is wrong, each with where.
-    let bad = br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":9,"end":3}],"playback":{"volumeDb":99}}"#;
-    let error = Archive::read(bad).unwrap_err().0;
-    assert!(
-        error.contains("2 problems") && error.contains("segments[0].end") && error.contains("playback.volumeDb"),
-        "{error}"
-    );
+    // A file of the first version is refused in plain words; wrong entries of a good one are set aside, each with
+    // where.
+    let old = br#"{"format":"wittyinfo","version":1}"#;
+    let error = Package::load(old).unwrap_err().to_string();
+    assert!(error.contains("older test version"), "{error}");
+    let bad = br#"{"format":"wittyinfo","version":2,"segments":[{"type":"intro","start":9,"end":3}],"playback":{"volumeDb":99}}"#;
     let problems = wms_scan::sidecars::wittyinfo::problems_of(bad);
-    assert_eq!(
-        problems.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(),
-        vec!["segments[0].end", "playback.volumeDb"]
-    );
+    let mut places: Vec<&str> = problems.iter().map(|p| p.place.as_str()).collect();
+    places.sort_unstable();
+    assert_eq!(places, vec!["/playback/volumeDb", "/segments/0"], "{problems:?}");
 }
 
 #[tokio::test]
 async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_details_checked() {
     // LIB-057: the same container for music: Song.wittyaudio beside the file, album.wittyaudio in its folder.
+    use witty_format::Package;
     use wms_library::InfoTarget;
-    use wms_scan::sidecars::wittyinfo_edit::Archive;
     let w = world().await;
     let root = w.folder("music");
     let album_dir = root.join("The Foxes/Harbour Lights");
@@ -2000,38 +2047,33 @@ async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_detai
     .await;
     let at = "2026-12-18T10:00:00Z";
 
+    let fill = |file: &mut Package, manifest: serde_json::Value| {
+        file.change(|m| m.extend(manifest.as_object().cloned().unwrap_or_default()))
+    };
     let mut file = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
-    assert!(file.is_audio() && file.scope() == "song");
-    file.manifest.insert(
-        "audio".into(),
-        serde_json::json!({"artists": ["The Foxes"], "isrc": "GB-AAA-24-12345", "key": "F#m", "bpm": 120,
-        "lyrics": {"lines": [{"start": 1, "text": "Lights on the water"}, {"start": 5, "text": "Home"}]}}),
-    );
+    assert!(file.doc.is_audio() && file.doc.scope() == "song");
+    fill(&mut file, serde_json::json!({"details": {"artists": ["The Foxes"], "bpm": 120}})).unwrap();
     let saved = w.library.info_save(InfoTarget::Item(11), file, "Someone", "1", at, true).await.unwrap();
     assert!(saved.beside);
     let beside = album_dir.join("01 Harbour Lights.wittyaudio");
-    let read = Archive::read(&std::fs::read(&beside).unwrap()).unwrap();
-    assert!(read.is_audio() && read.manifest["audio"]["bpm"] == 120);
+    let read = Package::load(&std::fs::read(&beside).unwrap()).unwrap();
+    assert!(read.doc.is_audio() && read.doc.manifest["details"]["bpm"] == 120);
 
-    // Music details are checked; a .wittyinfo holds none.
+    // Music details are checked.
     let mut bad = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
-    bad.manifest.insert("audio".into(), serde_json::json!({"isrc": "nope", "trimStart": 9, "trimEnd": 3}));
-    let error = w.library.info_save(InfoTarget::Item(11), bad, "Someone", "1", at, true).await.unwrap_err().to_string();
-    assert!(error.contains("audio.isrc") && error.contains("audio.trimEnd"), "{error}");
-    let mut film = Archive::new("item");
-    film.manifest.insert("audio".into(), serde_json::json!({"album": "x"}));
-    assert!(film.problems().iter().any(|p| p.at == "audio"));
+    let error = fill(&mut bad, serde_json::json!({"details": {"year": 99}})).unwrap_err().to_string();
+    assert!(error.contains("/details/year"), "{error}");
 
     // The album's file is in its folder, and a song names it too.
     assert_eq!(w.library.album_of(11).await.unwrap(), 10);
     assert_eq!(w.library.album_of(10).await.unwrap(), 10);
     let mut album = w.library.info_blank(InfoTarget::Album(10)).await.unwrap();
-    assert_eq!(album.scope(), "album");
-    album.manifest.insert("audio".into(), serde_json::json!({"album": "Harbour Lights", "albumArtist": "The Foxes"}));
+    assert_eq!(album.doc.scope(), "album");
+    fill(&mut album, serde_json::json!({"details": {"album": "Harbour Lights", "albumArtist": "The Foxes"}})).unwrap();
     w.library.info_save(InfoTarget::Album(10), album, "Someone", "1", at, true).await.unwrap();
     assert!(album_dir.join("album.wittyaudio").is_file());
     let loaded = w.library.info_load(InfoTarget::Album(10)).await.unwrap();
-    assert!(loaded.audio && loaded.archive.is_some_and(|a| a.manifest["audio"]["albumArtist"] == "The Foxes"));
+    assert!(loaded.audio && loaded.archive.is_some_and(|a| a.doc.manifest["details"]["albumArtist"] == "The Foxes"));
 }
 
 /// A module that claims every `.bin` and says which files belong to it, by the names a sheet spells them.
@@ -2159,7 +2201,11 @@ async fn converting_gathers_what_lies_beside_the_media_into_wittyinfo_files_and_
     let show = root.join("Harbour Nights");
     big(&show.join("Season 1/Harbour Nights S01E01.mkv"), MB6);
     big(&show.join("Season 1/Harbour Nights S01E02.mkv"), MB6);
-    let png = [&b"\x89PNG\r\n\x1a\n"[..], &[0u8; 64][..]].concat();
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(4, 6, image::Rgba([9, 9, 9, 255]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
     std::fs::write(show.join("poster.png"), &png).unwrap();
     std::fs::write(show.join("tvshow.nfo"), "<tvshow><title>Harbour Nights</title><plot>Boats.</plot></tvshow>")
         .unwrap();
@@ -2196,11 +2242,11 @@ async fn converting_gathers_what_lies_beside_the_media_into_wittyinfo_files_and_
     assert!(rep.retired >= 3, "the NFO, the skips and the show's files: {rep:?}");
 
     let file = w.library.info_load(InfoTarget::Item(episode)).await.unwrap().archive.unwrap();
-    assert_eq!(file.manifest["metadata"]["title"], "Pilot Night");
-    assert_eq!(file.manifest["segments"][0]["type"], "intro");
+    assert_eq!(file.doc.manifest["details"]["title"], "Pilot Night");
+    assert_eq!(file.doc.manifest["segments"][0]["type"], "intro");
     let show_file = w.library.info_load(InfoTarget::Show(shows)).await.unwrap().archive.unwrap();
-    assert_eq!(show_file.manifest["metadata"]["title"], "Harbour Nights");
-    assert!(!show_file.artwork().get("poster").is_none_or(Vec::is_empty), "the poster went in");
+    assert_eq!(show_file.doc.manifest["details"]["title"], "Harbour Nights");
+    assert!(!show_file.pictures_of("poster").is_empty(), "the poster went in");
     // Retired: renamed, not deleted.
     assert!(!Path::new(&format!("{}.nfo", one.display())).exists());
     assert!(Path::new(&format!("{}.nfo.bak", one.display())).is_file());
@@ -3120,4 +3166,46 @@ async fn a_files_rating_is_its_items_from_the_first_scan_on() {
     w.exec("DELETE FROM items".into()).await;
     scan(&s, id, ScanMode::Full).await;
     assert_eq!(w.rows(rated).await, expected);
+}
+
+/// A second of moving picture, written as this format under this name.
+fn film(tools: &Tools, format: &str, path: &Path) {
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=25"])
+        .args(["-c:v", "mpeg4", "-q:v", "2", "-f", format])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(made.success(), "{format}");
+}
+
+/// What Library health lists as files that can't be read: title and reason.
+async fn unread(w: &World) -> Vec<(String, String)> {
+    let report = w.library.health(HealthQuery { limit: 25, ..HealthQuery::default() }).await.unwrap();
+    let section = report.sections.into_iter().find(|s| s.id == "unreadable").unwrap();
+    section.rows.into_iter().map(|r| (r.title, r.detail)).collect()
+}
+
+#[tokio::test]
+async fn a_file_that_cant_be_read_is_listed_with_the_reason_until_it_can() {
+    let Ok(tools) = Tools::locate(Locate::default()).await else { return };
+    let w = world().await;
+    let (films, songs) = (w.folder("films"), w.folder("songs"));
+    film(&tools, "matroska", &films.join("Good Day.mkv"));
+    std::fs::write(films.join("Bad Day.mkv"), vec![7u8; 200_000]).unwrap();
+    std::fs::write(songs.join("Noise.m4a"), vec![7u8; 200_000]).unwrap();
+    let id = w.add(LibraryKind::Videos, &[&films]).await;
+    let music = w.add(LibraryKind::Music, &[&songs]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools.clone()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    scan(&s, music, ScanMode::Changes).await;
+    let listed = unread(&w).await;
+    assert_eq!(listed.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["Bad Day", "Noise"], "{listed:?}");
+    assert!(listed[0].1.contains("may be damaged") && listed[1].1.contains("Its index is missing"), "{listed:?}");
+    // It is tried again each time, stays listed while nothing changed, and goes once it can be read.
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(unread(&w).await.len(), 2);
+    film(&tools, "matroska", &films.join("Bad Day.mkv"));
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(unread(&w).await.iter().map(|r| r.0.clone()).collect::<Vec<_>>(), ["Noise"]);
 }

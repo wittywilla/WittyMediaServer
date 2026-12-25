@@ -157,6 +157,8 @@ pub struct Package {
     pub files: BTreeMap<String, Vec<u8>>,
     /// The manifest as it was read, and the map it gave; none for a new file.
     original: Option<(Vec<u8>, Map<String, Value>)>,
+    /// Inside [`Package::batch`]: changes are checked together at its end.
+    batching: bool,
 }
 
 impl Package {
@@ -166,7 +168,7 @@ impl Package {
         manifest.insert("format".into(), format.name.into());
         manifest.insert("version".into(), VERSION.into());
         let doc = Document { format, manifest, report: Report::default(), members: Vec::new() };
-        Package { doc, files: BTreeMap::new(), original: None }
+        Package { doc, files: BTreeMap::new(), original: None, batching: false }
     }
 
     /// Reads a file, every member included.
@@ -183,7 +185,7 @@ impl Package {
             }
         };
         let original = Some((text, doc.manifest.clone()));
-        Ok(Package { doc, files, original })
+        Ok(Package { doc, files, original, batching: false })
     }
 
     fn recheck(&self, manifest: &Map<String, Value>) -> Result<Report, Error> {
@@ -193,6 +195,10 @@ impl Package {
 
     /// Takes a changed manifest, unless it holds something newly wrong: a writer never writes a wrong entry.
     pub fn change(&mut self, change: impl FnOnce(&mut Map<String, Value>)) -> Result<(), Error> {
+        if self.batching {
+            change(&mut self.doc.manifest);
+            return Ok(());
+        }
         let mut manifest = self.doc.manifest.clone();
         change(&mut manifest);
         let report = self.recheck(&manifest)?;
@@ -203,6 +209,19 @@ impl Package {
         self.doc.manifest = manifest;
         self.doc.report = report;
         Ok(())
+    }
+
+    /// Many changes, checked once at the end: checking after each makes an import of thousands of lines take
+    /// seconds. Nothing is taken when anything in them is wrong.
+    pub(crate) fn batch<T>(&mut self, changes: impl FnOnce(&mut Package) -> Result<T, Error>) -> Result<T, Error> {
+        let before = self.doc.manifest.clone();
+        self.batching = true;
+        let done = changes(self);
+        self.batching = false;
+        let after = std::mem::replace(&mut self.doc.manifest, before);
+        let out = done?;
+        self.change(|m| *m = after)?;
+        Ok(out)
     }
 
     /// Adds a member, checked. An entry of the manifest has to name it, or it is dropped on saving.

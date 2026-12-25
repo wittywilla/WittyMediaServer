@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import type { CSSProperties } from 'react'
 import { specFor, type Cards, type Home, type Nav, type WireMap } from './layoutSpecs'
+import './LayoutThumb.css'
 
 // A look's layout as a small wireframe: its menu (where and how it is drawn), how Home is arranged, and the cards. It is
 // drawn in the colours it is given (the theme being tried: bg, surface, accent) or, failing those, the page's own, so the

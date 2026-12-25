@@ -24,6 +24,7 @@ mod connect;
 mod data;
 mod declare;
 mod health;
+mod home_automation;
 mod logs;
 mod looking_after;
 mod looks;
@@ -33,6 +34,7 @@ mod people;
 mod profiles;
 mod settings;
 mod tasks;
+mod time_asked;
 mod title;
 mod update;
 mod values;
@@ -48,7 +50,7 @@ pub use backend::{Backend, Fault, Read};
 pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, LOGO_UPLOAD, declaration, is_command};
 pub use logs::{module_level, module_topic};
 pub use looking_after::found_at;
-pub use looks::requirement;
+pub use looks::{REQUIRED_KINDS, requirement};
 pub use people::People;
 pub use profiles::SWITCH;
 pub use values::settings_form;
@@ -196,6 +198,7 @@ impl Pages for Admin {
                 }
                 "connect" => Some(connect::page(backend, ask).await),
                 "looks" => Some(looks::all(backend, ask).await),
+                "home-automation" => Some(home_automation::page(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
                 other => settings::page(other),
             })
@@ -236,6 +239,7 @@ impl Source for Admin {
                 k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {
                     connect::items(backend, ask, k, source).await
                 }
+                "server.homeAutomation" => home_automation::items(backend, ask).await,
                 k if k.starts_with("server.notify") => notifications::items(backend, ask, k, source).await,
                 _ => return Err(SourceError::NotFound),
             };

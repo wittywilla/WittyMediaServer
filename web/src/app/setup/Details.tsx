@@ -27,8 +27,8 @@ export function DetailsStep({ head, actions }: StepProps) {
           <Row label={t('Look up shows on TVmaze')} desc={t('No key needed.')}>
             <Switch label={t('Look up shows on TVmaze')} checked={value.values.tvmaze === true} onChange={(tvmaze) => void save({ values: { tvmaze } })} />
           </Row>
-          <Row label={t('Look up films on Wikidata and Wikipedia')} desc={t('No key needed. Used when there is no TMDB key.')}>
-            <Switch label={t('Look up films on Wikidata and Wikipedia')} checked={value.values.wikidata === true} onChange={(wikidata) => void save({ values: { wikidata } })} />
+          <Row label={t('Look up movies on Wikidata and Wikipedia')} desc={t('No key needed. Used when there is no TMDB key.')}>
+            <Switch label={t('Look up movies on Wikidata and Wikipedia')} checked={value.values.wikidata === true} onChange={(wikidata) => void save({ values: { wikidata } })} />
           </Row>
           <Row label={t('Look up anime on AniList')} desc={t('No key needed.')}><span className="set-pill">{t('Always on')}</span></Row>
           {value.filmPosterNote && <p className="set-prose">{tx(value.filmPosterNote)}</p>}
@@ -86,10 +86,10 @@ export function LogosStep({ head, actions }: StepProps) {
           <p className="muted">{v.source} · <a href={v.sourceUrl} target="_blank" rel="noopener noreferrer">{t('What may be done with them')}<span className="sr-only"> {t('(opens in a new tab)')}</span></a></p>
           <p role="status">{v.consent === 'yes' ? t('Logos are downloaded.') : v.consent === 'no' ? t('Logos are not downloaded.') : t('Nothing is downloaded until you agree.')}</p>
           <div className="su-row">
-            <Button variant="primary" busy={busy} disabled={v.consent === 'yes'} onClick={() => void answer(true)}>{t('I understand: download the logos')}</Button>
+            <Button busy={busy} disabled={v.consent === 'yes'} onClick={() => void answer(true)}>{t('I understand: download the logos')}</Button>
             {v.consent === 'yes'
               ? <Button variant="danger" disabled={busy} onClick={() => void answer(false, true)}>{t('Stop and delete the downloaded logos')}</Button>
-              : <Button disabled={busy} onClick={() => void answer(false)}>{t('Not now')}</Button>}
+              : <Button variant="ghost" disabled={busy} onClick={() => void answer(false)}>{t('Not now')}</Button>}
           </div>
         </div>
       )}

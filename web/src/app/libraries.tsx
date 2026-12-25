@@ -19,9 +19,9 @@ const noFolder: LibraryKind[] = ['anime', 'podcasts', 'radio']
 
 // What each kind holds, to choose by.
 const KIND_HINTS = (): Record<string, string> => ({
-  movies: t('Film files. Disc images of films can go here too.'),
+  movies: t('Movie files. Disc images of movies can go here too.'),
   shows: t('Series in season folders, disc images of a series too.'),
-  discs: t('Disc images: films and series with their menus, and audio CDs.'),
+  discs: t('Disc images: movies and series with their menus, and audio CDs.'),
   anime: t('Series with anime information.'),
   music: t('Albums and songs.'),
   audiobooks: t('Books to listen to, by chapter.'),
@@ -47,10 +47,14 @@ export const foldersOf = (text: string): string[] => [...new Set(text.split(/\r?
 const isFullPath = (path: string) => /^([A-Za-z]:[\\/]|\\\\|\/)/.test(path)
 
 /** Adds a library, or with `library` changes one: its kind can't change, so that stays as it was. */
-export function LibraryForm({ library, onSave, onCancel, join }: {
+export function LibraryForm({ library, onSave, onCancel, join, saveRef, onFilled }: {
   library?: Library; onSave: (input: LibraryInput, grouping?: LibraryGrouping) => Promise<void>; onCancel?: () => void
   /** When adding: the libraries there are, and what the server does with a folder of a kind there is already. */
   join?: { libraries: Library[]; grouping: LibraryGrouping }
+  /** For a page that saves what is filled in by its own button: saves as the form's button does, and says whether it did. */
+  saveRef?: { current: (() => Promise<boolean>) | null }
+  /** Whether something is filled in that would be lost by leaving. */
+  onFilled?: (filled: boolean) => void
 }) {
   const [kind, setKind] = useState<LibraryKind>(library?.kind ?? 'movies')
   // Its name is its kind's until someone types another.
@@ -77,6 +81,9 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
   // The oldest of the same kind is the one a folder joins.
   const same = library ? undefined : join?.libraries.filter((l) => l.kind === kind).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
   const grouping = same ? chosen || join!.grouping : undefined
+  const filled = chosenFolders.length > 0 || typed !== null || noFolder.includes(kind)
+  useEffect(() => { onFilled?.(filled) }, [filled]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onFilled?.(false), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const take = (path: string) => {
     setFolders((was) => foldersOf(was + '\n' + path).join('\n'))
@@ -84,9 +91,8 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
     setBrowsing(false)
   }
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy) return
+  const save = async (): Promise<boolean> => {
+    if (busy) return false
     setFailure('')
     const list = foldersOf(folders)
     const found: Problems = {}
@@ -95,18 +101,22 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
     else if (list.length > LIMITS.LibraryInput.folders.maxItems) found.folders = tn('A library can have up to {count} folder.', 'A library can have up to {count} folders.', LIMITS.LibraryInput.folders.maxItems)
     else if (!list.every(isFullPath)) found.folders = t('Each folder needs its full path, starting from the top of a drive or of the computer.')
     setProblems(found)
-    if (found.name || found.folders) { focusInvalid(form.current); return }
+    if (found.name || found.folders) { focusInvalid(form.current); return false }
     setBusy(true)
     try {
       await onSave({ name: name.trim(), kind, folders: list }, grouping)
+      return true
     } catch (e) {
       const field = wrongField(e)
       if (field === 'name' || field === 'kind' || field === 'folders') setProblems({ [field]: why(e) }); else setFailure(why(e))
       focusInvalid(form.current)
+      return false
     } finally {
       setBusy(false)
     }
   }
+  if (saveRef) saveRef.current = save
+  const submit = (e: FormEvent) => { e.preventDefault(); void save() }
 
   return (<>
     <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
@@ -143,7 +153,7 @@ export function LibraryForm({ library, onSave, onCancel, join }: {
       {failure && <div className="error" role="alert">{failure}</div>}
       <div className="actions app-actions">
         {onCancel && <Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>}
-        <Button type="submit" variant="primary" busy={busy}>{library ? t('Save') : t('Add a library')}</Button>
+        <Button type="submit" variant={saveRef && filled ? undefined : 'primary'} busy={busy}>{library ? t('Save') : saveRef && filled ? t('Add and choose another') : t('Add a library')}</Button>
       </div>
     </form>
     {browsing && <FolderPicker onClose={() => setBrowsing(false)} onPick={take} />}

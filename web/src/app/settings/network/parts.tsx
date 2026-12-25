@@ -18,16 +18,26 @@ import { useSession } from '../../session'
 import { why } from '../../words'
 import './network.css'
 
-export function CopyLine({ value }: { value: string }) {
+export function CopyLine({ value, block, copyWord = t('Copy the code') }: { value: string; block?: boolean; copyWord?: string }) {
   const [byHand, setByHand] = useState(false)
   const copy = async () => { if (await copyText(value)) toast(t('Copied')); else setByHand(true) }
   return (
-    <span className="net-copy">
+    <span className={block ? 'net-copy block' : 'net-copy'}>
       <code dir="ltr">{value}</code>
-      <Button size="sm" onClick={() => void copy()} aria-label={t('Copy {value}', { value })}>{t('Copy')}</Button>
+      <Button size={block ? undefined : 'sm'} onClick={() => void copy()} aria-label={block ? copyWord : t('Copy {value}', { value })}>{block ? copyWord : t('Copy')}</Button>
       {byHand && <CopyByHand text={value} onClose={() => setByHand(false)} />}
     </span>
   )
+}
+
+/** Saves base64 as a file on this computer. */
+export function saveBytes(base64: string, fileName: string) {
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'application/vnd.wittyrelay' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 export type OwnerAsk = { title: string; body: ReactNode; action: string; run: (password: string, code: string | undefined) => Promise<void> }

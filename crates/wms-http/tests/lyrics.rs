@@ -317,3 +317,79 @@ async fn a_separated_voice_is_what_is_listened_to() {
     assert_eq!(a.timing, LyricsTiming::Set, "{a:?}");
     assert!((a.offset_ms - 1000).abs() <= 150, "{a:?}");
 }
+
+fn timed(lines: serde_json::Value) -> WittyInfoEdit {
+    let info =
+        json!({"format": "wittyaudio", "version": 2, "lyrics": [{"id": "words", "kind": "words", "lines": lines}]});
+    WittyInfoEdit { info: info.as_object().unwrap().clone() }
+}
+
+#[tokio::test]
+async fn lyrics_saved_in_a_wittyaudio_come_back_and_outrank_what_is_beside() {
+    let server = Server::start_lyrics(FixtureFetch::new(), None).await;
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    std::fs::write(music.folder.path().join("Paper Lantern.lrc"), "[00:02.00]beside the song").unwrap();
+    let edit = timed(json!([
+        {"id": "l1", "start": 1.5, "text": "one two", "syllables": [{"start": 1.5, "text": "one "}, {"start": 2.2, "text": "two"}]},
+        {"id": "l2", "start": 2.0, "end": 3.0, "text": "ah", "background": true},
+        {"id": "l3", "start": 4.0, "end": 6.0, "text": "three"}
+    ]));
+    let query = PutWittyinfoQuery::default();
+
+    // No folder to write in: the server keeps it.
+    let saved = owner.put_wittyinfo("item", &music.song, &query, &edit).await.unwrap();
+    assert_eq!(saved.origin, "stored");
+    let a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    assert_eq!((a.source.as_str(), a.synced, a.lines.len()), ("wittyaudio", true, 2));
+    assert_eq!((a.lines[0].at_ms, a.lines[0].end_ms, a.lines[1].end_ms), (1500, Some(4000), Some(6000)));
+    let words: Vec<_> = a.lines[0].words.iter().map(|w| (w.at_ms, w.text.as_str())).collect();
+    assert_eq!(words, [(1500, "one "), (2200, "two")]);
+
+    // With the library's folder known, it is written beside the song.
+    let folder = music.folder.path().to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [folder])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let saved = owner.put_wittyinfo("item", &music.song, &query, &edit).await.unwrap();
+    assert_eq!(saved.origin, "file");
+    assert!(music.folder.path().join("Paper Lantern.wittyaudio").is_file());
+    assert_eq!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().source, "wittyaudio");
+
+    // A correction made here still wins, and forgetting it brings the file's words back.
+    owner.save_lyrics(&music.song, &choice("[00:03.00]typed")).await.unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().source, "override");
+    owner.forget_lyrics(&music.song).await.unwrap();
+    assert_eq!(owner.get_lyrics(&music.song, &get(false)).await.unwrap().source, "wittyaudio");
+
+    // One line without a time: the words, without following the song.
+    let part = timed(json!([{"start": 1.0, "text": "timed"}, {"text": "not yet"}]));
+    owner.put_wittyinfo("item", &music.song, &query, &part).await.unwrap();
+    let a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    assert_eq!((a.synced, a.plain.as_str()), (false, "timed\nnot yet"));
+}
+
+#[tokio::test]
+async fn a_wittyaudios_words_are_read_only_by_who_may_play_the_song() {
+    let server = Server::start_lyrics(FixtureFetch::new(), None).await;
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    let adult = account(&server, &owner, "Ada", Role::Adult).await;
+    let child = account(&server, &owner, "Little", Role::Kids).await;
+    let made = owner.list_accounts().await.unwrap();
+    let little = made.accounts.iter().find(|a| a.name == "Little").unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&little.id, &limits).await.unwrap();
+    let edit = timed(json!([{"start": 1.0, "text": "for grown ups"}]));
+    owner.put_wittyinfo("item", &music.song, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+
+    assert_eq!(adult.get_lyrics(&music.song, &get(false)).await.unwrap().plain, "for grown ups");
+    assert_eq!(code(child.get_lyrics(&music.song, &get(false)).await), "not_found");
+    let refused = adult.put_wittyinfo("item", &music.song, &PutWittyinfoQuery::default(), &edit).await;
+    assert_eq!(code(refused), "forbidden");
+}

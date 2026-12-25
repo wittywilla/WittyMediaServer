@@ -28,6 +28,7 @@ pub(crate) const TYPES: &[&str] = &[
     "watchLater",
     "liked",
     "recentlyAdded",
+    "server.photos",
     "recentlyReleased",
     "topRated",
     "random",
@@ -75,6 +76,7 @@ pub(crate) const TYPES: &[&str] = &[
     "server.musicSongs",
     "server.musicRediscover",
     "server.musicYourArtists",
+    "server.commercials",
 ];
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
@@ -303,7 +305,10 @@ impl LibrarySources {
             kind if crate::room::TYPES.contains(&kind) => self.room_rows(ask, req),
             kind if crate::coming::TYPES.contains(&kind) => self.coming_up(ask, req),
             kind if crate::wishes::TYPES.contains(&kind) => self.wishes(ask, req),
+            kind if crate::house::TYPES.contains(&kind) => self.house_rows(ask, req),
             kind if crate::notes::TYPES.contains(&kind) => self.notes_rows(ask, req),
+            kind if crate::disc_places::TYPES.contains(&kind) => self.disc_rows(ask, req),
+            kind if crate::morning::TYPES.contains(&kind) => self.morning_rows(ask, req),
             kind if crate::music::TYPES.contains(&kind) => Box::pin(self.music_page(ask, req)),
             "continueWatching" => Box::pin(self.continue_watching(ask, req)),
             "nextUp" => Box::pin(self.next_up(ask, req)),
@@ -312,6 +317,7 @@ impl LibrarySources {
             "collection" => Box::pin(self.collection(ask, req)),
             "collections" => Box::pin(self.collections(ask, req)),
             "recentlyAdded" => Box::pin(self.recently_added(ask, req)),
+            "server.photos" => Box::pin(self.photos(ask, req)),
             "recentlyReleased" | "topRated" | "random" | "liked" | "featured" => {
                 Box::pin(self.discover(ask, req, kind.clone()))
             }
@@ -346,6 +352,7 @@ impl LibrarySources {
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
+            "server.commercials" => Box::pin(self.commercials(ask, req)),
             "brands" => Box::pin(self.brands(ask, req)),
             "creators" => Box::pin(self.creators(ask, req)),
             "comments" => Box::pin(self.comments(ask, req)),
@@ -468,10 +475,11 @@ impl LibrarySources {
         let Some((library, _)) = self.library_of(ask, &req.source).await else {
             return Ok(ws::SourceResult::default());
         };
-        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
+        let shelves = self.page_of(ask, library).await.map_err(failed)?;
         let mut all: Vec<ws::Item> = shelves
             .collections
-            .into_iter()
+            .iter()
+            .cloned()
             .filter(|c| c.collection.is_none())
             .enumerate()
             .map(|(n, c)| ws::Item {
@@ -496,6 +504,8 @@ impl LibrarySources {
 
     async fn recently_added(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let mut query = Browse { sort: BrowseSort::Added, offset: req.offset, limit: want(&req), ..Browse::default() };
+        query.added_since = number(&req.source, "days")
+            .map(|days| jiff::Timestamp::now().as_second() - days.clamp(1, 366) * 24 * 60 * 60);
         let kinds = self.shown(ask).library_kinds().await;
         // A games library holds whatever its module says a game is: everything at its top is one.
         let mut games = false;
@@ -525,6 +535,30 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await
+    }
+
+    /// Photos by the day they were taken: all of them, or with `then` those of this week in past years.
+    async fn photos(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let library = number(&req.source, "library");
+        if req.source.text("part") != "then" {
+            let query = Browse {
+                library,
+                kinds: vec![ItemKind::Photo],
+                sort: BrowseSort::Taken,
+                offset: req.offset,
+                limit: want(&req),
+                ..Browse::default()
+            };
+            return self.browsed(ask, query, &req).await;
+        }
+        let today = jiff::ZonedDateTime::now().date();
+        let found = self.library.photos_then(&ask.viewer, library, today).await.map_err(failed)?;
+        let (items, years): (Vec<_>, Vec<i64>) = found.into_iter().unzip();
+        let mut shown = self.shown(ask).items(items).await.map_err(failed)?;
+        for (item, years) in shown.iter_mut().zip(years) {
+            item.title = wms_words::counted("{count} year ago", "{count} years ago", years.unsigned_abs());
+        }
+        Ok(cut(shown, &req))
     }
 
     pub(crate) async fn browsed(
@@ -674,8 +708,42 @@ impl LibrarySources {
         self.browsed(ask, query, &req).await
     }
 
+    /// What a library of commercials that is kept off the menus holds, for whoever looks after the server: each with its
+    /// length, and played when it is chosen. Nobody else is told of any.
+    async fn commercials(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let library = self.library_of(ask, &req.source).await;
+        let Some((library, wms_core::LibraryKind::Commercials)) = library.filter(|_| ask.viewer.is_admin()) else {
+            return Ok(ws::SourceResult::default());
+        };
+        let all = merged(&req.source, &req.filter);
+        let query = Browse {
+            library: Some(library),
+            kinds: kinds_for(wms_core::LibraryKind::Commercials),
+            search: Some(all.text("search").to_owned()).filter(|t| !t.is_empty()),
+            off_the_menus: true,
+            sort: BrowseSort::Title,
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        let mut result = self.browsed(ask, query, &req).await?;
+        for item in &mut result.items {
+            item.kind = "video".into();
+            item.icon = "play".into();
+            item.trailing =
+                if item.runtime_sec > 0.0 { clock((item.runtime_sec * 1000.0) as i64) } else { String::new() };
+            // A look at it, from its start: it isn't something to go on with, and it has no page worth opening.
+            (item.progress, item.resume_sec) = (0.0, 0.0);
+            item.route.clear();
+            // The year is in most of their names already.
+            item.subtitle.clear();
+        }
+        Ok(result)
+    }
+
     async fn libraries(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let list = self.core.libraries(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
+        let mut list = self.core.libraries(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
+        list.sort_by_key(|l| !wms_screens::opened_daily(l.kind.word()));
         let want_kind = req.source.text("kind").to_owned();
         let mut all = Vec::new();
         for l in list.into_iter().filter(|l| want_kind.is_empty() || l.kind.word() == want_kind) {
@@ -725,9 +793,11 @@ impl LibrarySources {
 
     async fn genres(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
-        let categories = self.library.categories(&ask.viewer, library, false).await.map_err(failed)?;
-        let all = categories
-            .into_iter()
+        let shelves = self.page_of(ask, library).await.map_err(failed)?;
+        let all = shelves
+            .categories
+            .iter()
+            .cloned()
             .map(|g| ws::Item {
                 id: format!("genre-{}", g.name),
                 kind: "genre".into(),

@@ -7,7 +7,10 @@
 
 use std::net::IpAddr;
 
-use crate::{control::State, settings::Settings};
+use crate::{
+    control::{OwnRelayState, State},
+    settings::Settings,
+};
 
 /// How a line of the check came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +68,7 @@ pub struct Verdict {
 /// How long after starting the helper is given before a missing answer counts as a failure, in seconds.
 const SETTLE: i64 = 3 * 60;
 
-fn is_public(addr: &str) -> bool {
+pub(crate) fn is_public(addr: &str) -> bool {
     let parts: Vec<&str> = addr.split('/').collect();
     if parts.len() < 3 || !matches!(parts[1], "ip4" | "ip6") || addr.contains("/p2p-circuit") {
         return false;
@@ -210,8 +213,12 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
         );
     }
 
-    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok").count();
-    let own_bad = state.own_relays.iter().find(|r| r.state != "ok" && !r.error.is_empty()).map(|r| r.error.as_str());
+    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok" && !only_introduces(r)).count();
+    let own_bad = state
+        .own_relays
+        .iter()
+        .find(|r| r.public.is_none() && r.state != "ok" && !r.error.is_empty())
+        .map(|r| r.error.as_str());
     let held = state.relays.len();
     if !layers.relay {
         add(
@@ -234,7 +241,7 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "relay",
             "Relay reservation",
             Say::Ok,
-            &format!("Your WittyRelay holds a place for this server ({} relays in all).", held.max(own_ok)),
+            &format!("A relay of yours holds a place for this server ({} relays in all).", held.max(own_ok)),
             "",
         );
     } else if held > 0 {
@@ -243,8 +250,8 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
             "Relay reservation",
             Say::Ok,
             &format!(
-                "{held} relays hold a place for this server. Public relays only introduce a device; a relay of your own \
-                 carries the connection when a direct one can't be made."
+                "{held} relays hold a place for this server. They only introduce a device; a relay of your own carries \
+                 the connection when a direct one can't be made."
             ),
             "",
         );
@@ -362,19 +369,29 @@ pub fn checks(settings: &Settings, running: bool, state: &State, devices: usize,
     out
 }
 
+/// A relay for everybody whose month is used up: nothing can be watched through it.
+fn only_introduces(r: &OwnRelayState) -> bool {
+    r.public.as_ref().is_some_and(|p| p.introductions)
+}
+
 /// The verdict, from what the helper reported.
 pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
     let layers = settings.layers;
-    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok").count();
-    let own_bad = state.own_relays.iter().find(|r| r.state != "ok" && !r.error.is_empty()).map(|r| r.error.clone());
-    let community = state.relays.iter().find(|r| r.community);
-    let have_relay = community.is_some() || own_ok > 0;
+    let own_ok = state.own_relays.iter().filter(|r| r.state == "ok" && !only_introduces(r)).count();
+    let own_bad = state
+        .own_relays
+        .iter()
+        .find(|r| r.public.is_none() && r.state != "ok" && !r.error.is_empty())
+        .map(|r| r.error.clone());
+    let whole = state.relays.iter().find(|r| r.whole);
+    let have_relay = whole.is_some() || own_ok > 0;
     let direct =
         !state.reachable.is_empty() || (state.mapping.on && !state.mapping.shared && state.unreachable.is_empty());
-    let punch = state.nat_udp == "open" || state.nat_tcp == "open";
+    // A hole is punched with the help of whoever introduces the two.
+    let punch = (state.nat_udp == "open" || state.nat_tcp == "open") && !state.relays.is_empty();
     let strict = (state.nat_udp == "strict" && state.nat_tcp != "open") || (state.mapping.shared && !punch);
     let allows =
-        community.filter(|r| !r.allows.is_empty()).map(|r| format!(" It allows: {}", r.allows)).unwrap_or_default();
+        whole.filter(|r| !r.allows.is_empty()).map(|r| format!(" It allows: {}", r.allows)).unwrap_or_default();
     let say = |state, title: &str, detail: &str, todo: &[&str]| Verdict {
         state,
         title: title.to_owned(),
@@ -386,13 +403,13 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             "warn",
             "Nothing gets in from outside yet",
             "Relays are turned off, and your router lets nobody in by itself.",
-            &["Turn on relays under More choices."],
+            &["Turn on relays under Advanced settings."],
         )
     } else if direct && have_relay {
         say(
             "ok",
             "Works away from home",
-            "Your devices connect straight to this server. Where a network blocks that, they go through your relay.",
+            "Your devices connect straight to this server. Where a network blocks that, they go through a relay.",
             &[],
         )
     } else if direct || punch {
@@ -404,7 +421,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
         );
         if have_relay {
             v.detail = format!(
-                "Your devices connect straight to this server where they can, and through your relay where a network blocks that.{allows}"
+                "Your devices connect straight to this server where they can, and through a relay where a network blocks that.{allows}"
             );
         } else {
             v.todo.push("For hotels and offices, add a relay.".to_owned());
@@ -413,7 +430,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
     } else if have_relay && (strict || now - state.started > SETTLE) {
         say(
             "ok",
-            "Works away from home, through your relay",
+            "Works away from home, through a relay",
             &format!(
                 "Your internet provider or router blocks the direct way, so the relay passes everything on. It can't read any of it.{allows}"
             ),
@@ -423,7 +440,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
         say(
             "ok",
             "Works away from home",
-            "Your relay is connected. This server is still finding out whether the direct way works too.",
+            "A relay is connected. This server is still finding out whether the direct way works too.",
             &[],
         )
     } else if strict {
@@ -431,14 +448,14 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
             "warn",
             "Your internet connection blocks the direct way",
             "Your router or your internet provider lets nobody in from outside. A relay gets around that.",
-            &["Or look for UPnP in your router's settings, turn it on, and check again."],
+            &["Your router may have a setting called UPnP. Turn it on there, then check again."],
         )
     } else if !layers.dht && state.relays.is_empty() {
         say(
             "warn",
             "Devices only find this server where it was last",
             "The public address book is off and there is no relay, so a new address at home cuts your devices off.",
-            &["Turn on the public address book under More choices, or add a relay."],
+            &["Turn on the public address book under Advanced settings, or add a relay."],
         )
     } else if state.dht_peers == 0 && state.relays.is_empty() && now - state.started > SETTLE {
         say(
@@ -462,7 +479,7 @@ pub fn verdict(settings: &Settings, state: &State, now: i64) -> Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::control::{Mapping, OwnRelayState, RelayState};
+    use crate::control::{Mapping, RelayState};
 
     fn on() -> Settings {
         Settings { enabled: true, port: 24000, ..Settings::default() }
@@ -554,18 +571,16 @@ mod tests {
     fn the_verdict_tells_what_will_happen() {
         let direct = State { reachable: vec!["/ip4/8.8.8.8/tcp/1".into()], ..State::default() };
         assert_eq!(verdict(&on(), &direct, 0).state, "ok");
-        let punch = State { nat_udp: "open".into(), ..State::default() };
+        let alone = State { nat_udp: "open".into(), ..State::default() };
+        assert_eq!(verdict(&on(), &alone, 0).state, "wait", "nobody introduces a device yet");
+        let punch = State { relays: vec![RelayState::default()], ..alone };
         let v = verdict(&on(), &punch, 0);
         assert_eq!((v.state, v.todo.len()), ("ok", 1), "no relay of your own: say so");
         let strict = State { nat_udp: "strict".into(), ..State::default() };
         assert_eq!(verdict(&on(), &strict, 0).state, "warn");
         let relayed = State {
             nat_udp: "strict".into(),
-            relays: vec![RelayState {
-                community: true,
-                allows: "A film at 720 lines.".into(),
-                ..RelayState::default()
-            }],
+            relays: vec![RelayState { whole: true, allows: "A film at 720 lines.".into(), ..RelayState::default() }],
             ..State::default()
         };
         let v = verdict(&on(), &relayed, 0);
@@ -573,7 +588,12 @@ mod tests {
         assert_eq!(verdict(&on(), &State { started: 0, ..State::default() }, 10).state, "wait");
         assert_eq!(verdict(&on(), &State { started: 0, ..State::default() }, SETTLE + 1).state, "fail");
         let bad = State {
-            own_relays: vec![OwnRelayState { id: "a".into(), state: "fail".into(), error: "refused".into() }],
+            own_relays: vec![OwnRelayState {
+                id: "a".into(),
+                state: "fail".into(),
+                error: "refused".into(),
+                public: None,
+            }],
             ..State::default()
         };
         assert!(verdict(&on(), &bad, 10).todo.iter().any(|t| t.contains("refused")));

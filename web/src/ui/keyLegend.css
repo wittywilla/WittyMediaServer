@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* ---- Key hints ----
+   One line. What doesn't fit goes whole, from the end (the most important are first): never half a hint. Before any
+   goes, the line is drawn tighter (data-tight, set by ui/KeyLegend.tsx when the line would lose one), and then the keys
+   everyone knows (Select, Back) leave their room to the others (data-tight="2"). */
+.dock .sdui-legend > ul.key-legend.key-legend { flex-wrap: wrap; justify-content: flex-end; row-gap: 2em; max-block-size: 1.9em; overflow: hidden; }
+.key-legend.key-legend li { flex: none; white-space: nowrap; }
+.key-legend.key-legend[data-tight] { column-gap: var(--sp-2); }
+.key-legend.key-legend[data-tight] li { gap: var(--sp-1); }
+.key-legend.key-legend[data-tight="2"] li[data-basic] { display: none; }
+.sdui .sdui-legend ul.key-legend[data-tight] :is(li, kbd, [data-key]) { font-size: calc(var(--sdui-text-hint) * .88); }
+html .dock .key-legend.key-legend[data-tight] kbd { padding-inline: var(--sp-1); min-inline-size: 0; }
+
+/* A remote's four colour keys: a filled cap with the colour's name in it, and what the key does beside it. The
+   fills are 3:1 or better against a dark bar and a light one, and the ring keeps the cap's edge on any ground. */
+:root {
+  --key-red: light-dark(#c62828, #ff6b6b); /* design-ok: a remote's red key is red in every theme */
+  --key-green: light-dark(#1e7e34, #4cc764); /* design-ok: a remote's green key is green in every theme */
+  --key-yellow: light-dark(#946c00, #f2c94c); /* design-ok: a remote's yellow key is yellow in every theme */
+  --key-blue: light-dark(#1d5fd1, #5a9cf8); /* design-ok: a remote's blue key is blue in every theme */
+  --key-ink: light-dark(#fff, #111); /* design-ok: the name on a colour key, 4.5:1 or better on each fill */
+}
+/* A browser without light-dark(): one fill for both, in the middle. */
+@supports not (color: light-dark(#fff, #000)) { /* design-ok: the same four keys */
+  :root { --key-red: #e5484d; --key-green: #2f9e44; --key-yellow: #b58a00; --key-blue: #3b82f6; --key-ink: #111; } /* design-ok: a remote's colour keys */
+}
+.key-legend.key-legend kbd[data-colour] { background: var(--key-fill); color: var(--key-ink); font-weight: 700; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); border-radius: var(--r-full); }
+.key-legend kbd[data-colour=red] { --key-fill: var(--key-red); }
+.key-legend kbd[data-colour=green] { --key-fill: var(--key-green); }
+.key-legend kbd[data-colour=yellow] { --key-fill: var(--key-yellow); }
+.key-legend kbd[data-colour=blue] { --key-fill: var(--key-blue); }
+@media (forced-colors: active) { .key-legend.key-legend kbd[data-colour] { forced-color-adjust: none; } }

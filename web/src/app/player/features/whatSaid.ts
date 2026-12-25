@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// "What did they say?": back 10 seconds with subtitles on, until playback passes where it was; then subtitles are as
-// they were.
+// "What did they say?": back 10 seconds, with subtitles on where the title has any, until playback passes where it
+// was; then subtitles are as they were.
 
 import { useEffect, useRef } from 'react'
 import type { Playback, Track } from '../../api/client.generated'
@@ -30,7 +30,7 @@ export function useWhatSaid(o: {
 }) {
   const held = useRef<Held | null>(null)
   const p = o.playback
-  const available = !!p && p.subtitleTracks.length > 0
+  const available = !!p && p.hasVideo
   useEffect(() => { held.current = null }, [o.playing])
   // A new answer from the server starts with its own subtitles: ours go back on.
   useEffect(() => { const t = held.current?.track; if (t?.url) o.setShownSub(t.index) }, [p]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,7 +53,8 @@ export function useWhatSaid(o: {
     if (before) { before.until = Math.max(before.until, at); o.seek(to); return }
     const on = o.shownSub !== null || p.subtitleTrack !== undefined
     const audio = p.audioTracks.find((a) => a.index === p.audioTrack) ?? p.audioTracks.find((a) => a.default) ?? p.audioTracks[0]
-    const track = on ? null : saidTrack(p.subtitleTracks, audio?.language) ?? null
+    // Right at the start there is no way back to pass, so nothing is switched on that would stay.
+    const track = on || at < 2 ? null : saidTrack(p.subtitleTracks, audio?.language) ?? null
     held.current = { until: at, track, began: false }
     if (track && !track.url) { o.restart(Math.round(to * 1000), { audioTrack: p.audioTrack, subtitleTrack: track.index }); return }
     if (track) o.setShownSub(track.index)

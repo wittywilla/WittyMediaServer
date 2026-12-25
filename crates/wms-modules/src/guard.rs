@@ -136,7 +136,22 @@ impl Guards {
 
     /// A screens file as someone with this off gets it: what is off isn't in it, nor what leads there.
     pub(crate) fn screens_for(&self, screens: &Value, off: &PartsOff) -> Value {
-        self.switched.screens_for(screens, Some(off))
+        let mut screens = self.switched.screens_for(screens, Some(off));
+        // An entry of a world's menu names its switch itself. One the module doesn't declare is off.
+        let on = |switch: &str| {
+            self.switched.declared().iter().any(|d| d == switch)
+                && !off.switches.iter().any(|s| s.split_once('.') == Some((self.module.as_str(), switch)))
+        };
+        // Asked with `get_mut`: indexing would put a null where a module has no worlds.
+        for world in screens.get_mut("worlds").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(menu) = world.get_mut("menu").and_then(Value::as_array_mut) {
+                menu.retain(|entry| match entry.get(parental::FIELD) {
+                    None => true,
+                    Some(said) => said.as_str().is_some_and(|s| s.is_empty() || on(s)),
+                });
+            }
+        }
+        screens
     }
 }
 
@@ -288,6 +303,13 @@ mod tests {
         assert_eq!(kept(&games), [false, true, false, false], "it scans games, whatever it says");
         let channels = Person { channels_off: vec![PersonChannelsOff::Tuner], ..Person::default() };
         assert_eq!(kept(&channels), [false, false, true, false]);
+    }
+
+    #[test]
+    fn a_module_without_worlds_keeps_its_screens_as_they_are() {
+        let m: Manifest = serde_json::from_value(json!({"id": "tv"})).unwrap();
+        let screens = json!({"sdui": "1", "module": "tv", "pages": []});
+        assert_eq!(Guards::new(&m, None, &[]).screens_for(&screens, &PartsOff::default()), screens);
     }
 
     #[test]

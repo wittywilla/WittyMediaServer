@@ -20,7 +20,7 @@ mod hooks;
 pub(crate) mod index;
 mod job;
 mod modules;
-mod music;
+pub(crate) mod music;
 mod photo_facts;
 mod photos;
 mod schedule;

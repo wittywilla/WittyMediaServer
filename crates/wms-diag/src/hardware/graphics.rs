@@ -204,7 +204,7 @@ pub fn graphics_status(
     };
     let mut g = Graphics::default();
     let mut why = Vec::new();
-    for h in encoders.iter().filter(|h| ["vaapi", "intel", "amd", "nvidia"].contains(&h.vendor.as_str())) {
+    for h in encoders.iter().filter(|h| ["vaapi", "intel", "amd", "nvidia", "apple"].contains(&h.vendor.as_str())) {
         if h.working {
             g.vaapi = good(h.label.clone());
             break;

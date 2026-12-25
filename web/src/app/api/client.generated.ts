@@ -365,7 +365,7 @@ export interface UiDocument {
 /** What a person chose about watching and playing. */
 export interface Preferences {
   autoSkip: AutoSkip
-  content: ContentChoices
+  contentFilters: ContentFilters
   gameTitles: GameTitleChoice
   /** Show moving pictures behind music. */
   canvases: boolean
@@ -389,7 +389,7 @@ export interface Preferences {
 /** The choices to change. What is left out stays as it is. */
 export interface PreferencesChange {
   autoSkip?: AutoSkipChange
-  content?: ContentChoicesChange
+  contentFilters?: ContentFiltersChange
   gameTitles?: GameTitleChoice
   /** Show moving pictures behind music. */
   canvases?: boolean
@@ -449,39 +449,48 @@ export interface AutoSkipChange {
   asFileSays?: boolean
 }
 
-/** What the player does at parts of a video someone marked. Videos without such marks play as they are. */
-export interface ContentChoices {
-  violence: ContentAct
-  language: ContentAct
-  nudity: ContentAct
-  sex: ContentAct
-  drugs: ContentAct
-  frightening: ContentAct
-  flashing: ContentAct
-  discrimination: ContentAct
-  other: ContentAct
-  atLeast: ContentStrength
+/** What the player does at parts of a video its .wittyinfo file marks, by kind of content. Videos without such marks play as they are. A Kids or Guest profile can't change its own: whoever looks after it does. */
+export interface ContentFilters {
+  violence: ContentFilter
+  language: ContentFilter
+  nudity: ContentFilter
+  sex: ContentFilter
+  drugs: ContentFilter
+  frightening: ContentFilter
+  flashing: ContentFilter
+  discrimination: ContentFilter
+  other: ContentFilter
 }
 
 /** The kinds of content to change. */
-export interface ContentChoicesChange {
-  violence?: ContentAct
-  language?: ContentAct
-  nudity?: ContentAct
-  sex?: ContentAct
-  drugs?: ContentAct
-  frightening?: ContentAct
-  flashing?: ContentAct
-  discrimination?: ContentAct
-  other?: ContentAct
-  atLeast?: ContentStrength
+export interface ContentFiltersChange {
+  violence?: ContentFilterChange
+  language?: ContentFilterChange
+  nudity?: ContentFilterChange
+  sex?: ContentFilterChange
+  drugs?: ContentFilterChange
+  frightening?: ContentFilterChange
+  flashing?: ContentFilterChange
+  discrimination?: ContentFilterChange
+  other?: ContentFilterChange
+}
+
+/** What to do about one kind of content, and from how strong a mark. */
+export interface ContentFilter {
+  action: ContentAct
+  /** The mildest strength acted on: 1 mild, 2 moderate, 3 strong. A mark that says no strength (0) always counts. */
+  from: number
+}
+
+/** What to change about one kind. What is left out stays as it is. */
+export interface ContentFilterChange {
+  action?: ContentAct
+  /** The mildest strength acted on. */
+  from?: number
 }
 
 /** What the player does at a marked part. */
-export type ContentAct = 'play' | 'warn' | 'mute' | 'skip' | (string & {})
-
-/** How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts. */
-export type ContentStrength = 'any' | 'moderate' | 'strong' | (string & {})
+export type ContentAct = 'off' | 'warn' | 'mute' | 'skip' | (string & {})
 
 /** Which of a game's names to show. romanized is the title as listed, native its name in its own script, english its English release's, and both the native name with the English one under it. */
 export type GameTitleChoice = 'romanized' | 'native' | 'english' | 'both' | (string & {})
@@ -1340,6 +1349,22 @@ export interface PortCheck {
   problems: string[]
   /** Worth knowing, though it would work. */
   warnings: string[]
+}
+
+export interface CollectionFile {
+  format: CollectionFormat
+  name: string
+  description?: string
+  /** In their order. Only what tells a title is filled in, never what anybody watched. */
+  titles: HistoryTitle[]
+}
+
+/** What the file is. */
+export type CollectionFormat = 'witty-list-1' | (string & {})
+
+export interface CollectionRead {
+  collection?: Collection
+  read: HistoryRead
 }
 
 export type CollectionKind = 'manual' | 'smart' | (string & {})
@@ -2751,6 +2776,58 @@ export interface WatchHistory {
   next?: string
 }
 
+export interface HomeAutomation {
+  on: boolean
+  url: string
+  secretSet: boolean
+  /** Whether music and audiobooks count too. */
+  music: boolean
+  /** When the last call was made, since the server started. */
+  lastAt?: string
+  /** Whether it was taken. */
+  lastTaken?: boolean
+}
+
+export interface HomeAutomationSave {
+  on: boolean
+  url: string
+  /** 16 characters or more. Left empty keeps the one there. */
+  secret?: string
+  music?: boolean
+}
+
+export interface HouseList {
+  entries: HouseEntry[]
+}
+
+export interface HouseEntry {
+  item: Item
+  /** Who put it there; left out when their account is gone. */
+  addedBy?: string
+  votes: number
+  /** Whether this account voted for it. */
+  voted: boolean
+  /** Whether this account may take it off. */
+  mayRemove: boolean
+  /** Whether this account has watched it: for a show, every episode it may see. */
+  watched: boolean
+}
+
+export interface HouseState {
+  listed: boolean
+  votes: number
+  voted: boolean
+  mayRemove: boolean
+}
+
+export interface HouseVote {
+  on: boolean
+}
+
+export interface HouseCleared {
+  removed: number
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -2810,6 +2887,8 @@ export interface ProgressInput {
   positionMs: number
   /** Set it to mark the title by hand. */
   watched?: boolean
+  /** Whether the player is paused. It isn't kept: home automation is told. */
+  paused?: boolean
 }
 
 export interface DiscTitle {
@@ -3642,16 +3721,44 @@ export interface WittyInfo {
   newer: boolean
   /** An edit is written beside the media; otherwise the server keeps it. */
   canWrite: boolean
-  /** Which video a new file is for (items only). */
-  identity?: Record<string, unknown>
+  /** In the answer to a change the server kept instead of writing it beside the media, why: readOnlyLibrary, off (writing is turned off in Settings) or folder (the folder could not be written to). */
+  keptBecause?: string
+  /** Which video a new file is for, as an entry of cuts (items only). */
+  cut?: Record<string, unknown>
   durationSec?: number
   match?: WittyInfoMatch
-  /** What is wrong with a file beside the media that can not be used, each with where. */
+  /** What is wrong with a file beside the media that can not be used, or what is set aside in the one in use, each with where. */
   problems?: WittyInfoProblem[]
   /** For an episode: the season's and the show's files, each as {origin, segments, error?}. */
   defaults?: Record<string, unknown>
-  /** The video file's own chapters, to copy into scenes. */
+  /** The video file's own chapters, to copy into the file's. */
   chapters?: WittyInfoChapter[]
+  /** For an item or a show: title, overview and tagline as the server has them in the title's own language, with no translation, to translate from. */
+  own?: Record<string, unknown>
+}
+
+export interface WittyInfoSubtitles {
+  subtitles: WittyInfoSubtitle[]
+  /** The .wittyinfo was made for another cut of the video, so its subtitles are not offered while playing. */
+  otherCut: boolean
+}
+
+export interface WittyInfoSubtitle {
+  /** video (inside the video file), beside (a file next to it) or info (inside its .wittyinfo, the only ones that can be changed). */
+  from: string
+  /** The file's name, or the track's; may be empty for a track inside the video. */
+  name: string
+  language?: string
+  /** full, forced, sdh, easy-read, signs, commentary or karaoke. */
+  kind: string
+  label?: string
+  size?: number
+}
+
+export interface WittyInfoSubtitleEdit {
+  language?: string
+  kind?: string
+  label?: string
 }
 
 export interface ConvertStart {
@@ -3723,6 +3830,7 @@ export interface WittyInfoMatch {
 }
 
 export interface WittyInfoProblem {
+  /** A JSON Pointer into the manifest, a member's name, or empty for the whole file. */
   where: string
   what: string
 }
@@ -4250,7 +4358,7 @@ export interface LookInfo {
 /** What an administrator requires of this person. */
 export interface RequiredChoice {
   value: string
-  /** Of whom: profile, kids or everyone. */
+  /** Of whom: profile, adults, kids, guests or everyone. */
   scope: string
   by?: string
   at?: string
@@ -4260,10 +4368,29 @@ export interface LookPolicy {
   /** The look each form factor starts with. */
   default?: Record<string, unknown>
   allowed?: string[]
-  /** everyone, kids and profiles, each {experience, theme}. */
-  required?: Record<string, unknown>
+  required?: LookRules
   /** Profiles may bring themes of their own. */
   profileThemes?: boolean
+}
+
+/** What is required of whom. The most specific wins. */
+export interface LookRules {
+  everyone?: LookRule
+  adults?: LookRule
+  kids?: LookRule
+  guests?: LookRule
+  /** By account ID, each {experience, theme}. */
+  profiles?: Record<string, unknown>
+}
+
+/** A look, a theme or both that are required. */
+export interface LookRule {
+  experience?: string
+  theme?: string
+  /** Who required it; the server fills it in. */
+  by?: string
+  /** When; the server fills it in. */
+  at?: string
 }
 
 export interface LookChosen {
@@ -4348,7 +4475,7 @@ export interface Lyrics {
   songId?: string
   /** The timing before anyone moves it: for a video, where its song starts. */
   startMs: number
-  /** override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
+  /** override, wittyaudio, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
   source: string
   /** The online service to credit. */
   creditName?: string
@@ -4435,10 +4562,20 @@ export interface MyLimits {
   time?: TimeRules
   features: MyFeatures
   screenTime: ScreenTime
+  timeAsked?: TimeAsked
   stream?: MyStreamCap
   parentsPinSet: boolean
   /** Whether leaving this profile on a device takes the parents' PIN. */
   pinToLeave: boolean
+}
+
+/** A request for more screen time today. */
+export interface TimeAsked {
+  /** How many minutes more were asked for. */
+  minutes: number
+  askedAt: string
+  /** The answer: how many minutes were given, 0 for no. Left out while nobody has answered. */
+  given?: number
 }
 
 /** The most this account may be sent: the server's limit for everyone and the account's own, the smaller of each. Left out altogether when there is none. */
@@ -5460,8 +5597,59 @@ export interface MusicSongList {
   items: MusicSong[]
 }
 
-/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
-export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+export interface MusicDetails {
+  /** song, album or artist. */
+  kind: string
+  ids: string[]
+  /** How many songs a change reaches. */
+  songs: number
+  /** Empty for several songs. */
+  name: string
+  artist: string
+  libraryId: string
+  /** The address of the picture it has. Missing without one, and for songs whose pictures differ. */
+  picture?: string
+  /** An administrator chose the picture. */
+  pictureYours: boolean
+  fields: MusicField[]
+}
+
+export interface MusicField {
+  /** title, sortTitle, artist, albumArtist, album, track, disc, year, genres or composer. */
+  name: string
+  /** Genres have | between them. Empty when mixed. */
+  value: string
+  /** The songs don't all have the same. */
+  mixed: boolean
+  /** An administrator set it. */
+  yours: boolean
+  /** What putting it back gives, when that is one thing. */
+  original?: string
+}
+
+export interface MusicEdit {
+  ids: string[]
+  /** The fields to change, by name. picture takes a web address, a picture from stageMusicPicture, or a file in a library. */
+  set?: FieldValue[]
+  /** The fields to put back to what the files say. picture too. */
+  revert?: string[]
+}
+
+export interface MusicEdited {
+  /** The name of the change, for undoMetaBatch. */
+  batch: string
+  songs: number
+  libraryId: string
+  /** The song, album or artist as it is now: a renamed album may have joined another. */
+  id: string
+  /** The artist it is under now. */
+  artist: string
+  /** The album; empty for an artist. */
+  album: string
+}
+
+/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen. */
+export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | 'weekly' | (string & {})
 
 /** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
 export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
@@ -5833,6 +6021,110 @@ export interface P2pInvite {
   idEnding: string
 }
 
+/** link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it. */
+export type P2pWay = 'link' | 'code' | 'file' | 'tv' | (string & {})
+
+/** used means that nobody else gets in with it. */
+export type P2pInvitationState = 'open' | 'used' | 'expired' | (string & {})
+
+export interface P2pInvitation {
+  id: string
+  way: P2pWay
+  /** What its maker called it; may be empty. */
+  name: string
+  /** The name of the profile a device is signed in as. */
+  user: string
+  /** The name of whoever made it. */
+  by: string
+  madeAt: string
+  until: string
+  /** How many devices it lets in. */
+  uses: number
+  used: number
+  /** Each device waits for a yes. */
+  asks: boolean
+  state: P2pInvitationState
+  /** How many more devices showed it after it was used up. Above 0, somebody else has it too: say so, and offer to take back all of it. */
+  others: number
+  devices: P2pInvitationDevice[]
+  /** More than one on an invitation for one means that two devices have it: say so. */
+  waiting: P2pInvitationDevice[]
+}
+
+export interface P2pInvitationDevice {
+  id: string
+  /** What the device calls itself. */
+  name: string
+  platform: string
+  at: string
+}
+
+export interface P2pInvitationList {
+  invitations: P2pInvitation[]
+}
+
+export interface P2pInvitationAnswer {
+  device: string
+  /** The six digits that the device shows. Left out, the device is turned away. */
+  number?: string
+}
+
+/** made is six words the server makes, own is the password sent along, none is no password. */
+export type P2pFileLock = 'made' | 'own' | 'none' | (string & {})
+
+export interface P2pInvitationFileNew {
+  /** The profile a device will sign in as. Left out for your own. */
+  userId?: string
+  /** Your password again, when the device will sign in as an administrator. */
+  password?: string
+  twoFactorCode?: string
+  /** Who or what it is for, as you will find it in the list. */
+  name?: string
+  /** How long it works. 24 when left out. */
+  hours?: number
+  /** How many devices it lets in. 1 when left out. */
+  uses?: number
+  /** Ask before each device is let in. On when left out. */
+  asks?: boolean
+  lock?: P2pFileLock
+  /** For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it. */
+  tv?: boolean
+  /** For lock own. At least 12 characters, and hard to guess. */
+  filePassword?: string
+}
+
+export interface P2pInvitationFile {
+  id: string
+  fileName: string
+  /** The file, base64. */
+  file: string
+  /** The words that were made for it. Shown once. */
+  filePassword?: string
+  until: string
+}
+
+export interface P2pRelayFile {
+  fileName: string
+  /** The file, base64. */
+  file: string
+  /** The words that were made for it. Shown once. */
+  filePassword: string
+}
+
+export interface P2pRelayFileOpen {
+  /** The file, base64. */
+  file: string
+  filePassword?: string
+}
+
+export interface P2pRelayFileContents {
+  code: string
+  /** The name of the server it is from. */
+  server: string
+  /** Who made it; may be empty. */
+  from: string
+}
+
 export interface P2pJoinRequest {
   /** What the device shows: eight letters and digits, in either case, with or without the dash. */
   code: string
@@ -5859,10 +6151,52 @@ export interface P2pOwnRelay {
   error?: string
   /** What the relay allows, in words. */
   allows?: string
+  public?: P2pPublicUse
+}
+
+/** How this server stands with a relay for everybody. Only with one of those. */
+export interface P2pPublicUse {
+  /** It was picked from the list because it is near, not added by the owner. */
+  chosen: boolean
+  name?: string
+  /** Where it stands. */
+  region?: string
+  /** Where to write to whoever runs it. */
+  contact?: string
+  /** The page with its rules. */
+  rules?: string
+  /** The page that says what it keeps. */
+  privacy?: string
+  /** What whoever runs it wants everybody to know. */
+  message?: string
+  /** What it passed on for this server this month, in megabytes. */
+  usedMb: number
+  /** How much of that goes at full speed. 0 when it doesn't say. */
+  mostMb: number
+  /** How fast it goes now that this is used up. 0 for full speed. */
+  slowKbps: number
+  /** The relay's own month is used up: it introduces devices and passes no films. */
+  introductions: boolean
+  /** When a new month begins. */
+  until?: string
+}
+
+/** A relay for everybody that may be chosen. */
+export interface P2pPublicRelay {
+  id: string
+  /** What adding it takes. It holds no secret. */
+  code: string
+  name: string
+  region?: string
+  contact?: string
+  rules?: string
+  privacy?: string
 }
 
 export interface P2pRelayList {
   relays: P2pOwnRelay[]
+  /** The relays for everybody there are to choose from. Empty when there is no list. */
+  public: P2pPublicRelay[]
 }
 
 export interface P2pRelayNew {
@@ -5870,6 +6204,69 @@ export interface P2pRelayNew {
   code: string
   /** The owner read who is contacted. Needed when private connections are off. */
   accept?: boolean
+}
+
+/** Whether servers elsewhere can use this relay. yes means another computer reached this server from outside, no that others tried and couldn't, untried that nobody has yet, off that it is turned off. */
+export type P2pRelayReached = 'yes' | 'no' | 'untried' | 'off' | (string & {})
+
+export interface P2pRelay {
+  /** The administrator's switch. */
+  on: boolean
+  reached: P2pRelayReached
+  /** Connections through it now. */
+  circuits: number
+  /** What it passed on since it started. */
+  bytes: number
+  /** What it passes on now, in bits a second. */
+  bps: number
+  /** The servers connected to it now. */
+  servers: P2pRelayServer[]
+  codes: P2pRelayCode[]
+  /** Who came and who was turned away since it started, the newest first. */
+  happened: P2pRelayHappened[]
+}
+
+export interface P2pRelayServer {
+  id: string
+  /** What the server calls itself. */
+  name: string
+  circuits: number
+  bytes: number
+}
+
+/** A code that was given out, without what lets a server in. */
+export interface P2pRelayCode {
+  id: string
+  /** Whose it is. */
+  name: string
+  /** How many servers it lets in. */
+  most: number
+  /** How many came in with it. */
+  used: number
+  madeAt: string
+}
+
+export interface P2pRelayCodeNew {
+  /** Whose server it is for. */
+  name: string
+  /** How many servers it lets in. One when left out. */
+  servers?: number
+}
+
+export interface P2pRelayCodeText {
+  id: string
+  /** wittyrelay:... For a QR code too. It lets servers in: keep it out of logs. */
+  code: string
+}
+
+export interface P2pRelayHappened {
+  at: string
+  /** The server's ID. */
+  server: string
+  /** What the server calls itself. */
+  name: string
+  /** Why it was turned away: key (a code that was taken back, or never was one), full, busy or bad. Missing when it was let in. */
+  refused?: string
 }
 
 export interface P2pSettings {
@@ -5881,10 +6278,16 @@ export interface P2pSettings {
   devicesOnly: boolean
   /** The most sent through a relay, in kilobits a second. 0 for no limit. */
   relayKbps: number
-  /** This server is offered as a relay to others while it can be reached from outside. */
-  relayForOthers: boolean
+  /** People may make .wittyrelay files. */
+  inviteFiles: boolean
+  /** Every device that comes with a file waits for an administrator. */
+  inviteAsks: boolean
+  /** This server is a relay for whoever has one of its relay codes. */
+  relayOn: boolean
   staticRelays: string[]
-  /** What is lent others as a relay, in kilobits a second. 0 for no limit. */
+  /** The nearest relays for everybody are used too. Off until it is turned on. */
+  publicRelay: boolean
+  /** The most that passes through this server as a relay, in kilobits a second. 0 for no limit. */
   shareKbps: number
   /** The picture size through this server's relay, in lines. 0 for any. */
   shareMaxHeight: number
@@ -5898,9 +6301,12 @@ export interface P2pSettingsChange {
   devicesOnly?: boolean
   /** 0, or 250 to 1000000. */
   relayKbps?: number
-  relayForOthers?: boolean
+  inviteFiles?: boolean
+  inviteAsks?: boolean
+  relayOn?: boolean
   /** Each ends in /p2p/ and the relay's ID. */
   staticRelays?: string[]
+  publicRelay?: boolean
   /** 0, or 500 to 1000000. */
   shareKbps?: number
   /** 0, or 144 to 4320. */
@@ -5968,10 +6374,6 @@ export interface P2pNode {
   /** How many devices are connected now. */
   connected: number
   startedAt?: string
-  /** This server lends its connection to others as a relay now. */
-  relayService?: boolean
-  /** What it allows others as a relay, in words, while it lends. */
-  relayOffer?: string
 }
 
 export interface P2pStatus {
@@ -6448,6 +6850,8 @@ export interface PlaybackPace {
   keepingUp: boolean
   /** The fastest setting is already in use, so only a lower quality would help. */
   fastest: boolean
+  /** The first piece from where the player is is still being made. The player should go on waiting. */
+  preparing: boolean
 }
 
 export interface PlaybackEncoder {
@@ -6744,6 +7148,42 @@ export interface QueueList {
   queues: QueueSummary[]
 }
 
+export interface PageTurn {
+  /** When in the sound. */
+  atMs: number
+  /** Where the book is from then on, counted as saveProgress counts it: the reader's own number. */
+  positionMs: number
+}
+
+export interface ReadAloud {
+  id: string
+  /** What it is called, such as who reads. */
+  name: string
+  /** Whether this profile made it. */
+  mine: boolean
+  /** Whether everyone who may open the book hears it. */
+  forEveryone: boolean
+  /** How long it is. Left out until its sound was sent. */
+  durationMs?: number
+  /** When the pages turn, in order. */
+  turns: PageTurn[]
+  createdAt: string
+}
+
+export interface ReadAloudList {
+  readAlouds: ReadAloud[]
+  /** Whether this profile may make one for everyone. */
+  mayShare: boolean
+}
+
+export interface ReadAloudEdit {
+  /** The profile's name when a new one has none. */
+  name?: string
+  /** Off for a new one. */
+  forEveryone?: boolean
+  turns?: PageTurn[]
+}
+
 export interface RemoteControlInfo {
   /** Whether the server has remote control on. */
   enabled: boolean
@@ -6934,7 +7374,7 @@ export interface RemoteCommand {
   audio?: string
   /** play and subtitle: a track's id, or off. */
   subtitle?: string
-  /** volume: 0 to 1. */
+  /** volume: 0 to 1. play: how loud it begins, for a device that can change its volume. */
   level?: number
   /** mute: on or off. */
   muted?: boolean
@@ -9156,6 +9596,12 @@ export const LIMITS = {
     updateLater: { maxLength: 60 },
     stillWatching: { minimum: 0, maximum: 5 },
   },
+  ContentFilter: {
+    from: { minimum: 1, maximum: 3 },
+  },
+  ContentFilterChange: {
+    from: { minimum: 1, maximum: 3 },
+  },
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
     plainSessions: { minimum: 0 },
@@ -9290,6 +9736,11 @@ export const LIMITS = {
     changes: { maxItems: 500 },
     order: { maxItems: 1000 },
   },
+  CollectionFile: {
+    name: { maxLength: 200 },
+    description: { maxLength: 4000 },
+    titles: { maxItems: 2000 },
+  },
   CollectionRule: {
     libraries: { maxItems: 100 },
     libraryTypes: { maxItems: 30 },
@@ -9409,6 +9860,10 @@ export const LIMITS = {
   HistoryDay: {
     day: { minimum: 19000101, maximum: 29991231 },
   },
+  HomeAutomationSave: {
+    url: { maxLength: 500 },
+    secret: { maxLength: 200 },
+  },
   Reading: {
     pages: { minimum: 0 },
   },
@@ -9473,6 +9928,11 @@ export const LIMITS = {
   },
   ConversionStart: {
     items: { maxItems: 10000 },
+  },
+  WittyInfoSubtitleEdit: {
+    language: { maxLength: 35 },
+    kind: { maxLength: 20 },
+    label: { maxLength: 200 },
   },
   IntroRequest: {
     season: { minimum: 0, maximum: 10000 },
@@ -9668,6 +10128,11 @@ export const LIMITS = {
   StorageValue: {
     json: { minLength: 1, maxLength: 65536 },
   },
+  MusicEdit: {
+    ids: { minItems: 1, maxItems: 500 },
+    set: { maxItems: 20 },
+    revert: { maxItems: 20 },
+  },
   Notification: {
     actions: { maxItems: 3 },
   },
@@ -9729,6 +10194,22 @@ export const LIMITS = {
     password: { maxLength: 256 },
     twoFactorCode: { maxLength: 32 },
   },
+  P2pInvitationAnswer: {
+    device: { maxLength: 100 },
+    number: { maxLength: 12 },
+  },
+  P2pInvitationFileNew: {
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+    name: { maxLength: 80 },
+    hours: { minimum: 1, maximum: 720 },
+    uses: { minimum: 1, maximum: 20 },
+    filePassword: { maxLength: 256 },
+  },
+  P2pRelayFileOpen: {
+    file: { maxLength: 180000 },
+    filePassword: { maxLength: 256 },
+  },
   P2pJoinRequest: {
     code: { maxLength: 40 },
     password: { maxLength: 256 },
@@ -9736,6 +10217,10 @@ export const LIMITS = {
   },
   P2pRelayNew: {
     code: { minLength: 1, maxLength: 1000 },
+  },
+  P2pRelayCodeNew: {
+    name: { minLength: 1, maxLength: 60 },
+    servers: { minimum: 1, maximum: 20 },
   },
   P2pSettingsChange: {
     port: { minimum: 0, maximum: 65535 },
@@ -9852,6 +10337,14 @@ export const LIMITS = {
   },
   QueueAdvanceInput: {
     maxBitrateKbps: { minimum: 64 },
+  },
+  PageTurn: {
+    atMs: { minimum: 0 },
+    positionMs: { minimum: 0 },
+  },
+  ReadAloudEdit: {
+    name: { minLength: 1, maxLength: 100 },
+    turns: { maxItems: 5000 },
   },
   RemoteCommand: {
     text: { maxLength: 500 },
@@ -10458,6 +10951,8 @@ export interface PublishScreenDraftQuery {
 export interface GetItemFrameQuery {
   at: number
   width?: number
+  /** As width: a page asks for each of its pictures by this name. */
+  w?: number
 }
 
 /** What `listFolder` can be asked. */
@@ -10668,6 +11163,7 @@ export interface ExportWittyinfoQuery {
 export interface ImportWittyinfoQuery {
   /** With a show: this season of it. */
   season?: number
+  preview?: boolean
 }
 
 /** What `useWittyinfoAnyway` can be asked. */
@@ -10981,6 +11477,12 @@ export interface GetSongRadioQuery {
   limit?: number
 }
 
+/** What `getMusicDetails` can be asked. */
+export interface GetMusicDetailsQuery {
+  /** One id, or up to 500 songs of one library with commas between them. */
+  ids: string
+}
+
 /** What `listNotifications` can be asked. */
 export interface ListNotificationsQuery {
   /** The id of the oldest one you have, to get the ones before it. */
@@ -11005,6 +11507,18 @@ export interface GetP2pQuery {
 export interface ListP2pDevicesQuery {
   /** Every profile's devices. Administrators only. */
   all?: boolean
+}
+
+/** What `removeP2pDevice` can be asked. */
+export interface RemoveP2pDeviceQuery {
+  /** Also remove every device it let in, and end every invitation made on it: for one that was taken over. */
+  added?: boolean
+}
+
+/** What `endP2pInvitation` can be asked. */
+export interface EndP2pInvitationQuery {
+  /** Also remove the devices it let in. They are cut off at once, also while something plays. */
+  devices?: boolean
 }
 
 /** What `listP2pAttempts` can be asked. */
@@ -11250,6 +11764,11 @@ export interface RemoveModuleQuery {
   keepData?: boolean
 }
 
+/** What `getModuleWorldPicture` can be asked. */
+export interface GetModuleWorldPictureQuery {
+  file: string
+}
+
 /** What `listModuleEvents` can be asked. */
 export interface ListModuleEventsQuery {
   /** Only this module. */
@@ -11432,6 +11951,12 @@ export const resetPassword = (http: Http, accountId: string, body: PasswordReset
 /** Let a kids' or guest account sign in with a tap at home, without a password. */
 export const removePassword = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/password`, undefined, options)
 
+/** The content filters of a Kids or Guest profile you look after. */
+export const getContentFilters = (http: Http, accountId: string, options?: Options): Promise<ContentFilters> => http.json('GET', `/accounts/${segment(accountId)}/content-filters`, undefined, options)
+
+/** Change the content filters of a Kids or Guest profile you look after. An adult chooses their own. */
+export const setContentFilters = (http: Http, accountId: string, body: ContentFiltersChange, options?: Options): Promise<ContentFilters> => http.json('PUT', `/accounts/${segment(accountId)}/content-filters`, body, options)
+
 /** What an account is limited to. Anyone may see their own; an adult sees the accounts they look after. */
 export const getLimits = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('GET', `/accounts/${segment(accountId)}/limits`, undefined, options)
 
@@ -11455,6 +11980,12 @@ export const getScreenTime = (http: Http, accountId: string, options?: Options):
 
 /** Give an account more time today, and as long past its hours from now. */
 export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
+
+/** The extra time an account asked for today. 404 when it asked for none. */
+export const getTimeRequest = (http: Http, accountId: string, options?: Options): Promise<TimeAsked> => http.json('GET', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
+
+/** Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer. */
+export const refuseExtraTime = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
 
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
@@ -11718,6 +12249,15 @@ export const deleteCollection = (http: Http, collectionId: string, options?: Opt
 
 /** The title that follows another when a collection is played through. */
 export const getNextInCollection = (http: Http, collectionId: string, query: GetNextInCollectionQuery, options?: Options): Promise<NextInCollection> => http.json('GET', `/collections/${segment(collectionId)}/next${search(query)}`, undefined, options)
+
+/** Make a collection of your own from a file that exportCollection gave, here or on another server. */
+export const importCollection = (http: Http, body: CollectionFile, options?: Options): Promise<CollectionRead> => http.json('POST', '/collections/file', body, options)
+
+/** A collection as a small file, to keep or give to someone with a server of their own. */
+export const exportCollection = (http: Http, collectionId: string, options?: Options): Promise<CollectionFile> => http.json('GET', `/collections/${segment(collectionId)}/file`, undefined, options)
+
+/** Put one of your own collections in this order, such as the order a story is told in. */
+export const orderCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<void> => http.none('PUT', `/collections/${segment(collectionId)}/order`, body, options)
 
 /** Put titles in one of your own collections. A smart playlist fills itself, so it refuses. */
 export const addToCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<CollectionAdded> => http.json('POST', `/collections/${segment(collectionId)}/items`, body, options)
@@ -12028,11 +12568,44 @@ export const exportMyHistory = (http: Http, options?: Options): Promise<HistoryF
 /** Read in a file that exportMyHistory gave, here or on another server. */
 export const importMyHistory = (http: Http, body: HistoryFile, options?: Options): Promise<HistoryRead> => http.json('POST', '/me/history/file', body, options)
 
+/** Mark as watched, for you, the films and episodes whose NFO files say they were watched. */
+export const readWatchedFromNfo = (http: Http, options?: Options): Promise<void> => http.none('POST', '/me/history/nfo', undefined, options)
+
 /** What a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)
 
 /** Forget what a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const clearAccountHistory = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/history`, undefined, options)
+
+/** The address in the house that is called when playing starts, pauses, goes on and stops. The secret is never sent back. */
+export const getHomeAutomation = (http: Http, options?: Options): Promise<HomeAutomation> => http.json('GET', '/home-automation', undefined, options)
+
+/** Set it up, or turn it on or off. 400 says what to change. */
+export const saveHomeAutomation = (http: Http, body: HomeAutomationSave, options?: Options): Promise<HomeAutomation> => http.json('PUT', '/home-automation', body, options)
+
+/** Turn it off and forget the address and the secret. */
+export const forgetHomeAutomation = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/home-automation', undefined, options)
+
+/** Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason. */
+export const testHomeAutomation = (http: Http, options?: Options): Promise<void> => http.none('POST', '/home-automation/test', undefined, options)
+
+/** The house's list, the most voted first. */
+export const getHouseList = (http: Http, options?: Options): Promise<HouseList> => http.json('GET', '/house-list', undefined, options)
+
+/** Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't. */
+export const clearWatchedFromHouseList = (http: Http, options?: Options): Promise<HouseCleared> => http.json('DELETE', '/house-list/watched', undefined, options)
+
+/** Where a title stands on the house's list. */
+export const getHouseListTitle = (http: Http, itemId: string, options?: Options): Promise<HouseState> => http.json('GET', `/house-list/items/${segment(itemId)}`, undefined, options)
+
+/** Put a film or a show on the house's list, with this account's vote. Guests can't. */
+export const addToHouseList = (http: Http, itemId: string, options?: Options): Promise<HouseState> => http.json('PUT', `/house-list/items/${segment(itemId)}`, undefined, options)
+
+/** Take a title off the house's list, for whoever added it or an administrator. */
+export const removeFromHouseList = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/house-list/items/${segment(itemId)}`, undefined, options)
+
+/** Give or take back this account's vote for a title on the list. Guests can't. */
+export const voteOnHouseList = (http: Http, itemId: string, body: HouseVote, options?: Options): Promise<HouseState> => http.json('PUT', `/house-list/items/${segment(itemId)}/vote`, body, options)
 
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
@@ -12053,7 +12626,7 @@ export const getItem = (http: Http, itemId: string, options?: Options): Promise<
 /** Where this account got to in a title. Nothing kept yet reads as the start. */
 export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
 
-/** Keep where this account got to. Send it every 10 seconds and when stopping. */
+/** Keep where this account got to. Send it every 10 seconds, when it is paused or goes on, and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
 
 /** Where this account got to in each title of a disc that holds several episodes. */
@@ -12305,7 +12878,7 @@ export const exportWittyinfoPath = (target: string, id: string, query?: ExportWi
 /** The file in use, to save. */
 export const exportWittyinfo = (http: Http, target: string, id: string, query?: ExportWittyinfoQuery, options?: Options): Promise<Response> => http.raw('GET', exportWittyinfoPath(target, id, query), undefined, options)
 
-/** Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest). */
+/** Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2). */
 export const importWittyinfo = (http: Http, target: string, id: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: ImportWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.upload('POST', `/wittyinfo/${segment(target)}/${segment(id)}/import${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
 
 /** Use a .wittyinfo made for another cut. */
@@ -12319,6 +12892,22 @@ export const deleteWittyinfoImage = (http: Http, target: string, id: string, rol
 
 /** Show one of a role's pictures first. */
 export const showWittyinfoImageFirst = (http: Http, target: string, id: string, role: string, query: ShowWittyinfoImageFirstQuery, options?: Options): Promise<WittyInfo> => http.json('POST', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}/first${search(query)}`, undefined, options)
+
+/** Every subtitle a film or an episode has, and where each comes from. */
+export const listWittyinfoSubtitles = (http: Http, target: string, id: string, options?: Options): Promise<WittyInfoSubtitles> => http.json('GET', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles`, undefined, options)
+
+/**
+ * A subtitle file kept in a .wittyinfo, to save.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getWittyinfoSubtitlePath = (target: string, id: string, name: string): string => `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}`
+
+/** A subtitle file kept in a .wittyinfo, to save. */
+export const getWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, options?: Options): Promise<Response> => http.raw('GET', getWittyinfoSubtitlePath(target, id, name), undefined, options)
+
+/** Change what a subtitle file in a .wittyinfo says of itself. */
+export const editWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, body: WittyInfoSubtitleEdit, options?: Options): Promise<WittyInfo> => http.json('PATCH', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}`, body, options)
 
 /** Add or replace a subtitle file kept in a .wittyinfo. */
 export const putWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: PutWittyinfoSubtitleQuery, options?: Options): Promise<WittyInfo> => http.upload('PUT', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
@@ -12619,6 +13208,9 @@ export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Optio
 /** Get more screen time today, on your own device, with a parent's consent. */
 export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
 
+/** Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device. */
+export const requestExtraTime = (http: Http, body: ExtraTime, options?: Options): Promise<TimeAsked> => http.json('POST', '/me/screen-time/request', body, options)
+
 /** Your streaming quality choices, and what applies where you are now. */
 export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)
 
@@ -12875,6 +13467,15 @@ export const getSongLoudness = (http: Http, songId: string, options?: Options): 
 /** A song and others like it. */
 export const getSongRadio = (http: Http, songId: string, query?: GetSongRadioQuery, options?: Options): Promise<MusicSongList> => http.json('GET', `/music/songs/${segment(songId)}/radio${search(query)}`, undefined, options)
 
+/** The details of songs, an album or an artist, for editing. */
+export const getMusicDetails = (http: Http, kind: string, query: GetMusicDetailsQuery, options?: Options): Promise<MusicDetails> => http.json('GET', `/music/details/${segment(kind)}${search(query)}`, undefined, options)
+
+/** Change the details or the picture of songs, an album or an artist. */
+export const editMusicDetails = (http: Http, kind: string, body: MusicEdit, options?: Options): Promise<MusicEdited> => http.json('POST', `/music/details/${segment(kind)}`, body, options)
+
+/** Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes. */
+export const stageMusicPicture = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<StagedPicture> => http.upload('PUT', '/music/details-picture', body, contentType, options).then(async (r) => (await r.json()) as StagedPicture)
+
 /** Your notifications, the newest first, with how many you haven't read. */
 export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
 
@@ -12949,10 +13550,25 @@ export const listP2pDevices = (http: Http, query?: ListP2pDevicesQuery, options?
 export const addP2pDevice = (http: Http, body: P2pDeviceNew, options?: Options): Promise<P2pDevice> => http.json('POST', '/p2p/devices', body, options)
 
 /** Take a device off the list. Its connections close at once. */
-export const removeP2pDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}`, undefined, options)
+export const removeP2pDevice = (http: Http, deviceId: string, query?: RemoveP2pDeviceQuery, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}${search(query)}`, undefined, options)
 
 /** Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in. */
 export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Options): Promise<P2pInvite> => http.json('POST', '/p2p/invite', body, options)
+
+/** Every way in that was made and is still kept, whatever its kind, with who used it and who waits for a yes. */
+export const listP2pInvitations = (http: Http, options?: Options): Promise<P2pInvitationList> => http.json('GET', '/p2p/invitations', undefined, options)
+
+/** Take back every invitation that is still open. Devices that are in stay in. */
+export const endP2pInvitations = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/p2p/invitations', undefined, options)
+
+/** Make a .wittyrelay file, an invitation that can be sent or put on a USB stick. */
+export const createP2pInvitationFile = (http: Http, body: P2pInvitationFileNew, options?: Options): Promise<P2pInvitationFile> => http.json('POST', '/p2p/invitations/file', body, options)
+
+/** Take an invitation back. Nobody gets in with it from now on. */
+export const endP2pInvitation = (http: Http, invitationId: string, query?: EndP2pInvitationQuery, options?: Options): Promise<void> => http.none('DELETE', `/p2p/invitations/${segment(invitationId)}${search(query)}`, undefined, options)
+
+/** Let in a device that waits, with the number it shows, or turn it away. */
+export const answerP2pInvitation = (http: Http, invitationId: string, body: P2pInvitationAnswer, options?: Options): Promise<void> => http.none('POST', `/p2p/invitations/${segment(invitationId)}/answer`, body, options)
 
 /** Type in the code a device away from home is showing, to sign that device in. */
 export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
@@ -12983,6 +13599,30 @@ export const addP2pRelay = (http: Http, body: P2pRelayNew, options?: Options): P
 
 /** Stop using one of the owner's WittyRelays. */
 export const removeP2pRelay = (http: Http, relayId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relays/${segment(relayId)}`, undefined, options)
+
+/** Put one of the owner's WittyRelays before the others. Devices away are sent to it first. */
+export const preferP2pRelay = (http: Http, relayId: string, options?: Options): Promise<void> => http.none('POST', `/p2p/relays/${segment(relayId)}/first`, undefined, options)
+
+/** The relay this server is for whoever has one of its codes, and how it is used now. */
+export const getP2pRelay = (http: Http, options?: Options): Promise<P2pRelay> => http.json('GET', '/p2p/relay', undefined, options)
+
+/** Start the connection helper again, and the relay with it. */
+export const restartP2pRelay = (http: Http, options?: Options): Promise<void> => http.none('POST', '/p2p/relay/restart', undefined, options)
+
+/** Make a code that lets other servers use this one as their relay. */
+export const createP2pRelayCode = (http: Http, body: P2pRelayCodeNew, options?: Options): Promise<P2pRelayCodeText> => http.json('POST', '/p2p/relay/codes', body, options)
+
+/** A relay code again, with where this server is found now. */
+export const getP2pRelayCode = (http: Http, codeId: string, options?: Options): Promise<P2pRelayCodeText> => http.json('GET', `/p2p/relay/codes/${segment(codeId)}`, undefined, options)
+
+/** Take a relay code back. The servers that came in with it are cut off now. */
+export const takeBackP2pRelayCode = (http: Http, codeId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/relay/codes/${segment(codeId)}`, undefined, options)
+
+/** The relay code as a .wittyrelay file, locked with words the server makes. */
+export const createP2pRelayCodeFile = (http: Http, codeId: string, options?: Options): Promise<P2pRelayFile> => http.json('POST', `/p2p/relay/codes/${segment(codeId)}/file`, undefined, options)
+
+/** Read a .wittyrelay file that lets this server use a relay. Nothing is contacted and nothing changes. */
+export const openP2pRelayFile = (http: Http, body: P2pRelayFileOpen, options?: Options): Promise<P2pRelayFileContents> => http.json('POST', '/p2p/relays/file', body, options)
 
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */
 export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
@@ -13193,6 +13833,31 @@ export const setQueueCurrent = (http: Http, body: QueueCurrentInput, query?: Set
 
 /** Go to the next or the previous entry, and start playing it. */
 export const advanceQueue = (http: Http, body: QueueAdvanceInput, query?: AdvanceQueueQuery, options?: Options): Promise<QueueAdvance> => http.json('POST', `/queue/advance${search(query)}`, body, options)
+
+/** What this profile can hear of a book or comic, its own first. */
+export const listReadAlouds = (http: Http, itemId: string, options?: Options): Promise<ReadAloudList> => http.json('GET', `/items/${segment(itemId)}/read-aloud`, undefined, options)
+
+/** Begin a book read aloud. Its sound is sent next, with sendReadAloudSound. */
+export const beginReadAloud = (http: Http, itemId: string, body: ReadAloudEdit, options?: Options): Promise<ReadAloud> => http.json('POST', `/items/${segment(itemId)}/read-aloud`, body, options)
+
+/** Change one of this profile's own. What isn't given stays. */
+export const changeReadAloud = (http: Http, itemId: string, readAloudId: string, body: ReadAloudEdit, options?: Options): Promise<ReadAloud> => http.json('PUT', `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}`, body, options)
+
+/** Delete one with its sound. */
+export const deleteReadAloud = (http: Http, itemId: string, readAloudId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}`, undefined, options)
+
+/**
+ * The sound, in pieces when a Range header asks for them.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReadAloudSoundPath = (itemId: string, readAloudId: string): string => `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}/sound`
+
+/** The sound, in pieces when a Range header asks for them. */
+export const getReadAloudSound = (http: Http, itemId: string, readAloudId: string, options?: Options): Promise<Response> => http.raw('GET', getReadAloudSoundPath(itemId, readAloudId), undefined, options)
+
+/** Send the sound of one of this profile's own, once. */
+export const sendReadAloudSound = (http: Http, itemId: string, readAloudId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<ReadAloud> => http.upload('PUT', `/items/${segment(itemId)}/read-aloud/${segment(readAloudId)}/sound`, body, contentType, options).then(async (r) => (await r.json()) as ReadAloud)
 
 /** What remote control offers this profile: the protocol's versions, its limits and what the profile may do. */
 export const getRemoteControl = (http: Http, options?: Options): Promise<RemoteControlInfo> => http.json('GET', '/remote-control', undefined, options)
@@ -13673,6 +14338,16 @@ export const getModuleIconPath = (moduleId: string): string => `/store/installed
 
 /** A module's icon. */
 export const getModuleIcon = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', getModuleIconPath(moduleId), undefined, options)
+
+/**
+ * A picture behind the pages of a world of a module's.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModuleWorldPicturePath = (moduleId: string, query: GetModuleWorldPictureQuery): string => `/store/installed/${segment(moduleId)}/world-picture${search(query)}`
+
+/** A picture behind the pages of a world of a module's. */
+export const getModuleWorldPicture = (http: Http, moduleId: string, query: GetModuleWorldPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getModuleWorldPicturePath(moduleId, query), undefined, options)
 
 /** The licences of a module, and of what it is made of. */
 export const getModuleNotices = (http: Http, moduleId: string, options?: Options): Promise<ModuleNotices> => http.json('GET', `/store/installed/${segment(moduleId)}/notices`, undefined, options)

@@ -81,7 +81,7 @@ paths:
     put:
       operationId: saveProgress
       tags: [items]
-      summary: Keep where this account got to. Send it every 10 seconds and when stopping.
+      summary: Keep where this account got to. Send it every 10 seconds, when it is paused or goes on, and when stopping.
       x-witty-auth: user
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -400,6 +400,7 @@ components:
       properties:
         positionMs: { type: integer, format: int64, minimum: 0 }
         watched: { type: boolean, description: Set it to mark the title by hand. }
+        paused: { type: boolean, description: 'Whether the player is paused. It isn''t kept: home automation is told.' }
     DiscTitle:
       type: object
       required: [title, episode, positionMs, watched]

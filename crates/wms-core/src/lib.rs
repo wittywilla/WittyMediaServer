@@ -33,6 +33,7 @@ mod settings;
 mod setup;
 mod stream;
 mod tasks;
+mod time_asked;
 mod together;
 mod two_factor;
 mod update_channel;
@@ -68,7 +69,7 @@ pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as
 pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Pin, Proof, code_keys, prove};
 pub use play_settings::{EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile};
-pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Spoilers, Strength};
+pub use preferences::{AutoSkip, ContentAct, ContentFilter, ContentFilters, GameTitles, Preferences, Spoilers};
 pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use security::{Finding, TwoFactorRules, TwoFactorRulesChange, Waiting, lift_two_factor_rules};
@@ -82,6 +83,7 @@ pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{
     Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
 };
+pub use time_asked::TimeAsked;
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
@@ -168,10 +170,10 @@ pub enum Error {
     #[error(transparent)]
     Database(#[from] wms_db::Error),
     /// Something in the database can't be read.
-    #[error("something kept in the database can't be read: {0}")]
+    #[error("the server couldn't read some of its saved data. Check the server under Settings, Repair: {0}")]
     Kept(String),
     /// The limits kept for an account can't be read. Until someone starts them anew everything is refused for it.
-    #[error("the limits kept for this account can't be read: {0}")]
+    #[error("this profile's limits can't be read. Ask a parent or whoever runs the server to set them again: {0}")]
     LimitsUnread(String),
     /// The system gave no random numbers, or hashing failed.
     #[error("{0}")]

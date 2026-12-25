@@ -12,37 +12,23 @@
 //! Song's album:    album.wittyaudio in the song's folder
 //! ```
 //!
-//! This module has the places, the cache, the choice between the file and the kept copy, and a reader of the part of
-//! the manifest the library uses (identity, skip segments, absent kinds, metadata). A `.wittyinfo` is a ZIP archive
-//! holding `manifest.json`, or a bare manifest. Nothing in one is ever run, fetched or followed, and every part is
-//! checked against limits before any of it is used.
+//! This module has the places, the choice between the file and the kept copy, and how a file fits a video. The file
+//! itself (version 2, docs/formats/wittyinfo-2.md) is read, checked and written by `witty-format`; what the server
+//! takes from it is in `witty_format::info`.
 
-use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
-use flate2::read::DeflateDecoder;
-use serde::Deserialize;
+use witty_format::Document;
+use witty_format::fit::{self, Media, Medium, Outcome, Use};
 
 /// The extension, dot included.
 pub const EXT: &str = ".wittyinfo";
 /// A song's file.
 pub const EXT_AUDIO: &str = ".wittyaudio";
 
-/// Limits on a file, checked before any of it is used.
-pub const MAX_FILE: u64 = 64 << 20;
-/// `manifest.json`, unpacked.
-pub const MAX_MANIFEST: u64 = 1 << 20;
-/// Members of the archive.
-pub const MAX_MEMBERS: usize = 512;
-/// Unpacked size over packed size, for anything over 1 MB.
-pub const MAX_RATIO: u64 = 100;
-/// Skip segments kept.
-pub const MAX_SEGMENTS: usize = 1000;
-/// What the cache keeps of pictures and subtitles.
-pub const CACHE_BYTES: u64 = 16 << 20;
-/// Files the cache keeps at most.
-pub const CACHE_FILES: usize = 2000;
+/// The largest file read.
+pub const MAX_FILE: u64 = witty_format::limits::MAX_FILE;
 
 /// What a `.wittyinfo` is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -122,323 +108,55 @@ pub fn read_limited<R: Read>(r: R, size_hint: u64, limit: u64) -> std::io::Resul
     Ok(b)
 }
 
-// ---------------------------------------------------------------- the manifest
+// ---------------------------------------------------------------- the file
 
-/// Seconds as a file gives them: a number, or a clock string ("1:05", "1:02:03.5", "85.5").
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Seconds(pub f64);
+/// Why a file can't be used.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("not a usable .wittyinfo: {0}")]
+pub struct InfoError(pub String);
 
-/// Reads 85.5, 1:05, 1:02:03 or 1:02:03.250.
-pub fn parse_clock(s: &str) -> Option<f64> {
-    let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let parts: Vec<&str> = s.split(':').collect();
-    if parts.len() > 3 {
-        return None;
-    }
-    let mut total = 0.0;
-    for (i, p) in parts.iter().enumerate() {
-        if p.is_empty() || p.contains(['+', '-', 'e', 'E']) {
-            return None;
-        }
-        let v: f64 = p.parse().ok()?;
-        if !v.is_finite() || v < 0.0 || (i > 0 && v >= 60.0) || (i < parts.len() - 1 && p.contains('.')) {
-            return None;
-        }
-        total = total * 60.0 + v;
-    }
-    Some(total)
-}
-
-impl<'de> Deserialize<'de> for Seconds {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Seconds, D::Error> {
-        use serde::de::Error;
-        match serde_json::Value::deserialize(d)? {
-            serde_json::Value::Number(n) => {
-                n.as_f64().map(Seconds).ok_or_else(|| D::Error::custom("a time has to be a number of seconds"))
-            }
-            serde_json::Value::String(s) => parse_clock(&s)
-                .map(Seconds)
-                .ok_or_else(|| D::Error::custom(format!("{s:?} is not a time: use seconds or h:mm:ss"))),
-            _ => Err(D::Error::custom("a time has to be a number of seconds")),
-        }
+/// Every problem in one error: the first few, then how many more.
+impl From<witty_format::Error> for InfoError {
+    fn from(e: witty_format::Error) -> InfoError {
+        let shown: Vec<String> = e.0.iter().take(5).map(ToString::to_string).collect();
+        let more = e.0.len().saturating_sub(5);
+        let tail = if more > 0 { format!("; and {more} more") } else { String::new() };
+        InfoError(format!("{}{tail}", shown.join("; ")))
     }
 }
 
-/// A stretch of the video to skip, or to know about.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Segment {
-    /// intro, recap, credits, preview, postcredits, commercial or custom.
-    #[serde(rename = "type")]
-    pub kind: String,
-    /// Start.
-    pub start: Seconds,
-    /// End; none runs to the end of the video.
-    #[serde(default)]
-    pub end: Option<Seconds>,
-    /// A label.
-    #[serde(default)]
-    pub label: String,
-    /// button, auto or mark; empty is the default for the type.
-    #[serde(default)]
-    pub action: String,
-}
-
-/// Which cut of the video a file was made for.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Identity {
-    /// Its length.
-    pub duration_sec: Option<Seconds>,
-    /// How far the length may differ and still be the same cut.
-    pub tolerance_sec: Option<f64>,
-    /// The file's name when it was made.
-    #[serde(default)]
-    pub file_name: String,
-    /// The file's size.
-    #[serde(default)]
-    pub file_size: i64,
-    /// The edition.
-    #[serde(default)]
-    pub edition: String,
-    /// Names the exact file.
-    #[serde(default)]
-    pub fingerprint: Option<Fingerprint>,
-}
-
-/// A short value that names one exact file: [`FINGERPRINT_KIND`] is the only kind made here; others are kept and not
-/// compared.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
-pub struct Fingerprint {
-    /// How it was worked out.
-    pub kind: String,
-    /// The value.
-    pub value: String,
-}
-
-/// A named point in the video, as chapters are.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Scene {
-    /// A title.
-    #[serde(default)]
-    pub title: String,
-    /// Where it starts.
-    pub start: Seconds,
-    /// The moment to show as its picture.
-    #[serde(default)]
-    pub thumbnail_at: Option<Seconds>,
-}
-
-/// Something a viewer may not want to see or hear; their own settings decide what is done.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Filter {
-    /// violence, language, nudity, sex, drugs, frightening, flashing, discrimination or other.
-    pub category: String,
-    /// 1 mild, 2 moderate, 3 strong; 0 not said.
-    #[serde(default)]
-    pub severity: i64,
-    /// Start.
-    pub start: Seconds,
-    /// End.
-    pub end: Seconds,
-    /// skip, mute or warn: a suggestion.
-    #[serde(default)]
-    pub action: String,
-    /// A label.
-    #[serde(default)]
-    pub label: String,
-}
-
-/// How a video is best played; players follow what they can.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Playback {
-    /// Where playing starts the first time.
-    pub start_at: Option<Seconds>,
-    /// The audio language to prefer.
-    pub audio_language: String,
-    /// The subtitle language to prefer.
-    pub subtitle_language: String,
-    /// off, forced or always.
-    pub subtitle_mode: String,
-    /// Louder or quieter by this much.
-    pub volume_db: Option<f64>,
-    /// The picture's shape ("16:9", "2.39:1"), for a file that says it wrong.
-    pub aspect_ratio: String,
-}
-
-/// What a person replaced about a title.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Metadata {
-    /// Title.
-    pub title: String,
-    /// Sort title.
-    pub sort_title: String,
-    /// Year.
-    pub year: Option<i32>,
-    /// Overview.
-    pub overview: String,
-    /// Tagline.
-    pub tagline: String,
-    /// Genres.
-    pub genres: Vec<String>,
-    /// Content rating.
-    pub content_rating: String,
-    /// Studios.
-    pub studios: Vec<String>,
-}
-
-/// The part of a `.wittyinfo` manifest the library reads.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default)]
-pub struct Info {
-    /// "wittyinfo".
-    pub format: String,
-    /// The version of the format; a higher one is read for what is known.
-    pub version: u32,
-    /// item, season or show.
-    pub scope: String,
-    /// The season a season file is for.
-    pub season: Option<i64>,
-    /// Which cut it was made for.
-    pub identity: Option<Identity>,
-    /// Skip segments.
-    pub segments: Vec<Segment>,
-    /// Segment types this video has none of.
-    pub absent: Vec<String>,
-    /// Named points.
-    pub scenes: Vec<Scene>,
-    /// Content a viewer may want skipped or muted.
-    pub filters: Vec<Filter>,
-    /// How to play it.
-    pub playback: Option<Playback>,
-    /// The language the file's own text is in.
-    pub language: String,
-    /// What it says about the title.
-    pub metadata: Option<Metadata>,
-    /// The pictures it holds for each role: the names of members of the archive, the first shown.
-    #[serde(deserialize_with = "artwork_roles")]
-    pub artwork: std::collections::BTreeMap<String, Vec<String>>,
-    /// The bytes held by its other members, for the cache.
-    #[serde(skip)]
-    pub member_bytes: u64,
-}
-
-/// A role holds one picture's name or a list of them (at most 32, each once).
-fn artwork_roles<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<std::collections::BTreeMap<String, Vec<String>>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum One {
-        One(String),
-        Many(Vec<String>),
+/// Reads a `.wittyinfo` or `.wittyaudio`: a ZIP archive holding `manifest.json`, or a bare manifest. Only the
+/// manifest is unpacked. A wrong entry is set aside (see the report); a file that can't be read at all is an error.
+pub fn parse(data: &[u8]) -> Result<Document, InfoError> {
+    if data.len() as u64 > MAX_FILE {
+        return Err(InfoError(format!("the file is larger than {} MB", MAX_FILE >> 20)));
     }
-    let raw = std::collections::BTreeMap::<String, One>::deserialize(d)?;
-    Ok(raw
-        .into_iter()
-        .map(|(role, v)| {
-            let mut names = match v {
-                One::One(n) => vec![n],
-                One::Many(l) => l,
-            };
-            let mut seen = std::collections::BTreeSet::new();
-            names.retain(|n| !n.is_empty() && seen.insert(n.clone()));
-            names.truncate(32);
-            (role, names)
-        })
-        .collect())
+    Ok(Document::open(Cursor::new(data))?.0)
 }
 
-/// The bytes of members of a `.wittyinfo` archive, in the order asked, at most 20 MB each. Names the archive doesn't
-/// hold, or that can't be unpacked, are left out. A bare manifest holds none.
+/// What is wrong in a file, with where each thing is: what was set aside, or why it can't be read at all.
+pub fn problems_of(data: &[u8]) -> Vec<witty_format::Problem> {
+    if data.len() as u64 > MAX_FILE {
+        return Vec::new();
+    }
+    match Document::open(Cursor::new(data)) {
+        Ok((doc, _)) => doc.report.problems,
+        Err(e) => e.0,
+    }
+}
+
+/// The bytes of members of a `.wittyinfo` archive, in the order asked. Names the archive doesn't hold, or that can't be
+/// unpacked, are left out. A bare manifest holds none.
 pub fn members(data: &[u8], names: &[String]) -> Vec<(String, Vec<u8>)> {
-    const MAX_MEMBER: u64 = 20 << 20;
-    let mut out = Vec::new();
-    if !data.starts_with(b"PK\x03\x04") || names.is_empty() {
-        return out;
-    }
-    let tail_from = data.len().saturating_sub(22 + 65_535);
-    let Some(eocd) = (tail_from..data.len().saturating_sub(21)).rev().find(|&i| data[i..].starts_with(b"PK\x05\x06"))
-    else {
-        return out;
-    };
-    let (Some(count), Some(start)) = (le16(data, eocd + 10), le32(data, eocd + 16)) else { return out };
-    let Ok(mut at) = usize::try_from(start) else { return out };
-    for _ in 0..count.min(MAX_MEMBERS) {
-        let Some(h) = data.get(at..at + 46).filter(|h| h.starts_with(b"PK\x01\x02")) else { break };
-        let method = le16(h, 10).unwrap_or(99);
-        let packed = le32(h, 20).unwrap_or(0);
-        let unpacked = le32(h, 24).unwrap_or(0);
-        let (nlen, xlen, clen) = (le16(h, 28).unwrap_or(0), le16(h, 30).unwrap_or(0), le16(h, 32).unwrap_or(0));
-        let local = usize::try_from(le32(h, 42).unwrap_or(0)).unwrap_or(usize::MAX);
-        let Some(name) = data.get(at + 46..at + 46 + nlen) else { break };
-        let name = String::from_utf8_lossy(name).into_owned();
-        at += 46 + nlen + xlen + clen;
-        if !names.contains(&name) || unpacked > MAX_MEMBER {
-            continue;
-        }
-        let Some(lh) = data.get(local..local.saturating_add(30)).filter(|h| h.starts_with(b"PK\x03\x04")) else {
-            continue;
-        };
-        let begin = local + 30 + le16(lh, 26).unwrap_or(0) + le16(lh, 28).unwrap_or(0);
-        let Some(raw) = data.get(begin..begin.saturating_add(usize::try_from(packed).unwrap_or(usize::MAX))) else {
-            continue;
-        };
-        let mut bytes = Vec::new();
-        let ok = match method {
-            0 => {
-                bytes.extend_from_slice(raw);
-                true
-            }
-            8 => DeflateDecoder::new(raw).take(MAX_MEMBER + 1).read_to_end(&mut bytes).is_ok(),
-            _ => false,
-        };
-        if ok && bytes.len() as u64 <= MAX_MEMBER {
-            out.push((name, bytes));
-        }
-    }
-    // In the order the file lists its pictures.
-    out.sort_by_key(|(n, _)| names.iter().position(|x| x == n));
-    out
+    let Ok((_, Some(mut archive))) = Document::open(Cursor::new(data)) else { return Vec::new() };
+    names.iter().filter_map(|n| Some((n.clone(), archive.read(n).ok()?))).collect()
 }
 
-/// The fingerprint this version makes: SHA-256 over the file's size in decimal, a newline, its first MiB and its last
-/// MiB. It names one exact file cheaply; another encode of the same cut has another one, and the length decides.
-pub const FINGERPRINT_KIND: &str = "sha256-headtail-v1";
+// ---------------------------------------------------------------- how a file fits a video
 
-const FINGERPRINT_CHUNK: u64 = 1 << 20;
-
-/// Works out [`FINGERPRINT_KIND`] for a file: two reads whatever its size.
-pub fn fingerprint_file(path: &Path) -> std::io::Result<Fingerprint> {
-    use sha2::{Digest, Sha256};
-    use std::io::{Seek, SeekFrom};
-    let mut f = std::fs::File::open(path)?;
-    let size = f.metadata()?.len();
-    let mut h = Sha256::new();
-    h.update(format!("{size}\n").as_bytes());
-    let head = size.min(FINGERPRINT_CHUNK);
-    let mut buf = Vec::new();
-    f.by_ref().take(head).read_to_end(&mut buf)?;
-    h.update(&buf);
-    let tail_from = size.saturating_sub(FINGERPRINT_CHUNK).max(head);
-    f.seek(SeekFrom::Start(tail_from))?;
-    buf.clear();
-    f.take(size - tail_from).read_to_end(&mut buf)?;
-    h.update(&buf);
-    let value: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    Ok(Fingerprint { kind: FINGERPRINT_KIND.to_owned(), value })
-}
-
-/// How far a video's length may be from the one a file was made for and still be the same cut: two seconds, or half a
-/// percent for anything over 400 seconds.
-pub fn default_tolerance(duration_sec: f64) -> f64 {
-    (duration_sec * 0.005).max(2.0)
+/// The fingerprint of a media file ([`fit::HEADTAIL`]): two reads whatever its size.
+pub fn fingerprint_file(path: &Path) -> std::io::Result<String> {
+    Ok(fit::fingerprint(std::fs::File::open(path)?)?.0)
 }
 
 /// How a file made for one video fits another.
@@ -483,212 +201,57 @@ pub struct Match {
     pub message: String,
     /// The video's length less the one the file was made for.
     pub delta_sec: f64,
+    /// Seconds of the video for each second of the file: not 1 after a change of frame rate.
+    pub rate: f64,
 }
 
-fn clock(sec: f64) -> String {
-    let ms = (sec * 1000.0).round() as i64;
-    let (h, m, s, f) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
-    let mut out = if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") };
-    if f > 0 {
-        out.push_str(format!(".{f:03}").trim_end_matches('0'));
+/// Whether the file's base cut names a fingerprint, so that working out the video's is worth it.
+pub fn has_fingerprint(doc: &Document) -> bool {
+    fit::base_cut(doc).and_then(|c| c.get("fingerprints")).and_then(|f| f.as_array()).is_some_and(|list| {
+        list.iter().any(|p| p.get("kind").and_then(serde_json::Value::as_str) == Some(fit::HEADTAIL))
+    })
+}
+
+/// Compares a file with the video (or song) it is about to be used on: `duration_sec` is its length (0 when not
+/// known) and `fingerprint` its, if worked out. What the server loads lies beside the media or is kept for it.
+pub fn match_media(doc: &Document, duration_sec: f64, fingerprint: Option<String>) -> Match {
+    let media = Media {
+        medium: if doc.is_audio() { Medium::Sound } else { Medium::Video },
+        duration: duration_sec,
+        fingerprint,
+        beside: true,
+        ids: Vec::new(),
+    };
+    let found = fit::fit(doc, &media);
+    let made = fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(witty_format::time::seconds);
+    let result = match found.outcome {
+        Outcome::Exact => Fit::Exact,
+        Outcome::SameId | Outcome::SameLength | Outcome::LengthOnly => Fit::SameCut,
+        Outcome::Unchecked => Fit::Unchecked,
+        Outcome::Defaults => Fit::Defaults,
+        Outcome::OtherRate | Outcome::NotThis => Fit::OtherCut,
+    };
+    let delta = match (result, made) {
+        (Fit::SameCut | Fit::OtherCut, Some(m)) if duration_sec > 0.0 => duration_sec - m,
+        _ => 0.0,
+    };
+    let message = match (result, made) {
+        (Fit::OtherCut, Some(m)) => format!(
+            "Made for a {} cut; this video is {} long.",
+            witty_format::time::clock(m.round()),
+            witty_format::time::clock(duration_sec.round())
+        ),
+        (Fit::Unchecked, None) => "The file doesn't say which cut it was made for.".to_owned(),
+        (Fit::Unchecked, Some(_)) => "The video's length isn't known yet, so the cut wasn't checked.".to_owned(),
+        _ => String::new(),
+    };
+    Match {
+        result,
+        usable: found.usable == Use::Yes,
+        message,
+        delta_sec: (delta * 1000.0).round() / 1000.0,
+        rate: found.rate,
     }
-    out
-}
-
-impl Info {
-    /// Whether the file is for one video or one song (rather than defaults for a season or show).
-    pub fn single(&self) -> bool {
-        matches!(self.scope.as_str(), "" | "item" | "song")
-    }
-
-    /// Compares the file with the video it is about to be used on: `duration_sec` is the video's length (0 when not
-    /// known) and `fingerprint` the video's, if worked out.
-    pub fn match_video(&self, duration_sec: f64, fingerprint: Option<&Fingerprint>) -> Match {
-        let m = |result, usable, message: &str, delta: f64| Match {
-            result,
-            usable,
-            message: message.to_owned(),
-            delta_sec: (delta * 1000.0).round() / 1000.0,
-        };
-        if !self.single() {
-            return m(Fit::Defaults, true, "", 0.0);
-        }
-        let Some(id) = self.identity.as_ref() else {
-            return m(Fit::Unchecked, true, "The file doesn't say which cut it was made for.", 0.0);
-        };
-        let Some(made) = id.duration_sec.map(|d| d.0).filter(|d| *d > 0.0) else {
-            return m(Fit::Unchecked, true, "The file doesn't say which cut it was made for.", 0.0);
-        };
-        if let (Some(a), Some(b)) = (fingerprint, id.fingerprint.as_ref())
-            && a == b
-        {
-            return m(Fit::Exact, true, "", 0.0);
-        }
-        if duration_sec <= 0.0 {
-            return m(Fit::Unchecked, true, "The video's length isn't known yet, so the cut wasn't checked.", 0.0);
-        }
-        let tolerance = id.tolerance_sec.unwrap_or_else(|| default_tolerance(made));
-        let delta = duration_sec - made;
-        if delta.abs() <= tolerance {
-            return m(Fit::SameCut, true, "", delta);
-        }
-        let said =
-            format!("Made for a {} cut; this video is {} long.", clock(made.round()), clock(duration_sec.round()));
-        m(Fit::OtherCut, false, &said, delta)
-    }
-}
-
-/// The newest version of the format this reader knows.
-pub const VERSION: u32 = 1;
-
-impl Info {
-    /// Whether the file follows a later version of the format than this knows.
-    pub fn newer(&self) -> bool {
-        self.version > VERSION
-    }
-}
-
-/// Why a file can't be used.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a usable .wittyinfo: {0}")]
-pub struct InfoError(pub String);
-
-fn bad(s: impl Into<String>) -> InfoError {
-    InfoError(s.into())
-}
-
-fn le16(b: &[u8], at: usize) -> Option<usize> {
-    Some(usize::from(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?)))
-}
-fn le32(b: &[u8], at: usize) -> Option<u64> {
-    Some(u64::from(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?)))
-}
-
-/// The manifest's bytes out of a ZIP archive, within the limits.
-pub(super) fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64, Vec<String>), InfoError> {
-    let tail_from = data.len().saturating_sub(22 + 65_535);
-    let eocd = (tail_from..data.len().saturating_sub(21))
-        .rev()
-        .find(|&i| data[i..].starts_with(b"PK\x05\x06"))
-        .ok_or_else(|| bad("the archive has no directory"))?;
-    let count = le16(data, eocd + 10).ok_or_else(|| bad("the archive is cut short"))?;
-    let mut at = usize::try_from(le32(data, eocd + 16).ok_or_else(|| bad("the archive is cut short"))?)
-        .map_err(|_| bad("the archive is too large"))?;
-    if count > MAX_MEMBERS {
-        return Err(bad(format!("more than {MAX_MEMBERS} members")));
-    }
-    let mut manifest = None;
-    let mut names = Vec::new();
-    let mut unpacked_total = 0u64;
-    for _ in 0..count {
-        let h = data
-            .get(at..at + 46)
-            .filter(|h| h.starts_with(b"PK\x01\x02"))
-            .ok_or_else(|| bad("the archive's directory is damaged"))?;
-        let method = le16(h, 10).unwrap_or(99);
-        let packed = le32(h, 20).unwrap_or(0);
-        let unpacked = le32(h, 24).unwrap_or(0);
-        let (nlen, xlen, clen) = (le16(h, 28).unwrap_or(0), le16(h, 30).unwrap_or(0), le16(h, 32).unwrap_or(0));
-        let local = usize::try_from(le32(h, 42).unwrap_or(0)).unwrap_or(usize::MAX);
-        let name = String::from_utf8_lossy(
-            data.get(at + 46..at + 46 + nlen).ok_or_else(|| bad("the archive's directory is damaged"))?,
-        )
-        .into_owned();
-        at += 46 + nlen + xlen + clen;
-        if name.starts_with('/') || name.contains("..") || name.contains('\\') {
-            return Err(bad(format!("a member's name leaves the archive: {name}")));
-        }
-        names.push(name.clone());
-        unpacked_total += unpacked;
-        if unpacked_total > 128 << 20 {
-            return Err(bad("it unpacks to more than 128 MB"));
-        }
-        if unpacked > 1 << 20 && unpacked > packed.max(1) * MAX_RATIO {
-            return Err(bad(format!("{name} unpacks far larger than it is packed")));
-        }
-        if name != "manifest.json" {
-            continue;
-        }
-        if unpacked > MAX_MANIFEST {
-            return Err(bad(format!("the manifest is larger than {} KB", MAX_MANIFEST >> 10)));
-        }
-        let lh = data
-            .get(local..local + 30)
-            .filter(|h| h.starts_with(b"PK\x03\x04"))
-            .ok_or_else(|| bad("the manifest's place is damaged"))?;
-        let start = local + 30 + le16(lh, 26).unwrap_or(0) + le16(lh, 28).unwrap_or(0);
-        let raw = data
-            .get(start..start + usize::try_from(packed).unwrap_or(usize::MAX))
-            .ok_or_else(|| bad("the manifest is cut short"))?;
-        let mut out = Vec::new();
-        match method {
-            0 => out.extend_from_slice(raw),
-            8 => {
-                DeflateDecoder::new(raw)
-                    .take(MAX_MANIFEST + 1)
-                    .read_to_end(&mut out)
-                    .map_err(|e| bad(format!("the manifest can't be unpacked: {e}")))?;
-            }
-            m => return Err(bad(format!("the manifest is packed in a way this doesn't read ({m})"))),
-        }
-        if out.len() as u64 > MAX_MANIFEST {
-            return Err(bad(format!("the manifest is larger than {} KB", MAX_MANIFEST >> 10)));
-        }
-        manifest = Some(out);
-    }
-    let m = manifest.ok_or_else(|| bad("the archive has no manifest.json"))?;
-    let len = m.len() as u64;
-    Ok((m, unpacked_total.saturating_sub(len), names))
-}
-
-/// A manifest and the names of the archive's other members, out of a file's bytes.
-fn split(data: &[u8]) -> Result<(Vec<u8>, u64, Vec<String>), InfoError> {
-    if data.len() as u64 > MAX_FILE {
-        return Err(bad(format!("the file is larger than {} MB", MAX_FILE >> 20)));
-    }
-    if data.starts_with(b"PK\x03\x04") {
-        zip_manifest(data)
-    } else {
-        if data.len() as u64 > MAX_MANIFEST {
-            return Err(bad(format!("the manifest is larger than {} KB", MAX_MANIFEST >> 10)));
-        }
-        Ok((data.to_vec(), 0, Vec::new()))
-    }
-}
-
-/// Every problem in a file's manifest, with where each is (empty for a good file, or one that can't be read at all).
-pub fn problems_of(data: &[u8]) -> Vec<super::wittyinfo_check::Problem> {
-    let Ok((manifest, _, names)) = split(data) else { return Vec::new() };
-    let manifest = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&manifest);
-    let Ok(serde_json::Value::Object(m)) = serde_json::from_slice(manifest) else { return Vec::new() };
-    let has: std::collections::BTreeSet<&str> = names.iter().map(String::as_str).collect();
-    super::wittyinfo_check::check_names(&m, &|n| has.contains(n))
-}
-
-/// Reads a `.wittyinfo`: a ZIP archive holding `manifest.json`, or a bare manifest. All of it is checked.
-pub fn parse(data: &[u8]) -> Result<Info, InfoError> {
-    let (manifest, members, names) = split(data)?;
-    let mut info = parse_manifest(&manifest, &names)?;
-    info.member_bytes = members;
-    Ok(info)
-}
-
-/// Reads and checks a manifest, given the names of the archive's other members.
-pub fn parse_manifest(manifest: &[u8], names: &[String]) -> Result<Info, InfoError> {
-    let manifest = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(manifest);
-    let mut info: Info = serde_json::from_slice(manifest).map_err(|e| bad(format!("line {}: {}", e.line(), e)))?;
-    if info.format != "wittyinfo" && info.format != "wittyaudio" {
-        return Err(bad("its format is not \"wittyinfo\" or \"wittyaudio\""));
-    }
-    if let Ok(serde_json::Value::Object(m)) = serde_json::from_slice(manifest) {
-        let has: std::collections::BTreeSet<&str> = names.iter().map(String::as_str).collect();
-        let problems = super::wittyinfo_check::check_names(&m, &|n| has.contains(n));
-        if !problems.is_empty() {
-            return Err(super::wittyinfo_edit::problems_error(&problems));
-        }
-    }
-    info.segments.truncate(MAX_SEGMENTS);
-    Ok(info)
 }
 
 // ---------------------------------------------------------------- choosing the file or the kept copy
@@ -703,10 +266,10 @@ pub enum Origin {
 }
 
 /// A `.wittyinfo` as the server found it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Loaded {
     /// What it says.
-    pub info: Option<Info>,
+    pub info: Option<Document>,
     /// Where it came from.
     pub origin: Option<Origin>,
     /// The file beside the media, found or where it would go.
@@ -723,7 +286,7 @@ pub enum Found {
     /// Nothing there.
     Nothing,
     /// A file, read or not.
-    File(Result<Info, InfoError>),
+    File(Result<Document, InfoError>),
 }
 
 /// Finds a target's `.wittyinfo`: the first place that has a file, then the kept copy over it when that reads.
@@ -751,71 +314,9 @@ pub fn load(paths: &[PathBuf], mut look: impl FnMut(&Path) -> Found, stored: Opt
     out
 }
 
-// ---------------------------------------------------------------- the cache
-
-/// What the cache keeps of one file: what it read as, until it changes on disk.
-#[derive(Debug, Clone)]
-pub struct CacheEntry {
-    /// Modified time as seconds and nanoseconds.
-    pub modified: (i64, u32),
-    /// Size on disk.
-    pub size: u64,
-    /// What it read as.
-    pub info: Result<Info, InfoError>,
-}
-
-/// Keeps what each file read as, until it changes on disk: a player asks for the markers often, and an archive with
-/// pictures is worth reading once. It holds at most [`CACHE_BYTES`] of pictures and subtitles: a scan reads every
-/// archive in a library, and kept whole they were tens of MB on a small library, held until the server stopped.
-#[derive(Debug, Default)]
-pub struct InfoCache {
-    entries: HashMap<PathBuf, CacheEntry>,
-    bytes: u64,
-}
-
-fn weight(e: &CacheEntry) -> u64 {
-    e.info.as_ref().map_or(0, |i| i.member_bytes)
-}
-
-impl InfoCache {
-    /// What the file read as last time, if it hasn't changed.
-    pub fn get(&self, path: &Path, modified: (i64, u32), size: u64) -> Option<&Result<Info, InfoError>> {
-        self.entries.get(path).filter(|e| e.modified == modified && e.size == size).map(|e| &e.info)
-    }
-
-    /// Keeps what a file read as. Past [`CACHE_FILES`] files or [`CACHE_BYTES`] it starts again, and an archive larger
-    /// than that alone is read again each time.
-    pub fn keep(&mut self, path: &Path, e: CacheEntry) {
-        self.forget(path);
-        let w = weight(&e);
-        if w > CACHE_BYTES {
-            return;
-        }
-        if self.entries.len() > CACHE_FILES || self.bytes + w > CACHE_BYTES {
-            self.entries.clear();
-            self.bytes = 0;
-        }
-        self.entries.insert(path.to_path_buf(), e);
-        self.bytes += w;
-    }
-
-    /// Drops what a file read as, after it was written.
-    pub fn forget(&mut self, path: &Path) {
-        if let Some(old) = self.entries.remove(path) {
-            self.bytes -= weight(&old);
-        }
-    }
-
-    /// How many files and how many bytes of pictures and subtitles are held.
-    pub fn held(&self) -> (usize, u64) {
-        (self.entries.len(), self.bytes)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     struct OneByte<R>(R);
     impl<R: Read> Read for OneByte<R> {
@@ -863,120 +364,45 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_manifest_reads() {
-        let m = br#"{"format":"wittyinfo","version":1,"scope":"item","identity":{"durationSec":"1:00:00","toleranceSec":2},
-            "segments":[{"type":"intro","start":"0:30","end":90.5},{"type":"credits","start":3300}],"absent":["recap"],"metadata":{"title":"X","year":2001}}"#;
-        let i = parse(m).unwrap();
-        assert_eq!(i.segments.len(), 2);
-        assert_eq!(i.segments[0].start, Seconds(30.0));
-        assert_eq!(i.segments[1].end, None);
-        assert_eq!(i.identity.unwrap().duration_sec, Some(Seconds(3600.0)));
-        assert_eq!(i.metadata.unwrap().year, Some(2001));
-        assert!(parse(b"{\"format\":\"other\"}").is_err());
-        assert!(parse(br#"{"format":"wittyinfo","segments":[{"type":"intro","start":10,"end":5}]}"#).is_err());
-        assert!(parse(br#"{"format":"wittyinfo","segments":[{"type":"intro","start":"x"}]}"#).is_err());
-        assert!(parse(br#"{"format":"wittyinfo","version":9}"#).unwrap().newer());
-    }
-
-    fn zip_of(manifest: &[u8], deflate: bool) -> Vec<u8> {
-        let (method, body) = if deflate {
-            let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-            e.write_all(manifest).unwrap();
-            (8u16, e.finish().unwrap())
-        } else {
-            (0u16, manifest.to_vec())
-        };
-        let name = b"manifest.json";
-        let mut z = Vec::new();
-        z.extend_from_slice(b"PK\x03\x04");
-        z.extend_from_slice(&[20, 0, 0, 0]);
-        z.extend_from_slice(&method.to_le_bytes());
-        z.extend_from_slice(&[0; 4]);
-        z.extend_from_slice(&[0; 4]); // crc not checked here
-        z.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        z.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
-        z.extend_from_slice(&(name.len() as u16).to_le_bytes());
-        z.extend_from_slice(&[0, 0]);
-        z.extend_from_slice(name);
-        z.extend_from_slice(&body);
-        let cd = z.len();
-        z.extend_from_slice(b"PK\x01\x02");
-        z.extend_from_slice(&[20, 0, 20, 0, 0, 0]);
-        z.extend_from_slice(&method.to_le_bytes());
-        z.extend_from_slice(&[0; 4]);
-        z.extend_from_slice(&[0; 4]);
-        z.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        z.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
-        z.extend_from_slice(&(name.len() as u16).to_le_bytes());
-        z.extend_from_slice(&[0; 12]);
-        z.extend_from_slice(&0u32.to_le_bytes());
-        z.extend_from_slice(name);
-        let cd_len = z.len() - cd;
-        z.extend_from_slice(b"PK\x05\x06");
-        z.extend_from_slice(&[0; 4]);
-        z.extend_from_slice(&1u16.to_le_bytes());
-        z.extend_from_slice(&1u16.to_le_bytes());
-        z.extend_from_slice(&(cd_len as u32).to_le_bytes());
-        z.extend_from_slice(&(cd as u32).to_le_bytes());
-        z.extend_from_slice(&[0, 0]);
-        z
+    fn a_manifest_reads_and_an_old_one_is_refused() {
+        let doc =
+            parse(br#"{"format":"wittyinfo","version":2,"segments":[{"type":"intro","start":1,"end":2}]}"#).unwrap();
+        assert_eq!(witty_format::info::segments(&doc).len(), 1);
+        let old = parse(br#"{"format":"wittyinfo","version":1}"#).unwrap_err();
+        assert!(old.0.contains("older test version"), "{old}");
+        assert!(parse(b"PK\x03\x04junk").is_err());
+        // A wrong entry is set aside and said, the rest is used.
+        let wrong = br#"{"format":"wittyinfo","version":2,"segments":[{"type":"intro","start":9,"end":3}]}"#;
+        assert!(witty_format::info::segments(&parse(wrong).unwrap()).is_empty());
+        assert_eq!(problems_of(wrong)[0].place, "/segments/0");
     }
 
     #[test]
-    fn an_archive_reads_and_its_limits_hold() {
-        let m = br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":1,"end":2}]}"#;
-        for deflate in [false, true] {
-            assert_eq!(parse(&zip_of(m, deflate)).unwrap().segments.len(), 1, "deflate {deflate}");
-        }
-        assert!(parse(&zip_of(b"not json", true)).is_err());
-        assert!(parse(b"PK\x03\x04junk").is_err());
-        let huge = vec![b' '; (MAX_MANIFEST + 10) as usize];
-        assert!(parse(&huge).unwrap_err().0.contains("manifest"));
+    fn a_file_fits_its_own_cut() {
+        let doc = parse(br#"{"format":"wittyinfo","version":2,"cuts":[{"id":"c","duration":3000}]}"#).unwrap();
+        let same = match_media(&doc, 3001.0, None);
+        assert_eq!((same.result, same.usable), (Fit::SameCut, true));
+        let other = match_media(&doc, 3600.0, None);
+        assert_eq!((other.result, other.usable, other.delta_sec), (Fit::OtherCut, false, 600.0));
+        assert!(other.message.contains("50:00") && other.message.contains("1:00:00"), "{}", other.message);
+        assert_eq!(match_media(&doc, 0.0, None).result, Fit::Unchecked);
     }
 
     #[test]
     fn the_kept_copy_wins_over_the_file() {
-        let file = br#"{"format":"wittyinfo","version":1,"metadata":{"title":"From file"}}"#;
-        let kept = br#"{"format":"wittyinfo","version":1,"metadata":{"title":"Kept"}}"#;
+        let file = br#"{"format":"wittyinfo","version":2,"details":{"title":"From file"}}"#;
+        let kept = br#"{"format":"wittyinfo","version":2,"details":{"title":"Kept"}}"#;
         let paths = vec![PathBuf::from("/m/a.wittyinfo"), PathBuf::from("/m/a.mkv.wittyinfo")];
         let look = |p: &Path| if p.ends_with("a.mkv.wittyinfo") { Found::File(parse(file)) } else { Found::Nothing };
         let l = load(&paths, look, None);
         assert_eq!((l.origin, l.path.as_deref()), (Some(Origin::File), Some(Path::new("/m/a.mkv.wittyinfo"))));
         let l = load(&paths, look, Some(kept));
         assert_eq!(l.origin, Some(Origin::Stored));
-        assert_eq!(l.info.unwrap().metadata.unwrap().title, "Kept");
+        assert_eq!(witty_format::info::details(&l.info.unwrap()).title.as_deref(), Some("Kept"));
         let broken = |_: &Path| Found::File(parse(b"{"));
         let l = load(&paths, broken, Some(b"not usable"));
         assert!(l.file_found && l.file_error.is_some() && l.info.is_none() && l.origin.is_none());
         let l = load(&paths, |_| Found::Nothing, None);
         assert_eq!((l.file_found, l.path), (false, Some(PathBuf::from("/m/a.wittyinfo"))));
-    }
-
-    fn info_with(bytes: u64) -> CacheEntry {
-        CacheEntry { modified: (1, 0), size: 1, info: Ok(Info { member_bytes: bytes, ..Info::default() }) }
-    }
-
-    #[test]
-    fn the_cache_keeps_to_its_bytes() {
-        let mut c = InfoCache::default();
-        let six = 6 << 20;
-        c.keep(Path::new("a"), info_with(six));
-        c.keep(Path::new("b"), info_with(six));
-        assert_eq!(c.held(), (2, 2 * six));
-        // A third would pass the limit: the cache starts again with it.
-        c.keep(Path::new("c"), info_with(six));
-        assert_eq!(c.held(), (1, six));
-        // The same file read again replaces itself, not counted twice.
-        c.keep(Path::new("c"), info_with(1 << 20));
-        assert_eq!(c.held(), (1, 1 << 20));
-        // One larger than the whole limit isn't kept, and doesn't push the others out.
-        c.keep(Path::new("huge"), info_with(CACHE_BYTES + 1));
-        assert_eq!(c.held().0, 1);
-        assert!(c.get(Path::new("c"), (1, 0), 1).is_some());
-        assert!(c.get(Path::new("c"), (2, 0), 1).is_none());
-        c.forget(Path::new("c"));
-        assert_eq!(c.held(), (0, 0));
-        c.keep(Path::new("plain"), info_with(0));
-        assert_eq!(c.held(), (1, 0));
     }
 }

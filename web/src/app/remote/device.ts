@@ -36,6 +36,8 @@ export type Surroundings = {
   open: (item: string, atSec?: number) => void
   home: () => void
   press: (key: string) => void
+  /** Puts text in the box that has the focus; false when none does. */
+  type?: (text: string) => boolean
   words: Words
   /** The device's id from before, kept for as long as the tab. */
   keep: { get: () => string; set: (id: string) => void }
@@ -45,7 +47,7 @@ export type Surroundings = {
 }
 
 /** What a remote is told when something can't be done here. */
-export type Words = { nothing: string; cant: string; end: string; start: string; late: string }
+export type Words = { nothing: string; cant: string; end: string; start: string; late: string; noBox: string }
 
 const HEARTBEAT_MS = 25_000
 const PLAYING_MS = 5_000
@@ -61,7 +63,7 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
 
 type Queue = { items: string[]; index: number }
 /** Tracks and a place asked for with a title, given to its player once it can take them. */
-type Wanted = { item: string; positionSec?: number; audio?: string; subtitle?: string; toldFilm?: boolean }
+type Wanted = { item: string; positionSec?: number; audio?: string; subtitle?: string; toldFilm?: boolean; level?: number }
 
 export class Device {
   /** This device's id while its channel is open; "" when nothing can reach it. */
@@ -205,6 +207,10 @@ export class Device {
     const { words, press, home } = this.around
     const player = this.active()
     if (command.type === 'play') return this.play(command)
+    if (command.type === 'type') {
+      if (!this.around.type?.(command.text ?? '')) throw new Error(words.noBox)
+      return
+    }
     if (command.type === 'navigate') {
       if (command.key === 'home') return home()
       if (command.key === 'playpause') { if (player) return player.command({ type: player.state().status === 'paused' ? 'resume' : 'pause' }); throw new Error(words.nothing) }
@@ -248,7 +254,7 @@ export class Device {
     if (!item) throw new Error(this.around.words.cant)
     // One title is no queue: next and previous are then the player's own, such as a disc's chapters.
     this.queue = items.length > 1 ? { items, index } : null
-    this.wanted = { item, positionSec: command.positionSec, audio: command.audio, subtitle: command.subtitle }
+    this.wanted = { item, positionSec: command.positionSec, audio: command.audio, subtitle: command.subtitle, level: command.level }
     const open = this.active()
     if (open?.item === item) {
       // Already here: it goes to the place asked for, and plays.
@@ -270,6 +276,12 @@ export class Device {
   private async settle() {
     const want = this.wanted, player = this.active()
     if (!want || !player || player.item !== want.item) return
+    // Morning music starts quietly: the loudness goes first, before anything is heard at another.
+    if (want.level !== undefined) {
+      const level = want.level
+      want.level = undefined
+      try { await player.command({ type: 'volume', level }) } catch { /* it plays at its own loudness */ }
+    }
     const now = player.state()
     if (player.toFilm && want.positionSec && !now.durationSec && !want.toldFilm) {
       if (now.status === 'buffering') return // the disc is still opening

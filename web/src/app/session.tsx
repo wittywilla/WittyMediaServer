@@ -3,10 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deleteSession, getMe, getMySecurity, getServer, keepInBrowser, type Account, type ServerInfo, type SignedIn } from './api/client.generated'
 import { connect, Failed, onHeld, type Held, type Http } from './api/http'
-import { language, setLanguage } from '../i18n'
-import { browserUiLanguage } from '../languages'
+import { language, setLanguage, startingLanguage } from '../i18n'
 import { askForPassword } from './Confirm'
 import { stopEvents } from './events'
+import { forgetKeptFor } from './kept/flag'
 
 type Session = {
   /** Makes the calls. The sign-in goes along by itself, in a cookie. */
@@ -40,6 +40,8 @@ export function useMe(): Account {
 
 function kept<T>(was: T | undefined, now: T): T { return was && JSON.stringify(was) === JSON.stringify(now) ? was : now }
 
+const ANSWER_MS = 20_000
+
 /** Asks the server who it is and who this is, then draws the app. `waiting` is drawn until then, or when it can't be. */
 export function SessionProvider({ children, waiting }: { children: ReactNode; waiting: (failed: unknown, retry: () => void) => ReactNode }) {
   const [state, setState] = useState<{ server: ServerInfo; me: Account | null; held: Held | null } | null>(null)
@@ -68,7 +70,10 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
   }, [])
 
   const refresh = useCallback(async () => {
-    const server = await getServer(http)
+    // On a network that answers nothing, requests that never end would fill the browser's few connections, and hold the app
+    // up once there is an answer again.
+    const limit = AbortSignal.timeout(ANSWER_MS)
+    const server = await getServer(http, { signal: limit }).catch((e) => { throw limit.aborted ? new Failed('unreachable', 0, '') : e })
     // Only someone signed in is told the version. Someone the server holds back for two-step sign-in isn't told either,
     // so without one it is still asked who this is: refused as signed out, there is nobody.
     let me: Account | null
@@ -81,7 +86,8 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
     }
     signedIn.current = !!me
     // The language the server is set to is everyone's, before signing in too; with none chosen, each browser has its own.
-    await setLanguage(server.uiLanguage || browserUiLanguage())
+    // With none chosen on the server, the one chosen on this device stays (the browser's until then).
+    await setLanguage(server.uiLanguage || startingLanguage())
     // What is the same stays the same object: everything that is read for this account or server would be read again.
     setState((was) => {
       const now = { server: kept(was?.server, server), me: kept(was?.me, me), held }
@@ -102,6 +108,10 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
     stopEvents()
     setState((s) => s && { ...s, me: null, held: null })
   }, [http])
+
+  // Nobody is signed in: what someone kept on this device isn't shown while the server can't be reached.
+  const nobody = !!state && !state.me
+  useEffect(() => { if (nobody) forgetKeptFor() }, [nobody])
 
   const value = useMemo(() => state && { http, ...state, keep, signOut, refresh }, [http, state, keep, signOut, refresh])
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : waiting(failed, load)

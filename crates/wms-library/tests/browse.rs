@@ -547,11 +547,14 @@ async fn loudness_comes_from_the_file_beside_the_song_then_its_tags() {
     let dir = song.parent().unwrap();
     std::fs::write(
         dir.join("album.wittyaudio"),
-        r#"{"format":"wittyaudio","audio":{"loudness":{"albumGain":-4,"trackGain":-1}}}"#,
+        r#"{"format":"wittyaudio","version":2,"loudness":{"track":{"integratedLufs":-17},"album":{"integratedLufs":-14}}}"#,
     )
     .unwrap();
-    std::fs::write(dir.join("01.wittyaudio"), r#"{"format":"wittyaudio","audio":{"loudness":{"trackGain":-9}}}"#)
-        .unwrap();
+    std::fs::write(
+        dir.join("01.wittyaudio"),
+        r#"{"format":"wittyaudio","version":2,"loudness":{"track":{"integratedLufs":-9}}}"#,
+    )
+    .unwrap();
     let own = w.library.loudness(&w.admin, first.songs[0]).await.unwrap();
     assert_eq!((own.track_db, own.album_db), (Some(-9.0), Some(-4.0)));
     let albums = w.library.loudness(&w.admin, first.songs[1]).await.unwrap();

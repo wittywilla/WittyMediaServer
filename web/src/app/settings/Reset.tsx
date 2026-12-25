@@ -58,7 +58,7 @@ function WhatItDoes({ view }: { view: ResetView }) {
         <p><b>{t('These go away:')}</b></p>
         <ul>
           <li>{t('Every account and profile, and every device’s sign-in. Apps have to connect again.')}</li>
-          <li>{t('The list of libraries, and everything known about what’s in them: watch progress, favourites, ratings, playlists, collections and notes.')}</li>
+          <li>{t('The list of libraries, and everything known about what’s in them: watch progress, favorites, ratings, playlists, collections and notes.')}</li>
           <li>{t('All settings and API keys, Remote access, TV tuners, channels and scheduled recordings.')}</li>
           <li>{t('Game saves and saved states, controller profiles, game cores and custom cores.')}</li>
           <li>{t('Installed module versions, logs, reports, and the cache of posters and converted video.')}</li>

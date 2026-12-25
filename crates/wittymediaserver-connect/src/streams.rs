@@ -4,7 +4,7 @@
 //! What the server does with a stream a device opens: carries its HTTP to the server's listener, or takes its invite or
 //! its code.
 
-use std::time::Duration;
+use std::{net::SocketAddr, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures::io::AsyncWriteExt;
@@ -21,16 +21,20 @@ use wms_p2p::control::{Attempt, EnrolAnswer, EnrolEvent};
 use crate::{
     forward,
     frame::{SMALL, read_message, write_message},
+    server::web_addrs,
     shared::{Ctx, StreamGuard},
-    wire::{EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, Where, join_proof},
+    wire::{EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, Meet, NONCE_LEN, Where, join_proof},
 };
 
 const BAD_REQUEST: &[u8] = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 /// How long a device that isn't listed gets to say what it wants, before it hears that it isn't.
 const REFUSED_WAIT: Duration = Duration::from_secs(5);
 
-/// Serves one device's HTTP stream.
-pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
+/// Serves one device's HTTP stream, or a web page's (`web`).
+pub async fn serve_http<S>(ctx: Ctx, peer: PeerId, stream: S, web: bool)
+where
+    S: futures::AsyncRead + futures::AsyncWrite + Unpin,
+{
     let shared = &ctx.shared;
     let listed = shared.listed(&peer);
     if !shared.may_connect(&peer) {
@@ -81,7 +85,7 @@ pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
         }
         _ => return,
     };
-    let Ok(head) = forward::rewrite_head(&head, &shared.secret, &peer.to_string(), path) else {
+    let Ok(head) = forward::rewrite_head(&head, &shared.secret, &peer.to_string(), path, web) else {
         let _ = device.write_all(BAD_REQUEST).await;
         return;
     };
@@ -128,7 +132,9 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
                 ..EnrolResponse::default()
             }
         }
-        Some(a) => EnrolResponse::no(&a.reason, &a.error),
+        Some(a) => {
+            EnrolResponse { number: a.number, server_name: a.server_name, ..EnrolResponse::no(&a.reason, &a.error) }
+        }
         None => EnrolResponse::no("refused", "The server couldn't answer just now. Try again."),
     };
     let _ = write_message(stream, &response, SMALL).await;
@@ -137,8 +143,8 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
 /// Where this server can be found, the best first.
 fn best_addrs(ctx: &Ctx) -> Vec<String> {
     let mut addrs = ctx.handle.status.addrs();
-    let whole = ctx.shared.live(|l| l.community.clone());
-    crate::community::best_first(&mut addrs, |relay| whole.contains(relay));
+    let whole = ctx.shared.live(|l| l.whole.clone());
+    crate::introducers::best_first(&mut addrs, |relay| whole.contains(relay));
     addrs.iter().map(ToString::to_string).collect()
 }
 
@@ -148,9 +154,68 @@ pub async fn serve_where(ctx: Ctx, peer: PeerId, mut stream: Stream) {
         return;
     }
     let mut addrs = best_addrs(&ctx);
-    addrs.truncate(16);
+    addrs.truncate(10);
+    // A browser finds its own at the end; an app leaves those alone.
+    addrs.extend(web_addrs(&ctx.shared, &ctx.handle).iter().take(6).map(ToString::to_string));
     let _ = timeout(Duration::from_secs(10), write_message(&mut stream, &Where { v: 1, addrs }, SMALL)).await;
     let _ = stream.close().await;
+}
+
+/// How long, and how often, the router is opened for a browser.
+const KNOCKS: u32 = 30;
+const KNOCK_EVERY: Duration = Duration::from_millis(200);
+
+/// When the router was opened last, and for whom: once in half a minute for each browser, ten times a minute in all.
+#[derive(Debug, Default)]
+pub struct Meetings(Vec<(PeerId, Instant)>);
+
+impl Meetings {
+    fn may(&mut self, peer: PeerId) -> bool {
+        self.0.retain(|(_, at)| at.elapsed() < Duration::from_secs(60));
+        let again = self.0.iter().any(|(p, at)| *p == peer && at.elapsed() < Duration::from_secs(30));
+        if again || self.0.len() >= 10 {
+            return false;
+        }
+        self.0.push((peer, Instant::now()));
+        true
+    }
+}
+
+/// Lets a listed browser in at this computer's own router, and tells it where that is.
+pub async fn serve_meet(ctx: Ctx, peer: PeerId, mut stream: Stream) {
+    if !ctx.shared.listed(&peer) {
+        return;
+    }
+    // One place among the device's streams, for as long as it knocks.
+    let Some(_place) = StreamGuard::take(&ctx.shared, peer) else { return };
+    let talk = async {
+        let asked = read_message::<_, Meet>(&mut stream, SMALL).await?;
+        let mut addrs = web_addrs(&ctx.shared, &ctx.handle);
+        addrs.retain(|a| crate::node::relay_of(a).is_none());
+        addrs.truncate(8);
+        let addrs = addrs.iter().map(ToString::to_string).collect();
+        write_message(&mut stream, &Where { v: 1, addrs }, SMALL).await?;
+        std::io::Result::Ok(asked)
+    };
+    let Ok(Ok(asked)) = timeout(Duration::from_secs(10), talk).await else { return };
+    let _ = stream.close().await;
+    let local = ctx.shared.live(|l| l.local);
+    let mut seen: Vec<SocketAddr> = asked.seen.iter().filter_map(|a| a.parse().ok()).collect();
+    // Only at ports a browser may have got, never at a service.
+    seen.retain(|a| a.port() >= 1024 && (local || crate::node::public_ip(a.ip())));
+    seen.truncate(2);
+    if seen.is_empty() || !ctx.shared.live(|l| l.meetings.may(peer)) {
+        return;
+    }
+    for _ in 0..KNOCKS {
+        for at in &seen {
+            ctx.handle.opener.knock(*at).await;
+        }
+        tokio::time::sleep(KNOCK_EVERY).await;
+        if ctx.handle.status.path_of(&peer).is_none_or(|(path, _)| path != "relayed") {
+            break;
+        }
+    }
 }
 
 /// Takes a device's invite.
@@ -165,14 +230,10 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
     let (shared, id) = (&ctx.shared, peer.to_string());
     let from = ctx.handle.status.address_of(&peer);
     let windows = shared.live(|l| l.windows.clone());
-    if !windows.allow(&id, &from) {
+    let too_many = EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again.");
+    if !windows.allow_from(&from) {
         shared.count(|c| c.enrols_refused += 1);
-        let _ = write_message(
-            stream,
-            &EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again."),
-            SMALL,
-        )
-        .await;
+        let _ = write_message(stream, &too_many, SMALL).await;
         return;
     }
     shared.count(|c| c.enrols += 1);
@@ -188,6 +249,13 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
             return;
         }
     };
+    // Everyone with the same file shows it from the same key, so there it is the device they speak for that is counted:
+    // one that keeps trying doesn't hold up the others.
+    if !windows.allow_key(if request.device.is_empty() { &id } else { &request.device }) {
+        shared.count(|c| c.enrols_refused += 1);
+        let _ = write_message(stream, &too_many, SMALL).await;
+        return;
+    }
     let event = EnrolEvent {
         kind: "invite".into(),
         id,
@@ -199,7 +267,8 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
         from,
         ..EnrolEvent::default()
     };
-    let got = shared.ask_server(event, Duration::from_secs(10)).await;
+    // The server holds a device that waits for a yes on the line for a while.
+    let got = shared.ask_server(event, Duration::from_secs(18)).await;
     answer_enrol(stream, ctx, got, deadline).await;
 }
 

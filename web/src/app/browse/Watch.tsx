@@ -4,7 +4,7 @@
 
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { num, t, tn } from '../../i18n'
+import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Textarea } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
@@ -25,6 +25,7 @@ import { Reactions } from './Reactions'
 import './browse.css'
 
 const ShareDialog = lazy(() => import('../edit/ShareDialog').then((m) => ({ default: m.ShareDialog })))
+const SubtitlesDialog = lazy(() => import('../edit/Subtitles').then((m) => ({ default: m.SubtitlesDialog })))
 const EditDetails = lazy(() => import('../edit/EditDetails').then((m) => ({ default: m.EditDetails })))
 
 export function Watch({ id }: { id: string }) {
@@ -38,7 +39,7 @@ export function Watch({ id }: { id: string }) {
   const [n, setN] = useState(0)
   const [wide, setWide] = useState(false)
   const [open, setOpen] = useState(false)
-  const [dialog, setDialog] = useState<'share' | 'edit' | 'video' | null>(null)
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'video' | 'subtitles' | null>(null)
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [subtitle, setSubtitle] = useState<number | null | undefined>(undefined)
   const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
@@ -89,6 +90,7 @@ export function Watch({ id }: { id: string }) {
           {!tv && <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>}
           {me?.role === 'admin' && <>
             <Button size="sm" onClick={() => setDialog('edit')}>{t('Edit details')}</Button>
+            <Button size="sm" onClick={() => setDialog('subtitles')}>{t('Subtitles')}</Button>
             <Button size="sm" onClick={() => setDialog('video')}>{t('Source and tags')}</Button>
           </>}
         </div>
@@ -96,7 +98,7 @@ export function Watch({ id }: { id: string }) {
         <p className="br-facts">{[views > 0 && tn('{count} view', '{count} views', views), video.uploadDate && uploaded(video.uploadDate), video.platform].filter(Boolean).join(' · ')}</p>
         {overview && <p className={open ? 'br-text' : 'br-text br-clamp'} dir="auto">{overview}</p>}
         {overview.length > 200 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? t('Show less') : t('Show more')}</Button>}
-        {source && <p><a href={source} target="_blank" rel="noopener noreferrer">{t('Source')}</a>{video.origViews > 0 && <span className="muted"> · {t('{count} views there', { count: num(video.origViews) })}</span>}</p>}
+        {source && <p><a href={source} target="_blank" rel="noopener noreferrer">{t('Source')}</a>{video.origViews > 0 && <span className="muted"> · {tn('{count} view there', '{count} views there', video.origViews)}</span>}</p>}
         {!!video.custom?.length && <dl className="br-custom">{video.custom.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.value}</dd></div>)}</dl>}
         </div>
         <Comments id={id} />
@@ -106,6 +108,7 @@ export function Watch({ id }: { id: string }) {
         <ul className="br-videos">{next.map((v) => <VideoCard key={v.item.id} v={v} />)}</ul>
       </aside>
       <Suspense fallback={null}>
+        {dialog === 'subtitles' && <SubtitlesDialog itemId={id} close={() => setDialog(null)} />}
         {dialog === 'share' && <ShareDialog itemId={id} close={() => setDialog(null)} />}
         {dialog === 'edit' && <EditDetails itemId={id} close={() => setDialog(null)} onChanged={() => setN((x) => x + 1)} />}
       </Suspense>

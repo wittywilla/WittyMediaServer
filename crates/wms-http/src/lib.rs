@@ -98,6 +98,8 @@ pub struct App {
     /// What the server asks of the internet for logos.
     internet: internet::Internet,
     logo_dir: PathBuf,
+    /// Where books read aloud are kept.
+    read_aloud_dir: PathBuf,
     /// Made fresh at every start.
     instance: String,
     network: Network,
@@ -265,6 +267,11 @@ impl Caller {
         wms_words::Words::of(wms_words::chosen(core.ui_language(), self.languages.as_deref().unwrap_or_default()))
     }
 
+    /// The languages a title's own words are wanted in, most wanted first.
+    fn reads(&self, core: &Core) -> Vec<String> {
+        wms_words::wanted(core.ui_language(), self.languages.as_deref().unwrap_or_default())
+    }
+
     /// How the request came, as a module is told of it. No password came with it as far as this knows.
     fn came(&self) -> wms_modules::Came {
         let reached = self.road.reached.clone();
@@ -303,8 +310,17 @@ pub async fn lyrics_for_server(db: wms_db::Db) -> Result<wms_lyrics::Lyrics, Str
 pub struct Peer(pub SocketAddr);
 
 /// The pages over the library: Home, a library's, a title's. Every set of screens starts from these.
-fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_screens::Builder {
-    wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+fn library_screens(
+    core: &Core,
+    library: &Library,
+    scan: &Arc<Scan>,
+    together: Option<&wms_together::Service>,
+) -> wms_screens::Builder {
+    let mut sources = wms_library_screens::LibrarySources::new(library.clone(), core.clone());
+    if let Some(together) = together {
+        sources = sources.with_players(Arc::new(api::SignedInPlayers(together.clone())));
+    }
+    sources
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
         .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
@@ -315,7 +331,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan))
+        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan, self.together.as_ref()))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
@@ -342,7 +358,7 @@ impl App {
             started: std::time::Instant::now(),
         });
         let page_sources = PageSources(rows, channels);
-        let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
+        let screens = page_sources.add_to(library_screens(&core, &library, &scan, None)).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -352,6 +368,7 @@ impl App {
             library,
             logos,
             internet,
+            read_aloud_dir: logo_dir.with_file_name("read-aloud"),
             logo_dir,
             instance,
             network,
@@ -542,6 +559,11 @@ impl App {
         self.remote.as_ref().map(|remote| remote.connections().clone())
     }
 
+    /// Keeps books read aloud in `dir`.
+    pub fn read_aloud_in(self, dir: PathBuf) -> App {
+        App { read_aloud_dir: dir, ..self }
+    }
+
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
@@ -599,10 +621,14 @@ impl App {
             tokio::spawn(async move {
                 use tokio::sync::broadcast::error::RecvError;
                 app.sweep_canvases().await;
+                app.sweep_read_alouds().await;
                 app.discover_canvases().await;
                 loop {
                     tokio::select! {
-                        () = removed.notified() => app.sweep_canvases().await,
+                        () = removed.notified() => {
+                            app.sweep_canvases().await;
+                            app.sweep_read_alouds().await;
+                        }
                         event = happens.recv() => match event {
                             Ok(e) if matches!(*e, wms_library::LibraryEvent::ScanFinished { .. }) => {
                                 app.discover_canvases().await;
@@ -695,6 +721,17 @@ impl App {
                 }
             }
         }));
+        if let Some(notes) = self.notify.clone() {
+            let core = self.core.clone();
+            service.tells_with(std::sync::Arc::new(move |news| {
+                let (core, notes) = (core.clone(), notes.clone());
+                tokio::spawn(async move {
+                    if let Err(error) = api::p2p::tell_of_arrival(&core, &notes, news).await {
+                        tracing::warn!(target: "p2p", %error, "nobody could be told of a device");
+                    }
+                });
+            }));
+        }
         App { p2p: Some(service), ..self }
     }
 
@@ -854,13 +891,21 @@ impl Host for App {
             (None, Some(token)) => self.core.viewer(token).await.map_err(api::problem)?,
             (None, None) => None,
         };
+        // A sign-in made by a web page away from home is that page's alone.
+        let device = request.extensions.get::<trust::DeviceKey>().map(|k| k.0.as_str());
+        if let Some(v) = &viewer {
+            let web = request.extensions.get::<trust::WebPage>().is_some();
+            if !self.core.may_use_from(v, device, web).await.map_err(api::problem)? {
+                viewer = None;
+            }
+        }
         if let Some(viewer) = &viewer {
             let streaming = path.split('/').any(|part| matches!(part, "stream" | "hls" | "file"));
             if let Err(error) = self.core.touch(viewer.session, &origin, streaming).await {
                 tracing::warn!(%error, "a sign-in's use couldn't be noted");
             }
             // A sign-in used through the helper remembers which device it was used from.
-            if let Some(trust::DeviceKey(key)) = request.extensions.get::<trust::DeviceKey>()
+            if let Some(key) = device
                 && let Err(error) = self.core.mark_p2p_device(viewer.session, key).await
             {
                 tracing::warn!(%error, "a device of a sign-in couldn't be noted");

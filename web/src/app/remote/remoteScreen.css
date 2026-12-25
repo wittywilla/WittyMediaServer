@@ -1,0 +1,161 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The remote that fills the screen (RemoteScreen.tsx). Dark under every look, for a dark room: the look keeps its
+   letters, shapes and accent; its surfaces and inks are these. What is pressed most is at the bottom. */
+.modal-backdrop.rm-wrap { display: flex; justify-content: center; align-items: stretch; padding: 0; overflow: hidden; background: #0b0c10; /* design-ok: a remote is dark in a dark room, under every look */ }
+.rm {
+  color-scheme: dark;
+  --bg: #0b0c10; --bg-2: #15171d; --bg-3: #1d2028; --bg-4: #2b303b; /* design-ok: the remote's own dark surfaces */
+  --fg: #e6e8ee; --fg-2: #b4bac8; --fg-3: #959cac; /* design-ok: inks on those surfaces */
+  --border: #2d313c; --control-line: #737a89; /* design-ok: lines 3:1 on the key faces */
+  --rm-light: color-mix(in srgb, var(--accent) 45%, #fff); /* design-ok: the look's accent, light enough on the dark */
+  --rm-warn: #ffc46b; --rm-bad: #ff9d9d; /* design-ok: warnings on the dark */
+  --rm-key: 3.5rem; --rm-pad: 4.5rem;
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  inline-size: 100%; max-inline-size: 30rem; block-size: 100vh; block-size: 100dvh; min-block-size: 0;
+  padding: max(var(--sp-3), env(safe-area-inset-top)) max(var(--sp-3), env(safe-area-inset-right)) max(var(--sp-4), env(safe-area-inset-bottom)) max(var(--sp-3), env(safe-area-inset-left));
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); color: var(--fg);
+  animation: rm-in var(--dur-3) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+@keyframes rm-in { from { opacity: 0; transform: translateY(1rem); } }
+.rm > * { flex: none; }
+.rm p, .rm h2 { margin: 0; }
+.rm :focus-visible { outline: 3px solid var(--rm-light); outline-offset: 2px; }
+
+/* A key: a big face that sinks when pressed. */
+.rm-key {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 0; margin: 0;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg);
+  font: inherit; font-weight: 650; line-height: 1; cursor: pointer;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transition: transform var(--dur-2) ease-out, background-color var(--dur-2) ease-out;
+}
+@media (hover: hover) { .rm-key:hover { background: var(--bg-4); } }
+.rm-key:active { transform: scale(.94); background: var(--bg-4); border-color: var(--rm-light); }
+.rm-key svg { inline-size: 1.5rem; block-size: 1.5rem; }
+.rm-key[aria-pressed="true"] { border-color: var(--rm-light); color: var(--rm-light); }
+.rm-round { inline-size: var(--rm-key); block-size: var(--rm-key); flex: none; border-radius: var(--r-full); }
+
+.rm-head { display: flex; align-items: center; gap: var(--sp-3); }
+.rm-head .rm-round { inline-size: 3rem; block-size: 3rem; }
+.rm-who { flex: 1; min-inline-size: 0; text-align: center; }
+.rm-who h2 { font-size: var(--text-lg); }
+.rm-who :is(h2, p) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rm-who p { color: var(--fg-2); font-size: var(--text-sm); min-block-size: 1.4em; }
+
+.rm-said { display: grid; justify-items: center; text-align: center; }
+.rm-note, .rm-problem { font-size: var(--text-sm); }
+.rm-note:not(:empty), .rm-problem { padding: var(--sp-2) var(--sp-3); border: 1px solid; border-radius: var(--r-md); }
+.rm-note { color: var(--rm-warn); }
+.rm-problem { color: var(--rm-bad); }
+.rm-said:not(:has(:not(:empty))) { display: contents; }
+/* The live region stays in the page while it says nothing. */
+.rm-note:empty { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; }
+
+/* What plays, and the choices about it: takes the room the keys leave. */
+.rm > .rm-now { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--sp-2); text-align: center; }
+/* The picture has only the room that is left over: it never pushes a key off the screen, and too little room shows none. */
+.rm-art { flex: 1 1 0; min-block-size: 0; inline-size: 100%; container-type: size; color: var(--fg-3); }
+.rm-art img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.rm-art svg { display: block; inline-size: 4rem; block-size: 100%; margin-inline: auto; }
+@container (max-height: 6rem) { .rm-art > * { visibility: hidden; } }
+.rm-options { display: none; }
+.rm-title { font-size: var(--text-lg); font-weight: 650; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rm-hint { color: var(--fg-2); max-inline-size: 22rem; }
+.rm-more { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); inline-size: 100%; }
+.rm-more:empty { display: none; }
+.rm-more[inert], .rm-deck[inert] { opacity: .4; }
+.rm-choice { display: flex; flex-direction: column; align-items: stretch; gap: 2px; flex: 1 1 6.25rem; max-inline-size: 12rem; min-inline-size: 0; font-size: var(--text-sm); color: var(--fg-2); text-align: start; }
+.rm-choice select, .rm-typing input { inline-size: 100%; min-block-size: 2.75rem; padding-inline: var(--sp-2); border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--bg-2); color: var(--fg); font: inherit; font-size: var(--text-md); }
+.rm-chip { padding-inline: var(--sp-4); border-radius: var(--r-full); }
+.rm-queue, .rm-typing { display: grid; justify-items: center; gap: var(--sp-2); }
+:is(.rm-queue, .rm-typing):has([aria-expanded="true"]) { flex-basis: 100%; }
+.rm-typing form { inline-size: 100%; }
+.rm-queue ol { inline-size: 100%; margin: 0; padding-inline-start: var(--sp-6); max-block-size: 12rem; overflow: auto; text-align: start; }
+.rm-entry { inline-size: 100%; min-block-size: 2.75rem; padding: var(--sp-2); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.rm-entry[aria-current] { font-weight: 700; color: var(--rm-light); }
+.rm-entry:disabled { cursor: default; }
+
+/* The deck: arrows, then playing, then sound, nearest the thumb. */
+.rm-deck, .rm-hands, .rm-media, .rm-keys { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3); }
+.rm-line { display: flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; font-size: var(--text-sm); color: var(--fg-2); }
+.rm-range { flex: 1; min-inline-size: 0; block-size: 2.75rem; margin: 0; background: transparent; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.rm-range::-webkit-slider-runnable-track { block-size: .5rem; border-radius: var(--r-full); background: linear-gradient(to right, var(--rm-light) var(--rm-at, 0%), var(--bg-4) var(--rm-at, 0%)); }
+.rm-range::-webkit-slider-thumb { -webkit-appearance: none; inline-size: 1.5rem; block-size: 1.5rem; margin-block-start: -.5rem; border: 0; border-radius: 50%; background: #fff; /* design-ok: the slider's knob on the dark */ box-shadow: 0 0 0 1px var(--control-line); }
+.rm-range::-moz-range-track { block-size: .5rem; border-radius: var(--r-full); background: var(--bg-4); }
+.rm-range::-moz-range-progress { block-size: .5rem; border-radius: var(--r-full); background: var(--rm-light); }
+.rm-range::-moz-range-thumb { inline-size: 1.5rem; block-size: 1.5rem; border: 0; border-radius: 50%; background: #fff; /* design-ok: the slider's knob on the dark */ }
+
+.rm-pad { display: grid; grid-template: repeat(3, var(--rm-pad)) / repeat(3, var(--rm-pad)); grid-template-areas: ". up ." "left ok right" ". down ."; align-self: center; padding: var(--sp-1); border-radius: var(--r-full); background: var(--bg-2); border: 1px solid var(--border); }
+.rm-pad .rm-key { border-color: transparent; background: transparent; border-radius: var(--r-lg); touch-action: none; }
+.rm-pad .rm-key:active { background: var(--bg-4); border-color: var(--rm-light); }
+.rm-pad .up { grid-area: up; }
+.rm-pad .left { grid-area: left; }
+.rm-pad .ok { grid-area: ok; border-radius: var(--r-full); background: var(--bg-4); font-size: var(--text-lg); }
+.rm-pad .right { grid-area: right; }
+.rm-pad .down { grid-area: down; }
+.rm-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.rm-nav .rm-key { min-block-size: 3rem; padding-inline: var(--sp-1); }
+
+.rm-transport { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-1); }
+.rm-transport:not(:has(:nth-child(4))) { justify-content: space-evenly; }
+.rm-jump { font-variant-numeric: tabular-nums; }
+.rm-play { inline-size: 4.5rem; block-size: 4.5rem; flex: none; border-radius: var(--r-full); background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+@media (hover: hover) { .rm-play:hover { background: var(--accent-2); } }
+.rm-play:active { background: var(--accent-2); }
+.rm-play svg { inline-size: 2rem; block-size: 2rem; }
+.rm-volume { gap: var(--sp-1); }
+.rm-volume .rm-round { inline-size: 3rem; block-size: 3rem; }
+
+/* A small or short phone: smaller keys, never under 44 points; the picture goes. */
+@media (max-height: 750px) {
+  .rm { --rm-pad: 3.5rem; --rm-key: 3rem; gap: var(--sp-2); }
+  .rm-art { visibility: hidden; }
+  .rm-options { display: inline-flex; }
+  .rm-more:not(.open) { display: none; }
+  .rm-deck, .rm-hands, .rm-media, .rm-keys { gap: var(--sp-2); }
+  .rm-play { inline-size: 4rem; block-size: 4rem; }
+  .rm-nav .rm-key span, .rm-title { font-size: var(--text-sm); }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .rm { --rm-pad: 3.25rem; padding-block: var(--sp-2); }
+  .rm-title, .rm-art { display: none; }
+  .rm-head .rm-round { inline-size: 2.75rem; block-size: 2.75rem; }
+}
+@media (max-width: 359px) {
+  .rm { padding-inline: var(--sp-2); }
+  .rm-nav .rm-key span { display: none; }
+}
+
+/* On its side, or a wide screen: two columns, the arrows under the right thumb. */
+@media (orientation: landscape) and (max-height: 600px), (min-width: 900px) {
+  .rm { max-inline-size: 56rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "head hands" "said hands" "now hands" "media hands"; column-gap: var(--sp-5); row-gap: var(--sp-2); align-content: stretch; }
+  .rm-head { grid-area: head; }
+  .rm-said { grid-area: said; }
+  .rm-said:not(:has(:not(:empty))) { display: grid; }
+  .rm > .rm-now { grid-area: now; min-block-size: 0; overflow-y: auto; }
+  .rm-deck { display: contents; }
+  .rm-deck[inert] > * { opacity: .4; }
+  .rm-hands { grid-area: hands; justify-content: center; min-block-size: 0; }
+  .rm-media { grid-area: media; }
+}
+@media (min-width: 900px) and (min-height: 601px) {
+  .rm { grid-template-rows: auto auto minmax(0, 20rem) auto; align-content: center; }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .rm { --rm-pad: 3.25rem; padding-block: var(--sp-2); }
+  .rm-art, .rm-title { display: none; }
+  .rm-hands { gap: var(--sp-1); }
+}
+/* A key that points a way points that way in every language. */
+.rm .rm-deck svg { transform: none !important; }
+/* Ten feet away. */
+.tv-mode .rm { --rm-pad: 5.5rem; --rm-key: 4rem; max-inline-size: 72rem; font-size: var(--text-lg); }
+@media (prefers-reduced-motion: reduce) {
+  .rm { animation: none; }
+  .rm-key { transition: none; }
+  .rm-key:active { transform: none; }
+}

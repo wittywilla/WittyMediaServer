@@ -252,7 +252,7 @@ function PlanShown({ plan: p, busy, move }: { plan: RemapPlan; busy: boolean; mo
   return (
     <div role="status">
       {p.why && <p>{p.why}</p>}
-      {p.roots > 0 && <p>{t('{folders}, and about {count} values in all.', { folders: tn('One library folder changes', '{count} library folders change', p.roots), count: p.rows })}</p>}
+      {p.roots > 0 && <p>{tn('One library folder changes, and about {values} values in all.', '{count} library folders change, and about {values} values in all.', p.roots, { values: p.rows })}</p>}
       {p.checked > 0 && <p>{t('It looked for {checked} files, and {found} are in the new place.', { checked: p.checked, found: p.found })}</p>}
       {p.sample.length > 0 && <><b>{t('Found')}</b><ul className="app-paths">{p.sample.map((x) => <li key={x}>{x}</li>)}</ul></>}
       {p.notFound.length > 0 && <><b>{t('Not found')}</b><ul className="app-paths">{p.notFound.map((x) => <li key={x}>{x}</li>)}</ul></>}

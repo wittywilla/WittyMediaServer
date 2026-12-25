@@ -26,7 +26,7 @@ export function report(version: string, s: P2pStatus, relays: P2pOwnRelay[], tes
     ...s.steps.map((c) => line(c.state, c.title, c.detail)),
     '',
     ...(node ? [`reachable ${node.reachability}; router for UDP ${node.natUdp}, for TCP ${node.natTcp}; address book ${node.dhtPeers}; relays held ${node.relays}; connected ${node.connected}`] : ['not running']),
-    ...relays.map((r, i) => line(r.state, `relay ${i + 1} (port ${r.port})`, r.error ?? r.allows ?? '')),
+    ...relays.map((r, i) => line(r.state, r.public ? `relay ${i + 1} (public)` : `relay ${i + 1} (port ${r.port})`, r.error ?? r.allows ?? '')),
     ...(test ? ['', 'Tried from a second device:', ...test.steps.map((x) => line(x.state, x.name, x.detail))] : []),
   ].join('\n')
 }

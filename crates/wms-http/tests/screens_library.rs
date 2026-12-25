@@ -250,6 +250,7 @@ fn ask_for(viewer: wms_core::Viewer, params: &[(&str, &str)]) -> Ask {
         reached: None,
         server: wms_screens::ServerCan::default(),
         clock: wms_screens::PersonClock::default(),
+        kept: wms_screens::Kept::default(),
     }
 }
 
@@ -353,7 +354,7 @@ async fn every_source_type_gives_the_titles_it_names() {
             vec!["Kite Flyers", "Moon Pie"],
         ),
         (json!({"type": "featured"}), vec!["Paper Lantern"]),
-        (json!({"type": "libraries"}), vec!["Books", "Films", "Music", "Series"]),
+        (json!({"type": "libraries"}), vec!["Films", "Music", "Series", "Books"]),
         (json!({"type": "libraries", "kind": "music"}), vec!["Music"]),
         (json!({"type": "genres", "library": "1"}), vec!["Drama", "Comedy", "Family"]),
         (json!({"type": "books", "library": "4", "sort": "title"}), vec!["Kite Squad", "River Notes"]),
@@ -1042,7 +1043,7 @@ async fn library_pages_are_made_for_their_kind() {
 async fn the_libraries_page_is_a_tile_for_each() {
     let w = world().await;
     let page = page_on(&w, "web", "libraries", json!({})).await;
-    assert_eq!(outline(&page), ["all Grid \"\" tile: Books, Films, Music, Series"]);
+    assert_eq!(outline(&page), ["all Grid \"\" tile: Films, Music, Series, Books"]);
     let server = Server::start_scanning().await;
     let library = Library::start(server.db.clone(), server.core.clone()).await.unwrap();
     let sources = LibrarySources::new(library.clone(), server.core.clone());
@@ -2325,6 +2326,10 @@ async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
     let page = page_on(&w, "web", "library", json!({"library": "3", "tab": "music-videos"})).await.to_string();
     assert!(page.contains("Paper Waltz") && page.contains("Night Dance"), "{page}");
     assert!(page.contains("/music/videos"), "{page}");
+    let home = page_on(&w, "web", "library", json!({"library": "3"})).await.to_string();
+    assert!(home.contains("Music videos") && !home.contains("/music/videos"), "only on its tab: {home}");
+    let album = page_on(&w, "web", "detail", json!({"item": w.ids.album.to_string()})).await.to_string();
+    assert!(album.contains("Play next") && album.contains("queue.next"), "{album}");
 
     let owner = w.server.sign_in("owner").await;
     let made = owner
@@ -2830,6 +2835,23 @@ async fn songs_on_home_play_and_lead_to_their_song_and_album() {
         let bare = cards.iter().find(|c| c["props"]["title"] == "Soft Lamps").expect("the song without one");
         assert!(!bare.to_string().contains("/api/v2/pictures/"), "{bare}");
     }
+    // A song without a picture of its own has its album's.
+    let (song, location) = (w.ids.tracks[0], "cache:cover.jpg");
+    let album = w
+        .server
+        .db
+        .write(move |tx| {
+            let album: i64 = tx.query_row("SELECT parent_id FROM items WHERE id = ?1", [song], |r| r.get(0))?;
+            tx.execute("DELETE FROM item_pictures WHERE item_id IN (?1, ?2)", [song, album])?;
+            let sql = "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'cover', 'made', ?2)";
+            tx.execute(sql, wms_db::rusqlite::params![album, location])?;
+            Ok::<_, wms_db::Error>(album)
+        })
+        .await
+        .unwrap();
+    let shown = ask_source(&w, &w.ask, json!({"type": "songs", "library": "3"})).await;
+    let shown = shown.items.iter().find(|i| i.id == song.to_string()).expect("the song");
+    assert_eq!(shown.images["square"], format!("/api/v2/pictures/{album}-poster"));
     assert_eq!(node(&home, "your-artists").unwrap()["props"]["title"], "Your artists");
     let made = node(&home, "made-for-you").expect("mixes of their own");
     assert_eq!(made["children"][0]["action"], made["children"][0]["props"]["actions"][0]["action"]);
@@ -2926,4 +2948,73 @@ async fn a_photo_is_its_own_picture_and_only_a_pictured_title_is_featured() {
     let featured = request(json!({"type": "featured"}));
     let found = w.sources.items(&w.ask, featured).await.unwrap();
     assert!(found.items.is_empty(), "{:?}", found.items);
+}
+
+#[tokio::test]
+async fn commercials_are_listed_to_whoever_looks_after_the_server_and_to_nobody_else() {
+    let w = world().await;
+    let run = async |sql: &'static str| {
+        w.server.db.write(move |tx| Ok::<_, wms_db::Error>(tx.execute_batch(sql)?)).await.unwrap();
+    };
+    run("INSERT INTO libraries (id, name, kind, created_at) VALUES (30, 'Breaks', 'commercials', 0)").await;
+    let page = async |who: &str| {
+        let token = format!("Bearer {}", w.server.token(who).await.expose());
+        let body = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+            "locale": "en-GB", "params": {"library": "30"}});
+        let auth = [("authorization", token.as_str())];
+        let (status, _, page) = w.server.json("/api/v2/screens/library", &auth, &body.to_string()).await;
+        assert!(status.is_success(), "{status} {page}");
+        page
+    };
+    let empty = page("owner").await;
+    assert!(empty.contains("No commercials here yet.") && empty.contains("library.scan"), "{empty}");
+    run("INSERT INTO items (id, library_id, kind, key, title, sort_title, runtime_ms, hidden, added_at, updated_at) VALUES
+           (901, 30, 'video', 'a', 'Hearthside Sale', 'hearthside sale', 30000, 1, 0, 0),
+           (902, 30, 'video', 'b', 'Lantern Fair', 'lantern fair', 95000, 1, 0, 0)")
+    .await;
+    let list = page("owner").await;
+    assert!(list.contains("play in the breaks of your channels") && !list.contains("been found"), "{list}");
+    let list: Value = serde_json::from_str(&list).unwrap();
+    let rows = node(&list, "commercials").unwrap()["children"].as_array().unwrap().clone();
+    // It has no row on Home, as it is on no menu.
+    let home = page_on(&w, "web", "home", json!({})).await.to_string();
+    assert!(home.contains("Recently added in Films") && !home.contains("Breaks"), "{home}");
+    let said: Vec<_> = rows.iter().map(|r| (r["props"]["title"].as_str(), r["props"]["trailing"].as_str())).collect();
+    assert_eq!(said, [(Some("Hearthside Sale"), Some("0:30")), (Some("Lantern Fair"), Some("1:35"))]);
+    assert_eq!((&rows[0]["action"]["type"], &rows[0]["action"]["item"]), (&json!("play"), &json!("901")));
+    let source = json!({"type": "server.commercials", "library": "30"});
+    let mut asked = source.clone();
+    asked["search"] = "fair".into();
+    assert_eq!(names(&ask_source(&w, &w.ask, asked).await), ["Lantern Fair"]);
+
+    // The library isn't in the menu until the owner shows it with the rest; then its page is as any other's.
+    assert!(!page_menu(&w, "owner").await.contains("Breaks"));
+    let counted = w.library.title_counts(&w.ask.viewer).await.unwrap();
+    assert_eq!(counted.get(&30), Some(&2));
+
+    // Someone else is told why there is nothing, and gets no title, from the page or from its source.
+    let auth = w.server.sign_in("owner").await;
+    let input =
+        NewAccount { name: "Sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    auth.create_account(&input).await.unwrap();
+    let theirs = page("Sam").await;
+    assert!(theirs.contains("Nothing to watch here") && !theirs.contains("Lantern Fair"), "{theirs}");
+    let sam = ask_for(viewer_of(&w.server, "Sam").await, &[]);
+    assert!(ask_source(&w, &sam, source.clone()).await.items.is_empty());
+    let other = json!({"type": "server.commercials", "library": "1"});
+    assert!(ask_source(&w, &w.ask, other).await.items.is_empty(), "only a library of commercials");
+    assert_eq!(w.library.title_counts(&sam.viewer).await.unwrap().get(&30), None);
+    w.library.show_commercials(30, true).await.unwrap();
+    assert!(page_menu(&w, "owner").await.contains("Breaks"));
+    assert!(page("Sam").await.contains("Lantern Fair"));
+}
+
+async fn page_menu(w: &World, who: &str) -> String {
+    let token = format!("Bearer {}", w.server.token(who).await.expose());
+    let body = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB"});
+    let auth = [("authorization", token.as_str())];
+    let (status, _, menu) = w.server.json("/api/v2/menu", &auth, &body.to_string()).await;
+    assert!(status.is_success(), "{status} {menu}");
+    menu
 }

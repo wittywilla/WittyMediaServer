@@ -5,12 +5,14 @@
 //! season's and the show's files an episode falls back on, the video's own chapters, and everything playing takes from
 //! the files: skip ranges, scenes in place of chapters, content filters and where to start.
 
+use witty_format::Document;
+use witty_format::info;
 use wms_db::rusqlite::{self, OptionalExtension};
 use wms_scan::markers::{self, Layer, Source};
-use wms_scan::sidecars::wittyinfo::{self, Fit, Info, Match};
+use wms_scan::sidecars::wittyinfo::{self, Fit, Match};
 
 use crate::wittyinfo::{InfoOrigin, InfoTarget, LoadedInfo};
-use crate::{Error, Library};
+use crate::{Error, Item, ItemKind, Library};
 
 /// What a season's or a show's file holds, briefly.
 #[derive(Debug, Clone)]
@@ -38,9 +40,9 @@ pub struct ItemInfos {
 
 impl ItemInfos {
     /// The item's file when it is usable on this cut.
-    pub fn usable(&self) -> Option<Info> {
+    pub fn usable(&self) -> Option<&Document> {
         let usable = self.fit.as_ref().is_some_and(|m| m.usable);
-        usable.then(|| self.item.archive.as_ref().and_then(|a| a.info().ok())).flatten()
+        usable.then(|| self.item.archive.as_ref().map(|a| &a.doc)).flatten()
     }
 }
 
@@ -81,6 +83,21 @@ pub struct InfoFilter {
     pub label: String,
 }
 
+/// A subtitle file kept inside an item's `.wittyinfo`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoSubtitle {
+    /// Its name under `subtitles/`.
+    pub name: String,
+    /// The file as it is.
+    pub data: Vec<u8>,
+    /// Its language.
+    pub language: Option<String>,
+    /// What to call it.
+    pub label: Option<String>,
+    /// full, forced, sdh and so on.
+    pub kind: String,
+}
+
 /// What playing takes from an item's `.wittyinfo` files.
 #[derive(Debug, Clone, Default)]
 pub struct InfoPlayback {
@@ -110,6 +127,8 @@ pub struct InfoPlayback {
     pub subtitle_language: String,
     /// The audio language to prefer.
     pub audio_language: String,
+    /// The subtitle files inside the item's own file.
+    pub subtitles: Vec<InfoSubtitle>,
 }
 
 /// A title's parent, its kind and its number.
@@ -125,7 +144,7 @@ fn summary_of(l: &LoadedInfo) -> InfoSummary {
         segments: l
             .archive
             .as_ref()
-            .and_then(|a| a.manifest.get("segments"))
+            .and_then(|a| a.doc.manifest.get("segments"))
             .and_then(|v| v.as_array())
             .map_or(0, Vec::len),
         error: l.file_error.clone(),
@@ -169,17 +188,16 @@ impl Library {
     /// How a loaded file fits the cut it is used on: by its fingerprint when it has one, else by the video's length.
     /// A file someone said to use anyway is used.
     pub async fn info_fit(&self, loaded: &LoadedInfo) -> Option<Match> {
-        let archive = loaded.archive.as_ref()?;
-        let Ok(info) = archive.info() else { return None };
+        let doc = &loaded.archive.as_ref()?.doc;
         let duration = loaded.runtime_ms.map_or(0.0, |m| m as f64 / 1000.0);
-        let media = loaded.media.clone().filter(|_| info.identity.as_ref().is_some_and(|i| i.fingerprint.is_some()));
+        let media = loaded.media.clone().filter(|_| wittyinfo::has_fingerprint(doc));
         let fingerprint = match media {
             Some(path) => {
                 tokio::task::spawn_blocking(move || wittyinfo::fingerprint_file(&path).ok()).await.ok().flatten()
             }
             None => None,
         };
-        let mut m = info.match_video(duration, fingerprint.as_ref());
+        let mut m = wittyinfo::match_media(doc, duration, fingerprint);
         if !m.usable && loaded.force {
             m.result = Fit::Forced;
             m.usable = true;
@@ -190,6 +208,50 @@ impl Library {
     /// What a season's and a show's file hold, for an episode's editor.
     pub fn info_summaries(infos: &ItemInfos) -> (Option<InfoSummary>, Option<InfoSummary>) {
         (infos.season.as_ref().map(summary_of), infos.show.as_ref().map(summary_of))
+    }
+
+    /// Puts a title's name, tagline and overview in the language of who reads it (`wanted`, most wanted first), where
+    /// its `.wittyinfo` has them. Only for a title already found for that person: it changes words, nothing else.
+    pub async fn translate_item(&self, item: &mut Item, wanted: &[String]) {
+        if wanted.is_empty() {
+            return;
+        }
+        let target = match item.kind {
+            ItemKind::Movie | ItemKind::Video | ItemKind::Episode => InfoTarget::Item(item.id),
+            ItemKind::Show => InfoTarget::Show(item.id),
+            ItemKind::Season => match (item.parent_id, item.number.and_then(|n| u32::try_from(n).ok())) {
+                (Some(show), Some(number)) => InfoTarget::Season(show, number),
+                _ => return,
+            },
+            _ => return,
+        };
+        // A file that can't be read leaves the words as they are.
+        let Ok(loaded) = self.info_load(target).await else { return };
+        let Some(file) = loaded.archive else { return };
+        let said = info::translated_details(&file.doc, wanted);
+        if let Some(title) = said.title {
+            item.title = title;
+        }
+        if said.overview.is_some() {
+            item.overview = said.overview;
+        }
+        if said.tagline.is_some() {
+            item.tagline = said.tagline;
+        }
+    }
+
+    /// A title's name, overview and tagline as they are kept, in no other language: what a translator works from.
+    /// For an administrator's editor only; it looks at nobody's limits.
+    pub async fn own_words(&self, item: i64) -> Result<(String, Option<String>, Option<String>), Error> {
+        self.db
+            .read(move |c| {
+                c.query_row("SELECT title, overview, tagline FROM items WHERE id = ?1", [item], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .optional()?
+                .ok_or(Error::NotFound)
+            })
+            .await
     }
 
     /// The chapters in the video file itself, from what the probe found.
@@ -222,50 +284,76 @@ impl Library {
     /// sources of markers), scenes, content filters, where to start, and the file's playback preferences. A file made
     /// for another cut gives nothing unless someone said to use it anyway; a season's or a show's file gives times.
     pub async fn wittyinfo_playback(&self, item: i64) -> Result<InfoPlayback, Error> {
+        self.wittyinfo_playback_in(item, &[]).await
+    }
+
+    /// [`Library::wittyinfo_playback`] with the names of scenes, parts, filters and subtitles in the language of who
+    /// plays it (`wanted`, most wanted first), where the files have them.
+    pub async fn wittyinfo_playback_in(&self, item: i64, wanted: &[String]) -> Result<InfoPlayback, Error> {
         let infos = self.item_infos(item).await?;
         let mut out = InfoPlayback { origin: infos.item.origin, fit: infos.fit.clone(), ..InfoPlayback::default() };
-        let layer = |info: &Info, source| {
-            let (markers, absent) = markers::from_wittyinfo(info, source);
+        let layer = |doc: &Document, source, rate| {
+            let (markers, absent) = markers::from_wittyinfo(doc, source, rate);
             Layer { source, markers, absent }
         };
-        let usable = infos.usable();
-        if let Some(info) = &usable {
-            out.segments.push(layer(info, Source::Wittyinfo));
-            out.scenes = info
-                .scenes
-                .iter()
-                .map(|s| InfoScene {
-                    start_ms: ms(s.start.0),
-                    title: s.title.clone(),
-                    thumbnail_ms: s.thumbnail_at.map(|t| ms(t.0)),
+        if let Some(doc) = infos.usable() {
+            let doc = &*info::in_language(doc, wanted);
+            let rate = infos.fit.as_ref().map_or(1.0, |m| m.rate);
+            let at = |sec: f64| ms(sec * rate);
+            out.segments.push(layer(doc, Source::Wittyinfo, rate));
+            out.scenes = info::chapters(doc)
+                .into_iter()
+                .map(|c| InfoScene {
+                    start_ms: at(c.start),
+                    thumbnail_ms: (c.thumbnail_at != c.start).then(|| at(c.thumbnail_at)),
+                    title: c.title,
                 })
                 .collect();
-            out.filters = info
-                .filters
-                .iter()
+            out.filters = info::filters(doc)
+                .into_iter()
                 .map(|f| InfoFilter {
-                    category: f.category.clone(),
-                    severity: f.severity,
-                    start_ms: ms(f.start.0),
-                    end_ms: ms(f.end.0),
-                    action: f.action.clone(),
-                    label: f.label.clone(),
+                    category: f.category,
+                    severity: f.severity.map_or(0, i64::from),
+                    start_ms: at(f.start),
+                    end_ms: at(f.end),
+                    // No player blurs yet, so a blur is said as a warning.
+                    action: match f.action {
+                        Some(info::FilterAction::Skip) => "skip",
+                        Some(info::FilterAction::Mute) => "mute",
+                        Some(info::FilterAction::Blur | info::FilterAction::Warn) => "warn",
+                        None => "",
+                    }
+                    .to_owned(),
+                    label: f.label.unwrap_or_default(),
                 })
                 .collect();
-            out.language = info.language.clone();
-            if let Some(p) = &info.playback {
-                out.start_at_ms = p.start_at.map(|s| ms(s.0));
-                out.volume_db = p.volume_db;
-                out.aspect_ratio = p.aspect_ratio.clone();
-                out.subtitle_mode = p.subtitle_mode.clone();
-                out.subtitle_language = p.subtitle_language.clone();
-                out.audio_language = p.audio_language.clone();
-            }
+            out.language = doc.get("/language").and_then(|l| l.as_str()).unwrap_or_default().to_owned();
+            let p = info::playback(doc);
+            out.start_at_ms = p.start_at.map(at);
+            out.volume_db = p.volume_db;
+            out.aspect_ratio = p.aspect_ratio.unwrap_or_default();
+            out.subtitle_mode = p.subtitle_mode.unwrap_or_default();
+            out.subtitle_language = p.subtitle_language.unwrap_or_default();
+            out.audio_language = p.audio_language.unwrap_or_default();
+            let files = infos.item.archive.as_ref().map(|a| &a.files);
+            out.subtitles = info::subtitles(doc)
+                .into_iter()
+                .filter_map(|s| {
+                    let member = s.file?;
+                    Some(InfoSubtitle {
+                        data: files?.get(&member)?.clone(),
+                        name: member.strip_prefix("subtitles/")?.to_owned(),
+                        language: s.language,
+                        label: s.label,
+                        kind: s.kind,
+                    })
+                })
+                .collect();
         }
         for (loaded, source) in [(&infos.season, Source::SeasonInfo), (&infos.show, Source::ShowInfo)] {
-            if let Some(info) = loaded.as_ref().and_then(|l| l.archive.as_ref()).and_then(|a| a.info().ok()) {
+            if let Some(file) = loaded.as_ref().and_then(|l| l.archive.as_ref()) {
                 out.defaults = true;
-                out.segments.push(layer(&info, source));
+                out.segments.push(layer(&info::in_language(&file.doc, wanted), source, 1.0));
             }
         }
         Ok(out)

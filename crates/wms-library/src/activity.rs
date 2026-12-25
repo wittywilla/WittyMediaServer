@@ -11,7 +11,7 @@ use jiff::civil::Date;
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
-use crate::items::{self, COLUMNS, FROM, Item, ItemKind};
+use crate::items::{self, COLUMNS, FROM, Item, ItemKind, WITHIN};
 use crate::{Error, Library, LibraryEvent, now};
 
 /// How many recent searches are kept.
@@ -378,12 +378,13 @@ fn next_up(c: &Connection, viewer: &Viewer, limit: u32) -> Result<Vec<Item>, Err
         c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
     let sql = format!(
         "SELECT i.id, pr.position_ms, pr.watched FROM {FROM} LEFT JOIN progress pr ON pr.item_id = i.id AND pr.account_id = ?
-         WHERE ({SHOW_OF}) = ? AND i.kind = 'episode' AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+         WHERE {WITHIN} AND ({SHOW_OF}) = ? AND i.kind = 'episode' AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
          ORDER BY coalesce(p.number, 0), coalesce(i.number, 0), i.id"
     );
     let mut picks = Vec::new();
     for show in started {
-        let mut args = vec![Value::Integer(account), Value::Integer(show)];
+        let mut args = vec![Value::Integer(account)];
+        args.extend([show; 3].map(Value::Integer));
         args.extend(limit_args.iter().cloned());
         let episodes: Vec<Episode> = c
             .prepare_cached(&sql)?
@@ -451,19 +452,24 @@ fn recommend(c: &Connection, viewer: &Viewer, seed: i64, limit: usize) -> Result
     if genres.is_empty() {
         return Ok((Vec::new(), String::new()));
     }
-    // Films, videos and shows the account has not started, newest first.
+    // Films, videos and shows the account has not started, newest first. What it has started is read once: the titles
+    // it has a place in, and what holds those (an episode's season and show). Asked title by title, that reads every
+    // place for every title there is.
     let sql = format!(
         "SELECT {COLUMNS} FROM {FROM}
          WHERE i.kind IN ('movie', 'show', 'video') AND i.parent_id IS NULL AND i.missing = 0 AND i.hidden = 0
            AND ({limits_sql}) AND i.id NOT IN (SELECT item_id FROM item_links)
-           AND NOT EXISTS (SELECT 1 FROM progress pr WHERE pr.account_id = ? AND (pr.item_id = i.id
-             OR pr.item_id IN (SELECT e.id FROM items e WHERE e.parent_id = i.id
-                OR e.parent_id IN (SELECT s.id FROM items s WHERE s.parent_id = i.id))))
+           AND i.id NOT IN (
+             SELECT pr.item_id FROM progress pr WHERE pr.account_id = ?
+             UNION SELECT e.parent_id FROM progress pr JOIN items e ON e.id = pr.item_id
+               WHERE pr.account_id = ? AND e.parent_id IS NOT NULL
+             UNION SELECT s.parent_id FROM progress pr JOIN items e ON e.id = pr.item_id
+               JOIN items s ON s.id = e.parent_id WHERE pr.account_id = ? AND s.parent_id IS NOT NULL)
          ORDER BY i.added_at DESC, i.id DESC LIMIT 600"
     );
     // The account's id is named last in the text, after the limits.
     let mut args = limit_args;
-    args.push(Value::Integer(account));
+    args.extend([account; 3].map(Value::Integer));
     let candidates: Vec<Item> =
         c.prepare(&sql)?.query_map(params_from_iter(&args), items::item)?.collect::<Result<_, _>>()?;
     let mut pool: Vec<(f64, Item)> = candidates
@@ -884,7 +890,8 @@ impl Library {
                     Some(show) => tx.execute(
                         &format!(
                             "UPDATE progress SET put_off = updated_at WHERE account_id = ?1 AND item_id IN
-                             (SELECT i.id FROM {FROM} WHERE i.kind = 'episode' AND ({SHOW_OF}) = ?2)"
+                             (SELECT i.id FROM {FROM} WHERE i.kind = 'episode' AND ({SHOW_OF}) = ?2
+                                AND i.parent_id IN (SELECT ?2 UNION ALL SELECT k.id FROM items k WHERE k.parent_id = ?2))"
                         ),
                         params![account, show],
                     )?,

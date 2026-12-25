@@ -8,7 +8,7 @@
 //! Entries are limited by the viewer's limits when they are read, so a child's queue never shows or plays a title
 //! outside them.
 
-mod expand;
+pub(crate) mod expand;
 
 use std::collections::HashSet;
 

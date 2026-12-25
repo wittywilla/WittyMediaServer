@@ -602,40 +602,6 @@ async fn what_is_new_inside_a_removed_show_stays_hidden_until_it_is_restored() {
     assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 3);
 }
 
-/// An archive that stores its members as they are, which is all a test needs.
-fn archive(members: &[(&str, &[u8])]) -> Vec<u8> {
-    let (mut out, mut directory) = (Vec::new(), Vec::new());
-    for (name, bytes) in members {
-        let at = out.len() as u32;
-        let (n, size) = (name.len() as u16, bytes.len() as u32);
-        out.extend_from_slice(b"PK\x03\x04");
-        out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        out.extend_from_slice(&size.to_le_bytes());
-        out.extend_from_slice(&size.to_le_bytes());
-        out.extend_from_slice(&n.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(bytes);
-        directory.extend_from_slice(b"PK\x01\x02");
-        directory.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        directory.extend_from_slice(&size.to_le_bytes());
-        directory.extend_from_slice(&size.to_le_bytes());
-        directory.extend_from_slice(&n.to_le_bytes());
-        directory.extend_from_slice(&[0; 12]);
-        directory.extend_from_slice(&at.to_le_bytes());
-        directory.extend_from_slice(name.as_bytes());
-    }
-    let start = out.len() as u32;
-    out.extend_from_slice(&directory);
-    out.extend_from_slice(b"PK\x05\x06\0\0\0\0");
-    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(directory.len() as u32).to_le_bytes());
-    out.extend_from_slice(&start.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out
-}
-
 fn coloured(rgb: [u8; 3]) -> Vec<u8> {
     let img = image::RgbaImage::from_pixel(6, 9, image::Rgba([rgb[0], rgb[1], rgb[2], 255]));
     let mut out = std::io::Cursor::new(Vec::new());
@@ -649,10 +615,10 @@ async fn the_artwork_choices_hold_what_the_wittyinfo_file_has() {
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
     keyed(&owner).await;
-    let manifest =
-        br#"{"format":"wittyinfo","version":1,"scope":"item","artwork":{"poster":["images/a.png","images/b.png"]}}"#;
-    let (a, b) = (coloured([200, 10, 10]), coloured([10, 10, 200]));
-    let file = archive(&[("manifest.json", manifest), ("images/a.png", &a), ("images/b.png", &b)]);
+    let mut held = witty_format::Package::new(&witty_format::WITTYINFO);
+    held.put_picture("poster", coloured([200, 10, 10]), false).unwrap();
+    held.put_picture("poster", coloured([10, 10, 200]), true).unwrap();
+    let file = held.to_bytes().unwrap();
     std::fs::write(root.path().join("Films").join("Paper Lantern (2011).wittyinfo"), file).unwrap();
     owner
         .match_title(

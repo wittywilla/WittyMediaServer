@@ -6,10 +6,8 @@
   "At the end": "Na konec",
   "Away from home: {limit}": "Mimo domov: {limit}",
   "Choose": "Vybrat",
-  "Each account’s own limit is set under": "Limit každého účtu se nastavuje v",
   "Edit “{name}”": "Upravit „{name}“",
   "Look up anime on AniList": "Vyhledat anime na AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Moduly, které neběží s touto verzí serveru, zůstanou vypnuté, dokud je neaktualizujete nebo neodeberete.",
   "No key needed.": "Klíč není potřeba.",
   "Playing on this device": "Přehrává se na tomto zařízení",
   "Shown on": "Zobrazit na",
@@ -34,11 +32,5 @@
     "few": "{n} řádky byly vynechány, protože disk byl téměř plný.",
     "many": "{n} řádků bylo vynecháno, protože disk byl téměř plný.",
     "other": "{n} řádků bylo vynecháno, protože disk byl téměř plný."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} modul potřebuje vaši volbu",
-    "few": "{n} moduly potřebují vaši volbu",
-    "many": "{n} modulů potřebuje vaši volbu",
-    "other": "{n} modulů potřebuje vaši volbu"
   }
 }

@@ -323,7 +323,7 @@ mod tests {
             match wrong {
                 "whole" => status = 200,
                 "redirect" => status = 302,
-                "range" => range = format!("bytes 0-{to}/{}", length + 1),
+                "range" => range = format!("bytes {}-{to}/{length}", from + 1),
                 "length" => range = format!("bytes {from}-{to}/{}", length + 188),
                 "tag" => tag = "\"b\"",
                 "no tag" => tag = "",

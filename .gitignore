@@ -29,3 +29,5 @@ web/.cache/
 
 # Rust
 /target/
+web/src/connect/pkg/
+web/dist-connect/

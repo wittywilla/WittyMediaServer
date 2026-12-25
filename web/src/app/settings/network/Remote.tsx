@@ -64,7 +64,7 @@ export function RemoteSettingsPage() {
         <Row label={t('Away from home')} desc={t('Away from home with nothing to set up on your router: connection ID, invites and paired devices.')}>
           <Link className={btnClass(undefined, 'sm')} to="/settings/p2p">{t('Open')}</Link>
         </Row>
-        <Row label={t('Sign-in protection')} desc={t('Signed-in devices, two-factor sign-in and waiting after wrong passwords.')}>
+        <Row label={t('Sign-in protection')} desc={t('Signed-in devices, two-step sign-in and waiting after wrong passwords.')}>
           <Link className={btnClass(undefined, 'sm')} to="/settings/security">{t('Open')}</Link>
         </Row>
       </Section>
@@ -80,7 +80,13 @@ export function RemoteSettingsPage() {
 
 const levelWord = (level: string) => level === 'good' ? t('Working') : level === 'fault' ? t('Problem') : t('Not confirmed yet')
 const stateWord = (state: string) => state === 'ok' ? t('Working') : state === 'problem' || state === 'fail' ? t('Problem') : state === 'warn' ? t('Check this') : t('Not confirmed yet')
-const placeWord = (place: string) => place === 'machine' ? t('on this computer') : place === 'home' ? t('on your home network') : place === 'vpn' ? t('through your VPN') : t('from the internet')
+const connectedFrom = (place: string, address: string) => place === 'machine' ? t('You are connected on this computer, from {address}.', { address })
+  : place === 'home' ? t('You are connected on your home network, from {address}.', { address })
+    : place === 'vpn' ? t('You are connected through your VPN, from {address}.', { address }) : t('You are connected from the internet, from {address}.', { address })
+const visitFrom = (place: string) => place === 'machine' ? t('The visit came from this computer, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
+  : place === 'home' ? t('The visit came from your home network, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
+    : place === 'vpn' ? t('The visit came through your VPN, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
+      : t('The visit came from the internet, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.')
 
 function Standing({ view }: { view: RemoteView }) {
   const s = view.standing
@@ -110,7 +116,7 @@ function Standing({ view }: { view: RemoteView }) {
           </li>
         ))}
       </ul>
-      <p className="app-pad muted">{t('You are connected {where}, from {address}.', { where: placeWord(view.you.place), address: view.you.ip })}</p>
+      <p className="app-pad muted">{connectedFrom(view.you.place, view.you.ip)}</p>
     </Section>
   )
 }
@@ -118,7 +124,7 @@ function Standing({ view }: { view: RemoteView }) {
 const QUESTIONS: Record<Ask, () => Parameters<typeof ask>[0]> = {
   cutsYou: () => ({ title: t('Choose home network only while you’re away from home?'), body: t('You’re connected from outside your home, so this cuts your connection too. You can only choose something else again from home.'), confirm: t('Home network only'), danger: true }),
   closesHttps: () => ({ title: t('Close the HTTPS port as well?'), body: t('A private network doesn’t need it. This turns off HTTPS and automatic port mapping. Also delete any port forward you made on your router.'), confirm: t('Close it and use a private network') }),
-  opensInternet: () => ({ title: t('Let devices away from home in, through the internet?'), body: t('As soon as a way in is set up, anyone with the address can reach the sign-in page. First give every adult account a long, unique password, and turn on two-factor sign-in.'), confirm: t('Choose it'), danger: true }),
+  opensInternet: () => ({ title: t('Let devices away from home in, through the internet?'), body: t('As soon as a way in is set up, anyone with the address can reach the sign-in page. First give every adult account a long, unique password, and turn on two-step sign-in.'), confirm: t('Choose it'), danger: true }),
 }
 
 // Chosen by pressing, never by passing over with the arrows: moving through the page must not let the internet in.
@@ -176,7 +182,7 @@ function InternetSteps({ view, save, busy, reload, set }: Props & { reload: () =
     <>
       <Section title={t('Way in from the internet')}>
         <div className="app-pad">
-          <p><b>{t('With this choice your sign-in page is on the internet.')}</b> {t('Use long, unique passwords and two-factor sign-in, and keep this server updated. Never forward port {port}: it’s the unencrypted door, for home only.', { port: view.homePort })}</p>
+          <p><b>{t('With this choice your sign-in page is on the internet.')}</b> {t('Use long, unique passwords and two-step sign-in, and keep this server updated. Never forward port {port}: it’s the unencrypted door, for home only.', { port: view.homePort })}</p>
           <Segmented label={t('Way in from the internet')} value={method} onChange={(v) => { if (!busy) void save({ method: v }) }}
             options={[{ value: 'router', label: t('A port on your router') }, { value: 'proxy', label: t('A reverse proxy you already run') }, { value: 'vps', label: t('A rented server (VPS)') }]} />
           <p className="muted">{method === 'router' ? t('Works from any device, with no app to install. It needs HTTPS and strong passwords.')
@@ -394,7 +400,7 @@ function ConnectionTest({ view, reload }: { view: RemoteView; reload: () => void
   const hit = test?.hit
   let result: ReactNode = t('Waiting for the visit…')
   if (hit && proves(hit)) result = <b>{t('It works: a device outside your home reached this server.')}</b>
-  else if (hit) result = t('The visit came {where}, so it proves nothing about away. Turn off Wi-Fi on the phone and open the address again.', { where: placeWord(hit.place) })
+  else if (hit) result = visitFrom(hit.place)
   return (
     <Section title={t('Connection test')}>
       <Row label={t('Checklist from inside')} desc={t('Looks at the outside address, the domain name, the HTTPS port and whether the address answers.')}>

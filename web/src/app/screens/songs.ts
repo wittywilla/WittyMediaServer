@@ -6,6 +6,7 @@ import { playQueued } from '../music/request'
 import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
+import { bump } from '../../sdui/client'
 import type { SongTools } from '../../sdui/host'
 import { toast } from '../../ui/Toast'
 import { addToQueue, getItem, getSongRadio, listLikedSongs, queueCollection, setReaction, startQueue } from '../api/client.generated'
@@ -17,9 +18,15 @@ import { why } from '../words'
 
 const AddToPlaylist = lazy(() => Promise.all([import('../music/Playlist'), import('../music/music.css')]).then(([m]) => ({ default: m.AddToPlaylist })))
 
+const LyricTiming = lazy(() => import('../edit/TitleFile').then((m) => ({ default: m.SongEditor })))
+
+const MusicEdit = lazy(() => import('../edit/MusicEdit').then((m) => ({ default: m.MusicEdit })))
+
 export function useSongs({ music, library }: { music: boolean; library: string }): SongTools {
   const { http, me } = useSession()
   const [adding, setAdding] = useState<string | null>(null)
+  const [timing, setTiming] = useState<{ id: string; title: string } | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const remote = useRemote()
   const nav = useNavigate()
   const collection = /^\/collections\/([^/]+)/.exec(useLocation().pathname)?.[1]
@@ -56,6 +63,10 @@ export function useSongs({ music, library }: { music: boolean; library: string }
   }, [http, play, failed])
   const playOn = useCallback((id: string, title: string) => { void getItem(http, id).then((i) => remote.open({ item: i.id, title: i.title || title, kind: mediaKind(i.kind) }), failed) }, [http, remote, failed])
   const playNext = useCallback((id: string) => { void addToQueue(http, { items: [id], at: 'next' }).then(() => toast(t('Plays next'), { tone: 'ok' }), failed) }, [http, failed])
-  const dialog = adding ? createElement(Suspense, { fallback: null }, createElement(AddToPlaylist, { http, items: [adding], close: () => setAdding(null) })) : null
-  return { liked: music ? liked : null, like, shuffle, station, playNext, dialog, ...(remote.allowed ? { playOn } : {}), ...(maySave(me) ? { addTo: setAdding } : {}) }
+  const lyrics = useCallback((id: string, title: string) => setTiming({ id, title }), [])
+  const open = adding ? createElement(AddToPlaylist, { http, items: [adding], close: () => setAdding(null) })
+    : timing ? createElement(LyricTiming, { http, songId: timing.id, title: timing.title, close: () => setTiming(null), saved: bump })
+      : editing ? createElement(MusicEdit, { kind: 'song', ids: [editing], close: () => setEditing(null), onChanged: bump }) : null
+  const dialog = open && createElement(Suspense, { fallback: null }, open)
+  return { liked: music ? liked : null, like, shuffle, station, playNext, dialog, ...(remote.allowed ? { playOn } : {}), ...(maySave(me) ? { addTo: setAdding } : {}), ...(me?.role === 'admin' ? { lyrics, edit: setEditing } : {}) }
 }

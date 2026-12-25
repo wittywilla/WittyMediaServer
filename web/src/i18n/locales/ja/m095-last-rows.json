@@ -6,10 +6,8 @@
   "At the end": "最後に",
   "Away from home: {limit}": "外出先: {limit}",
   "Choose": "選ぶ",
-  "Each account’s own limit is set under": "各アカウントの上限は次で設定します",
   "Edit “{name}”": "「{name}」を編集",
   "Look up anime on AniList": "AniList でアニメを検索",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "このサーバーのバージョンでは動かないモジュールは、更新または削除するまでオフのままです。",
   "No key needed.": "キーは不要です。",
   "Playing on this device": "このデバイスで再生中",
   "Shown on": "表示先",
@@ -28,8 +26,5 @@
   },
   "{n} lines were left out because the disk was nearly full.": {
     "other": "ディスクがほぼ満杯だったため、{n} 行が省かれました。"
-  },
-  "{n} modules need your choice": {
-    "other": "{n} 件のモジュールが選択を必要としています"
   }
 }

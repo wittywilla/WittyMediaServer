@@ -13,7 +13,7 @@ import { clock } from '../media'
 import { OptionsSheet, type OptionRow } from './OptionsSheet'
 import { PlayInfo } from './PlayInfo'
 import { PlayerTop } from './PlayerTop'
-import { Timeline } from './Timeline'
+import { hasChapters, Timeline } from './Timeline'
 import type { ChromeHandle, ChromeProps } from './VideoChrome'
 import { methodWords } from './words'
 import './bar.css'
@@ -40,13 +40,14 @@ export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function Simpl
   useEffect(() => {
     if (!visible && (document.activeElement === document.body || root.current?.contains(document.activeElement))) root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true })
   }, [visible])
-  const current = Math.max(0, p.marks.filter((m) => m.start <= p.now + 0.5).length - 1)
+  // -1 before the first chapter: none is playing.
+  const current = p.marks.filter((m) => m.start <= p.now + 0.5).length - 1
   const rows: OptionRow[] = [
     ...(p.onAudio ? [{ key: 'audio', icon: <IconAudio />, label: t('Audio & language'), run: p.onAudio }] : []),
     ...(p.onSubtitles ? [{ key: 'subtitles', icon: <IconSubs />, label: t('Subtitles'), run: p.onSubtitles }] : []),
     ...(p.quality && (p.onQuality ?? p.quality.advanced) ? [{ key: 'quality', icon: <IconTune />, label: t('Quality'), value: p.quality.chip, run: (p.onQuality ?? p.quality.advanced)! }] : []),
     ...(p.speed && p.onSpeed ? [{ key: 'speed', icon: <IconBolt />, label: t('Speed'), value: p.speed.now === 1 ? t('Normal') : `${p.speed.now}×`, run: p.onSpeed }] : []),
-    ...(p.marks.length > 1 ? [{ key: 'chapters', icon: <IconChapters />, label: t('Chapters'), value: p.marks[current]?.name, run: () => {} }] : []),
+    ...(hasChapters(p.marks) ? [{ key: 'chapters', icon: <IconChapters />, label: t('Chapters'), value: p.marks[current]?.name, run: () => {} }] : []),
     ...(p.onBookmarks ? [{ key: 'marks', icon: <IconTag />, label: t('Bookmarks'), run: p.onBookmarks }] : []),
     ...(p.onViewSettings ? [{ key: 'view', icon: <IconSettings />, label: t('Viewing settings'), run: p.onViewSettings }] : []),
     ...(p.playInfo ? [{ key: 'info', icon: <IconInfo />, label: t('How this is playing'), run: () => { setOptions(false); setInfo(true) } }] : []),

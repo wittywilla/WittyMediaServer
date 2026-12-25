@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useSyncExternalStore } from 'react'
 import { tvClientOf, type TvClient } from './levels'
+import { loadTvStyles } from './styles'
 
 // TV mode: the website laid out and driven like the Apple TV and Android TV apps (docs/plans/TV-MODE.md).
 // It's per device, kept in this browser. `?tv=1` in the address turns it on and `?tv=0` off, for a TV
@@ -10,6 +11,7 @@ import { tvClientOf, type TvClient } from './levels'
 const KEY = 'wms.tvmode'
 
 let on = false
+let wanted = false
 const listeners = new Set<() => void>()
 
 function stored(): boolean {
@@ -33,7 +35,10 @@ export const getTvMode = (): boolean => on
 
 export function setTvMode(next: boolean) {
   try { localStorage.setItem(KEY, next ? '1' : '0') } catch { /* for this visit only */ }
-  apply(next)
+  wanted = next
+  // Turning it on waits for its stylesheet, so no page is drawn half in it. The last word wins.
+  if (next) void loadTvStyles().then(() => { if (wanted) apply(true) })
+  else apply(false)
 }
 
 // What kind of client this is, as the apps say with ?client=tv (Android TV, Plasma Bigscreen) or
@@ -68,12 +73,17 @@ export function forgetTvReturn() {
   try { sessionStorage.removeItem(RETURN_KEY) } catch { /* nothing kept */ }
 }
 
-export function installTvMode() {
+// installTvMode: resolves when the first page can be drawn, which in TV mode is once its stylesheet is here.
+export function installTvMode(): Promise<void> {
   const client = new URLSearchParams(location.search).get('client')
   if (client === 'tv' || client === 'desktop') { try { localStorage.setItem(CLIENT_KEY, client) } catch { /* for this visit */ } }
   const asked = new URLSearchParams(location.search).get('tv')
-  if (asked === '1' || asked === '0') setTvMode(asked === '1')
-  else if (stored()) apply(true)
+  if (asked === '1' || asked === '0') { try { localStorage.setItem(KEY, asked) } catch { /* for this visit only */ } }
+  if (asked !== '1' && (asked === '0' || !stored())) return Promise.resolve()
+  // On at once, for what reads it before the first page (where the focus starts, what the server is asked for).
+  wanted = true
+  apply(true)
+  return loadTvStyles()
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }

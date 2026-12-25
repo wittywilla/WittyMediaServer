@@ -18,3 +18,60 @@
 .te-grid img { max-inline-size: 100%; max-block-size: 12rem; object-fit: contain; }
 .te-thumb { inline-size: 4rem; block-size: 6rem; object-fit: cover; border-radius: var(--r-sm); flex: none; }
 .te-token { display: inline-flex; align-items: center; gap: 4px; }
+
+/* An edit left half done (DraftOffer.tsx). */
+.draft-offer { display: grid; gap: var(--sp-3); justify-items: center; text-align: center; }
+.draft-offer p { margin: 0; }
+.draft-offer-do { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+
+/* A subtitle of the title's own file: its name and buttons, then Language and Kind side by side. */
+.te-list > li.te-sub { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.te-sub .te-grow { flex: 1 1 12rem; overflow-wrap: anywhere; }
+.te-sub-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.te-sub-name { grid-column: 1 / -1; }
+
+/* The title's one editor: its parts at the side, or along the top on a narrow screen. */
+.modal.ui-dialog.wide.tf { max-width: 64rem; }
+/* The title and Close stay while a long list scrolls under them. */
+.modal.tf .ui-dialog-head { position: sticky; z-index: 2; inset-block-start: calc(-1 * var(--sp-6)); margin-block-start: calc(-1 * var(--sp-6)); padding-block: var(--sp-6) var(--sp-2); background: inherit; }
+@media (max-width: 600px) { .modal.tf .ui-dialog-head { inset-block-start: calc(-1 * var(--sp-5)); margin-block-start: calc(-1 * var(--sp-5)); padding-block-start: var(--sp-5); } }
+.tf-remove { margin-inline-start: auto; }
+.tf-damage summary { cursor: pointer; min-block-size: 44px; display: flex; align-items: center; }
+.tf-layout { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.tf-parts { display: flex; flex-direction: column; gap: var(--sp-1); position: sticky; inset-block-start: 4.5rem; }
+.tf-parts .btn { justify-content: flex-start; }
+.tf-part, .tf-body { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; }
+.tf-body > * { flex: none; min-inline-size: 0; }
+.tf-holds { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.tf-holds li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; border-block-end: 1px solid var(--border); }
+.tf-problems { margin: 0; overflow-wrap: anywhere; }
+.tf-said { margin: 0; display: grid; gap: var(--sp-2); }
+.tf-said dt { color: var(--fg-2); text-transform: capitalize; }
+.tf-said dd { margin: 0; overflow-wrap: anywhere; }
+.tf-pictures { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.tf-pictures li { display: grid; gap: var(--sp-1); justify-items: center; }
+.tf-pictures img { max-inline-size: 9rem; max-block-size: 9rem; border-radius: var(--r-md); }
+@media (max-width: 640px) {
+  .tf-layout { grid-template-columns: minmax(0, 1fr); }
+  .tf-parts { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; position: static; padding-block: 2px; }
+  .tf-parts .btn { flex: none; }
+}
+
+/* The music editor: two columns of fields where there is room, one on a phone; the picture beside its buttons. */
+.me-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
+.me-fields .te-field { align-items: start; }
+.me-fields .te-field > .te-tools { padding-block-start: 1.75rem; }
+.me-picture { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: flex-start; }
+.me-picture > .te-grow { flex-basis: 16rem; }
+.me-art { inline-size: 11rem; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-3); }
+.me-art.round { border-radius: 50%; }
+.me-art img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.me-song { display: flex; gap: var(--sp-2); align-items: center; min-block-size: 44px; inline-size: 100%; }
+.me-song > span { min-inline-size: 0; overflow-wrap: anywhere; }
+/* A field with nothing beside it is as wide as one with a button. */
+.me-fields .te-field { column-gap: 0; }
+.me-fields .te-field > .te-tools:not(:empty) { margin-inline-start: var(--sp-2); }
+/* The picture's two buttons look like buttons, and start where the field under them does. */
+.me-picture .btn { border: 1px solid var(--border-strong); }
+.me-art.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.me-art span { text-align: center; padding: var(--sp-2); }

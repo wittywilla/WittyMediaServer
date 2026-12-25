@@ -206,6 +206,17 @@ impl App {
     }
 }
 
+/// The devices of an account that play music and are open now.
+#[derive(Debug)]
+pub(crate) struct SignedInPlayers(pub(crate) Service);
+
+impl wms_library_screens::Players for SignedInPlayers {
+    fn players(&self, account: i64) -> Vec<(String, String)> {
+        let own = self.0.hub().devices().into_iter().filter(|d| d.user_id == account && d.online);
+        own.filter(|d| d.caps.plays("audio")).map(|d| (d.id, d.name)).collect()
+    }
+}
+
 /// The names of what the contract's devices are made of, for the first operation.
 fn limits(service: &Service) -> RemoteLimits {
     let l = service.hub().limits();

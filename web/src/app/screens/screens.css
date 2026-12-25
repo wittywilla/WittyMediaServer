@@ -4,7 +4,7 @@
 .screen-manage { position: relative; z-index: 3; display: flex; justify-content: flex-end; align-items: flex-start; block-size: 0; }
 .screen-manage > * { margin-block-start: var(--sp-3); margin-inline-end: var(--sp-3); }
 /* A library's own actions, at the end of its title's row; on a narrow window they wrap under it, apart. */
-.screen-title-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-inline-start: auto; }
+.screen-title-tools { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-inline-start: auto; }
 .screen-title-tools > .screen-bar { display: contents; }
 .screen-title-tools > .screen-manage { block-size: auto; }
 .screen-title-tools > .screen-manage > * { margin: 0; }
@@ -19,7 +19,12 @@
 .screen-way-label + a { margin-inline-start: calc(-1 * var(--sp-2)); }
 @media (pointer: coarse) { .screen-way nav a { display: inline-flex; align-items: center; min-block-size: 44px; } }
 .screen-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4); }
-.screen-welcome { max-inline-size: 36rem; margin-inline: auto; }
+.screen-welcome { max-inline-size: 56rem; margin-inline: auto; text-align: center; }
+.screen-welcome > h1 { max-inline-size: 34ch; margin-inline: auto; text-wrap: balance; overflow-wrap: break-word; }
+.screen-welcome > :not(h1) { max-inline-size: 36rem; margin-inline: auto; }
+.screen-welcome form { text-align: start; }
+/* With nothing to do but read the words, they stand in the middle of the screen. */
+.screen-welcome:not(:has(form)) { min-block-size: 60vh; display: flex; flex-direction: column; justify-content: center; }
 .screen-shuffle { display: flex; align-items: stretch; gap: var(--sp-5); }
 .screen-shuffle img { flex: none; inline-size: clamp(5.5rem, 12vw, 8.5rem); aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-md); background: var(--bg-3); }
 .screen-shuffle > div { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2); }
@@ -51,3 +56,13 @@
   .screen-shuffle { display: grid; justify-items: start; }
   .screen-shuffle img { inline-size: min(8rem, 40%); block-size: auto; aspect-ratio: 2 / 3; object-fit: cover; }
 }
+/* An empty library: the server's button and the way to its folders stand side by side. */
+.sdui .sdui-empty-state:has(> a) { display: flex; flex-wrap: wrap; justify-content: center; }
+.sdui .sdui-empty-state:has(> a) > :is(p, span) { flex-basis: 100%; }
+
+/* Said on Home while libraries are being read; nothing, and no room, otherwise. */
+/* Its own line above the spotlight picture, on the page's ground so art never covers it. */
+.screen-scanning { position: relative; z-index: 2; inline-size: fit-content; margin: var(--sp-3) auto; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg); background: var(--bg); color: var(--fg-2); font-size: var(--text-md); text-align: center; }
+.screen-scanning:empty { margin: 0; padding: 0; }
+html.tv-mode .screen-scanning { font-size: var(--text-lg); }
+@media (min-width: 40rem) { .screen-filters-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-4); } }

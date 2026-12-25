@@ -50,7 +50,17 @@ impl Windows {
     /// further: whoever is over their own share can't use up the share of every other key, or everyone's together. Making
     /// new keys costs nothing, so the address is what holds a stranger.
     pub fn allow(&self, key: &str, address: &str) -> bool {
-        (address.is_empty() || self.address.allow(&try_key(address))) && self.key.allow(key) && self.all.allow("all")
+        self.allow_from(address) && self.allow_key(key)
+    }
+
+    /// The first half of [`Windows::allow`], for when the key isn't known yet.
+    pub fn allow_from(&self, address: &str) -> bool {
+        address.is_empty() || self.address.allow(&try_key(address))
+    }
+
+    /// The second half.
+    pub fn allow_key(&self, key: &str) -> bool {
+        self.key.allow(key) && self.all.allow("all")
     }
 }
 
@@ -93,6 +103,8 @@ pub struct Live {
     pub windows: Arc<Windows>,
     /// Keys let in for a moment, for the connection test.
     pub temp: HashMap<PeerId, Instant>,
+    /// Browsers the router was opened for.
+    pub meetings: crate::streams::Meetings,
     /// Streams open now, for each device.
     pub streams: HashMap<PeerId, u32>,
     /// How each device was last connected.
@@ -102,7 +114,7 @@ pub struct Live {
     /// How registering with each of the owner's relays is going.
     pub own: Vec<OwnRelayState>,
     /// Relays that carry whole connections: the owner's own and the ones chosen.
-    pub community: HashSet<PeerId>,
+    pub whole: HashSet<PeerId>,
     /// The port the node listens on.
     pub port: u16,
     /// When the node started.
@@ -113,8 +125,6 @@ pub struct Live {
     pub layers: Layers,
     /// A node made for tests: nothing of the public internet.
     pub local: bool,
-    /// What this server lends others as a relay, when it does.
-    pub lending: Option<crate::node::RelayLimits>,
     /// How the router's IPv6 firewall openings stand.
     pub pinholes: crate::pinholes::PinholeReport,
 }
@@ -168,18 +178,18 @@ impl Shared {
                 enrol_ids: Vec::new(),
                 limits,
                 windows: Arc::new(Windows::new(&limits)),
+                meetings: Default::default(),
                 temp: HashMap::new(),
                 streams: HashMap::new(),
                 paths: HashMap::new(),
                 offers: HashMap::new(),
                 own: Vec::new(),
-                community: HashSet::new(),
+                whole: HashSet::new(),
                 port: 0,
                 started: now(),
                 provided: HashSet::new(),
                 layers: Layers::default(),
                 local: false,
-                lending: None,
                 pinholes: crate::pinholes::PinholeReport::default(),
             }),
             counters: Mutex::new(Counters::default()),
@@ -400,17 +410,21 @@ impl Shared {
         tokio::time::timeout(wait, settled).await.unwrap_or(false)
     }
 
-    /// The IDs a registration lists: the devices, the open invites' keys and the waiting codes' keys.
-    pub fn registration_list(&self) -> Vec<String> {
+    /// What a registration lists: the devices, and the keys of open invitations and waiting codes.
+    pub fn registration_list(&self) -> (Vec<String>, Vec<String>) {
         let at = now();
         self.live(|l| {
-            let mut ids: Vec<String> = l.devices.iter().cloned().collect();
-            ids.extend(l.enrol_ids.iter().cloned());
-            ids.extend(l.joins.iter().filter(|j| j.expires_at > at).map(|j| j.enrol_id.clone()));
-            ids.sort();
-            ids.dedup();
-            ids.truncate(l.limits.relay_devices as usize);
-            ids
+            let waiting = l.joins.iter().filter(|j| j.expires_at > at).map(|j| j.enrol_id.clone());
+            let mut invites: Vec<String> = waiting.chain(l.enrol_ids.iter().cloned()).collect();
+            invites.sort();
+            invites.dedup();
+            // The relay takes so many in all. Devices come first, but some room is always left for a new one.
+            let room = l.limits.relay_devices as usize;
+            let mut devices: Vec<String> = l.devices.iter().cloned().collect();
+            devices.sort();
+            devices.truncate(room.saturating_sub(invites.len().min(room / 4)));
+            invites.truncate(room - devices.len());
+            (devices, invites)
         })
     }
 }

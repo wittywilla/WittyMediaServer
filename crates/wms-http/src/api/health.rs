@@ -215,9 +215,15 @@ impl HealthApi for App {
                     return Err(Problem::new(StatusCode::CONFLICT, "no_ffprobe", "ffprobe isn't installed")
                         .detail("Files can't be read again without FFmpeg."));
                 };
-                let info = read.map_err(|e| {
-                    Problem::new(StatusCode::BAD_GATEWAY, "unreadable", "The file couldn't be read").detail(e)
-                })?;
+                let still = |failure: &str, info: Option<&wms_media::MediaInfo>| {
+                    let said = wms_media::unreadable::explain(std::path::Path::new(&file), failure, info);
+                    Problem::new(StatusCode::BAD_GATEWAY, "unreadable", "The file still can't be read")
+                        .detail(format!("{} {}", said.detail, said.fix))
+                };
+                let info = read.map_err(|e| still(&e.to_string(), None))?;
+                if wms_media::unreadable::has_nothing_to_decode(&info) {
+                    return Err(still("", Some(&info)));
+                }
                 self.library.store_probe(item, &info).await.map_err(library_problem)?;
             }
             HealthFixAction::Setaside => {

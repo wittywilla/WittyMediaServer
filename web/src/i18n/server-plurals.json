@@ -1,6 +1,7 @@
 {
   "An update for {count} module": "Updates for {count} modules",
   "Signed out on {count} other device.": "Signed out on {count} other devices.",
+  "You have {count} more minute": "You have {count} more minutes",
   "{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.": "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",
   "{count} administrator signs in with a password only": "{count} administrators sign in with a password only",
   "{count} album": "{count} albums",
@@ -46,15 +47,20 @@
   "{count} temporary file or folder left behind by something that stopped partway.": "{count} temporary files and folders left behind by something that stopped partway.",
   "{count} thing could use a look.": "{count} things could use a look.",
   "{count} thing needs attention.": "{count} things need attention.",
+  "{count} thing to finish": "{count} things to finish",
   "{count} thing turned off": "{count} things turned off",
   "{count} time": "{count} times",
   "{count} title": "{count} titles",
   "{count} title has a file that aren't in a folder that is there.": "{count} titles have files that aren't in a folder that is there.",
   "{count} title is held": "{count} titles are held",
   "{count} title is matched to something that can't exist, so looking them up fails.": "{count} titles are matched to something that can't exist, so looking them up fails.",
+  "{count} title marked as watched": "{count} titles marked as watched",
   "{count} title was hidden until the files come back.": "{count} titles were hidden until the files come back.",
   "{count} track": "{count} tracks",
   "{count} unused picture was moved to the safety copy.": "{count} unused pictures were moved to the safety copy.",
+  "{count} vote": "{count} votes",
   "{count} wrong try": "{count} wrong tries",
+  "{count} year ago": "{count} years ago",
+  "{name} asks for {count} more minute": "{name} asks for {count} more minutes",
   "{name} has {count} more minute today.": "{name} has {count} more minutes today."
 }

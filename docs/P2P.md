@@ -49,7 +49,7 @@ With the feature on and every layer on. Each row stops with its switch.
 
 | Who | Why | What they learn | Never |
 |---|---|---|---|
-| The bootstrap nodes, `bootstrap.libp2p.io` (four, run by the libp2p project's sponsors) | The way into the DHT | The node's ID, its IP address and port, its libp2p agent string (`wittymedia/1`) and the protocols it speaks | Anything about media, accounts or what is played |
+| The bootstrap nodes, `bootstrap.libp2p.io` (four, run by the libp2p project's sponsors) | The way into the DHT. The server uses it from the start; an app only when the ways it knows to the server haven't worked for two seconds, or when it shows a code to be typed in | The node's ID, its IP address and port, its libp2p agent string (`wittymedia/1`) and the protocols it speaks | Anything about media, accounts or what is played |
 | Some dozens of DHT servers: other people's computers, chosen by the DHT by how near their IDs are | Keeping the server findable; looking it up | The same. A DHT server asked "where is this ID?" also sees the IP address of whoever asked | |
 | Nodes that dial back (AutoNAT) | Proving reachability | The addresses they were asked to try | |
 | Relays | Introducing an app, and for relays with a code carrying the connection | Both ends' IP addresses, when, and how many bytes | The bytes: they are encrypted between the app and the server |

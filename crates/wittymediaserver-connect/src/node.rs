@@ -556,6 +556,10 @@ impl Node {
                 kad::PROTOCOL_NAME
             });
             cfg.set_query_timeout(Duration::from_secs(45));
+            if !config.server {
+                // A device asks the address book only when it needs it.
+                cfg.set_periodic_bootstrap_interval(None);
+            }
             let mut k = kad::Behaviour::with_config(peer_id, MemoryStore::new(peer_id), cfg);
             k.set_mode(Some(kad::Mode::Client));
             k
@@ -619,6 +623,7 @@ impl Node {
                 status.write(|s| s.listen_failed += 1);
             }
         }
+        let mut book = (!config.server).then(Vec::new);
         if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
             let mut starts: Vec<(PeerId, Multiaddr)> =
                 config.bootstrap.iter().filter_map(|a| Some((last_peer(a)?, a.clone()))).collect();
@@ -626,17 +631,20 @@ impl Node {
                 starts =
                     BOOTSTRAP.iter().filter_map(|(id, addr)| Some((id.parse().ok()?, addr.parse().ok()?))).collect();
             }
-            for (peer, addr) in &starts {
-                let _ = k.add_address(peer, addr.clone());
-            }
-            if !starts.is_empty() {
-                let _ = k.bootstrap();
+            if config.server {
+                for (peer, addr) in &starts {
+                    let _ = k.add_address(peer, addr.clone());
+                }
+                if !starts.is_empty() {
+                    let _ = k.bootstrap();
+                }
+            } else {
+                book = Some(starts);
             }
         }
         let (cmd, rx) = mpsc::unbounded_channel();
         let handle = Handle { cmd, control, peer_id, status: status.clone(), opener, web_hash: web_hash.into() };
-        let device = !config.server;
-        let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, device));
+        let task = tokio::spawn(run(swarm, rx, status, config.static_relays, config.layers, config.local, book));
         Ok(Node { handle, task })
     }
 
@@ -675,6 +683,8 @@ struct Loop {
     static_relays: Vec<Multiaddr>,
     /// Where the router lets others in.
     mapped: Vec<Multiaddr>,
+    /// Where a device's address book starts from, until it is first needed: nobody there is contacted before.
+    book: Vec<(PeerId, Multiaddr)>,
 }
 
 /// What is done a little after what led to it.
@@ -719,6 +729,15 @@ impl Loop {
 }
 
 impl Loop {
+    /// The public address book, opened now if it wasn't yet.
+    fn address_book<'a>(&mut self, swarm: &'a mut Swarm<Behaviour>) -> Option<&'a mut kad::Behaviour<MemoryStore>> {
+        let k = swarm.behaviour_mut().kad.as_mut()?;
+        for (peer, addr) in self.book.drain(..) {
+            let _ = k.add_address(&peer, addr);
+        }
+        Some(k)
+    }
+
     fn snapshot(&self, swarm: &mut Swarm<Behaviour>) {
         let listen: Vec<Multiaddr> = swarm.listeners().cloned().collect();
         let external: Vec<Multiaddr> = swarm.external_addresses().cloned().collect();
@@ -739,7 +758,8 @@ async fn run(
     static_relays: Vec<Multiaddr>,
     layers: Layers,
     local: bool,
-    device: bool,
+    // A device's own; a server's node has none.
+    book: Option<Vec<(PeerId, Multiaddr)>>,
 ) {
     let mut me = Loop {
         arriving: HashSet::new(),
@@ -754,7 +774,7 @@ async fn run(
         finding: HashMap::new(),
         outbound: HashSet::new(),
         externals: VecDeque::new(),
-        device,
+        device: book.is_some(),
         later: JoinSet::new(),
         made: HashMap::new(),
         gone: None,
@@ -762,6 +782,7 @@ async fn run(
         came: None,
         static_relays: static_relays.clone(),
         mapped: Vec::new(),
+        book: book.unwrap_or_default(),
     };
     if layers.relay {
         for addr in static_relays {
@@ -952,7 +973,7 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
                 k.stop_providing(&kad::RecordKey::new(&key));
             }
         }
-        Cmd::Providers(key, reply) => match swarm.behaviour_mut().kad.as_mut() {
+        Cmd::Providers(key, reply) => match me.address_book(swarm) {
             Some(k) => {
                 let id = k.get_providers(kad::RecordKey::new(&key));
                 me.asking.insert(id, (Vec::new(), reply));
@@ -961,7 +982,7 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
                 let _ = reply.send(Vec::new());
             }
         },
-        Cmd::FindPeer(peer, reply) => match swarm.behaviour_mut().kad.as_mut() {
+        Cmd::FindPeer(peer, reply) => match me.address_book(swarm) {
             Some(k) => {
                 let id = k.get_closest_peers(peer);
                 me.finding.insert(id, (peer, reply));
@@ -971,7 +992,7 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
             }
         },
         Cmd::FillTable => {
-            if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
+            if let Some(k) = me.address_book(swarm) {
                 let _ = k.bootstrap();
             }
         }

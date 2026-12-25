@@ -11,6 +11,7 @@
     "build": "tsc -b && vite build --config vite.app.config.ts",
     "dev:app": "vite --config vite.app.config.ts",
     "build:app": "tsc -b && vite build --config vite.app.config.ts",
+    "build:connect": "npm run prebuild && node scripts/relay-wasm.mjs && tsc -b && vite build --config vite.connect.config.ts",
     "preview": "vite preview --config vite.app.config.ts",
     "test:unit": "node scripts/test-unit.mjs",
     "test:names": "node scripts/test-button-names.mjs",

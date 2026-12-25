@@ -414,7 +414,7 @@ async fn an_invite_puts_one_device_on_the_list_once() {
     assert!(dump.contains(&invites::secret_hash(&invite.secret)));
     // The helper is told the invite's own key, so the owner's relays admit it.
     assert!(rig.helper.last_settings().unwrap().enrol_ids.contains(&invite.enrol_id));
-    let link = invite.link(&rig.service.server_id().await.unwrap().unwrap(), "Home", &[]);
+    let link = invite.link(&rig.service.server_id().await.unwrap().unwrap(), "Home", &[], &[]);
     assert!(link.starts_with("wittymedia://p2p/12D3KooW") && link.contains(&invite.secret));
 
     let device = a_device();

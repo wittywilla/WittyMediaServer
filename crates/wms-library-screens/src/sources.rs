@@ -475,7 +475,7 @@ impl LibrarySources {
         let Some((library, _)) = self.library_of(ask, &req.source).await else {
             return Ok(ws::SourceResult::default());
         };
-        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
+        let shelves = self.browsed(ask, library).await.map_err(failed)?.shelves.clone();
         let mut all: Vec<ws::Item> = shelves
             .collections
             .into_iter()
@@ -792,7 +792,7 @@ impl LibrarySources {
 
     async fn genres(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
-        let categories = self.library.categories(&ask.viewer, library, false).await.map_err(failed)?;
+        let categories = self.browsed(ask, library).await.map_err(failed)?.shelves.categories.clone();
         let all = categories
             .into_iter()
             .map(|g| ws::Item {

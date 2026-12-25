@@ -120,7 +120,7 @@ pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, Stored
 pub use disc_places::{DiscPlace, MAX_DISC_WORDS};
 pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES, next_title, title_route};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
-pub use facets::{Facet, Facets, ShelfCard, Shelves};
+pub use facets::{Browsed, Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
 pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldExtra, ToldFacet, ToldSort, Watched};
 pub use genres::Genre;

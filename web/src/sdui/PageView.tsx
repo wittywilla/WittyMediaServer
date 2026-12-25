@@ -145,6 +145,9 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     return () => { window.clearTimeout(t); mo.disconnect() }
   }, [doc, inert])
 
+  // A pressed poster flies to its title's page, and Play opens on the title's picture (flight.ts).
+  useEffect(() => { if (!inert && !reducedMotion) void import('./flight').then((m) => m.install(), () => {}) }, [inert, reducedMotion])
+
   // The shell's optional regions (status bar, system dock) show what this page gives them, while it shows.
   useEffect(() => { if (inert) return; setPageDocument(doc); return () => setPageDocument(undefined) }, [doc, inert])
   // The dock's height as drawn, for the frame (FrameState.dock): its corner view stands above it.

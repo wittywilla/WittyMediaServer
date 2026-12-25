@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The legal pages, fetched with them (Legal.tsx). */
+/* The full Legal page (pages/settings/Legal.tsx). */
+.legal-doc [id] { scroll-margin-top: 72px; } /* design-ok: clears the bar a jump lands under */
+/* Wrapped onto lines of their own (a phone), the words are centred over their button. */
+.legal-toc { margin: 0 0 var(--sp-4); font-size: var(--text-sm); }
+.legal-toc ul { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); list-style: none; margin: 0; padding: 0; }
+.legal-toc a { display: inline-block; padding: 4px 0; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: from-font; }
+.legal-fill { padding: 1px 4px; border-radius: var(--r-xs); background: var(--bg-3); color: var(--fg); outline: 1px dashed var(--fg-3); }
+.legal-updated { max-width: 72ch; font-size: var(--text-sm); }
+.legal-services { display: grid; gap: var(--sp-3); margin: var(--sp-3) 0 0; padding: 0; list-style: none; max-width: 72ch; }
+.legal-services li { padding-top: var(--sp-3); border-top: 1px solid var(--border); color: var(--fg-2); font-size: var(--text-sm); line-height: 1.5; }
+.legal-services b { color: var(--fg); }
+.legal-services dl { margin: var(--sp-1) 0 0; }
+.legal-services dl div { display: grid; grid-template-columns: 5.5em 1fr; gap: var(--sp-2); }
+.legal-services dt { color: var(--fg-3); }
+.legal-services dd { margin: 0; overflow-wrap: anywhere; }
+.legal-services a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.legal-public { max-width: 880px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) var(--section-gap); }
+.legal-public-head { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.legal-public-head h1 { margin: 0; }

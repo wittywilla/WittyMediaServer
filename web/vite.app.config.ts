@@ -154,7 +154,17 @@ export default defineConfig(({ command }) => ({
   // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
   // element. A change to main.tsx loads the page again. The build has no refresh.
   plugins: [pinned(), words(), changelog(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
-  build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  build: {
+    outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+    // React and the router are files of their own: no one script is too big (bundle-budget.json), and they stay in the
+    // browser's cache over updates that change only the app.
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+      { name: 'router', test: /[\\/]node_modules[\\/](react-router|react-router-dom)[\\/]/, priority: 1 },
+      // What else the app needs to start is one file, not one for each part a later page shares with it.
+      { name: 'start', tags: ['$initial'], priority: 0 },
+    ] } } },
+  },
   resolve: {
     alias: [
       { find: '@wittywilla/wittyvisualizer', replacement: path.join(VISUALIZER, 'web/dist/index.js') },

@@ -356,7 +356,10 @@ pub(crate) fn commercials(page: &mut ws::Page, admin: bool, nothing: bool) {
             section("none-yet", "Text", json!({"text": NO_COMMERCIALS}), Value::Null),
             ws::Section {
                 children: vec![
-                    button("scan", json!({"label": SCAN, "icon": "refresh", "op": "library.scan", "item": "$library"})),
+                    button(
+                        "scan",
+                        json!({"label": SCAN, "icon": "refresh", "variant": "primary", "op": "library.scan", "item": "$library"}),
+                    ),
                     button(
                         "folders",
                         json!({"label": ITS_FOLDERS, "variant": "secondary", "to": "/settings/libraries"}),

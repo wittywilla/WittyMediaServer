@@ -188,6 +188,20 @@ impl Status {
         f(&self.inner.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// Devices on this network that somebody else found.
+    pub fn nearby_too(&self, found: Vec<(PeerId, Multiaddr)>) {
+        self.write(|s| {
+            for (peer, addr) in found {
+                if s.nearby.len() < 256 || s.nearby.contains_key(&peer) {
+                    let addrs = s.nearby.entry(peer).or_default();
+                    if addrs.len() < 16 && !addrs.contains(&addr) {
+                        addrs.push(addr);
+                    }
+                }
+            }
+        });
+    }
+
     fn write(&self, f: impl FnOnce(&mut StatusInner)) {
         f(&mut self.inner.lock().unwrap_or_else(PoisonError::into_inner));
         self.changed.notify_one();

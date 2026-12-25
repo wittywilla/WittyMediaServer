@@ -153,7 +153,7 @@ What it gives whoever shows the code: a place on the list and a sign-in as the a
 
 The same code on the same screen also works without the server knowing it: a phone or computer on the TV's network hands the TV an invitation. The apps start the helper's `give` mode, and the TV's `join` answers it. Nothing passes through a relay or the address book, and it works without the internet.
 
-1. The TV shows its code, and a QR code that also holds its ID and its address on this network. While the code is shown, and only then, it can be found by mDNS and answers `/wittymedia/tv/1.0.0`.
+1. The TV shows its code, and a QR code that also holds its ID and its address on this network. While the code is shown, and only then, it can be found by mDNS and answers `/wittymedia/tv/1.0.0`. It announces itself as the service `_p2p._udp`, with each address as `dnsaddr=<address>/p2p/<ID>` in the TXT record. On Apple's systems the app does that through Bonjour, and the other end looks through it too (`systemNearby`).
 2. The phone tries the typed code on each TV it finds nearby, once each; with the QR code it goes straight to that TV. Only addresses of a home network are ever contacted.
 3. Both agree on a key from the code with SPAKE2 ([RustCrypto's crate](https://github.com/RustCrypto/PAKEs), which hasn't been audited), bound to both ends' IDs, which the encrypted connection has proved. A wrong code is one guess and teaches nothing. A code takes ten tries, counted before the TV answers; after that it works only when typed into a server.
 4. Both show one of 64 pictures and four digits. They come from a random number of each end, fixed by its hash before the other's was seen, so somebody in between who read the code off the screen can't make them match.

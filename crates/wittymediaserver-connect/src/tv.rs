@@ -458,6 +458,43 @@ pub struct GiveRequest {
     pub code: String,
     /// or what its QR code held.
     pub link: String,
+    /// The app looks for TVs itself, through the system (Bonjour), and says what it finds as `near`.
+    pub system_nearby: bool,
+}
+
+/// The kind of service a TV that shows a code is found by: libp2p's own, so that TVs and phones of every kind find each
+/// other, whichever way they announce themselves.
+pub const SERVICE: &str = "_p2p._udp";
+
+/// The start of each address in a TXT record.
+const ADDR: &str = "dnsaddr=";
+
+/// What an app announces through the system for a TV.
+pub fn announce(tv: &PeerId, addrs: &[Multiaddr]) -> JoinEvent {
+    let port = addrs.iter().find_map(|a| {
+        a.iter().find_map(|p| match p {
+            libp2p::multiaddr::Protocol::Udp(p) | libp2p::multiaddr::Protocol::Tcp(p) => Some(p),
+            _ => None,
+        })
+    });
+    let id = tv.to_string();
+    JoinEvent::Announce {
+        service: SERVICE.into(),
+        name: id.chars().rev().take(12).collect(),
+        port: port.unwrap_or(9),
+        txt: addrs.iter().map(|a| format!("{ADDR}{a}/p2p/{tv}")).filter(|t| t.len() < 256).take(8).collect(),
+    }
+}
+
+/// A TV as an app found it: the strings of its TXT record.
+fn found(txt: &[String]) -> Vec<(PeerId, Multiaddr)> {
+    let addrs = txt.iter().take(32).filter_map(|t| t.strip_prefix(ADDR)?.parse::<Multiaddr>().ok());
+    addrs
+        .filter_map(|mut a| match a.pop()? {
+            libp2p::multiaddr::Protocol::P2p(id) => Some((id, a)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// What the app says once the person has compared the pictures.
@@ -471,6 +508,8 @@ enum GiveCommand {
     },
     /// They aren't, or the person stopped.
     Stop {},
+    /// With `systemNearby`, before a TV was found: the strings of the TXT record of one that is there.
+    Near { txt: Vec<String> },
 }
 
 /// What `give` writes, a line at a time.
@@ -637,16 +676,32 @@ where
     };
     // A key for this once: the TV needs to know nothing of the phone.
     let layers = Layers { dht: false, relay: false, hole_punch: false, port_map: false, ipv6: false };
-    let config =
-        NodeConfig { nearby: !opts.local, local: opts.local, ..NodeConfig::new(Keypair::generate_ed25519(), layers) };
+    let config = NodeConfig {
+        nearby: !opts.local && !request.system_nearby,
+        local: opts.local,
+        ..NodeConfig::new(Keypair::generate_ed25519(), layers)
+    };
     let node = Node::start(config).map_err(io::Error::other)?;
     let handle = node.handle();
-    let mut line = String::new();
-    let met = tokio::select! {
-        met = find(&handle, &code, only, opts.local) => met,
-        // Closing the input gives up. Nothing else is asked for yet.
-        _ = input.read_line(&mut line) => return Ok(0),
+    let mut line = Vec::new();
+    let met = {
+        let mut finding = std::pin::pin!(find(&handle, &code, only, opts.local));
+        loop {
+            // A line that has only half come is kept.
+            tokio::select! {
+                met = &mut finding => break met,
+                read = input.read_until(b'\n', &mut line) => {
+                    read?;
+                    // Closing the input gives up, as does anything but a TV the app found.
+                    let Ok(GiveCommand::Near { txt }) = serde_json::from_slice(&line) else { return Ok(0) };
+                    line.clear();
+                    handle.status.nearby_too(found(&txt));
+                }
+            }
+        }
     };
+    // What the app went on to find while the TV answered is no answer of the person's.
+    let mut line = String::from_utf8(line).unwrap_or_default();
     let (mut stream, compare, name, platform) = match met {
         Met::No(reason) => return fail(&mut output, reason).await,
         Met::Tv { stream, compare, name, platform } => (stream, compare, name, platform),
@@ -655,11 +710,19 @@ where
     let platform = platform.chars().filter(char::is_ascii_alphanumeric).take(20).collect();
     say(&mut output, &GiveEvent::Compare { picture: compare.picture.into(), digits: compare.digits, name, platform })
         .await?;
-    let Ok(read) = timeout(PERSON, input.read_line(&mut line)).await else {
+    let answer = async {
+        loop {
+            input.read_line(&mut line).await?;
+            match serde_json::from_str(&line) {
+                Ok(GiveCommand::Near { .. }) => line.clear(),
+                other => return io::Result::Ok(other),
+            }
+        }
+    };
+    let Ok(answer) = timeout(PERSON, answer).await else {
         return fail(&mut output, "broken").await;
     };
-    read?;
-    let gift = match serde_json::from_str(&line) {
+    let gift = match answer? {
         Ok(GiveCommand::Give { gift }) if gift.is_one() => Some(gift),
         _ => None,
     };
@@ -711,6 +774,18 @@ mod tests {
         assert_eq!(meet("K7QM2XHD", "K7QM2XHE", false), (None, None));
         assert_eq!(meet("K7QM2XHD", "K7QM2XHD", true), (None, None));
         assert_eq!(PICTURES.iter().collect::<HashSet<_>>().len(), 64);
+    }
+
+    #[test]
+    fn what_a_tv_announces_is_found_by_a_phone() {
+        let tv = PeerId::random();
+        let at: Multiaddr = "/ip4/192.168.1.20/udp/4001/quic-v1".parse().expect("fine");
+        let JoinEvent::Announce { service, port, txt, .. } = announce(&tv, std::slice::from_ref(&at)) else {
+            panic!("an announcement")
+        };
+        assert_eq!((service.as_str(), port), (SERVICE, 4001));
+        assert_eq!(found(&txt), [(tv, at)]);
+        assert!(found(&["x".into(), "dnsaddr=/ip4/192.168.1.20/tcp/1".into()]).is_empty());
     }
 
     #[test]

@@ -149,7 +149,19 @@ pub(crate) fn plan_data_folder(e: &Env, pl: &mut Plan, dir: &Path, named: bool, 
             None => pl.keep(p.to_string_lossy(), "it wasn't made by WittyMediaServer"),
         }
     }
-    pl.add(empty_folder_item(dir, Group::Data, admin));
+    // The server writes a few files as it stops, which is after this list was made. They go just before the folder.
+    let mut folder = empty_folder_item(dir, Group::Data, admin);
+    let (late, empty) = (dir.to_path_buf(), folder.remove);
+    folder.remove = Box::new(move || {
+        for (name, _) in DATA_ENTRIES {
+            let file = late.join(name);
+            if std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
+                std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            }
+        }
+        empty()
+    });
+    pl.add(folder);
 }
 
 /// The folder a person's own settings are in (`config.toml`, and `data-location.toml`, which Settings writes): the data

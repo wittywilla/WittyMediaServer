@@ -74,11 +74,38 @@ export function drawGraphic(stage, graphic, { sec = 10, reduced = false, caption
   root.className = 'wg'
   root.setAttribute('aria-hidden', 'true')
   Object.assign(root.style, { position: 'absolute', inset: '0', pointerEvents: 'none', overflow: 'hidden' })
+  // A full card has its own shape for a picture that stands upright, and fills whatever it is given: `bleed` pieces
+  // reach the edges, the others stay in a 16:9 frame in the middle.
+  const full = graphic?.kind === 'full' && (graphic.layers || []).some((l) => l.bleed)
+  const boxes = []
   const layers = graphic?.layers || []
   const lift = captions ? captionLift(layers) : 0
   const anims = []
   const live = []
-  for (const l of lift === null ? [] : layers) {
+  let frame = root
+  let watch = null
+  const pages = []
+  if (full) {
+    for (const [name, list] of [['wide', layers], ['tall', graphic.tall?.length ? graphic.tall : null]]) {
+      if (!list) continue
+      const box = document.createElement('div')
+      Object.assign(box.style, { position: 'absolute', inset: '0', containerType: 'size', display: 'grid', placeItems: 'center' })
+      const mid = document.createElement('div')
+      Object.assign(mid.style, name === 'tall' ? { position: 'absolute', inset: '0', containerType: 'size' } : { position: 'relative', width: 'min(100cqw, 177.7778cqh)', aspectRatio: '16 / 9', containerType: 'size' })
+      boxes.push({ name, box, mid, list })
+    }
+    const fit = () => {
+      const tall = boxes.length > 1 && stage.clientHeight > stage.clientWidth
+      for (const b of boxes) b.box.style.display = (b.name === 'tall') === tall ? 'grid' : 'none'
+    }
+    for (const b of boxes) root.append(b.box)
+    fit()
+    if (typeof ResizeObserver !== 'undefined') { watch = new ResizeObserver(fit); watch.observe(stage) }
+  }
+  const each = full ? boxes.flatMap((b) => b.list.map((l) => [l, b])) : (lift === null ? [] : layers.map((l) => [l, null]))
+  for (const [l, b] of each) {
+    if (b) frame = l.bleed ? b.box : b.mid
+    if (b && !l.bleed && !b.mid.parentNode) b.box.append(b.mid)
     const el = document.createElement('div')
     el.dataset.layer = l.id || ''
     const opacity = (l.opacity ?? 100) / 100
@@ -113,7 +140,26 @@ export function drawGraphic(stage, graphic, { sec = 10, reduced = false, caption
       if (l.type === 'clock') live.push((now) => { line.textContent = clock(now) })
       if (l.type === 'countdown') live.push((now) => { line.textContent = span(l.to - now) })
     }
-    root.append(el)
+    if (l.bleed) el.style.position = 'absolute'
+    frame.append(el)
+    // Two pages that change places: `turn` is [seconds of one round, which page]. Still, the first page stays.
+    if (l.turn) {
+      const [round, page] = l.turn
+      if (reduced) {
+        if (page) el.style.display = 'none'
+      } else {
+        const on = { filter: 'opacity(1)' }, off = { filter: 'opacity(0)' }
+        const frames = page
+          ? [[off, 0], [off, 0.6], [on, 0.65], [on, 0.95], [off, 1]]
+          : [[on, 0], [on, 0.55], [off, 0.6], [off, 0.96], [on, 1]]
+        anims.push(el.animate(frames.map(([f, offset]) => ({ ...f, offset })), { duration: round * 1000, iterations: Infinity }))
+      }
+    }
+    // A picture that drifts slowly for as long as it is up.
+    if (l.drift && !reduced && el.firstChild) {
+      el.style.overflow = 'hidden'
+      anims.push(el.firstChild.animate([{ transform: 'scale(1.02) translate(0, 0)' }, { transform: 'scale(1.14) translate(-2.5%, -1.5%)' }], { duration: Math.max(20, sec) * 1000, fill: 'both', easing: 'linear' }))
+    }
     if (!reduced) anims.push(move(el, l.in, sec, false, opacity), move(el, l.out, sec, true, opacity))
   }
   stage.append(root)
@@ -123,9 +169,10 @@ export function drawGraphic(stage, graphic, { sec = 10, reduced = false, caption
   return {
     root,
     seek: (at) => all().forEach((a) => { a.pause(); a.currentTime = at * 1000 }),
-    play: (from = 0) => all().forEach((a) => { a.currentTime = from * 1000; a.play() }),
+    // What is already over stays over: play() on a finished movement would run it again.
+    play: (from = 0) => all().forEach((a) => { a.currentTime = from * 1000; if (from * 1000 < a.effect.getComputedTiming().endTime) a.play() }),
     pause: () => all().forEach((a) => a.pause()),
     tick,
-    remove: () => { all().forEach((a) => a.cancel()); root.remove() },
+    remove: () => { watch?.disconnect(); all().forEach((a) => a.cancel()); root.remove() },
   }
 }

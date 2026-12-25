@@ -22,7 +22,7 @@ use axum::{
 };
 use http::{HeaderValue, StatusCode};
 use wms_api::Problem;
-use wms_p2p::{Admit, DEVICE_HEADER, PATH_HEADER, SECRET_HEADER, Service};
+use wms_p2p::{Admit, DEVICE_HEADER, PATH_HEADER, SECRET_HEADER, Service, WEB_HEADER};
 
 use crate::Peer;
 
@@ -30,6 +30,10 @@ use crate::Peer;
 /// lets them. The only thing that says where such a request is from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DeviceKey(pub String);
+
+/// There as well when the device is a web page.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WebPage;
 
 fn refused() -> Response {
     Problem::new(StatusCode::UNAUTHORIZED, "not_the_helper", "That isn't how a device connects")
@@ -47,6 +51,7 @@ pub(crate) async fn device_key(State(p2p): State<Option<Service>>, mut request: 
     };
     let (device, secret, path) =
         (take(headers, DEVICE_HEADER), take(headers, SECRET_HEADER), take(headers, PATH_HEADER));
+    let web = !take(headers, WEB_HEADER).is_empty();
     if device.is_empty() {
         return next.run(request).await;
     }
@@ -66,6 +71,9 @@ pub(crate) async fn device_key(State(p2p): State<Option<Service>>, mut request: 
             let path =
                 path.first().and_then(|p| p.to_str().ok()).filter(|p| matches!(*p, "local" | "direct" | "relayed"));
             service.seen(&key, path.unwrap_or(""));
+            if web {
+                service.is_browser(&key);
+            }
         }
         Admit::Open => {}
         Admit::NotListed => {
@@ -76,6 +84,9 @@ pub(crate) async fn device_key(State(p2p): State<Option<Service>>, mut request: 
         Admit::Off => return refused(),
     }
     request.extensions_mut().insert(DeviceKey(key));
+    if web {
+        request.extensions_mut().insert(WebPage);
+    }
     next.run(request).await
 }
 

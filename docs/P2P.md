@@ -81,7 +81,9 @@ Protocol IDs, all under `/wittymedia/`:
 
 | ID | What |
 |---|---|
-| `/wittymedia/http/1.0.0` | HTTP/1.1, as on a TCP connection: requests and responses, keep-alive, `Upgrade`. One stream is one connection. The server reads no `Forwarded` or `X-Forwarded-*` header on it |
+| `/wittymedia/http/1.0.0` | HTTP/1.1, as on a TCP connection: one request and its answer on each stream. The server reads no `Forwarded` or `X-Forwarded-*` header on it |
+| `/wittymedia/web/1.0.0` | The same for a web page, whose data channels can't tell the sender to wait: in frames of a byte (0 data, 1 more may be sent, 2 the end) and a 4-byte big-endian length or amount, with 2 MiB allowed at first |
+| `/wittymedia/meet/1.0.0` | A web page that came through a relay says from which addresses it is seen (`{v, seen}`), the server answers with its own (`{v, addrs}`) and opens its router for the page for six seconds. Listed devices only, once in half a minute |
 | `/wittymedia/enrol/1.0.0` | One request and one answer, each a 4-byte big-endian length and that many bytes of JSON (at most 4 kB), then the stream ends |
 | `/wittymedia/join/1.0.0` | Four messages in the same framing as enrolment: see [joining by a code](#joining-by-a-code) |
 | `/wittymedia/relay-info/1.0.0` | Answered by every relay that carries whole connections: one `RelayOffer`, in enrolment's framing. See [WittyRelay](#wittyrelay-and-what-relays-allow) |

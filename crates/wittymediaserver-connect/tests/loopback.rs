@@ -549,7 +549,7 @@ async fn relay_double(answer: RegisterResponse) -> (Multiaddr, PeerId, mpsc::Unb
     let public = keypair.public();
     let mut swarm = SwarmBuilder::with_existing_identity(keypair)
         .with_tokio()
-        .with_other_transport(wittyrelay::quic::transport)
+        .with_other_transport(|key| wittyrelay::quic::transport(key, None))
         .expect("quic")
         .with_behaviour(|_| Double {
             relay: relay::Behaviour::new(id, relay::Config::default()),
@@ -1137,6 +1137,8 @@ async fn a_phone_hands_an_invitation_to_a_tv_nearby() {
     let (mut phone_in, mut phone, _) = a_phone(serde_json::json!({ "link": link })).await;
     next_of(&mut phone, "compare", 20).await;
     next_of(&mut tv, "compare", 5).await;
+    // Longer than the TV, which finds nobody else here, waits before it looks again.
+    tokio::time::sleep(Duration::from_secs(6)).await;
     phone_in.write_all(b"{\"type\":\"stop\"}\n").await.expect("writes");
     next_of(&mut tv, "stopped", 5).await;
 

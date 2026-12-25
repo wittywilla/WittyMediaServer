@@ -514,7 +514,7 @@ impl Service {
                 color: wish.color,
                 picture: String::new(),
             },
-            addrs: invites::invite_addrs(&self.addrs(), &own),
+            addrs: [self.addrs(), self.web_addrs()].iter().flat_map(|a| invites::invite_addrs(a, &own)).collect(),
             invite: Some(InFile {
                 secret: invite.secret,
                 until: invite.expires_at,

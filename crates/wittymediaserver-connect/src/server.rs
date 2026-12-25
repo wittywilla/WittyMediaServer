@@ -14,7 +14,7 @@ use tokio::{
     task::{AbortHandle, JoinSet},
     time::sleep,
 };
-use wittyrelay::desk::Desk;
+use wittyrelay::{desk::Desk, flow::Flow};
 use wms_p2p::{
     Seed,
     control::{
@@ -30,8 +30,11 @@ use crate::{
     registrar::{PUBLIC_AT_ONCE, keep_public, keep_registered, parse_relay_addr, read_code},
     selftest,
     shared::{Ctx, Shared, now},
-    streams::{serve_enrol, serve_http, serve_join, serve_where},
-    wire::{PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_REGISTER, PROTO_RELAY_INFO, PROTO_WHERE, join_key},
+    streams::{serve_enrol, serve_http, serve_join, serve_meet, serve_where},
+    wire::{
+        PROTO_ENROL, PROTO_HTTP, PROTO_JOIN, PROTO_MEET, PROTO_REGISTER, PROTO_RELAY_INFO, PROTO_WEB, PROTO_WHERE,
+        join_key,
+    },
 };
 
 /// How the server-mode helper is made. The defaults are for the real thing.
@@ -50,6 +53,9 @@ pub struct Options {
 #[derive(Clone, Copy)]
 enum Kind {
     Http,
+    /// The same for a browser.
+    Web,
+    Meet,
     Enrol,
     Join,
     Where,
@@ -96,6 +102,8 @@ fn listen_addrs(port: u16) -> Vec<Multiaddr> {
     [
         format!("/ip4/0.0.0.0/udp/{port}/quic-v1"),
         format!("/ip6/::/udp/{port}/quic-v1"),
+        format!("/ip4/0.0.0.0/udp/{port}/webrtc-direct"),
+        format!("/ip6/::/udp/{port}/webrtc-direct"),
         format!("/ip4/0.0.0.0/tcp/{port}"),
         format!("/ip6/::/tcp/{port}"),
     ]
@@ -191,7 +199,8 @@ impl Server {
         }
         let listen = self.opts.listen.clone().unwrap_or_else(|| listen_addrs(s.port));
         let id = keypair.public().to_peer_id();
-        let (desk, circuits) = builtin::open(&self.shared, id, &s.name, s.relay.as_ref())?;
+        let web = wittyrelay::web::certhash(&keypair)?;
+        let (desk, circuits) = builtin::open(&self.shared, id, &s.name, web, s.relay.as_ref())?;
         let node = Node::start(NodeConfig {
             listen,
             static_relays,
@@ -217,9 +226,14 @@ impl Server {
         self.shared.reset_passes(0);
         let ctx = Ctx { shared: self.shared.clone(), handle: handle.clone() };
         let mut tasks = Vec::new();
-        for (proto, kind) in
-            [(PROTO_HTTP, Kind::Http), (PROTO_ENROL, Kind::Enrol), (PROTO_JOIN, Kind::Join), (PROTO_WHERE, Kind::Where)]
-        {
+        for (proto, kind) in [
+            (PROTO_HTTP, Kind::Http),
+            (PROTO_WEB, Kind::Web),
+            (PROTO_MEET, Kind::Meet),
+            (PROTO_ENROL, Kind::Enrol),
+            (PROTO_JOIN, Kind::Join),
+            (PROTO_WHERE, Kind::Where),
+        ] {
             let incoming = handle
                 .control
                 .clone()
@@ -288,7 +302,9 @@ async fn accept_loop(ctx: Ctx, mut incoming: libp2p_stream::IncomingStreams, kin
         while set.try_join_next().is_some() {}
         let ctx = ctx.clone();
         match kind {
-            Kind::Http => set.spawn(serve_http(ctx, peer, stream)),
+            Kind::Http => set.spawn(serve_http(ctx, peer, stream, false)),
+            Kind::Web => set.spawn(serve_http(ctx, peer, Flow::new(stream), true)),
+            Kind::Meet => set.spawn(serve_meet(ctx, peer, stream)),
             Kind::Enrol => set.spawn(serve_enrol(ctx, peer, stream)),
             Kind::Join => set.spawn(serve_join(ctx, peer, stream)),
             Kind::Where => set.spawn(serve_where(ctx, peer, stream)),
@@ -396,23 +412,30 @@ fn build_state(ctx: &Ctx, desk: &Desk) -> State {
     })
 }
 
-fn addr_strings(handle: &Handle) -> Vec<String> {
-    handle.status.addrs().iter().map(ToString::to_string).collect()
+fn addrs_of(shared: &Shared, handle: &Handle) -> Addrs {
+    let text = |list: Vec<Multiaddr>| list.iter().map(ToString::to_string).collect();
+    Addrs { addrs: text(handle.status.addrs()), web: text(web_addrs(shared, handle)) }
+}
+
+/// Where a browser finds this server.
+pub fn web_addrs(shared: &Shared, handle: &Handle) -> Vec<Multiaddr> {
+    let relays = shared.live(|l| l.offers.iter().map(|(id, o)| (*id, o.web.clone())).collect());
+    handle.status.web_addrs(&handle.web_hash, &relays)
 }
 
 /// Tells the server how things are, soon after they change and never in a hurry: the first time at once.
 async fn report(ctx: Ctx, desk: Arc<Desk>) {
-    let mut last: Option<(State, Vec<String>, Counters)> = None;
+    let mut last: Option<(State, Addrs, Counters)> = None;
     loop {
         let state = build_state(&ctx, &desk);
-        let addrs = addr_strings(&ctx.handle);
+        let addrs = addrs_of(&ctx.shared, &ctx.handle);
         let counters = ctx.shared.counters();
         let before = last.as_ref();
         if before.is_none_or(|(s, _, _)| *s != state) {
             ctx.shared.say(Event::State(Box::new(state.clone())));
         }
         if before.is_none_or(|(_, a, _)| *a != addrs) {
-            ctx.shared.say(Event::Addrs(Addrs { addrs: addrs.clone() }));
+            ctx.shared.say(Event::Addrs(addrs.clone()));
             sync_joins(&ctx.shared, &ctx.handle, true);
         }
         if before.is_none_or(|(_, _, c)| *c != counters) {
@@ -480,7 +503,7 @@ where
             }
             Command::Addrs => {
                 if let Some(r) = &server.running {
-                    shared.say(Event::Addrs(Addrs { addrs: addr_strings(&r.node.handle()) }));
+                    shared.say(Event::Addrs(addrs_of(&shared, &r.node.handle())));
                 }
             }
             Command::Test(ask) => {

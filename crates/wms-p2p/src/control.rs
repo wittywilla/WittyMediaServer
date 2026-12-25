@@ -363,6 +363,9 @@ pub struct Addrs {
     /// The addresses.
     #[serde(default)]
     pub addrs: Vec<String>,
+    /// The same for browsers.
+    #[serde(default)]
+    pub web: Vec<String>,
 }
 
 /// How the node is doing. Every field may be missing while the helper doesn't know it yet.
@@ -652,7 +655,7 @@ mod tests {
             relay: RelayUse { circuits: 1, ..RelayUse::default() },
             ..State::default()
         })));
-        round(Event::Addrs(Addrs { addrs: vec!["/ip6/2001:db8::1/udp/24000/quic-v1".into()] }));
+        round(Event::Addrs(Addrs { addrs: vec!["/ip6/2001:db8::1/udp/24000/quic-v1".into()], ..Addrs::default() }));
         round(Event::Enrol(EnrolEvent {
             reference: 3,
             kind: "invite".into(),
@@ -683,7 +686,7 @@ mod tests {
         let less = read_event(r#"{"type":"state","reachability":"private"}"#).expect("less");
         assert_eq!(less, Event::State(Box::new(State { reachability: "private".into(), ..State::default() })));
         let more = read_event(r#"{"type":"addrs","addrs":["a"],"somethingNew":1}"#).expect("more");
-        assert_eq!(more, Event::Addrs(Addrs { addrs: vec!["a".into()] }));
+        assert_eq!(more, Event::Addrs(Addrs { addrs: vec!["a".into()], ..Addrs::default() }));
         let ready = read_event("{\"type\":\"ready\",\"id\":\"x\"}\n").expect("ready");
         assert_eq!(ready, Event::Ready(Ready { id: "x".into(), protocol: 0, version: String::new() }));
     }

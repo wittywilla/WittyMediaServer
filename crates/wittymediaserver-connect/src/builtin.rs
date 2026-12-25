@@ -41,6 +41,7 @@ pub fn open(
     shared: &Arc<Shared>,
     me: PeerId,
     name: &str,
+    web: String,
     s: Option<&RelaySettings>,
 ) -> Result<(Arc<Desk>, circuit::Behaviour), String> {
     let (joined, changed) = (shared.clone(), shared.clone());
@@ -48,6 +49,7 @@ pub fn open(
         me,
         Opening {
             name: name.to_owned(),
+            web,
             limits: s.map(limits).unwrap_or_default(),
             // Whoever has a code was let in by the owner, wherever they are.
             allow_private: true,

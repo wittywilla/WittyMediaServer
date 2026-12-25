@@ -16,7 +16,7 @@ export type ManageKey =
 // The title pages that are about one film, show or episode (a disc or a home video is one of those).
 const TITLES = ['movie', 'show', 'episode', 'video', 'disc']
 // The libraries whose titles can be edited together and have categories made from genres.
-const VIDEO_LIBRARIES = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials']
+export const VIDEO_LIBRARIES = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials']
 
 type PageFacts = { kind: string; params?: Record<string, string> }
 type HeaderFacts = { itemId?: unknown; kind?: unknown } | undefined

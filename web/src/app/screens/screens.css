@@ -4,7 +4,7 @@
 .screen-manage { position: relative; z-index: 3; display: flex; justify-content: flex-end; align-items: flex-start; block-size: 0; }
 .screen-manage > * { margin-block-start: var(--sp-3); margin-inline-end: var(--sp-3); }
 /* A library's own actions, at the end of its title's row; on a narrow window they wrap under it, apart. */
-.screen-title-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-inline-start: auto; }
+.screen-title-tools { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-inline-start: auto; }
 .screen-title-tools > .screen-bar { display: contents; }
 .screen-title-tools > .screen-manage { block-size: auto; }
 .screen-title-tools > .screen-manage > * { margin: 0; }

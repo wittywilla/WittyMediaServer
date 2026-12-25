@@ -31,7 +31,7 @@ const label = (key: ManageKey, kind: string, home = false): string => {
     case 'extras': return t('Extras and versions')
     case 'libraryRefresh': return t('Refresh')
     case 'scan': return t('Scan')
-    case 'bulk': return t('Edit many titles')
+    case 'bulk': return t('Select titles')
     case 'categories': return t('Categories')
     case 'matches': return t('Fix matches')
   }

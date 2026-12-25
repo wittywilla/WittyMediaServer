@@ -9,11 +9,11 @@ import { createPortal } from 'react-dom'
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { said, t, tx } from '../../i18n'
 import { toast } from '../../ui/Toast'
-import { LinkButton } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
-import { mayMakeCollection, mayManage } from '../edit/rules.ts'
+import { mayMakeCollection, mayManage, maySave } from '../edit/rules.ts'
 import { Customise } from './Customise'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
@@ -55,7 +55,9 @@ import { refusalOf, type Refusal } from '../read/refusal'
 import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage, useHomeVideo } from './ManageMenu'
-import { aboutPage, bookOf, manageEntries, type About, type ManageKey, type Sharing } from './manage'
+import { aboutPage, bookOf, manageEntries, VIDEO_LIBRARIES, type About, type ManageKey, type Sharing } from './manage'
+import { cardsChanged, Selection } from '../../sdui/selection'
+import { PickContext } from '../../sdui/render/pick'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
 import { useModuleKind } from '../settings/useModuleKind'
@@ -119,6 +121,8 @@ function WindowTitle({ name }: { name: string }) {
 
 type PageProps = { page: string; params: Record<string, string>; place?: Place }
 
+// Choosing many titles of a library (app/select): its keys, its box and its bar come with a video library.
+const SelectLayer = lazy(() => import('../select/SelectLayer'))
 // A scan says a library changed many times over: its page is read again at most this often.
 const SCAN_REREAD_MS = 3000
 
@@ -196,10 +200,18 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   // The app's dialog over the page, and what had focus when it opened (the Manage button, or a button of the page).
   const [opened, setOpened] = useState<Opened | null>(null)
   const opener = useRef<HTMLElement | null>(null)
+  // The library whose titles can be chosen: a video library, for anyone who has lists of their own.
+  const pickLibrary = !place && page === 'library' && me && maySave(me)
+    ? allLibraries?.find((l) => String(l.id) === params.library && VIDEO_LIBRARIES.includes(l.kind)) : undefined
+  const picks = useMemo(() => new Selection(), [pickLibrary?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Titles are chosen among all of the library's: shelves are turned to that view.
+  const startRef = useRef<() => void>(() => {})
+  const startPicking = useCallback(() => startRef.current(), [])
   const openDialog = useCallback((what: ManageKey, id: string, name = '') => {
+    if (what === 'bulk') { startPicking(); return }
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setOpened({ what, id, name })
-  }, [])
+  }, [startPicking])
   const closeDialog = useCallback(() => {
     setOpened(null)
     const back = opener.current
@@ -241,7 +253,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     const pending = scanned.current
     return () => { window.clearTimeout(pending.timer); pending.timer = 0; pending.stop?.abort() }
   }, [page, key, device])
-  useChanges(['items'], () => {
+  // Reads the page again, keeping what was scrolled to, after `ms`.
+  const keepUp = useCallback((ms: number) => {
     const pending = scanned.current
     if (page !== 'library' || pending.timer) return
     pending.timer = window.setTimeout(() => {
@@ -261,8 +274,17 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         requestAnimationFrame(() => { if (document.activeElement === document.body && at instanceof HTMLElement && at.isConnected) at.focus({ preventScroll: true }) })
       // What is drawn stays; the next change asks again.
       }, () => {})
-    }, SCAN_REREAD_MS)
-  })
+    }, ms)
+  }, [page, key, device]) // eslint-disable-line react-hooks/exhaustive-deps
+  useChanges(['items'], () => keepUp(SCAN_REREAD_MS))
+  const picksChanged = useCallback(() => keepUp(200), [keepUp])
+  startRef.current = () => { picks.start(); if (!picks.order.length) query({ tab: 'titles' }) }
+  const patchCards = useCallback((ids: string[], how: 'gone' | boolean) => {
+    let was: Document | null = null
+    setDoc((d) => { was = d; return d && { ...d, root: cardsChanged(d.root, new Set(ids), how) } })
+    keepUp(200)
+    return () => { setDoc((d) => (was && d?.page.id === was.page.id ? was : d)); keepUp(200) }
+  }, [keepUp])
 
   useEffect(() => { setOpened(null); setProblem(null) }, [page, key])
   // While the server can't be reached it is asked again every five seconds, and at once when the network is back.
@@ -581,6 +603,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} bar={((firstOf(doc.root, 'FilterBar')?.props as { fields?: BarFilter[] } | undefined)?.fields ?? []).filter((f) => !ROW_FILTERS.includes(f.id))} />}
       {inRow && customise}
+      {pickLibrary && !narrow && me?.role !== 'admin' && <Button size="sm" onClick={startPicking}>{t('Select')}</Button>}
       {manage}
     </div>
   ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
@@ -612,7 +635,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {home && !!allLibraries?.length && !emptyHome(doc.root) && <ScanningLine libraries={allLibraries.map((l) => l.id)} />}
       <ControlSets.Provider value={sets}>
         <AfterSearch.Provider value={!place && page === 'search' ? setUnderBox : null}><BeforeAsk.Provider value={!place && page === 'search' ? setBeforeAsk : null}>
-        <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
+        <PickContext.Provider value={pickLibrary ? picks : null}><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} /></PickContext.Provider>{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
         </BeforeAsk.Provider></AfterSearch.Provider>
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
@@ -624,6 +647,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         {!inRow && customise}
         {home && me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}
       </div>}
+      {pickLibrary && <Suspense fallback={null}><SelectLayer key={pickLibrary.id} store={picks} library={String(pickLibrary.id)} search={loc.search} onChanged={picksChanged} patch={patchCards} /></Suspense>}
       {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}
       {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
       {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void begin(was.a, was.from, given).then(was.done); else was.done(false) }} />}

@@ -50,6 +50,8 @@ import { CardRouteContext } from './cardRoute'
 import { useWash } from './Wash'
 import { CoverFlow, coverSection } from './CoverFlow'
 import { ActionMenu, type Entry } from './CardMenu'
+import { PickCell, PickContext } from './pick'
+import { pickedOf } from '../selection'
 import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
@@ -641,6 +643,14 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const asList = view.node.props?.view === 'list'
   const cards = cardsOf(view)
   const shown = useNearCards(box, cards.map((c) => c.id), cols, !waiting && !failed)
+  // Where titles can be chosen, the store is told what the grid holds.
+  const pick = useContext(PickContext)
+  const total = view.node.props?.total || 0
+  const held = cards.map((c) => c.id).join()
+  useEffect(() => {
+    if (pick) pick.show(cards.flatMap((c) => pickedOf(c.node.props) ?? []), total)
+  }, [pick, held, total]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => pick?.show([], 0), [pick])
   return (
     <section id={'sdui-in-' + view.id} className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
@@ -649,7 +659,12 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
         <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '') + (shown ? ' near' : cards.length > 120 ? ' long' : '')} role="list" aria-label={view.label || undefined}
           data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>
           {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : (shown?.parts || [{ from: 0, to: cards.length }]).flatMap((part) => (part.gap === undefined
-            ? cards.slice(part.from, part.to).map((c, k) => <div role="listitem" key={c.id} data-at={part.from + k} {...placeIn(part.from + k, shown ? 0 : cards.length, view.node.props?.total || cards.length)} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)
+            ? cards.slice(part.from, part.to).map((c, k) => {
+              const props = { role: 'listitem', 'data-at': part.from + k, ...placeIn(part.from + k, shown ? 0 : cards.length, view.node.props?.total || cards.length), className: 'sdui-item' }
+              const inside = <><CardView view={c} /><ItemActions view={c} /></>
+              const one = pick && pickedOf(c.node.props)
+              return one ? <PickCell key={c.id} store={pick} one={one} {...props}>{inside}</PickCell> : <div key={c.id} {...props}>{inside}</div>
+            })
             : [<div key={'far' + part.from} aria-hidden="true" style={{ gridColumn: '1 / -1', blockSize: part.gap }} />]))}
           {page.busy(view.id) && !waiting && <Placeholders view={view} count={cols || 1} />}
         </div>

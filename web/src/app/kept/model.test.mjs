@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { beganAgain, expired, firstPick, goOn, percent, placeToSend, playable, room } from './model.ts'
+import { expired, firstPick, goOn, percent, placeToSend, playable, room } from './model.ts'
 
 test('a copy is played until its end and not after, nor without one', () => {
   const now = Date.parse('2026-12-25T00:00:00Z')
@@ -35,13 +35,6 @@ test('a file goes on only where it broke off, in the same file', () => {
   assert.equal(goOn(100, 500, { status: 206, range: 'bytes 0-499/500', length: '500' }), null)
   assert.deepEqual(goOn(100, 500, { status: 200, range: null, length: '600' }), { at: 0, total: 600 })
   assert.equal(goOn(100, 500, { status: 416, range: 'bytes */90', length: null }), null)
-})
-
-test('a copy the server began anew is told from one that goes on', () => {
-  assert.equal(beganAgain({ making: true, progress: 0.4 }, { making: true, progress: 0.41 }), false)
-  assert.equal(beganAgain({ making: true, progress: 0.4 }, { making: true, progress: 0 }), true)
-  assert.equal(beganAgain({ making: true, progress: 0.4 }, { making: false }), true)
-  assert.equal(beganAgain({ making: false }, { making: true, progress: 0 }), false)
 })
 
 test('the later place wins when both went on', () => {

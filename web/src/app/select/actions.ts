@@ -3,11 +3,7 @@
 // What is done to the chosen titles, over the server's own routes, and how each is taken back.
 
 import type { Picked } from '../../sdui/selection'
-import {
-  addToCollection, addToWatchLater, browseTitles, clearWatched, getCollection, getItem, listCollections, listItems,
-  moveTitle, removeFromCollection, removeFromWatchLater, saveProgress, setWatched,
-  type BrowseTitlesQuery, type Collection, type CollectionTitles, type Item,
-} from '../api/client.generated'
+import { addToCollection, addToWatchLater, browseTitles, clearWatched, getItem, listCollections, listItems, moveTitle, removeFromCollection, removeFromWatchLater, saveProgress, type BrowseTitlesQuery, type Collection, type CollectionTitles, type Item, listTitlesHeld, markManyWatched } from '../api/client.generated'
 import type { Http } from '../api/http'
 
 /** How far a long run has got, and whether it is to stop. */
@@ -87,15 +83,14 @@ async function under(http: Http, parent: string, run: Run): Promise<Item[]> {
 /** Marks them watched or not, and remembers where each was, episode by episode for a show. */
 export async function markWatched(http: Http, chosen: Picked[], watched: boolean, run: Run): Promise<Outcome> {
   const before = new Map<string, Item['progress']>()
+  // First where each was, then all of them marked at once.
   const got = await each(chosen, run, async (one) => {
-    const leaves = one.show ? await under(http, one.id, run) : [await getItem(http, one.id)]
-    for (const leaf of leaves) {
+    for (const leaf of one.show ? await under(http, one.id, run) : [await getItem(http, one.id)]) {
       const was = leaf.progress
-      if (watched ? was?.watched : !was || (!was.watched && !was.positionMs)) continue
-      before.set(leaf.id, was)
-      await (watched ? setWatched : clearWatched)(http, leaf.id)
+      if (!(watched ? was?.watched : !was || (!was.watched && !was.positionMs))) before.set(leaf.id, was)
     }
   })
+  for (const items of chunks([...before.keys()], 500)) await markManyWatched(http, { items, watched })
   const undo = async () => {
     const back = await each([...before], null, ([id, was]) => (was ? saveProgress(http, id, { positionMs: was.positionMs, watched: was.watched }) : clearWatched(http, id)))
     if (back.failed) throw back.why
@@ -111,19 +106,11 @@ const titlesOf = (chosen: Picked[]): CollectionTitles => ({
 
 export const ownLists = async (http: Http): Promise<Collection[]> => (await listCollections(http)).collections.filter((c) => c.mine && c.kind !== 'smart')
 
-async function holds(http: Http, id: string): Promise<Set<string>> {
-  const out = new Set<string>()
-  for (let offset = 0; ; offset += 200) {
-    const page = await getCollection(http, id, { limit: 200, offset })
-    for (const i of page.items) out.add(i.id.replace(/^show-/, ''))
-    if (!page.more) return out
-  }
-}
-
 /** Puts them in a collection. Undo takes out only what wasn't there before. null: Watch later, not made yet. */
 export async function collect(http: Http, list: Collection | null, chosen: Picked[], run: Run): Promise<Outcome> {
   const later = !list || list.system === 'watchlater'
-  const had = list ? await holds(http, list.id) : new Set<string>()
+  const had = new Set<string>()
+  if (list) for (const some of chunks(chosen, 500)) (await listTitlesHeld(http, list.id, { items: some.map((c) => c.id) })).items.forEach((id) => had.add(id))
   const fresh = chosen.filter((c) => !had.has(c.id))
   const put: Picked[] = []
   let failed = 0, why: unknown

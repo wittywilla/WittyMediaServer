@@ -44,6 +44,8 @@ export type Kept = {
   watched?: boolean
   knownMs: number
   unsent?: boolean
+  /** When the place not yet told was made. */
+  placedAt?: number
 }
 
 export const keyOf = (account: string, item: string) => `${account}:${item}`
@@ -87,10 +89,6 @@ export function goOn(from: number, bytes: number, answer: { status: number; rang
   const total = Number(answer.length) || bytes
   return { at: 0, total }
 }
-
-/** The server began the copy again: what it was making stopped, and asking for it only starts it anew. */
-export const beganAgain = (was: { progress?: number; making: boolean }, now: { progress?: number; making: boolean }): boolean =>
-  was.making && (!now.making || (now.progress ?? 0) < (was.progress ?? 0) - 0.05)
 
 /**
  * The place to tell the server once it can be reached, or null for none. Someone who went on watching on another device

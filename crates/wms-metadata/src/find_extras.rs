@@ -64,7 +64,7 @@ impl Site {
         let Some(host) = url.host_str() else { return false };
         let ours = match self {
             Site::Archive => host == "archive.org" || host.ends_with(".archive.org"),
-            Site::Commons => host == "commons.wikimedia.org" || host == "upload.wikimedia.org",
+            Site::Commons => matches!(host, "commons.wikimedia.org" | "upload.wikimedia.org" | "thumb.wikimedia.org"),
         };
         ours && url.scheme() == "https" && url.port().is_none() && url.username().is_empty() && url.password().is_none()
     }

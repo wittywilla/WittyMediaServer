@@ -3,7 +3,7 @@
 // Who may edit, share, save and delete, and the plain sums the edit dialogs do (rules.test.mjs). No drawing and no
 // calls. Every "may" fails closed: anything not known to be allowed is not.
 
-import type { Account, ArtKind, FieldValue, MarkerEdit, MyLimits, PlaybackSegment, SegmentKind, TitleEdit, TitleField } from '../api/client.generated'
+import type { Account, ArtKind, FieldValue, MyLimits, TitleEdit, TitleField } from '../api/client.generated'
 
 type Who = Pick<Account, 'role'> | null | undefined
 
@@ -98,38 +98,3 @@ export function titleEdit(fields: TitleField[], draft: Record<string, string>, l
   return { ...(values.length ? { fields: values } : {}), ...(lock.length ? { lock } : {}), ...(unlock.length ? { unlock } : {}) }
 }
 export const nothingIn = (e: TitleEdit): boolean => !e.fields?.length && !e.lock?.length && !e.unlock?.length
-
-// Skip marks. Setting marks by hand replaces what was set by hand before, and a kind that isn't sent comes from the
-// other sources again. So a kind is sent whole (every row of it) once any row of it is the person's, and not at all
-// otherwise: nothing a file or the server found is turned into a hand-made mark by saving something else.
-
-export const MARK_KINDS: SegmentKind[] = ['intro', 'recap', 'credits', 'preview', 'commercial', 'postcredits', 'custom']
-
-export type MarkRow = { kind: SegmentKind; start: string; end: string; action: string; label: string; was?: PlaybackSegment }
-
-export const markRow = (s: PlaybackSegment): MarkRow => ({ kind: s.kind, start: clock(s.startMs / 1000), end: clock(s.endMs / 1000), action: s.action ?? '', label: s.label ?? '', was: s })
-
-/** The kinds that are the person's from the start: those with a mark set by hand. */
-export const handKinds = (segments: PlaybackSegment[]): SegmentKind[] => [...new Set(segments.filter((s) => s.source === 'manual').map((s) => s.kind))]
-
-export type MarkProblem = 'start' | 'end' | 'order'
-export function markProblem(row: MarkRow): MarkProblem | null {
-  const start = secondsOf(row.start), end = secondsOf(row.end)
-  if (start === null || Number.isNaN(start)) return 'start'
-  if (end !== null && Number.isNaN(end)) return 'end'
-  return end !== null && end <= start ? 'order' : null
-}
-
-/** A time left as it was keeps every millisecond the server gave. */
-const msOf = (typed: string, was: number | undefined) => (was !== undefined && typed === clock(was / 1000) ? was : Math.round(secondsOf(typed)! * 1000))
-
-/** What Save sends: every row of every kind the person owns. Undefined while one of those rows is wrong. */
-export function marksToSend(rows: MarkRow[], owned: SegmentKind[]): MarkerEdit[] | undefined {
-  const mine = rows.filter((r) => owned.includes(r.kind))
-  if (mine.some((r) => markProblem(r))) return undefined
-  return mine.map((r) => ({
-    kind: r.kind, startMs: msOf(r.start, r.was?.startMs),
-    ...(r.end.trim() ? { endMs: msOf(r.end, r.was?.endMs) } : {}),
-    ...(r.action ? { action: r.action } : {}), ...(r.label.trim() ? { label: r.label.trim() } : {}),
-  }))
-}

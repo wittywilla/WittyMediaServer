@@ -25,6 +25,7 @@ function changeName(action: string): string {
     case 'bulk': return t('Edited together')
     case 'revert': return t('Changes reverted')
     case 'refresh': return t('Details fetched again')
+    case 'tidy': return t('Music tidied')
     case 'renumber': return t('Episodes renumbered')
     case 'metadata folder': return t('Read from the metadata folder')
     default: return action

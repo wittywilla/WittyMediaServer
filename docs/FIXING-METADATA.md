@@ -27,6 +27,7 @@ All of this is for administrators. To see where details come from in the first p
 | You want to | Use |
 |---|---|
 | Fix one title: its name, poster, plot or rating | [**Edit**](#the-edit-dialog) on its page |
+| Join an album that is split in two, or an artist written in two ways | [**Tidy music**](#tidy-music) |
 | Say it's really a different film or show | [**Edit**, then Search and match](#choosing-the-right-match) |
 | Go through everything that looks wrong | [**Fix matches**](#the-fix-matches-page) |
 | Write a title's words in another language | [**Translations**](#translations) on its page |
@@ -179,6 +180,24 @@ Only what you change is changed. Where songs differ, the field says **Mixed** an
 **What you type stays.** Scans never change it back. **Put back** beside a field returns it to what the file says, and **Undo** takes back the whole change, right after saving or later under [History](#history-and-undo).
 
 **Your music files are never changed**, and neither are the tags in them. Where the server may save beside your media, it also writes what you typed to the song's `.wittyaudio`, and to the `album.wittyaudio` of an album that has a folder to itself. An artist's name and picture are only kept by the server. The server doesn't read these details back from a `.wittyaudio`.
+
+#### Tidy music
+
+For administrators: **More → Tidy music** on the page of a music library, or **Settings → Tidy music**. The server looks for things that seem to be one but are kept as two, and lists each with what would change and why:
+
+| It finds | When | Accepting |
+|---|---|---|
+| **Songs that lost their album** | A song with no album, "Unknown Album" or only its folder's name for one is in the folder of exactly one album (with at least two songs there), by the same artist, with a track number that is free and is missing from the album or comes right after its last | The songs move to the album |
+| **An album in parts** | The same artist has it in two spellings (capitals, punctuation, spaces, accents, "&" or "and"), or with "(Disc 1)" and "(Disc 2)" in the names. The years don't differ, no track number is used twice, and the parts either share a folder or have a track number on every song | They become one album, each disc with its number |
+| **An artist written in several ways** | Only capitals, punctuation, spaces, accents, "&" or "and", or "The" are different. Short names, where that may well be two artists, also need an album in common | All of their songs and albums go under one name |
+| **Albums under an artist "feat." someone** | The artist is in the library without the guests too | The albums go to the artist. Each song still says who performs it |
+| **An album under Various Artists** | It has at least three songs, all by one artist, alone or with guests | The album goes to that artist |
+
+- **Accept** makes the change. Where there are several spellings, **Name to keep** chooses one; the one most songs have is suggested.
+- **Leave** keeps things as they are, and that isn't suggested again. **Left as they are**, at the end of the page, brings it back.
+- **Undo** takes either back, where you pressed it. What you accepted can also be undone later under [History](#history-and-undo).
+
+Nothing changes until you accept it. What you accept is kept like [a change you make yourself](#names-numbers-and-pictures): scans don't take it back, and your music files are never changed. When in doubt the server says nothing, so two whole copies of one album, or a live version beside the usual one, aren't suggested. It doesn't look for spelling mistakes, and it looks at one library at a time.
 
 #### Lyrics
 

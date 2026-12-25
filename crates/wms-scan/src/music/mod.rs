@@ -4,6 +4,7 @@
 //! Music: tags (probe or native reader, names filling the gaps), album covers, grouping into albums, artists and
 //! audiobooks, playlist files, stems and canvases, and matching songs with music videos.
 
+pub mod alike;
 pub mod cover;
 pub mod extras;
 pub mod group;

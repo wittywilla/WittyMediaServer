@@ -60,6 +60,7 @@ export const PAGES: Page[] = [
   { slug: 'pages', title: () => t('Pages and menu'), shown: admin, page: named(() => import('./PagesAndMenu'), 'PagesAndMenu'), below: true, words: () => t('home sections arrange navigation publish') },
   { slug: 'libraries', title: () => t('Libraries'), shown: admin, page: named(() => import('./Libraries'), 'Libraries'), words: () => t('folders scan') },
   { slug: 'matches', title: () => t('Fix matches'), shown: admin, page: named(() => import('./Matches'), 'Matches'), words: () => t('unmatched wrong title naming rules renumber') },
+  { slug: 'tidy-music', title: () => t('Tidy music'), shown: admin, page: named(() => import('./TidyMusic'), 'TidyMusic'), group: 'server', icon: 'Wand', words: () => t('albums split unknown album artists twice duplicates merge clean up') },
   { slug: 'lyrics', title: () => t('Lyrics and karaoke'), shown: admin, page: named(() => import('./Lyrics'), 'LyricsAndKaraoke'), group: 'server', icon: 'Audio' },
   { slug: 'modules', title: () => t('Modules'), shown: admin, page: named(() => import('./modules/Modules'), 'Modules'), below: true, words: () => t('store install update channel nightly testing alpha beta stable') },
   { slug: 'module-protection', group: 'modules', icon: 'Shield', title: () => t('Module protection'), shown: admin, page: named(() => import('./modules/Protection'), 'ModuleProtection'), words: () => t('box sandbox limits safety run without') },

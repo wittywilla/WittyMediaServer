@@ -472,6 +472,19 @@
       "setting": "/settings/users"
     },
     {
+      "name": "Internet Archive and Wikimedia Commons (special features)",
+      "hosts": [
+        "archive.org",
+        "commons.wikimedia.org",
+        "upload.wikimedia.org",
+        "thumb.wikimedia.org"
+      ],
+      "gets": "The title searched for, and requests for the pictures and files of what is found. Nothing about you or your files.",
+      "when": "Off until an administrator turns it on. Only when an administrator searches for special features or downloads one.",
+      "control": "Settings, Titles and artwork",
+      "setting": "/settings/metadata"
+    },
+    {
       "name": "Wikidata and Wikimedia Commons (logos)",
       "hosts": [
         "commons.wikimedia.org",

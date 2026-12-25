@@ -40,6 +40,16 @@ pub(crate) const SECTIONS: &[Section] = &[
             ("tvmaze", "Use TVmaze", "Look up shows there"),
             ("wikidata", "Use Wikidata and Wikipedia", "Look up titles there"),
             ("musicbrainz", "Use MusicBrainz", "Look up music there, and covers in the Cover Art Archive"),
+            (
+                "specialsArchive",
+                "Search the Internet Archive for special features",
+                "Only the title is sent, when an administrator searches",
+            ),
+            (
+                "specialsCommons",
+                "Search Wikimedia Commons for special features",
+                "Only the title is sent, when an administrator searches",
+            ),
             ("animeIn", "Where anime appears", "Anime found in a TV library"),
             ("animeTitles", "Anime titles", "The language anime titles are shown in"),
             ("libraryGrouping", "Adding a folder of a kind you have", "Whether it joins that library"),

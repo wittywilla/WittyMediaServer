@@ -115,6 +115,9 @@
 /* Read from three metres: no words of the mini guide or Info under 24 px (the box is drawn 1.35 times). */
 .cb-tv :is(.cb-mini, .cb-info) :is(.cb-head, .cb-head span, .cb-row, .cb-row b, .cb-row bdi, .cb-row small, .cb-channel, p, .cb-next, .ap-pill) { font-size: max(1.125rem, 1em); }
 .cb-looks-back > .cb-item { grid-column: 1 / -1; text-align: center; }
+/* The options scroll and are never squeezed to fit; a choice's title stays whole above them as they do. */
+.cb-low > .cb-options { grid-auto-rows: max-content; align-content: start; scroll-padding-block-start: 3.5rem; }
+.cb-options > .cb-title { position: sticky; z-index: 1; inset-block-start: calc(-1 * var(--sp-3)); margin: calc(-1 * var(--sp-3)) 0 0; padding-block: var(--sp-3) var(--sp-1); background: inherit; }
 
 /* While the banner, controls, mini guide, Info or a list is up, the channel's own graphic steps aside softly; it is
    there again afterwards if it still has time. */

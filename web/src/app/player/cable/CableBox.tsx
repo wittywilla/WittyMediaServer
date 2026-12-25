@@ -635,6 +635,7 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
               {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })); setView('main') }} />)}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
+            {choosing && <h2 className="cb-title">{t(view === 'looks' ? 'Look' : view === 'colors' ? 'Colors' : ROLES.find(([k]) => k === role)![1])}</h2>}
             {view === 'looks' && <div className="cb-menu cb-looks" role="group" aria-label={t('Look')}>
               {LOOKS.map(([id, name]) => <button key={id} type="button" className="cb-item cb-look" data-first={id === (theme || 'modern') || undefined} aria-pressed={id === (theme || 'modern')}
                 onFocus={() => { setTrying(id); setTrySize(null) }} onPointerEnter={() => setTrying(id)}

@@ -3,7 +3,7 @@
 // node --experimental-strip-types --test web/src/ui/gamepad.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isNintendo, padKeys, setPadSwap } from './gamepad.ts'
+import { isNintendo, padInView, padKeys, setPadSwap } from './gamepad.ts'
 
 // A pad with these buttons held down and its sticks where they're given.
 const pad = (id, mapping, held = [], axes = [0, 0, 0, 0], count = 17) => ({
@@ -127,4 +127,11 @@ test('Back and Start together ask for help, and neither does its own job', () =>
 
 test('a Nintendo pad still swaps A and B in the app, and the other buttons stay in place', () => {
   assert.deepEqual(keys([pad(PRO, 'standard', [0, 1, 2, 3])], { context: 'ui' }), ['/', 'ContextMenu', 'Enter', 'Escape'])
+})
+
+test('the controllers are a game view\u2019s own while the focus is in it', () => {
+  const element = (own) => ({ matches: (s) => own && s === 'iframe[data-own-pad]' })
+  assert.equal(padInView(element(true)), true)
+  assert.equal(padInView(element(false)), false)
+  assert.equal(padInView(null), false)
 })

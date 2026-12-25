@@ -80,7 +80,8 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
         args.extend(theirs);
         filters.push(
             "NOT EXISTS (SELECT 1 FROM progress q JOIN items x ON x.id = q.item_id LEFT JOIN items s ON s.id = x.parent_id
-               WHERE q.account_id = ? AND (x.id = i.id OR s.id = i.id OR s.parent_id = i.id))"
+               WHERE q.account_id = ? AND (x.id = i.id OR s.id = i.id OR s.parent_id = i.id)
+                 AND (q.watched = 1 OR (i.kind = 'show' AND q.position_ms > 0)))"
                 .to_owned(),
         );
         args.push(Value::Integer(person.account.id));

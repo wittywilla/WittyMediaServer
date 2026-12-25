@@ -247,6 +247,7 @@ impl LibrarySources {
                 "On the house's list, {count} votes",
                 u64::try_from(votes).unwrap_or(0),
             ),
+            None if shown.progress > 0.0 => "You haven't finished it".to_owned(),
             None => "Nobody watching has seen it yet".to_owned(),
         };
         let mut length = witty_screens::format_runtime((minutes * 60) as f64);

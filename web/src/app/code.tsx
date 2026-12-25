@@ -7,7 +7,7 @@ import { Failed } from './api/http'
 /** The longest code: a recovery code, with room for spaces. */
 export const CODE_LENGTH = 32
 
-/** Whether a call was refused for want of a two-factor code, or for a wrong one. */
+/** Whether a call was refused for want of a two-step sign-in code, or for a wrong one. */
 export const codeAsked = (e: unknown) => e instanceof Failed && (e.code === 'code_needed' || e.code === 'code_wrong')
 
 /** What to say on the code field after a refusal. */

@@ -18,6 +18,7 @@ import { useSession } from '../session'
 import { Brand, BrandMark } from '../ui/parts'
 import { addressFor, partLevel, partOf, screenFor } from './rules'
 import { serverOrigin } from '../api/http.ts'
+import { menuWords } from '../words'
 import './words'
 
 const NOTHING = { lines: [], addresses: [] }
@@ -69,7 +70,7 @@ export function LevelGate({ children, back }: { children: ReactNode; back: () =>
   const { pathname, search } = useLocation()
   const screen = screenFor(pathname)
   if (!screen || screen.level === 'full') return <>{children}</>
-  return <Instead key={screen.id} title={tx(screen.title)} path={pathname + search} summary={screen.summary} back={back}>{screen.level === 'view' ? children : undefined}</Instead>
+  return <Instead key={screen.id} title={menuWords(screen.title)} path={pathname + search} summary={screen.summary} back={back}>{screen.level === 'view' ? children : undefined}</Instead>
 }
 
 function Instead({ title, path, summary, back, children }: { title: string; path: string; summary?: string; back: () => void; children?: ReactNode }) {

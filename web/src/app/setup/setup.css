@@ -43,3 +43,6 @@ html.tv-mode .su-card-main .app-setup-libs { font-size: var(--text-lg); }
 @media (min-width: 900px) { .su-card-main ul.su-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 html.tv-mode .su-card-main .app-setup-libs li { min-block-size: calc(var(--tvu) * 64); align-items: center; }
 html.tv-mode .su-card-main :is(.muted, p, label, .btn) { font-size: var(--text-lg); }
+
+/* A library's scan, beside its name. */
+.app-setup-libs .app-setup-scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }

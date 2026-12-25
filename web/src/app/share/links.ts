@@ -22,3 +22,12 @@ export const sharePath = (ids: string[], title?: string) => `/share/${ids.map(en
 export function idsIn(param: string | undefined): string[] {
   return [...new Set((param ?? '').split(',').map((s) => s.trim()).filter((s) => /^\d{1,20}$/.test(s)))]
 }
+
+/** Whether an address only works inside the home: this computer, a private network's address or a name no outside
+    computer knows. */
+export function homeOnly(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (h.includes(':')) return h === '::1' || /^(f[cd]|fe[89ab])/.test(h)
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) return /^(10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)
+  return !h.includes('.') || /\.(local|lan|home|internal|localhost|home\.arpa)$/.test(h)
+}

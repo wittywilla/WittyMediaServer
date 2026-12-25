@@ -20,7 +20,7 @@ export function Addresses() {
   // One line, not a page's error: it is a part of a page that otherwise worked.
   if (system.failed) return <p className="muted su-gap">{t('The server’s address couldn’t be loaded')} <Button size="sm" variant="ghost" onClick={system.reload}>{t('Try again')}</Button></p>
   if (!s) return <Spinner />
-  if (s.localOnly || !s.lanUrls.length) return <p className="muted su-gap">{t('Right now it answers only on this computer.')}</p>
+  if (s.localOnly || !s.lanUrls.length) return <p className="muted su-gap">{t('Phones and TVs can’t reach this server yet. Check that this computer is on your network.')}</p>
   const copy = async (address: string) => { if (await copyText(address)) toast(t('Copied')); else setByHand(address) }
   return (
     <>

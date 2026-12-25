@@ -85,7 +85,7 @@
   "Add a Kids profile": "어린이 프로필 추가",
   "Also here when you want them": "필요할 때 쓸 수 있는 것들",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name}은(는) 파일을 미리 변환해 두어서 서버에 부담을 덜 주고 어디서나 재생되게 합니다. 파일을 다시 쓰기 때문에 설정 > 라이브러리 트랜스코딩에서 켜기 전까지는 꺼져 있습니다.",
-  "Library transcoding": "라이브러리 트랜스코딩",
+  "Converting your library": "라이브러리 트랜스코딩",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name}은(는) 스캔이 끝난 라이브러리로 편성표의 채널 페이지({button})에서 한 번에 만들 수 있습니다.",
   "TV channels": "TV 채널",
   "Edit channels": "채널 편집",

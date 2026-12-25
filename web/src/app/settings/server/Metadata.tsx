@@ -28,7 +28,7 @@ export function Metadata() {
       </Section>
       <MetadataAgents />
       <LogoSection />
-      <Section id="streaming-listings" title={t('Streaming listings')}><div className="app-pad"><ListingsStep head={null} actions={null} /></div></Section>
+      <Section id="streaming-listings" title={t('Where to watch')}><div className="app-pad"><ListingsStep head={null} actions={null} /></div></Section>
       <MetadataFolderSection />
       <ConvertLibrary saveMetadata={!!settings?.saveMetadata} />
     </SettingsForm>

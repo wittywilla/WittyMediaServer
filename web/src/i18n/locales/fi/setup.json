@@ -85,7 +85,7 @@
   "Add a Kids profile": "Lisää lasten profiili",
   "Also here when you want them": "Myös täällä, kun haluat niitä",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} muuntaa tiedostosi etukäteen, jotta ne toistuvat kaikkialla ilman, että palvelimen tarvitsee tehdä yhtä paljon töitä. Se kirjoittaa tiedostosi uudelleen, joten se on pois päältä, kunnes otat sen käyttöön kohdassa Asetukset, Kirjaston transkoodaus.",
-  "Library transcoding": "Kirjaston transkoodaus",
+  "Converting your library": "Kirjaston transkoodaus",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name} tehdään kirjastoistasi yhdellä painalluksella oppaan Kanavat-sivulla ({button}), kun ne on skannattu.",
   "TV channels": "TV-kanavat",
   "Edit channels": "Muokkaa kanavia",

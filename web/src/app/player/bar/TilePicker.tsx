@@ -9,7 +9,10 @@ import { isBackKey } from '../../../ui/spatial'
 
 export type Tile = { id: number; title: string; sub?: string; detail?: string; active?: boolean }
 
-export function TilePicker({ heading, hint, tiles, onPick, onClose }: { heading: string; hint?: string; tiles: Tile[]; onPick: (id: number) => void; onClose: () => void }) {
+/** A choice about what is picked, made under the tiles without closing them. */
+export type Look = { label: string; value: string; options: [string, string][]; set: (value: string) => void }
+
+export function TilePicker({ heading, hint, tiles, looks = [], onPick, onClose }: { heading: string; hint?: string; tiles: Tile[]; looks?: Look[]; onPick: (id: number) => void; onClose: () => void }) {
   const head = useId()
   const grid = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -17,7 +20,7 @@ export function TilePicker({ heading, hint, tiles, onPick, onClose }: { heading:
   }, [])
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose(); return }
-    const all = [...(grid.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+    const all = [...(grid.current?.parentElement?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
     const at = all.indexOf(document.activeElement as HTMLButtonElement)
     const back = document.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft', on = document.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
     const to = e.key === back || e.key === 'ArrowUp' ? at - 1 : e.key === on || e.key === 'ArrowDown' ? at + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -2
@@ -40,6 +43,16 @@ export function TilePicker({ heading, hint, tiles, onPick, onClose }: { heading:
             </button>
           ))}
         </div>
+        {looks.map((look) => (
+          <div key={look.label} className="pb-picker-look" role="radiogroup" aria-label={look.label}>
+            <span aria-hidden="true">{look.label}</span>
+            {look.options.map(([value, name]) => (
+              <button key={value} type="button" role="radio" aria-checked={value === look.value} className={'pb-chip' + (value === look.value ? ' pb-on' : '')} onClick={() => look.set(value)}>
+                {value === look.value && <IconCheck />}{name}
+              </button>
+            ))}
+          </div>
+        ))}
         <button type="button" className="pb-chip pb-picker-close" onClick={onClose}>{t('Close')}</button>
       </div>
     </div>

@@ -143,15 +143,15 @@ function TwoStepOthers() {
   const list = value.accounts.filter((a) => a.twoFactor && a.id !== me.id)
   const reset = async (a: Account) => {
     const name = a.displayName || a.name
-    if (!await ask({ title: t('Turn off two-factor sign-in for {name}?', { name }), body: t('Do this only if you know it’s really them who lost their phone. They are signed out everywhere.'), confirm: t('Turn it off'), danger: true })) return
+    if (!await ask({ title: t('Turn off two-step sign-in for {name}?', { name }), body: t('Do this only if you know it’s really them who lost their phone. They are signed out everywhere.'), confirm: t('Turn it off'), danger: true })) return
     try { await resetTwoFactor(http, a.id); toast(t('Turned off for {name}', { name })); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
-    <Section title={t('Other people’s two-factor sign-in')} desc={t('Who else signs in with a code from their phone. Turn it off for someone who lost their phone and recovery codes. Another administrator’s can only be reset on the server’s own computer.')}>
+    <Section title={t('Other people’s two-step sign-in')} desc={t('Who else signs in with a code from their phone. Turn it off for someone who lost their phone and recovery codes. Another administrator’s can only be reset on the server’s own computer.')}>
       {!list.length && <p className="set-prose">{t('Nobody else uses it.')}</p>}
       {list.map((a) => (
         <Row key={a.id} label={a.displayName || a.name} desc={roleName(a.role)}>
-          {a.role !== 'admin' && <Button size="sm" onClick={() => void reset(a)} aria-label={t('Turn off two-factor sign-in for {name}?', { name: a.displayName || a.name })}>{t('Turn off')}</Button>}
+          {a.role !== 'admin' && <Button size="sm" onClick={() => void reset(a)} aria-label={t('Turn off two-step sign-in for {name}?', { name: a.displayName || a.name })}>{t('Turn off')}</Button>}
         </Row>
       ))}
     </Section>

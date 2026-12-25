@@ -50,11 +50,13 @@ export function GuideLooks({ module, current, onTry, onClose }: { module: string
   const move = (e: KeyboardEvent) => {
     // A remote's Back closes this, and not the page under it.
     if (['Escape', 'GoBack', 'BrowserBack'].includes(e.key) || e.keyCode === 461 || e.keyCode === 10009) { e.preventDefault(); e.stopPropagation(); onClose(null); return }
-    const by = ({ ArrowUp: -2, ArrowDown: 2, ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[e.key]
+    // Two columns beside the guide; on a phone the looks are one row.
+    const down = window.matchMedia?.('(max-width: 700px)').matches ? 1 : 2
+    const by = ({ ArrowUp: -down, ArrowDown: down, ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[e.key]
     if (!by) return
     const all = [...box.current!.querySelectorAll<HTMLElement>('button')]
     const at = all.indexOf(document.activeElement as HTMLElement)
-    const next = all[Math.max(0, Math.min(all.length - 1, at + (document.dir === 'rtl' && Math.abs(by) === 1 ? -by : by)))]
+    const next = all[Math.max(0, Math.min(all.length - 1, at + (document.dir === 'rtl' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ? -by : by)))]
     e.preventDefault(); e.stopPropagation(); next?.focus()
   }
   return (

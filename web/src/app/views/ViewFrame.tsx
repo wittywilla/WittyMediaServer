@@ -536,6 +536,7 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
       className={'view-frame' + (fill ? ' fill' : '')}
       src={src}
       sandbox={sandbox}
+      data-own-pad={features.includes('gamepad') || undefined}
       allow={allow || undefined}
       allowFullScreen={features.includes('fullscreen') || undefined}
       referrerPolicy="no-referrer"

@@ -129,9 +129,9 @@
 .ap .dp-stereo { position: absolute; pointer-events: none; }
 .ap .dp-stereo-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
 
-/* WittyRemote as a sheet along the bottom (player/disc/Remote.tsx puts remote-up and --remote-space, the sheet's
+/* WittyRemote as a sheet along the bottom (player/disc/Remote.tsx puts data-remote-up and --remote-space, the sheet's
    height, on the player, for the sheet only): the picture and the bar end where the sheet begins, so neither is under it. */
-.ap-full.remote-up :is(.ap-video, .pb, .ap-controls) { inset-block-end: var(--remote-space, 0); block-size: auto; }
+.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls, .ap-wait, .ap-failed) { inset-block-end: var(--remote-space, 0); block-size: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .ap-full :is(.ap-video, .ap-controls) { transition: inset-block-end var(--dur-2); }
   .ap-full .pb { transition: opacity var(--dur-2), inset-block-end var(--dur-2); } /* with the bar's own fade (bar/bar.css) */
@@ -141,9 +141,20 @@
 
 /* A live stream: the mark, and the way back when behind. Its time on the bar is only the window's, so it isn't said. */
 .ap-live :is(.pb-time, .ap-time, .pbm-time) { display: none; }
+.ap-quiet { position: absolute; inset-block-start: 8.5rem; inset-inline: 1rem; margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100% - 2rem); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--r-full); background: var(--scrim); color: var(--on-image); z-index: 2; }
+.ap-quiet-away { visibility: hidden; }
 .ap-live-box { position: absolute; inset-block-start: 5rem; inset-inline-start: 1rem; display: flex; gap: 0.75rem; align-items: center; z-index: 2; }
 .ap-docked .ap-live-box { inset-block-start: 0.4rem; inset-inline-start: 0.4rem; }
 .ap-live-mark { background: #c4121a; color: #fff; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: var(--r-sm); text-transform: uppercase; font-size: 0.8rem; } /* design-ok: the live mark is red on a picture in every theme */
 .ap-live-mark.ap-behind { background: var(--scrim); color: var(--on-image); }
 .ap-step-box { position: absolute; inset-block-start: 5rem; inset-inline-end: 1rem; display: flex; gap: 0.5rem; z-index: 2; }
 @media (forced-colors: active) { .ap-seek { appearance: auto; } }
+
+/* "What did they say?" is a picture where its words would crush the title; the words stay for a screen reader. */
+.ap-said > svg { display: none; }
+@media (max-width: 430px) {
+  .ap-said > svg { display: block; inline-size: 1.25rem; block-size: 1.25rem; fill: currentColor; }
+  .ap-said > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* While the picture is being got ready there is nothing to skip through: the spinner has the middle. */
+.ap:has(.ap-wait) .pbs-mid { visibility: hidden; }

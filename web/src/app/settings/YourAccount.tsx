@@ -360,7 +360,7 @@ export function TwoStep() {
       {state.failed && !s ? <LoadFailed what={t('Two-step sign-in')} why={why(state.failed)} retry={state.reload} />
         : !s ? <Spinner />
         : s.on ? (
-          <Row label={t('On')} desc={t('{n} recovery codes left', { n: s.recoveryLeft })}>
+          <Row label={t('On')} desc={tn('{count} recovery code left', '{count} recovery codes left', s.recoveryLeft)}>
             <Button size="sm" onClick={() => void off()}>{t('Turn off')}</Button>
           </Row>
         ) : (

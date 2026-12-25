@@ -112,3 +112,12 @@ html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node
   html:not(.tv-mode) .sdui:not(.ff-tv, .content:has(> .ms-side) .sdui)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [data-sdui-tabs] > [role="tablist"] > [role="tab"][aria-selected="true"] { border-inline-start-color: var(--accent); background: var(--bg-3); color: var(--fg); }
   html:not(.tv-mode) .sdui:not(.ff-tv, .content:has(> .ms-side) .sdui)[data-sdui-page^="library-music"] .sdui-tabs[data-sdui-section]:not(.sdui-crossbar) > [role="tabpanel"] { min-inline-size: 0; }
 }
+@media (max-width: 760px) {
+  /* The three quiet actions stand evenly: the menu button takes its whole column, as the others do. */
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) .sdui-detail-actions .mp-pop > button { inline-size: 100%; }
+}
+@media (max-width: 760px) {
+  /* Three equal columns across Play's width, so Shuffle, More and Like stand evenly. */
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"]) .sdui-detail-actions:not(.sdui-detail-bar) { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"]) .sdui-detail-actions:not(.sdui-detail-bar) > .btn.primary:has(> svg) { justify-self: stretch; }
+}

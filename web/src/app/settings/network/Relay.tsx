@@ -24,6 +24,7 @@ import { State, TurnOn } from './AwayFromHome'
 import { choicesWith, relaySays, speedWord } from './relayModel'
 import { CopyLine, saveBytes } from './parts'
 import './network.css'
+import { linked } from '../../../ui/linked'
 
 type Shown = { id: string; name: string; code: string }
 
@@ -95,7 +96,7 @@ export function RelayPage() {
             <Select value={String(s.shareKbps)} disabled={busy} onChange={(e) => void save({ shareKbps: Number(e.target.value) })}
               options={choicesWith([2000, 4000, 8000, 16000, 25000, 50000, 100000, 0], s.shareKbps).map((v) => ({ value: String(v), label: speedWord(v) }))} />
           </Row>
-          <Row label={t('Largest picture')} desc={t('Friends’ servers make films smaller to fit.')}>
+          <Row label={t('Largest picture')} desc={t('Friends’ servers make movies smaller to fit.')}>
             <Select value={String(s.shareMaxHeight)} disabled={busy} onChange={(e) => void save({ shareMaxHeight: Number(e.target.value) })}
               options={choicesWith([480, 720, 1080, 2160, 0], s.shareMaxHeight).map((v) => ({ value: String(v), label: v ? t('{lines}p', { lines: v }) : t('Any size') }))} />
           </Row>
@@ -177,9 +178,10 @@ function Now({ relay }: { relay: P2pRelay }) {
 }
 
 const FEW = 6
-const refusal = (why: string) => why === 'key' ? t('was turned away: its code was taken back, was already used, or never was one of yours')
-  : why === 'full' ? t('was turned away: the relay holds as many servers as it can')
-    : why === 'busy' ? t('was turned away: it asked too often') : t('was turned away: what it sent couldn’t be read')
+const happened = (refused: string) => !refused ? t('{name} was let in')
+  : refused === 'key' ? t('{name} was turned away: its code was taken back, was already used, or never was one of yours')
+    : refused === 'full' ? t('{name} was turned away: the relay holds as many servers as it can')
+      : refused === 'busy' ? t('{name} was turned away: it asked too often') : t('{name} was turned away: what it sent couldn’t be read')
 
 function Happened({ list }: { list: P2pRelayHappened[] }) {
   const [all, setAll] = useState(false)
@@ -188,7 +190,7 @@ function Happened({ list }: { list: P2pRelayHappened[] }) {
       <ul className="app-pad net-list away-log">
         {(all ? list : list.slice(0, FEW)).map((h, i) => (
           <li key={h.at + h.server + i}>
-            <span><bdi><b>{h.name || t('A server without a name')}</b></bdi> {h.refused ? refusal(h.refused) : t('was let in')}</span>
+            <span>{linked(happened(h.refused ?? ''), { name: <bdi><b>{h.name || t('A server without a name')}</b></bdi> })}</span>
             <small>{date(h.at, { dateStyle: 'medium', timeStyle: 'short' })}{h.name ? '' : ' · ' + t('ID ends in {ending}', { ending: h.server.slice(-8) })}</small>
           </li>
         ))}

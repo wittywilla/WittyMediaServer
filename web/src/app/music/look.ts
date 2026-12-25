@@ -18,6 +18,8 @@ export type VizText = 'top' | 'middle' | 'bottom'
 export type Behind = 'blur' | 'plain' | 'colour' | 'canvas'
 export type MusicPrefs = {
   look: Look; songLooks: Record<string, Partial<Look>>
+  /** A look of an album's own; a song's own wins over it. */
+  albumLooks: Record<string, Partial<Look>>
   vizArt: VizArt; vizText: VizText; fade: boolean
   karBehind: Behind; karArt: boolean
   /** The way of taking the voice out that was chosen (KaraokeState.ways); empty for the server's first. */
@@ -107,18 +109,21 @@ function partLook(v: unknown): Partial<Look> {
   return out
 }
 
+const ownLooks = (v: unknown) => Object.fromEntries(Object.entries(object(v)).slice(-MAX_SONG_LOOKS).map(([k, x]) => [k, partLook(x)]))
+
 export function readPrefs(v: unknown): MusicPrefs {
   const s = object(v)
   return {
     look: { ...DEFAULT_LOOK, ...partLook(s.look) },
-    songLooks: Object.fromEntries(Object.entries(object(s.songLooks)).slice(-MAX_SONG_LOOKS).map(([k, x]) => [k, partLook(x)])),
+    songLooks: ownLooks(s.songLooks),
+    albumLooks: ownLooks(s.albumLooks),
     vizArt: pick(s.vizArt, VIZ_ART, 'off'), vizText: pick(s.vizText, VIZ_TEXT, 'bottom'), fade: s.fade === true,
     karBehind: pick(s.karBehind, BEHIND, 'blur'), karArt: s.karArt === true,
     karWay: typeof s.karWay === 'string' ? s.karWay.slice(0, 40) : '',
   }
 }
 
-/** A song's own look changed (null: forgotten), the newest kept. */
+/** A song's or an album's own look changed (null: forgotten), the newest kept. */
 export function setSongLook(songs: MusicPrefs['songLooks'], id: string, patch: Partial<Look> | null): MusicPrefs['songLooks'] {
   const next = { ...songs }
   const now = patch ? { ...next[id], ...patch } : null

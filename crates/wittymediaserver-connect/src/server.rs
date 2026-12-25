@@ -274,6 +274,12 @@ impl Server {
             tasks.push(task.abort_handle());
             pinholes
         });
+        let called = handle
+            .control
+            .clone()
+            .accept(StreamProtocol::new(crate::reach::CALL))
+            .map_err(|_| "A second connection node started in this program.".to_owned())?;
+        tasks.push(tokio::spawn(crate::reach::keep(handle.clone(), called)).abort_handle());
         let task = tokio::spawn(report(ctx.clone(), desk.clone()));
         tasks.push(task.abort_handle());
         if s.layers.relay && s.layers.dht {

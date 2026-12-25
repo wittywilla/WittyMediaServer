@@ -8,7 +8,7 @@ A game's companion file, or the looks of a console or a whole library. The archi
 
 **used** means WittyPlay acts on the same thing today, in its version 1 reader, and must go on doing so here. **kept** means stored, checked and saved again, nothing more: no button may be shown for it. WittyPlay does not read this version yet.
 
-A file never holds a game, a BIOS file, a key or a save state, and has no members of other tools.
+A file never holds a game, a BIOS file or a key, and has no members of other tools. A save state is in a person's own copy only (below).
 
 ## Example
 
@@ -49,7 +49,7 @@ A file never holds a game, a BIOS file, a key or a save state, and has no member
 | `cheats` | Cheat codes. | used |
 | `patches` | Translations and fixes. | kept |
 | `saveInfo` | About the game's saving. | used |
-| `saves` | Saves of the game itself. | kept |
+| `saves` | Saves of the game itself, and in a person's own copy their save states. | kept |
 | `notes` | Free text. | kept |
 | `translations` | The words in other languages. | kept |
 | `extensions` | A tool's own data under its own name (`tool.key`). Kept, never used, left out of a copy to share. | kept |
@@ -132,10 +132,18 @@ A file never holds a game, a BIOS file, a key or a save state, and has no member
 | Field | What it is | Status |
 | --- | --- | --- |
 | `id` | Its id. | kept |
-| `kind` | The game's own memory. Never a save state. | kept |
+| `kind` | `battery` or `memory-card`, the game's own memory; `state`, a save state. | kept |
 | `file` | The member. | kept |
 | `version` | The version it was made with. | kept |
 | `label` | What it holds. | kept |
+| `slot` | With kind `state`: its slot; 0 is where the person stopped. | kept |
+| `core` | With kind `state`: the core that made it, the only one that can read it. | kept |
+| `at` | When it was saved. | kept |
+| `image` | The member with a picture of the moment. | kept |
+
+## A person's own copy
+
+A person can keep or move everything they have of one game. It is this same format: cheats in `cheats`, core options and picture settings in `play`, the battery save and save states in `saves`. What is only theirs (play time, favorite, note, screenshots, other settings, controller layout) is under `extensions`. A copy to share leaves out `extensions` and every save of kind `state`.
 
 ## How sure it is
 

@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "Голос, музика й трек, тональність і синхронізація тексту",
-  "guide voice": "голос-підказка",
   "mix": "мікс",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "Для варіантів «Ліворуч» і «Праворуч» потрібен ширший екран. Тут обкладинка лишається над назвою пісні.",
   "Female vocal": "Жіночий голос",
   "Mid-range vocal": "Середній голос",
   "Low vocal": "Низький голос",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "Низький голос, середньо",
   "Low vocal, low": "Низький голос, низько",
   "Your own settings": "Власні налаштування",
-  "Choose the voice closest to the singer’s.": "Виберіть голос, найближчий до голосу виконавця.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "Власні налаштування з розділу «Додатково». Виберіть голос, щоб повернутися до шаблону.",
-  "Now: {name}": "Зараз: {name}",
   "Advanced voice settings": "Додаткові налаштування голосу",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Голос виконавця прибрано, тож ці налаштування змінюють лише музику під ним. Поверніть голос, щоб їх почути.",
-  "Hear the voice": "Увімкнути голос",
   "Ways to remove the voice": "Способи прибрати вокал",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Коли хтось відкриває караоке для пісні, сервер робить версію з приглушеним вокалом. Поруч із вашою музикою нічого не записується."
 }

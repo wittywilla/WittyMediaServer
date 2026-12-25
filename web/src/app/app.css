@@ -7,33 +7,6 @@
    Only these: the arrow-key items of a tab list or a menu are controls, and keep theirs. */
 :is(main, h1, h3, .modal)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 
-/* ---------------------------------------------------------------- the frame */
-.app-frame { min-height: 100%; }
-.app-skip { position: fixed; inset-block-start: var(--sp-2); inset-inline-start: var(--sp-2); z-index: calc(var(--z-topbar) + 1); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg); font-weight: 600; transform: translateY(-200%); }
-.app-skip:focus { transform: none; }
-.app-bar { position: sticky; top: 0; z-index: var(--z-topbar); display: flex; align-items: center; gap: var(--sp-3); box-sizing: border-box; min-height: var(--bar-space); padding: var(--sp-2) var(--page-inset); background: var(--bg); border-bottom: 1px solid var(--border); }
-.app-brand { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 0; min-width: 0; color: var(--fg); font-weight: 700; font-size: var(--text-lg); letter-spacing: var(--tracking-heading); }
-.app-brand .brand-mark { flex: none; width: 28px; height: 28px; object-fit: contain; border-radius: var(--r-sm); }
-.app-brand .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-brand .brand-name b { color: var(--brand-accent); font-weight: inherit; }
-.app-links { display: flex; flex: none; gap: var(--sp-1); }
-.app-link { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--fg-2); font-weight: 500; font-size: var(--text-md); transition: background var(--dur-2), color var(--dur-2); }
-.app-link:hover { background: var(--hover); color: var(--fg); }
-.app-link.active { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
-.app-link svg { width: 1.125rem; height: 1.125rem; flex: none; }
-.app-bar .avatar-btn { flex: none; }
-/* A phone: the link is its icon, named for a screen reader by its words. */
-@media (max-width: 480px) { .app-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .app-link { padding: 0; justify-content: center; width: 40px; } }
-.app-content { padding: var(--page-top) var(--gutter) var(--sp-16); min-width: 0; max-width: var(--page-max); margin-inline: auto; }
-
-
-/* Home */
-.app-page h1 { margin: 0 0 var(--sp-2); font-size: var(--page-title); letter-spacing: var(--tracking-display); }
-.app-lead { margin: 0 0 var(--sp-6); max-width: 62ch; color: var(--fg-2); font-size: var(--text-md); line-height: var(--leading-body); }
-.app-page h2 { margin: 0 0 var(--sp-3); font-size: var(--text-lg); font-weight: var(--weight-heading); }
-.app-libs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
-.app-lib { display: grid; gap: var(--sp-1); min-width: 0; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); overflow-wrap: anywhere; }
-
 /* ---------------------------------------------------------------- sign in with a phone */
 /* The code, large and spaced (the base is the old pages' spec.css; pair.css makes it fit a card). */
 .app-code { display: flex; justify-content: center; }
@@ -48,7 +21,6 @@
 .app-setup-libs li > div { min-width: 0; overflow-wrap: anywhere; }
 .app-start { display: flex; justify-content: center; margin: var(--sp-4) 0 var(--sp-3); }
 .app-start-lang { display: flex; justify-content: center; margin-top: var(--sp-4); }
-.su-narrow .warn-box { margin-bottom: var(--sp-4); }
 
 /* ---------------------------------------------------------------- settings */
 /* The old Settings layout (settings-page.css, which holds the old pages' own rules and so isn't loaded here): the menu and
@@ -67,7 +39,6 @@
 /* A library's folders: full paths, which can be long and have no spaces to break at. */
 .app-paths { display: grid; gap: 2px; margin: var(--sp-1) 0 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .set-row-ctl { flex-wrap: wrap; }
-.set-main > .warn-box { margin-bottom: var(--sp-4); }
 .set-main > .error { margin-top: var(--sp-3); }
 .app-pad { padding-block: var(--sp-3); }
 .app-sub { margin: 0; font-size: var(--text-md); }
@@ -80,7 +51,6 @@
 .app-fieldset .set-row { border-top-color: var(--border); }
 /* Setup, Settings and the dialogs start at the same edge, and a dialog never wider than the screen (320 px). */
 .set-modal { max-width: calc(100vw - var(--sp-4)); }
-@media (prefers-reduced-motion: reduce) { .app-skip { transition: none; } }
 
 /* A person's picture beside their name, in a list. */
 .app-person { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
@@ -118,7 +88,6 @@ html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 /* The server's name as Settings shows it: its badge and its colours, as at the top of every page. */
 .app-name-shown { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-inline-size: 0; font-weight: 600; }
 .app-name-shown .brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
-.app-brand .brand-badge { inline-size: 1.75rem; block-size: 1.75rem; font-size: var(--text-sm); }
 
 /* The player host's layer holds the one player: the player draws itself (full screen, or its own small bar in the corner), so the layer takes no room. */
 .player-host { display: contents; }

@@ -584,3 +584,48 @@ async fn a_list_keeps_its_order_in_a_file_and_names_nothing_a_reader_may_not_see
     let read = owner.import_collection(&nothing).await.unwrap();
     assert!(read.collection.is_none() && read.read.found == 0);
 }
+
+/// A page as an app is sent it, in words.
+async fn house_page(server: &Server, name: &str) -> String {
+    let token = format!("Bearer {}", server.token(name).await.expose());
+    let headers = [("authorization", token.as_str())];
+    let body = serde_json::json!({
+        "platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": {}
+    });
+    let (status, _, said) = server.json("/api/v2/screens/house%2Flist", &headers, &body.to_string()).await;
+    assert_eq!(status, http::StatusCode::OK, "{said}");
+    said
+}
+
+#[tokio::test]
+async fn the_houses_list_tells_nobody_of_what_is_kept_from_them() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let s = seed(&server).await;
+    make(&owner, "Visitor", Role::Guest).await;
+    let kid = child(&server, &owner).await;
+    let (open, adult) = (s.films[0].to_string(), s.films[3].to_string());
+    owner.add_to_house_list(&open).await.unwrap();
+    owner.add_to_house_list(&adult).await.unwrap();
+    owner.add_to_house_list(&format!("show-{}", s.show)).await.unwrap();
+    assert_eq!(owner.get_house_list().await.unwrap().entries.len(), 3);
+
+    let seen = kid.get_house_list().await.unwrap().entries;
+    assert_eq!(seen.iter().map(|e| e.item.title.as_str()).collect::<Vec<_>>(), ["Lantern A", "Paper Show"]);
+    assert_eq!(code(kid.get_house_list_title(&adult).await), "not_found");
+    assert_eq!(code(kid.add_to_house_list(&adult).await), "not_found");
+    assert_eq!(code(kid.vote_on_house_list(&adult, &HouseVote { on: true }).await), "not_found");
+    let page = house_page(&server, "Little").await;
+    assert!(page.contains("Lantern A") && !page.contains("Lantern D"), "{page}");
+    assert!(page.contains("house.vote"), "{page}");
+    assert_eq!(kid.vote_on_house_list(&open, &HouseVote { on: true }).await.unwrap().votes, 2);
+
+    let guest = server.sign_in("Visitor").await;
+    assert_eq!(code(guest.add_to_house_list(&open).await), "not_allowed");
+    assert_eq!(code(guest.vote_on_house_list(&open, &HouseVote { on: true }).await), "not_allowed");
+    assert_eq!(code(guest.remove_from_house_list(&open).await), "not_allowed");
+    assert_eq!(code(guest.clear_watched_from_house_list().await), "not_allowed");
+    let page = house_page(&server, "Visitor").await;
+    assert!(!page.contains("house.vote") && !page.contains("house.remove"), "{page}");
+}

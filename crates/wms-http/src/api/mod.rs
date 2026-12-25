@@ -43,6 +43,7 @@ mod fs;
 mod genres;
 mod health;
 mod history;
+mod house;
 mod items;
 mod karaoke;
 pub(crate) use karaoke::Karaoke;

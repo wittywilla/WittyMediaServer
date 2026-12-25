@@ -19,7 +19,7 @@ import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePl
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
 import { MusicSide } from './MusicSide'
-import { MoreFilters, SHELVED } from './MoreFilters'
+import { MoreFilters, SHELVED, type BarFilter } from './MoreFilters'
 import { PageSkeleton } from './PageSkeleton'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -28,7 +28,7 @@ import { act as actOn } from '../../sdui/frame/act'
 import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
-import { firstOf } from '../../sdui/model'
+import { firstOf, ROW_FILTERS } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
@@ -53,7 +53,7 @@ import { openBook, playFor } from '../views/catalog'
 import { refusalOf, type Refusal } from '../read/refusal'
 import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
-import { Manage } from './ManageMenu'
+import { Manage, useHomeVideo } from './ManageMenu'
 import { aboutPage, bookOf, manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
@@ -569,7 +569,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const tools = about?.page === 'library' ? (
     <div className="screen-title-tools">
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
-      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
+      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} bar={((firstOf(doc.root, 'FilterBar')?.props as { fields?: BarFilter[] } | undefined)?.fields ?? []).filter((f) => !ROW_FILTERS.includes(f.id))} />}
       {inRow && customise}
       {manage}
     </div>
@@ -625,7 +625,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
 }
 
 // What Manage holds on a title's page, as entries of the header's "…" menu; the words are ManageMenu.tsx's.
-const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }>> = {
+const MANAGE: Partial<Record<ManageKey, { label: (kind: string, home: boolean) => string; icon: ReactNode }>> = {
   save: { label: () => t('Save to collection or playlist'), icon: <IconPlus /> },
   share: { label: () => t('Share'), icon: <IconLink /> },
   extras: { label: () => t('Extras and versions'), icon: <IconStack /> },
@@ -634,9 +634,9 @@ const MANAGE: Partial<Record<ManageKey, { label: () => string; icon: ReactNode }
   refresh: { label: () => t('Check for new details'), icon: <IconRefresh /> },
   artwork: { label: () => t('Artwork'), icon: <IconImage /> },
   canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
-  markers: { label: () => t('Skip times'), icon: <IconHistory /> },
+  markers: { label: (kind) => (kind === 'show' ? t('Skip times') : t('Edit scenes and skips')), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
-  subtitles: { label: () => t('Subtitles'), icon: <IconSubs /> },
+  titlefile: { label: (_, home) => (home ? t('Chapters, subtitles and languages') : t('Scenes, subtitles and languages')), icon: <IconSubs /> },
 }
 
 /** A film's, a show's or an episode's Manage and module actions, offered to its header's "…" menu
@@ -657,9 +657,10 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const modules = actionsFor(all.value ?? [], useModuleKind(http, { on: 'item', id: about.id, mediaKind: about.kind }, all.value ?? []), me.role)
   const now = useRef({ open, run, modules })
   now.current = { open, run, modules }
-  const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
+  const home = useHomeVideo(about)
+  const which = keys.join(' ') + String(home) + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
   useEffect(() => {
-    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
+    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(about.kind, home), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
     now.current.modules.forEach((a, n) => list.push({ key: 'module-' + a.module + '.' + a.id, label: a.label, icon: <IconPlug />, onSelect: () => { const at = now.current.modules[n]; if (at) void now.current.run(at, { item: about.id }) } }))
     offerTitleActions('manage', list)
     return () => offerTitleActions('manage', [])

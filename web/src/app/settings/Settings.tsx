@@ -294,7 +294,7 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
               <div className="sm-rows">{found.map((f) => <RowLink key={f.line.id} r={f.line} on={false} picked={() => setQuery('')} />)}</div>
             </section>
           </div>
-        ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })} <Link to={`/help?q=${encodeURIComponent(query.trim())}`}>{t('Search Help')}</Link></p>
+        ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })} <Link to={`/help?q=${encodeURIComponent(query.trim())}`}>{t('Search help')}</Link></p>
       ) : <Rows menu={menu} variant={variant} />}
     </>
   )

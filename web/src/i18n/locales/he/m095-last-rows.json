@@ -6,10 +6,8 @@
   "At the end": "בסוף",
   "Away from home: {limit}": "מחוץ לבית: {limit}",
   "Choose": "בחירה",
-  "Each account’s own limit is set under": "המגבלה של כל חשבון נקבעת תחת",
   "Edit “{name}”": "עריכת “{name}”",
   "Look up anime on AniList": "חיפוש אנימה ב-AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "מודולים שלא פועלים בגרסה הזו של השרת יישארו כבויים עד שתעדכן או תסיר אותם.",
   "No key needed.": "לא צריך מפתח.",
   "Playing on this device": "מופעל במכשיר הזה",
   "Shown on": "להציג ב",
@@ -32,10 +30,5 @@
     "one": "שורה אחת הושמטה כי הדיסק כמעט היה מלא.",
     "two": "שתי שורות הושמטו כי הדיסק כמעט היה מלא.",
     "other": "{n} שורות הושמטו כי הדיסק כמעט היה מלא."
-  },
-  "{n} modules need your choice": {
-    "one": "מודול אחד צריך את הבחירה שלך",
-    "two": "שני מודולים צריכים את הבחירה שלך",
-    "other": "{n} מודולים צריכים את הבחירה שלך"
   }
 }

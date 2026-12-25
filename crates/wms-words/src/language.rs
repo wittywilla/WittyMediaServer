@@ -76,6 +76,31 @@ pub fn chosen(setting: &str, asked: &str) -> &'static str {
     language_for(setting).unwrap_or_else(|| accepted(asked))
 }
 
+/// The languages somebody reads, most wanted first: the server's setting alone when it has one, else those of the
+/// request's `Accept-Language` (or one tag). These are tags as sent, not only the server's languages, so a title's own
+/// words can be found in one the server's pages don't speak.
+pub fn wanted(setting: &str, asked: &str) -> Vec<String> {
+    if language_for(setting).is_some() {
+        return vec![setting.to_owned()];
+    }
+    let mut tags: Vec<(f32, &str)> = asked
+        .split(',')
+        .take(20)
+        .filter_map(|one| {
+            let (tag, rest) = one.split_once(';').unwrap_or((one, ""));
+            let q = match rest.trim().strip_prefix("q=") {
+                Some(q) => q.trim().parse().unwrap_or(0.0),
+                None => 1.0,
+            };
+            let tag = tag.trim();
+            (q > 0.0 && !tag.is_empty() && tag != "*" && tag.len() <= 35).then_some((q, tag))
+        })
+        .collect();
+    // A stable sort: equals stay in the order sent.
+    tags.sort_by(|a, b| b.0.total_cmp(&a.0));
+    tags.into_iter().map(|(_, tag)| tag.to_owned()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

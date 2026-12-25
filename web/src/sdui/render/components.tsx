@@ -29,7 +29,7 @@ import { DockView } from './DockView'
 import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
-import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
+import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf, ROW_FILTERS } from '../model'
 import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
@@ -1440,7 +1440,7 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
         </label>
       )}
       {fields.map((f) => (
-        <label className="sdui-filter" key={f.id}><span>{tx(f.label)}</span>
+        <label className="sdui-filter" key={f.id} data-extra={ROW_FILTERS.includes(f.id) ? undefined : ''}><span>{tx(f.label)}</span>
           <Select inputSize="sm" data-button="" aria-label={t('{filter}: {choice}', { filter: tx(f.label), choice: choiceOf(f) || t('Any') })} value={f.value || ''} disabled={page.inert}
             onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...said(f.options)]} />
         </label>
@@ -1700,7 +1700,7 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
   }
   const { image, badges = [], progress = 0 } = p
   return (
-    <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '')}>
+    <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '') + (p.icon === 'warning' ? ' warns' : '')}>
       {number && <span className="sdui-row-num">{number}</span>}
       {image ? (
         <span className={'sdui-row-art' + (shapeOf(image) ? ' ' + shapeOf(image) : '')}>

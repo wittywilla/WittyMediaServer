@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "Rösten, musiken och spåret, tonarten och textens timing",
-  "guide voice": "guiderröst",
   "mix": "mix",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "Till vänster och Till höger kräver en bredare skärm. Här ligger omslaget kvar ovanför låtens namn.",
   "Female vocal": "Kvinnoröst",
   "Mid-range vocal": "Mellanröst",
   "Low vocal": "Djup röst",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "Djup röst, mellan",
   "Low vocal, low": "Djup röst, låg",
   "Your own settings": "Dina egna inställningar",
-  "Choose the voice closest to the singer’s.": "Välj den röst som ligger närmast sångarens.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "Dina egna inställningar, från Avancerat. Välj en röst för att gå tillbaka till ett förval.",
-  "Now: {name}": "Nu: {name}",
   "Advanced voice settings": "Avancerade röstinställningar",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Sångarens röst är borttagen, så detta ändrar bara musiken under den. Ta tillbaka rösten för att höra det.",
-  "Hear the voice": "Hör rösten",
   "Ways to remove the voice": "Sätt att ta bort sången",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "När någon öppnar karaoke för en låt gör servern en version där sången är nedtonad. Inget skrivs bredvid din musik."
 }

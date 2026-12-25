@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* What flight.ts puts over the page for a moment: a poster on its way, and a film's opening. Neither takes a press. */
+.flight-card { position: fixed; z-index: var(--z-popover); overflow: hidden; pointer-events: none; transform-origin: top left; box-shadow: var(--e-3); }
+.flight-card img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+
+.flight-open { position: fixed; inset: 0; z-index: calc(var(--z-fullscreen) + 1); overflow: hidden; pointer-events: none; display: grid; place-content: center; justify-items: center; background: var(--picture-bg); color: var(--on-image); animation: flight-in var(--dur-3) var(--ease-out) backwards; }
+.flight-art { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .55; animation: flight-near 6s var(--ease-out) forwards; }
+.flight-name { position: relative; margin: 0; padding-inline: var(--sp-6); max-inline-size: min(80vw, 56rem); text-align: center; animation: flight-rise var(--dur-3) var(--ease-out) backwards; }
+p.flight-name { font-size: var(--text-4xl); font-weight: 700; text-shadow: 0 1px 2px var(--picture-bg), 0 0 1em var(--picture-bg); }
+img.flight-name { max-block-size: 30vh; object-fit: contain; }
+@keyframes flight-in { from { opacity: 0; } }
+@keyframes flight-near { to { transform: scale(1.06); } }
+@keyframes flight-rise { from { opacity: 0; transform: translateY(var(--sp-4)); } }

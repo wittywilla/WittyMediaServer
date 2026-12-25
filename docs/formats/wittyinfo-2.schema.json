@@ -281,7 +281,7 @@
         "$ref": "#/$defs/translation"
       },
       "description": "The file's words in other languages.",
-      "x-status": "kept"
+      "x-status": "used"
     },
     "extensions": {
       "type": "object",

@@ -36,33 +36,11 @@
 .sa-foot { color: var(--fg-3); font-size: var(--text-xs); text-align: center; }
 .sa-foot a { color: inherit; }
 
-/* A page drawn from a spec, inside the card: the card's brand line stands for the eyebrow, the heading is the
-   card's, fields take the card's width, and the page's buttons are the card's own: the first a full-width button,
-   the rest text buttons, not a bar of their own. */
-.sa-card .spec-page { gap: var(--sp-4); max-width: none; margin: 0; padding: 0; }
-.sa-card .spec-eyebrow { display: none; }
-.sa-card .spec-head { text-align: center; }
-.sa-card .spec-head h1 { font-size: var(--text-2xl, 1.75rem); }
-.sa-card .spec-lead { margin: var(--sp-2) auto 0; max-width: 44ch; }
-.sa-card .spec-field { max-width: none; }
-.sa-card .spec-note { max-width: none; }
-.sa-card .spec-fields { gap: var(--sp-3); }
-.sa-card .spec-dock { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.sa-card .spec-dock .dock-row { flex-direction: column; align-items: stretch; width: 100%; gap: var(--sp-1); }
-.sa-card .spec-dock .dock-btn { justify-content: center; }
-.sa-card .spec-dock .dock-btn.primary { width: 100%; }
-.sa-card .spec-dock .dock-btn:not(.primary) { align-self: center; border-color: transparent; background: none; color: var(--accent-text, var(--accent)); }
-.sa-card .spec-dock .dock-btn:not(.primary):hover { background: none; text-decoration: underline; }
-.sa-card .spec-dock .dock-btn:not(.primary):focus-visible { background: var(--fg); color: var(--bg); text-decoration: none; }
-.sa-card .spec-chips { justify-content: center; }
-.sa-card .spec-chip { border-color: transparent; background: none; color: var(--accent-text, var(--accent)); }
-
 /* Short screens (a 1280×720 laptop, a phone on its side): less air, the same card. */
 @media (max-height: 820px) {
   .sa-page { padding-block: var(--sp-3); }
   .sa-card { gap: var(--sp-3); padding: var(--sp-5); }
-  .sa-card .spec-page { gap: var(--sp-3); }
-  .sa-card h1, .sa-card .spec-head h1 { font-size: var(--text-xl); }
+  .sa-card h1 { font-size: var(--text-xl); }
 }
 @media (max-width: 480px) {
   .sa-page { padding-inline: var(--sp-3); }
@@ -74,8 +52,6 @@
 html.tv-mode .sa-card { width: min(100%, 40rem); }
 html.tv-mode .sa-card.wide { width: min(100%, calc(var(--tvu) * 1680)); }
 html.tv-mode .sa-brand .brand-mark { width: 36px; height: 36px; }
-html.tv-mode .sa-card .spec-dock { min-height: 0; padding: 0; }
-html.tv-mode .sa-card .spec-dock .dock-btn { min-height: 56px; }
 @media (max-height: 820px) { html.tv-mode .sa-page { padding-block: var(--sp-2); } html.tv-mode .sa-card { gap: var(--sp-2); padding: var(--sp-4) var(--sp-6); } }
 
 /* The other ways in (another account, a phone, another server): text buttons in a row at the card's foot. */
@@ -96,8 +72,6 @@ html:not(.tv-mode) .who-card .who-tile { align-content: start; grid-template-col
 .sa-card .auth-profile .avatar-tile.big { width: 72px; height: 72px; font-size: var(--text-2xl, 1.75rem); }
 
 /* From away, signed out (pages/AwayPage.tsx): the three steps. */
-.away-sa .away-steps { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: var(--sp-2); color: var(--fg-2); line-height: var(--leading-snug, 1.45); }
-.away-sa .away-steps b { color: var(--fg); }
 .sa-card > .btn { justify-content: center; }
 
 /* TV mode, read from the sofa: the words at the TV's own sizes (tvmode.css), still one screen. */
@@ -105,7 +79,7 @@ html.tv-mode .sa-brand { font-size: var(--tvm-body); }
 html.tv-mode .sa-card :is(h1, .spec-head h1) { font-size: var(--tvm-headline); }
 html.tv-mode :is(.sa-lead, .sa-card .spec-lead, .sa-card .spec-note) { font-size: var(--tvm-body); }
 html.tv-mode .sa-card :is(.spec-field-label, .spec-field-hint) { font-size: var(--tvm-secondary); }
-html.tv-mode .sa-text-btn, html.tv-mode .sa-card .spec-dock .dock-btn:not(.primary) { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-body); }
+html.tv-mode .sa-text-btn { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-body); }
 html.tv-mode .sa-foot { font-size: var(--tvm-label); }
 /* A Kids or Guest badge sits on the face's lower edge; the name starts below it. */
 html.tv-mode .who-card .who-name { margin-top: calc(var(--tvu) * 36); }

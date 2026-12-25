@@ -9,6 +9,7 @@ mod about;
 mod coming;
 mod compare;
 mod disc_places;
+mod house;
 mod morning;
 mod music;
 mod notes;
@@ -169,6 +170,8 @@ impl LibrarySources {
             .titles(this.clone())
             .pages(Arc::new(sofa::SofaPages(this.clone())))
             .declare(sofa::declaration())
+            .pages(Arc::new(house::HousePages(this.clone())))
+            .declare(house::declaration())
             .pages(Arc::new(wishes::WishPages(this.clone())))
             .declare(wishes::declaration())
             .pages(Arc::new(coming::ComingPages(this.clone())))
@@ -195,6 +198,7 @@ impl Source for LibrarySources {
                 .chain(sofa::TYPES)
                 .chain(music::TYPES)
                 .chain(wishes::TYPES)
+                .chain(house::TYPES)
                 .chain(coming::TYPES)
                 .chain(room::TYPES)
                 .chain(notes::TYPES)

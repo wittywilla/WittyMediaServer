@@ -305,6 +305,7 @@ impl LibrarySources {
             kind if crate::room::TYPES.contains(&kind) => self.room_rows(ask, req),
             kind if crate::coming::TYPES.contains(&kind) => self.coming_up(ask, req),
             kind if crate::wishes::TYPES.contains(&kind) => self.wishes(ask, req),
+            kind if crate::house::TYPES.contains(&kind) => self.house_rows(ask, req),
             kind if crate::notes::TYPES.contains(&kind) => self.notes_rows(ask, req),
             kind if crate::disc_places::TYPES.contains(&kind) => self.disc_rows(ask, req),
             kind if crate::morning::TYPES.contains(&kind) => self.morning_rows(ask, req),

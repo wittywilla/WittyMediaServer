@@ -10,12 +10,13 @@ import { setTvMode, useTvMode } from '../../tvmode/mode'
 import { LinkButton } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { DENSITIES, setDensity, useDensity, type Density } from '../../ui/density'
-import { Select, Switch } from '../../ui/Field'
+import { Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import { changeMyPreferences, getMyPreferences, type PreferencesChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { deviceSwitch, setDeviceSwitch, type DeviceSwitch } from '../player/quality'
+import { canQuiet, useQuietHours } from '../player/quietSound'
 import { SUBTITLE_SIZES, SUBTITLE_STYLES } from '../player/subtitles'
 import { useSession } from '../session'
 import { changeLook, readLook } from './accountLook'
@@ -46,6 +47,7 @@ export function PlayerSection() {
       <Row label={t('Keep playing in the background')} desc={t('Off pauses a video when you switch to another tab or app, and goes on when you come back. Only on this device.')}>
         <Switch label={t('Keep playing in the background')} checked={here.backgroundPlay} onChange={(on) => keep('backgroundPlay', on)} />
       </Row>
+      <QuietRows />
       <Row label={t('Spacing')} desc={t('How closely things sit on this device. Touch screens keep their full-size buttons.')}>
         <Segmented<Density> label={t('Spacing')} value={density} onChange={setDensity} options={DENSITIES.map((v) => ({ value: v, label: names[v] }))} />
       </Row>
@@ -77,6 +79,26 @@ export function PlayerSection() {
       )}
       <PlayerChoices />
     </Section>
+  )
+}
+
+// Between two times, loud parts of a video are played softer (app/player/quietSound.ts).
+function QuietRows() {
+  const [hours, change] = useQuietHours()
+  const can = canQuiet()
+  const time = (label: string, value: string, set: (v: string) => void) => (
+    <Row label={label}><Input type="time" aria-label={label} value={value} onChange={(e) => { if (e.target.value) set(e.target.value) }} /></Row>
+  )
+  return (
+    <>
+      <Row label={t('Quiet hours')} desc={can ? t('Between two times, loud parts of a video are played softer and voices are kept. Only on this device.') : t('This browser can’t do this.')}>
+        <Switch label={t('Quiet hours')} checked={can && hours.on} disabled={!can} onChange={(on) => change({ on })} />
+      </Row>
+      {can && hours.on && <>
+        {time(t('Quiet from'), hours.from, (from) => change({ from }))}
+        {time(t('Quiet until'), hours.to, (to) => change({ to }))}
+      </>}
+    </>
   )
 }
 
@@ -117,7 +139,7 @@ function PlayerChoices() {
       {pick(t('Remote style'), p.remoteStyle ?? 'floating', [['floating', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]], (remoteStyle) => void change({ remoteStyle }))}
       {flag(t('Forced captions'), p.forcedSubs ?? true, (forcedSubs) => void change({ forcedSubs }), t('Signs and foreign-language lines a disc shows even with subtitles off.'))}
       {flag(t('Disc restrictions'), p.discLocks ?? true, (discLocks) => void change({ discLocks }), t('Obey a disc’s bans on seeking and skipping, as a disc player does.'))}
-      {pick(t('Pause the film while the scenes are open'), p.scenesPause ?? 'touch', [['touch', t('Phones and TVs')], ['always', t('Every screen')]], (scenesPause) => void change({ scenesPause }))}
+      {pick(t('Pause the movie while the scenes are open'), p.scenesPause ?? 'touch', [['touch', t('Phones and TVs')], ['always', t('Every screen')]], (scenesPause) => void change({ scenesPause }))}
     </>
   )
 }

@@ -41,6 +41,7 @@ html.tv-mode .su-card-main .app-setup-libs { font-size: var(--text-lg); }
 .su-more[open] > summary::before { content: "\2212"; }
 .su-name-now { text-align: center; font-size: var(--text-xl); margin-block: var(--sp-4); }
 @media (min-width: 900px) { .su-card-main ul.su-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.su-card-main form { margin-block-end: var(--sp-4); }
 html.tv-mode .su-card-main .app-setup-libs li { min-block-size: calc(var(--tvu) * 64); align-items: center; }
 html.tv-mode .su-card-main :is(.muted, p, label, .btn) { font-size: var(--text-lg); }
 

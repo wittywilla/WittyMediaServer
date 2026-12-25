@@ -106,7 +106,10 @@ impl LibrarySources {
             return Ok(subject(item, library));
         }
         let id = if param("item").is_empty() { number("show") } else { number("item") }.ok_or(SourceError::NotFound)?;
-        let found = self.library.item(viewer, id).await.map_err(failed)?;
+        let mut found = self.library.item(viewer, id).await.map_err(failed)?;
+        // The title's own words in the device's language, before the page's rules about spoilers.
+        let reads = wms_words::wanted(self.core.ui_language(), &ask.locale);
+        self.library.translate_item(&mut found, &reads).await;
         let library = found.library_id;
         // The word of the module that claimed it, which its own buttons and pages are for.
         let claimed = found.module_kind.clone();

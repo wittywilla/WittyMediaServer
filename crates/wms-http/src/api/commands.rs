@@ -10,16 +10,16 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
     CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace, Reaction,
-    ScanMode, ScanRequest, SettingsChange, SubscribeInput,
+    HouseVote, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace,
+    Reaction, ScanMode, ScanRequest, SettingsChange, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
 use wms_api::{
     Operation, Problem,
     server::{
-        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi,
-        LibrariesApi, MetaApi, QueueApi, SettingsApi, StoreApi,
+        AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, HouseApi,
+        ItemsApi, LibrariesApi, MetaApi, QueueApi, SettingsApi, StoreApi,
     },
 };
 use wms_core::Viewer;
@@ -151,7 +151,12 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 35] = [
+const SAME_AS: [(&str, &str); 40] = [
+    ("house.add", "addToHouseList"),
+    ("house.remove", "removeFromHouseList"),
+    ("house.vote", "voteOnHouseList"),
+    ("house.unvote", "voteOnHouseList"),
+    ("house.clearWatched", "clearWatchedFromHouseList"),
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -253,6 +258,23 @@ impl App {
                 Ok(done(if value == 1 { "Liked" } else { "No longer liked" }))
             }
             "sofa.look" | "sofa.chance" | "sofa.seen" => self.sofa_command(viewer, op, &said).await,
+            "house.add" => {
+                self.add_to_house_list(me, said.title()?).await?;
+                Ok(done("Added to the house's list"))
+            }
+            "house.remove" => {
+                self.remove_from_house_list(me, said.title()?).await?;
+                Ok(done("Taken off the list"))
+            }
+            "house.vote" | "house.unvote" => {
+                let on = op == "house.vote";
+                self.vote_on_house_list(me, said.title()?, HouseVote { on }).await?;
+                Ok(done(if on { "Your vote is in" } else { "Your vote is taken back" }))
+            }
+            "house.clearWatched" => {
+                self.clear_watched_from_house_list(me).await?;
+                Ok(done("The watched ones are cleared"))
+            }
             "watchLater.add" => {
                 self.add_to_watch_later(me, said.titles()?).await?;
                 Ok(done("Added to Watch later"))

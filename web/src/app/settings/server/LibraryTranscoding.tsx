@@ -2,8 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Converting the files of a library ahead of time.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { t, tn } from '../../../i18n'
+import { t, tk, tn } from '../../../i18n'
 import { Select, Switch } from '../../../ui/Field'
 import { toast } from '../../../ui/Toast'
 import {
@@ -21,6 +20,7 @@ import { Leftovers, TryOneFile, WholeLibrary } from './Runs'
 import { RunSettings, TurnOn } from './RunSettings'
 import { TranscodeManager } from './TranscodeManager'
 import './server.css'
+import { sentenceLink } from '../../../ui/sentenceLink'
 
 export function LibraryTranscoding() {
   const { http } = useSession()
@@ -30,7 +30,7 @@ export function LibraryTranscoding() {
   const [chosen, setChosen] = useState('')
   const ready = !!options.value && !!settings.value && !!libraries.value
   useHashTarget(ready)
-  const head = <PageHead title={t('Converting your library')} desc={<>{t('Converts the files of a library ahead of time, so that they play everywhere or take less room. What happens while someone watches is under')} <Link to="/settings/transcoding">{t('Converting while you watch')}</Link>.</>} />
+  const head = <PageHead title={t('Converting your library')} desc={<>{sentenceLink(tk('Converts the files of a library ahead of time, so that they play everywhere or take less room. What happens while someone watches is under {link}.'), "/settings/transcoding", tk('Converting while you watch'))}</>} />
   const failed = options.failed ?? settings.failed ?? libraries.failed
   if (!options.value || !settings.value || !libraries.value) {
     return <>{head}{failed ? <LoadFailed what={t('Converting your library')} why={why(failed)} retry={() => { options.reload(); settings.reload(); libraries.reload() }} /> : <Spinner />}</>

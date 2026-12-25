@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "La voix, la musique et le morceau, la tonalité et le calage des paroles",
-  "guide voice": "voix guide",
   "mix": "mixage",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "À gauche et À droite demandent un écran plus large. Ici, la pochette reste au-dessus du nom du morceau.",
   "Female vocal": "Voix féminine",
   "Mid-range vocal": "Voix médium",
   "Low vocal": "Voix grave",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "Voix grave, moyenne",
   "Low vocal, low": "Voix grave, grave",
   "Your own settings": "Vos propres réglages",
-  "Choose the voice closest to the singer’s.": "Choisissez la voix la plus proche de celle du chanteur.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "Vos propres réglages, depuis Avancé. Choisissez une voix pour revenir à un préréglage.",
-  "Now: {name}": "Maintenant : {name}",
   "Advanced voice settings": "Paramètres avancés de la voix",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "La voix du chanteur est retirée : ces réglages ne changent donc que la musique. Remettez la voix pour les entendre.",
-  "Hear the voice": "Entendre la voix",
   "Ways to remove the voice": "Façons de retirer la voix",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Quand quelqu’un ouvre le karaoké d’un morceau, le serveur crée une version où la voix est atténuée. Rien n’est écrit à côté de votre musique."
 }

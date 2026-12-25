@@ -1047,7 +1047,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
     audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
     subtitle: { heading: t('Subtitles') },
-    mix: { heading: t('Second sound'), hint: t('Mixed into the film’s own sound, such as a commentary.') },
+    mix: { heading: t('Second sound'), hint: t('Mixed into the movie’s own sound, such as a commentary.') },
     pip: { heading: t('Picture in picture') },
     angle: {
       heading: t('Video version'),
@@ -1115,7 +1115,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       </div>
       {/* Announces what is on screen to screen readers. */}
       <div className="sr-only" role="status" aria-live="polite">
-        {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? t('Disc menu, {count} options. Use the arrow keys and Enter.', { count: buttons.length }) : t('Disc menu loading')) : '')}
+        {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? tn('Disc menu, {count} option. Use the arrow keys and Enter.', 'Disc menu, {count} options. Use the arrow keys and Enter.', buttons.length) : t('Disc menu loading')) : '')}
       </div>
       {!mini && <SkipMark mark={skips.mark} />}
       {note && !mini && !fail && <div className="dp-note" aria-hidden="true">{note.text}</div>}
@@ -1205,7 +1205,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
                   {/* A picture held until the viewer acts, with nothing to press: a player's Play key goes on. */}
                   {pres?.media?.type === 'none' && (pres.media.stillSec ?? 0) < 0 && buttons.length === 0 && <button type="button" className="dp-btn sm ghost" onClick={() => act({ type: 'ended' })}>{t('Continue')}</button>}
                   <button type="button" className={'dp-btn sm remote-toggle' + (remoteOn ? ' primary' : '')} onClick={() => setRemote(!remoteOn)} aria-pressed={remoteOn} title={t('Show or hide the on-screen remote (r)')}>{t('Remote')}</button>
-                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (f)')} aria-label={t('Full screen')}><IconFull /></button>
+                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (F)')} aria-label={t('Full screen')}><IconFull /></button>
                 </div>
               </div>
             </div>

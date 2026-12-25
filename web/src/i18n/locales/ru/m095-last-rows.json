@@ -6,10 +6,8 @@
   "At the end": "В конце",
   "Away from home: {limit}": "Вне дома: {limit}",
   "Choose": "Выбрать",
-  "Each account’s own limit is set under": "Лимит каждого аккаунта задаётся в разделе",
   "Edit “{name}”": "Изменить «{name}»",
   "Look up anime on AniList": "Найти аниме на AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Модули, которые не работают с этой версией сервера, остаются выключенными, пока вы их не обновите или не удалите.",
   "No key needed.": "Ключ не нужен.",
   "Playing on this device": "Воспроизводится на этом устройстве",
   "Shown on": "Показать на",
@@ -34,11 +32,5 @@
     "few": "{n} строки пропущены, потому что диск почти заполнен.",
     "many": "{n} строк пропущено, потому что диск почти заполнен.",
     "other": "{n} строки пропущены, потому что диск почти заполнен."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} модуль требует вашего выбора",
-    "few": "{n} модуля требуют вашего выбора",
-    "many": "{n} модулей требуют вашего выбора",
-    "other": "{n} модуля требуют вашего выбора"
   }
 }

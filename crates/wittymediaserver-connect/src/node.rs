@@ -34,7 +34,6 @@ use libp2p::{
     },
     tcp, upnp, yamux,
 };
-use libp2p_autonat::v2 as autonat;
 use tokio::{
     sync::{Notify, mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
@@ -120,7 +119,9 @@ pub struct StatusInner {
     pub registrars: HashSet<PeerId>,
     /// Peers that hold places for others, as many computers of the public network do.
     pub hops: HashSet<PeerId>,
-    /// Addresses another computer reached this one at when asked to (AutoNAT).
+    /// Peers that call back whoever asks them to (AutoNAT).
+    pub callers: HashSet<PeerId>,
+    /// Addresses another computer reached this one at when asked to (AutoNAT, `crate::reach`).
     pub reachable: Vec<Multiaddr>,
     /// Addresses another computer was asked to reach this one at, and couldn't.
     pub unreachable: Vec<Multiaddr>,
@@ -204,7 +205,7 @@ impl Status {
         });
     }
 
-    fn write(&self, f: impl FnOnce(&mut StatusInner)) {
+    pub(crate) fn write(&self, f: impl FnOnce(&mut StatusInner)) {
         f(&mut self.inner.lock().unwrap_or_else(PoisonError::into_inner));
         self.changed.notify_one();
     }
@@ -384,7 +385,6 @@ struct Behaviour {
     kad: Toggle<kad::Behaviour<MemoryStore>>,
     upnp: Toggle<upnp::tokio::Behaviour>,
     lend: Toggle<circuit::Behaviour>,
-    autonat: Toggle<autonat::client::Behaviour>,
     autonat_server: Toggle<wittyrelay::dialback::Behaviour>,
     mdns: Toggle<mdns::tokio::Behaviour>,
 }
@@ -402,6 +402,7 @@ enum Cmd {
     NetworkChanged,
     FillTable,
     Disconnect(PeerId),
+    HangUp(Vec<ConnectionId>),
     BeRelay(bool),
 }
 
@@ -508,6 +509,11 @@ impl Handle {
         let _ = self.cmd.send(Cmd::BeRelay(yes));
     }
 
+    /// Closes those of these connections that others made.
+    pub(crate) fn hang_up(&self, connections: Vec<ConnectionId>) {
+        let _ = self.cmd.send(Cmd::HangUp(connections));
+    }
+
     /// Closes every connection to a device, as removing it does.
     pub fn disconnect(&self, peer: PeerId) {
         let _ = self.cmd.send(Cmd::Disconnect(peer));
@@ -550,14 +556,6 @@ impl Node {
             k
         });
         let upnp = layers.port_map.then(upnp::tokio::Behaviour::default);
-        let autonat = config.server.then(|| {
-            autonat::client::Behaviour::new(
-                rand::make_rng::<rand::rngs::StdRng>(),
-                // Once a minute is plenty: an address is only asked about again when it is new, and the node is quiet
-                // while nothing changes.
-                autonat::client::Config::default().with_probe_interval(Duration::from_secs(60)),
-            )
-        });
         let autonat_server = config.server.then(wittyrelay::dialback::Behaviour::default);
         // A system that forbids it still has the QR code, which says where the TV is.
         let mdns = config.nearby.then(|| {
@@ -601,7 +599,6 @@ impl Node {
                 kad: kad.into(),
                 upnp: upnp.into(),
                 lend: config.relay.into(),
-                autonat: autonat.into(),
                 autonat_server: autonat_server.into(),
                 mdns: mdns.flatten().into(),
             })
@@ -666,6 +663,12 @@ struct Loop {
     later: JoinSet<Later>,
     /// When each open connection was made.
     made: HashMap<ConnectionId, Instant>,
+    /// When this device lost the address of a network, until it is dealt with.
+    gone: Option<Instant>,
+    /// When it last left a network behind.
+    left: Option<Instant>,
+    /// When it last got an address.
+    came: Option<Instant>,
     static_relays: Vec<Multiaddr>,
 }
 
@@ -682,6 +685,11 @@ enum Later {
 /// How long requests under way on a relayed connection have before it is closed for the straight one.
 const UNRELAY_AFTER: Duration = Duration::from_secs(2);
 const MOVE_SETTLES: Duration = Duration::from_millis(500);
+const ROUTE_COMES: Duration = Duration::from_millis(50);
+/// Several things tell of one change of network: addresses go and come, and the system says so, often later. Within these
+/// times they are one change, and what was begun at the first goes on.
+const SAME_ADDRESSES: Duration = Duration::from_millis(250);
+const SAME_MOVE: Duration = Duration::from_secs(1);
 const RESERVE_AGAIN: Duration = Duration::from_secs(3);
 
 impl Loop {
@@ -743,6 +751,9 @@ async fn run(
         device,
         later: JoinSet::new(),
         made: HashMap::new(),
+        gone: None,
+        left: None,
+        came: None,
         static_relays: static_relays.clone(),
     };
     if layers.relay {
@@ -787,6 +798,10 @@ fn later(swarm: &mut Swarm<Behaviour>, me: &mut Loop, due: Later) {
 /// The device is on another network. What was open before then left from an address that is gone, and would only find
 /// that out in time; what was made since stays.
 fn leave(swarm: &mut Swarm<Behaviour>, me: &mut Loop, at: Instant) {
+    if me.left.is_some_and(|before| at < before + SAME_ADDRESSES) {
+        return;
+    }
+    (me.left, me.gone) = (Some(Instant::now()), None);
     let old: Vec<ConnectionId> = me.made.iter().filter(|(_, made)| **made < at).map(|(id, _)| *id).collect();
     for id in old {
         me.made.remove(&id);
@@ -947,7 +962,10 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
             if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
                 let _ = k.bootstrap();
             }
-            if me.device {
+            // Said of a network whose address was seen to come, this is no news. Some systems show no addresses: there every
+            // word counts, for the first may come while there is no network at all.
+            let recent = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < SAME_MOVE);
+            if me.device && !(recent(me.left) && recent(me.came)) {
                 leave(swarm, me, Instant::now());
             }
             me.snapshot(swarm);
@@ -957,6 +975,11 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
             // One that is on its way in isn't known by its peer yet. It is closed when it arrives.
             if !me.arriving.is_empty() {
                 me.unwanted.insert(peer, me.arriving.clone());
+            }
+        }
+        Cmd::HangUp(connections) => {
+            for id in connections.into_iter().filter(|id| !me.outbound.contains(id)) {
+                swarm.close_connection(id);
             }
         }
         Cmd::BeRelay(yes) => {
@@ -1034,13 +1057,20 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
                 swarm.add_external_address(address.clone());
             }
             if me.device && outward(&address) {
-                me.status.moved.notify_one();
+                me.came = Some(Instant::now());
+                match me.gone.take() {
+                    // One network went and the next is there. Its address comes a moment before the way out of it.
+                    Some(at) => me.after(ROUTE_COMES, Later::Moved(at)),
+                    None => me.status.moved.notify_one(),
+                }
             }
             me.snapshot(swarm);
         }
         SwarmEvent::ExpiredListenAddr { address, .. } => {
             if me.device && outward(&address) {
-                me.after(MOVE_SETTLES, Later::Moved(Instant::now()));
+                let now = Instant::now();
+                me.gone = Some(now);
+                me.after(MOVE_SETTLES, Later::Moved(now));
             }
             if relay_of(&address).is_some() || me.local {
                 swarm.remove_external_address(&address);
@@ -1209,6 +1239,7 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
         BehaviourEvent::Identify(identify::Event::Received { peer_id, connection_id, info, .. }) => {
             let registrar = info.protocols.iter().any(|p| p.as_ref() == crate::wire::PROTO_REGISTER);
             let hop = info.protocols.contains(&relay::HOP_PROTOCOL_NAME);
+            let caller = info.protocols.iter().any(|p| p.as_ref() == crate::reach::ASK);
             // How the router treats outgoing connections: the port another computer saw one come from.
             let seen = me.outbound.contains(&connection_id).then(|| seen_port(&info.observed_addr, me.local)).flatten();
             me.status.write(|s| {
@@ -1228,6 +1259,9 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                     at.truncate(8);
                     s.relay_addrs.insert(peer_id, at);
                 }
+                if caller && s.callers.len() < 256 {
+                    s.callers.insert(peer_id);
+                }
                 if hop && s.hops.len() < 256 {
                     s.hops.insert(peer_id);
                 }
@@ -1243,26 +1277,6 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
                     if map.len() < 32 || map.contains_key(&peer_id) {
                         map.insert(peer_id, port);
                     }
-                }
-            });
-        }
-        BehaviourEvent::Autonat(autonat::client::Event { tested_addr, result, server, .. }) => {
-            let ok = result.is_ok();
-            me.status.write(|s| {
-                // A WittyRelay calls back only the address it is connected with, so its "no" says nothing of another.
-                let at = ip_of(&tested_addr);
-                if !ok
-                    && s.registrars.contains(&server)
-                    && !s.seen_from.iter().any(|(who, ip)| *who == server && Some(*ip) == at)
-                {
-                    return;
-                }
-                let (into, out_of) =
-                    if ok { (&mut s.reachable, &mut s.unreachable) } else { (&mut s.unreachable, &mut s.reachable) };
-                out_of.retain(|a| *a != tested_addr);
-                if !into.contains(&tested_addr) {
-                    into.push(tested_addr);
-                    into.truncate(16);
                 }
             });
         }

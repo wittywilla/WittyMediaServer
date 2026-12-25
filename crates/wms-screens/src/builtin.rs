@@ -85,6 +85,8 @@ const COMING_UP: &str = "Coming up";
 const LEFT_FOR_YOU: &str = "Left for you";
 /// Asking for a title the search didn't find.
 const ASK_FOR_IT: &str = "Not here? Ask for it";
+/// The button on the Collections page that leads to the list the whole house shares.
+const HOUSE_LIST: &str = "The house's list";
 /// What Home's greeting is called where its sections are arranged.
 pub(crate) const GREETING_NAME: &str = "Greeting";
 /// Finding something for everyone on the sofa.
@@ -169,6 +171,7 @@ pub(crate) const WORDS: &[&str] = &[
     GREETING_NAME,
     WHAT_TO_WATCH,
     ASK_FOR_IT,
+    HOUSE_LIST,
     COMING_UP,
     THIS_WEEK_THEN,
     EMPTY_MUSIC,
@@ -996,6 +999,15 @@ fn ticks_the_rule(page: &mut ws::Page) {
     }
 }
 
+/// Puts, beside the lists of one's own, the way to the list the whole house shares.
+fn to_house_list(page: &mut ws::Page) {
+    if page.actions.iter().any(|s| s.id == "house-list") {
+        return;
+    }
+    let props = json!({"label": HOUSE_LIST, "icon": "users", "variant": "secondary", "to": "/page/house%2Flist"});
+    page.actions.push(section("house-list", "Button", props, Value::Null));
+}
+
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
@@ -1003,6 +1015,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             title_links(&mut page, "$item");
             where_to_watch(&mut page, "$item");
         }
+        "collections" => to_house_list(&mut page),
         "detail-artist" => artist_rows(&mut page),
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),

@@ -161,17 +161,18 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
         let name = loaded.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         out.problems.push(Problem::warning(&name, 0, "", format!("This file can't be read: {}", e.0)));
     }
-    if let Some(m) = loaded.info.and_then(|i| i.metadata) {
-        let some = |s: &str| (!s.is_empty()).then(|| s.to_string());
+    if let Some(m) = loaded.info.map(|doc| witty_format::info::details(&doc))
+        && m != witty_format::info::Details::default()
+    {
         let facts = Facts {
-            title: some(&m.title),
-            sort_title: some(&m.sort_title),
-            year: m.year,
-            overview: some(&m.overview),
-            tagline: some(&m.tagline),
-            genres: m.genres.clone(),
-            content_rating: some(&m.content_rating),
-            studio: m.studios.first().cloned(),
+            title: m.title,
+            sort_title: m.sort_title,
+            year: m.year.and_then(|y| i32::try_from(y).ok()),
+            overview: m.overview,
+            tagline: m.tagline,
+            genres: m.genres,
+            content_rating: m.content_rating,
+            studio: m.studios.into_iter().next(),
             ..Facts::default()
         };
         out.layers.push(Layer { source: Source::WittyInfo, facts });

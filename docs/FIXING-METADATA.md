@@ -102,6 +102,8 @@ With **Save information and artwork next to your media** on, the chosen poster a
 
 ## Skipping
 
+> **Not all of this is true at the moment.** The web app has a simpler **Skip times** box: rows with a kind, a start and an end, **Use preview time**, **Go by the files again** and **Save skip times**. It has no **Pick in player** and no field for where a show's intro ends.
+
 **On a film or an episode,** this section lists the **Recap**, the **Intro**, the **Credits** and the **Advert breaks**, each with where it starts and ends and where that came from: the file's chapters, a `.skip.json` or `.edl` beside the file, comparing the season's episodes, the show's own intro, or set by hand. Type times such as `1:05`, add or remove advert breaks, and press **Save skip times**. What you set wins over everything else and no scan changes it. Leave the end of the credits empty for credits that run to the end.
 
 - **To go back to the file's times for one part,** empty the times you set for it, and save. **Back to what the files say** does it for all of them.
@@ -115,10 +117,9 @@ Save or undo your other changes first, because picking a time leaves the dialog.
 
 ### Scenes and skips
 
-**⋯ → Edit scenes and skips** on a film's or an episode's page (or the player's ⋯ menu while it plays) edits the title's `.wittyinfo` ([the format](formats/wittyinfo.md)), which can say much more than the section above and wins over it:
+> **Not in the web app at the moment; it returns after the first prototype.** Until then `wittyinfo edit` changes a file's skips, scenes, details and pictures on a much smaller page: no timeline, no adding or removing subtitles, no translations. The rest of this section, and **Songs and albums** below, describe the editor that is coming back.
 
-![The Scenes and skips editor over a film's page: a timeline of the film, tabs for skips, scenes, content, details, pictures, subtitles, languages and the file, and an intro being added](images/wittyinfo-editor.webp)
-*Editing a film's `.wittyinfo`. [Sintel](https://durian.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
+**⋯ → Edit scenes and skips** on a film's or an episode's page (or the player's ⋯ menu while it plays) edits the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)), which can say much more than the section above and wins over it:
 
 - **Skips**: any number of parts, each an intro, recap, credits, preview, a scene after the credits, an advert break or any other part you name, with a **Skip button**, **Skip by itself** or **Only mark it**. Drag them on the timeline, or type exact times. **This video has no…** stops the season's or show's defaults and anything found by itself from adding a kind. The faint bands on the timeline, and **What plays now**, show what is in force and where it came from.
 - **Scenes**: titles and start times that take the place of the file's chapters in the player's Scenes; **Copy the video's chapters** starts from those.
@@ -138,7 +139,9 @@ Editing is for a desktop: the web app in a browser on a computer, or the desktop
 
 ### Songs and albums
 
-A song's **⋯ → Lyrics and details** and an album's **⋯ → Album details and cover** edit its `.wittyaudio` ([the format](formats/wittyaudio.md)), for administrators:
+> **Not in the web app at the moment.** See the note under Scenes and skips.
+
+A song's **⋯ → Lyrics and details** and an album's **⋯ → Album details and cover** edit its `.wittyaudio` ([the format](formats/wittyaudio-2.md)), for administrators:
 
 - **Lyrics**: the words line by line. Play the song at the top and press **Line starts now** as each line begins, or type the times; **Paste words to time them** fills the lines from plain text.
 - **Music**: artists, album, track and disc, composers, label, ISRC, tempo and key, moods, and loudness: a gain, where to start and stop playing, and a fade at the end.

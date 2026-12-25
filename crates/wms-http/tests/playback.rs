@@ -2052,7 +2052,7 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
 
 #[tokio::test]
 async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
-    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    use witty_format::{Package, WITTYINFO};
     let Some(server) = Server::start_media().await else { return };
     let _owner = server.owner().await;
     let token = server.token("owner").await;
@@ -2079,16 +2079,15 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
         })
         .await
         .unwrap();
-    let mut file = Archive::new("item");
+    let mut file = Package::new(&WITTYINFO);
     let manifest = json!({
-        "segments": [{"type": "intro", "start": 0.2, "end": 0.6}],
-        "scenes": [{"title": "One", "start": 0, "thumbnailAt": 0.4}, {"title": "Two", "start": 1}],
-        "filters": [{"category": "violence", "severity": 2, "start": 1, "end": 2, "action": "mute"}],
+        "segments": [{"id": "s1", "type": "intro", "start": 0.2, "end": 0.6}],
+        "chapters": [{"title": "One", "start": 0, "thumbnailAt": 0.4}, {"title": "Two", "start": 1}],
+        "filters": [{"category": "violence", "level": 2, "start": 1, "end": 2, "action": "mute"}],
         "playback": {"startAt": 1, "volumeDb": -3, "subtitleMode": "always", "subtitleLanguage": "eng"}
     });
-    for (k, v) in manifest.as_object().unwrap() {
-        file.manifest.insert(k.clone(), v.clone());
-    }
+    file.change(|m| m.extend(manifest.as_object().cloned().unwrap_or_default())).unwrap();
+    assert_eq!(file.doc.report.problems, vec![]);
     server
         .library
         .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-18T10:00:00Z", true)
@@ -2106,7 +2105,7 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
         (find("credits")["source"].as_str(), find("credits")["action"].as_str()),
         (Some("detected"), Some("button"))
     );
-    // Its scenes are the chapters, its filters are listed, and the first time it starts where the file says.
+    // The file's chapters are the chapters, its filters are listed, and the first time it starts where the file says.
     let chapters = played["chapters"].as_array().unwrap();
     assert_eq!(
         (chapters.len(), chapters[1]["title"].as_str(), chapters[1]["startMs"].as_i64()),

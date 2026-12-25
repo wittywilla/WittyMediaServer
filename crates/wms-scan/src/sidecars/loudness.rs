@@ -3,12 +3,7 @@
 
 //! The volume correction a song's `.wittyaudio` (or its album's) gives, for playing songs at one level.
 
-use serde_json::Value;
-
-use super::wittyinfo::zip_manifest;
-
-/// The largest manifest read when the file isn't an archive.
-const MAX_BARE: usize = 1 << 20;
+use witty_format::audio::Level;
 
 /// Gains in decibels and peaks as a share of full scale. What isn't said is `None`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -42,29 +37,14 @@ impl Gains {
 
 /// What a `.wittyaudio`'s bytes say of loudness: nothing for a file that isn't one, and values out of range are left out.
 pub fn read(data: &[u8]) -> Gains {
-    let manifest = if data.starts_with(b"PK\x03\x04") {
-        match zip_manifest(data) {
-            Ok((manifest, ..)) => manifest,
-            Err(_) => return Gains::default(),
-        }
-    } else if data.len() <= MAX_BARE {
-        data.to_vec()
-    } else {
-        return Gains::default();
-    };
-    let manifest = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&manifest);
-    let Ok(json) = serde_json::from_slice::<Value>(manifest) else { return Gains::default() };
-    if json["format"] != "wittyaudio" {
+    let Ok(doc) = super::wittyinfo::parse(data) else { return Gains::default() };
+    if !doc.is_audio() {
         return Gains::default();
     }
-    let said = &json["audio"]["loudness"];
-    let number = |key: &str, range: std::ops::RangeInclusive<f64>| said[key].as_f64().filter(|v| range.contains(v));
-    Gains {
-        track_db: number("trackGain", -60.0..=60.0),
-        album_db: number("albumGain", -60.0..=60.0),
-        track_peak: number("trackPeak", 0.0..=10.0),
-        album_peak: number("albumPeak", 0.0..=10.0),
-    }
+    let (track, album) = witty_format::audio::loudness(&doc);
+    let gain = |l: &Option<Level>| l.and_then(|l| l.gain_db()).filter(|g| (-60.0..=60.0).contains(g));
+    let peak = |l: &Option<Level>| l.and_then(|l| l.sample_peak);
+    Gains { track_db: gain(&track), album_db: gain(&album), track_peak: peak(&track), album_peak: peak(&album) }
 }
 
 #[cfg(test)]
@@ -73,10 +53,12 @@ mod tests {
 
     #[test]
     fn only_a_wittyaudio_with_values_in_range_counts() {
-        let got =
-            read(br#"{"format":"wittyaudio","audio":{"loudness":{"trackGain":-7.5,"trackPeak":0.9,"albumGain":99}}}"#);
-        assert_eq!(got, Gains { track_db: Some(-7.5), track_peak: Some(0.9), ..Gains::default() });
-        assert!(read(br#"{"format":"wittyinfo","audio":{"loudness":{"trackGain":-7.5}}}"#).is_empty());
+        let got = read(
+            br#"{"format":"wittyaudio","version":2,"loudness":{"track":{"integratedLufs":-10.5,"samplePeak":0.4},"album":{"integratedLufs":99}}}"#,
+        );
+        assert_eq!(got, Gains { track_db: Some(-7.5), track_peak: Some(0.4), ..Gains::default() });
+        assert!(read(br#"{"format":"wittyinfo","version":2}"#).is_empty());
+        assert!(read(br#"{"format":"wittyaudio","version":1}"#).is_empty());
         assert!(read(b"not json").is_empty() && read(b"PK\x03\x04cut").is_empty());
     }
 }

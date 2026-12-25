@@ -5,13 +5,13 @@
 //! packing one again.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
-use crate::info::{Error, Info};
-use crate::{
-    EXT, EXT_AUDIO, MANIFEST, MAX_FILE, MAX_IMAGE, MAX_MEMBERS, MAX_UNPACKED, check_member, valid_member_name,
-};
+use witty_format::archive::check_member;
+use witty_format::limits::{MAX_FILE, MAX_IMAGE, MAX_MEMBERS, MAX_UNPACKED};
+use witty_format::names::valid_member_name;
+use witty_format::{MANIFEST, Package, WITTYAUDIO, WITTYINFO};
 
 /// The variable that names the author of a file that has none.
 pub const AUTHOR_ENV: &str = "WITTYINFO_AUTHOR";
@@ -29,7 +29,7 @@ pub enum FileError {
     },
     /// The file, or what was to be written, isn't usable.
     #[error(transparent)]
-    Info(#[from] Error),
+    Info(#[from] witty_format::Error),
     /// Anything else, in words.
     #[error("{0}")]
     Said(String),
@@ -59,9 +59,10 @@ pub fn read_bytes(path: &Path, limit: u64) -> Result<Vec<u8>, FileError> {
     Ok(out)
 }
 
-/// Reads and checks a `.wittyinfo` or `.wittyaudio`.
-pub fn read_info(path: &Path) -> Result<Info, FileError> {
-    Ok(Info::parse(&read_bytes(path, MAX_FILE)?)?)
+/// Reads a `.wittyinfo` or `.wittyaudio`. A wrong entry is set aside and listed in its report; a file that can't be
+/// read at all is refused.
+pub fn read_info(path: &Path) -> Result<Package, FileError> {
+    Ok(Package::load(&read_bytes(path, MAX_FILE)?)?)
 }
 
 /// Writes a file in one step, through a temporary file beside it: a failure never damages the old one.
@@ -82,18 +83,23 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), FileError> {
 }
 
 /// Stamps a file with who saved it, checks it and writes it.
-pub fn write_info(path: &Path, x: &mut Info, author: Option<&str>) -> Result<(), FileError> {
+pub fn write_info(path: &Path, x: &mut Package, author: Option<&str>) -> Result<(), FileError> {
     let env = std::env::var(AUTHOR_ENV).ok();
-    let author = author.filter(|a| !a.is_empty()).or_else(|| env.as_deref().filter(|_| x.author().is_empty()));
-    x.stamp(author, env!("CARGO_PKG_VERSION"));
-    let data = x.encode()?;
-    write_atomic(path, &data)
+    let named = x
+        .doc
+        .get("/record/makers")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|l| l.iter().any(|m| m.get("kind").and_then(serde_json::Value::as_str) == Some("person")));
+    let author = author.filter(|a| !a.is_empty()).or_else(|| env.as_deref().filter(|_| !named)).unwrap_or("");
+    let now = witty_format::record::now();
+    x.stamp(author, "wittyinfo", env!("CARGO_PKG_VERSION"), &now)?;
+    write_atomic(path, &x.to_bytes_at(&now)?)
 }
 
 /// Whether a path names a `.wittyinfo` or `.wittyaudio` rather than a video.
 pub fn is_info_path(path: &Path) -> bool {
     let low = path.to_string_lossy().to_ascii_lowercase();
-    low.ends_with(EXT) || low.ends_with(EXT_AUDIO)
+    low.ends_with(WITTYINFO.extension) || low.ends_with(WITTYAUDIO.extension)
 }
 
 /// Whether a file name's extension is one of music's.
@@ -104,7 +110,7 @@ pub fn is_song(path: &Path) -> bool {
 
 /// Where a video's or song's file goes: its name with the extension changed, or added for a disc folder.
 pub fn sidecar_for(media: &Path) -> PathBuf {
-    let ext = if is_song(media) && !media.is_dir() { EXT_AUDIO } else { EXT };
+    let ext = if is_song(media) && !media.is_dir() { WITTYAUDIO.extension } else { WITTYINFO.extension };
     // "Folder/" is the folder's own name.
     let clean: PathBuf = media.components().collect();
     let stem = if clean.is_dir() { None } else { clean.file_stem() };
@@ -126,8 +132,8 @@ fn portable(name: &str) -> bool {
 }
 
 /// Unpacks into a folder that is new or empty, and gives the number of files written. Nothing is written outside it.
-pub fn unpack(x: &Info, dir: &Path) -> Result<usize, FileError> {
-    let manifest = x.manifest_json();
+pub fn unpack(x: &Package, dir: &Path) -> Result<usize, FileError> {
+    let manifest = serde_json::to_vec_pretty(&x.doc.manifest).map_err(|e| FileError::Said(e.to_string()))?;
     let members: Vec<(&str, &[u8])> = std::iter::once((MANIFEST, manifest.as_slice()))
         .chain(x.files.iter().map(|(n, d)| (n.as_str(), d.as_slice())))
         .collect();
@@ -206,21 +212,34 @@ fn walk(dir: &Path, under: &str, files: &mut Vec<(String, Vec<u8>)>, total: &mut
     Ok(())
 }
 
-/// Reads a folder that was unpacked (and maybe changed) as a file. It is checked when it is written.
-pub fn read_folder(dir: &Path) -> Result<Info, FileError> {
+/// Reads a folder that was unpacked (and maybe changed) as a file. Anything wrong in it refuses it.
+pub fn read_folder(dir: &Path) -> Result<Package, FileError> {
     let mut files = Vec::new();
     walk(dir, "", &mut files, &mut 0)?;
     let Some(i) = files.iter().position(|(n, _)| n == MANIFEST) else {
         return Err(FileError::Said(format!("{} has no {MANIFEST}", dir.display())));
     };
-    let (_, manifest) = files.swap_remove(i);
-    let mut x = Info::from_manifest(&manifest)?;
+    let manifest = files.swap_remove(i);
     // Every member is checked here, including ones packing would drop.
-    for (name, data) in files {
-        check_member(&name, &data)?;
-        x.files.insert(name, data);
+    for (name, data) in &files {
+        check_member(name, data)?;
     }
-    // What the manifest says is checked as it stands, so tidying can't hide a mistake in it.
-    x.check()?;
+    let zipped = zip_up(std::iter::once(&manifest).chain(&files))
+        .map_err(|e| FileError::Said(format!("the folder can't be packed: {e}")))?;
+    let x = Package::load(&zipped)?;
+    if !x.doc.report.problems.is_empty() {
+        return Err(witty_format::Error(x.doc.report.problems.clone()).into());
+    }
     Ok(x)
+}
+
+/// An archive of these members, stored as they are.
+fn zip_up<'a>(members: impl Iterator<Item = &'a (String, Vec<u8>)>) -> zip::result::ZipResult<Vec<u8>> {
+    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in members {
+        z.start_file(name.as_str(), options)?;
+        z.write_all(data)?;
+    }
+    Ok(z.finish()?.into_inner())
 }

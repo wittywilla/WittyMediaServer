@@ -13,12 +13,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use witty_format::edit::SUBTITLE_EXTS;
+use witty_format::{Package, info};
 use wms_db::rusqlite::params;
 use wms_scan::markers::{self, Kind, Marker, Source};
 use wms_scan::sidecars::nfo::{self, NfoKind, NfoSettings};
 use wms_scan::sidecars::nfo_write::write_beside;
 use wms_scan::sidecars::pictures::{self, FolderPictures, Role};
-use wms_scan::sidecars::wittyinfo_edit::{Archive, ImageChange};
 use wms_scan::subtitles::{RealFs, SubtitleFile, find_subtitles};
 
 use crate::describe::Sources;
@@ -167,84 +168,110 @@ fn beside_item(media: &Path, episode: bool, subtitles: bool) -> Beside {
     if subtitles {
         out.subtitles = find_subtitles(&RealFs, media)
             .into_iter()
-            .filter(|f| {
-                wms_scan::sidecars::wittyinfo_edit::SUBTITLE_EXTS
-                    .iter()
-                    .any(|e| f.path.to_string_lossy().to_ascii_lowercase().ends_with(e))
-            })
+            .filter(|f| SUBTITLE_EXTS.iter().any(|e| f.path.to_string_lossy().to_ascii_lowercase().ends_with(e)))
             .collect();
     }
     out
 }
 
-/// Puts what an NFO says in the manifest's metadata, for what it doesn't say yet.
-fn take_metadata(a: &mut Archive, facts: &nfo::Facts) -> bool {
-    let md = a.manifest.entry("metadata").or_insert_with(|| json!({}));
-    let Some(md) = md.as_object_mut() else { return false };
-    let before = md.len();
-    let mut put = |key: &str, value: Value| {
-        if !md.contains_key(key) && !value.is_null() && value != json!("") && value != json!([]) {
-            md.insert(key.to_owned(), value);
-        }
-    };
-    put("title", json!(facts.title.clone().unwrap_or_default()));
-    put("sortTitle", json!(facts.sort_title.clone().unwrap_or_default()));
-    put("year", json!(facts.year));
-    put("overview", json!(facts.overview.clone().unwrap_or_default()));
-    put("tagline", json!(facts.tagline.clone().unwrap_or_default()));
-    put("genres", json!(facts.genres.iter().take(50).collect::<Vec<_>>()));
-    put("contentRating", json!(facts.content_rating.clone().unwrap_or_default()));
-    if let Some(s) = &facts.studio {
-        put("studios", json!([s]));
-    }
-    if let Some((provider, id)) = &facts.provider {
-        put("externalIds", json!({ provider.as_str(): id }));
-    }
-    let changed = md.len() > before;
-    if md.is_empty() {
-        a.manifest.remove("metadata");
-    }
-    changed
+/// Text no longer than a field holds, without control characters.
+fn clip(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).take(max).collect::<String>().trim().to_owned()
 }
 
-fn take_picture(a: &mut Archive, role: &str, path: &Path) -> Result<bool, String> {
-    if a.artwork().get(role).is_some_and(|l| !l.is_empty()) {
+/// Puts what an NFO says in the file's details, for what they don't say yet.
+fn take_details(a: &mut Package, facts: &nfo::Facts) -> Result<bool, String> {
+    let manifest = &a.doc.manifest;
+    let part = |key: &str| manifest.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
+    let (mut details, mut work) = (part("details"), part("work"));
+    let (before, mut ids_added) = (details.len(), false);
+    let mut put = |key: &str, value: Value| {
+        if !details.contains_key(key) && !value.is_null() && value != json!("") && value != json!([]) {
+            details.insert(key.to_owned(), value);
+        }
+    };
+    let text = |t: &Option<String>, max| json!(t.as_deref().map(|t| clip(t, max)).unwrap_or_default());
+    put("title", text(&facts.title, 200));
+    put("sortTitle", text(&facts.sort_title, 200));
+    put("year", json!(facts.year.filter(|y| (1000..=9999).contains(y))));
+    put("overview", text(&facts.overview, 20_000));
+    put("tagline", text(&facts.tagline, 200));
+    put("genres", json!(facts.genres.iter().take(50).map(|g| clip(g, 200)).collect::<Vec<_>>()));
+    put("contentRating", text(&facts.content_rating, 200));
+    if let Some(s) = &facts.studio {
+        put("studios", json!([clip(s, 200)]));
+    }
+    if let Some((provider, id)) = &facts.provider {
+        let ids = work.entry("ids").or_insert_with(|| json!({}));
+        if let Some(ids) = ids.as_object_mut()
+            && !ids.contains_key(provider.as_str())
+        {
+            ids.insert(provider.as_str().to_owned(), json!(clip(id, 200)));
+            ids_added = true;
+        }
+    }
+    let changed = details.len() > before;
+    if !changed && !ids_added {
+        return Ok(false);
+    }
+    a.change(|m| {
+        if changed {
+            m.insert("details".into(), Value::Object(details));
+        }
+        if ids_added {
+            m.insert("work".into(), Value::Object(work));
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+fn take_picture(a: &mut Package, role: &str, path: &Path) -> Result<bool, String> {
+    if !a.pictures_of(role).is_empty() {
         return Ok(false);
     }
     let (bytes, ext) = pictures::read_picture(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if ext == ".gif" {
         return Ok(false);
     }
-    a.change_images(role, ImageChange { picture: bytes, ext: ext.into(), ..ImageChange::default() })?;
+    a.put_picture(role, bytes, false).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(true)
 }
 
 fn segments_from(markers: &[Marker]) -> Vec<Value> {
     markers
         .iter()
-        .map(|m| {
-            let mut s = json!({"type": m.kind.as_str(), "start": m.start_ms as f64 / 1000.0});
+        .enumerate()
+        .map(|(i, m)| {
+            let mut s =
+                json!({"id": format!("s{}", i + 1), "type": m.kind.as_str(), "start": m.start_ms as f64 / 1000.0});
             if m.end_ms > m.start_ms {
                 s["end"] = json!(m.end_ms as f64 / 1000.0);
             }
             if !m.label.is_empty() {
-                s["label"] = json!(m.label);
+                s["label"] = json!(clip(&m.label, 200));
             }
             s
         })
         .collect()
 }
 
+fn list_len(a: &Package, key: &str) -> usize {
+    a.doc.manifest.get(key).and_then(Value::as_array).map_or(0, Vec::len)
+}
+
 /// Takes what lies beside a film or an episode into its file; says which files it used.
-fn gather_item(a: &mut Archive, b: &Beside, episode: bool, duration_ms: i64) -> (Vec<PathBuf>, Vec<String>) {
+fn gather_item(a: &mut Package, b: &Beside, episode: bool, duration_ms: i64) -> (Vec<PathBuf>, Vec<String>) {
     let (mut used, mut errors) = (Vec::new(), Vec::new());
     if let Some(p) = &b.nfo {
         let want = if episode { NfoKind::Episode } else { NfoKind::Movie };
         match nfo::read_file(p, Some(want), NfoSettings { read_foreign: true }) {
             Ok(Some(n)) => {
                 let facts = if episode { n.episode_facts() } else { n.movie_facts(None) };
-                if take_metadata(a, &facts) {
-                    used.push(p.clone());
+                match take_details(a, &facts) {
+                    Ok(true) => used.push(p.clone()),
+                    Ok(false) => {}
+                    Err(e) => errors.push(e),
                 }
             }
             Ok(None) => {}
@@ -258,7 +285,7 @@ fn gather_item(a: &mut Archive, b: &Beside, episode: bool, duration_ms: i64) -> 
             Err(e) => errors.push(e),
         }
     }
-    if a.manifest.get("segments").is_none_or(|v| v.as_array().is_none_or(Vec::is_empty))
+    if list_len(a, "segments") == 0
         && let Some(p) = &b.skips
         && let Ok(raw) = pictures::read_plain(p, markers::MAX_SIDECAR as u64)
     {
@@ -269,35 +296,27 @@ fn gather_item(a: &mut Archive, b: &Beside, episode: bool, duration_ms: i64) -> 
         };
         let segs = segments_from(&found);
         if !segs.is_empty() {
-            a.manifest.insert("segments".into(), Value::Array(segs));
-            used.push(p.clone());
+            match a.change(|m| {
+                m.insert("segments".into(), Value::Array(segs));
+            }) {
+                Ok(()) => used.push(p.clone()),
+                Err(e) => errors.push(format!("{}: {e}", p.display())),
+            }
         }
     }
-    let have: Vec<(String, bool, bool)> = a
-        .manifest
-        .get("subtitles")
-        .and_then(Value::as_array)
-        .map(|l| {
-            l.iter()
-                .map(|s| {
-                    (
-                        s.get("language").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase(),
-                        s.get("forced").and_then(Value::as_bool).unwrap_or(false),
-                        s.get("sdh").and_then(Value::as_bool).unwrap_or(false),
-                    )
-                })
-                .collect()
+    let mut have: Vec<(String, bool, bool)> = info::subtitles(&a.doc)
+        .into_iter()
+        .map(|s| {
+            let language = s.language.unwrap_or_default().to_ascii_lowercase();
+            (language, s.kind == "forced", s.kind == "sdh")
         })
-        .unwrap_or_default();
-    let mut have = have;
+        .collect();
     for (i, f) in b.subtitles.iter().enumerate() {
-        let key = (f.language.to_ascii_lowercase(), f.forced, f.sdh);
+        let key = (f.language.to_ascii_lowercase(), f.forced, f.sdh && !f.forced);
         if have.contains(&key) || have.len() >= 100 {
             continue;
         }
-        let Ok(raw) = pictures::read_plain(&f.path, wms_scan::sidecars::wittyinfo_edit::MAX_SUBTITLE as u64) else {
-            continue;
-        };
+        let Ok(raw) = pictures::read_plain(&f.path, witty_format::limits::MAX_SUBTITLE) else { continue };
         if std::str::from_utf8(raw.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&raw)).is_err() {
             continue;
         }
@@ -313,48 +332,28 @@ fn gather_item(a: &mut Archive, b: &Beside, episode: bool, duration_ms: i64) -> 
             name.push_str(".sdh");
         }
         name.push_str(&format!(".{ext}"));
-        if !wms_scan::sidecars::wittyinfo_edit::valid_member_name(&name) {
+        if !witty_format::names::valid_member_name(&name) {
             continue;
         }
-        let mut entry = json!({"file": name});
-        if !f.language.is_empty() {
-            entry["language"] = json!(f.language);
+        let mut entry = serde_json::Map::new();
+        if let Some(language) = witty_format::lang::canonical(&f.language) {
+            entry.insert("language".into(), language.into());
         }
         if !f.title.is_empty() {
-            entry["title"] = json!(f.title);
+            entry.insert("label".into(), clip(&f.title, 200).into());
         }
-        if f.forced {
-            entry["forced"] = json!(true);
+        if f.forced || f.sdh {
+            entry.insert("kind".into(), if f.forced { "forced" } else { "sdh" }.into());
         }
-        if f.sdh {
-            entry["sdh"] = json!(true);
+        match a.put_subtitle(&name, raw, entry) {
+            Ok(()) => {
+                have.push(key);
+                used.push(f.path.clone());
+            }
+            Err(e) => errors.push(format!("{}: {e}", f.path.display())),
         }
-        a.put_subtitle(&name, raw, entry);
-        have.push(key);
-        used.push(f.path.clone());
     }
     (used, errors)
-}
-
-/// A `.lrc` file's lines in time: `[mm:ss.xx]words`.
-pub fn lyrics_from_lrc(text: &str) -> Vec<Value> {
-    let mut lines: Vec<(f64, String)> = Vec::new();
-    for raw in text.lines().take(5000) {
-        let mut rest = raw.trim();
-        let mut times = Vec::new();
-        while let Some(tail) = rest.strip_prefix('[') {
-            let Some((tag, after)) = tail.split_once(']') else { break };
-            let Some((m, s)) = tag.split_once(':') else { break };
-            let (Ok(m), Ok(s)) = (m.parse::<f64>(), s.parse::<f64>()) else { break };
-            times.push(m * 60.0 + s);
-            rest = after.trim_start();
-        }
-        for t in times {
-            lines.push((t, rest.trim().to_owned()));
-        }
-    }
-    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
-    lines.into_iter().map(|(t, text)| json!({"start": (t * 1000.0).round() / 1000.0, "text": text})).collect()
 }
 
 fn retire(paths: &[PathBuf], roots: &[PathBuf]) -> i64 {
@@ -492,13 +491,16 @@ impl Library {
         &self,
         t: InfoTarget,
         loaded: &LoadedInfo,
-        mut a: Archive,
+        mut a: Package,
         o: &ConvertOptions,
     ) -> Result<(), Error> {
-        if let (InfoTarget::Item(id), false) = (t, a.manifest.contains_key("identity"))
-            && let Some(Value::Object(identity)) = self.info_identity(id).await?
+        if let (InfoTarget::Item(id), false) = (t, a.doc.manifest.contains_key("cuts"))
+            && let Some(cut) = self.info_cut(id).await?
         {
-            a.manifest.insert("identity".into(), Value::Object(identity));
+            a.change(|m| {
+                m.insert("cuts".into(), Value::Array(vec![cut]));
+            })
+            .map_err(|e| Error::invalid("info", e.to_string()))?;
         }
         let _ = loaded;
         self.info_save(t, a, &o.author, &o.tool_version, &o.at, o.beside).await?;
@@ -655,16 +657,14 @@ impl Library {
                 Some(a) => a.clone(),
                 None => self.info_blank(InfoTarget::Item(id)).await?,
             };
-            let has = a.manifest.get("audio").and_then(|v| v.get("lyrics")).is_some();
-            let text =
-                pictures::read_plain(&lrc, 1 << 20).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-            let lines = lyrics_from_lrc(&text);
-            if has || lines.is_empty() {
+            let text = pictures::read_plain(&lrc, 1 << 20).unwrap_or_default();
+            let before = list_len(&a, "lyrics");
+            if let Err(e) = witty_format::convert::lrc::import(&mut a, &text) {
+                rep.fail(&format!("song {id}"), e);
                 continue;
             }
-            let audio = a.manifest.entry("audio").or_insert_with(|| json!({}));
-            if let Some(m) = audio.as_object_mut() {
-                m.insert("lyrics".into(), json!({"lines": lines}));
+            if list_len(&a, "lyrics") == before {
+                continue;
             }
             match self.keep_gathered(InfoTarget::Item(id), &loaded, a, g.o).await {
                 Ok(()) => {
@@ -739,8 +739,12 @@ impl Library {
                 let nfo_path = dir.join("tvshow.nfo");
                 if plain(&nfo_path) {
                     match nfo::read_file(&nfo_path, Some(NfoKind::Show), NfoSettings { read_foreign: true }) {
-                        Ok(Some(n)) if take_metadata(&mut a, &n.show_facts()) => used.push(nfo_path),
-                        Ok(_) => {}
+                        Ok(Some(n)) => match take_details(&mut a, &n.show_facts()) {
+                            Ok(true) => used.push(nfo_path),
+                            Ok(false) => {}
+                            Err(e) => errors.push(e),
+                        },
+                        Ok(None) => {}
                         Err(e) => errors.push(format!("{}: {}", nfo_path.display(), e.msg)),
                     }
                 }
@@ -907,16 +911,14 @@ fn episode_or_other_disc(media: &Path) -> bool {
 }
 
 /// Writes a file's skips, subtitles and pictures beside the media; how many files it wrote.
-fn spread_files(a: &Archive, dir: &Path, base: Option<&str>, subtitles: bool, roots: &[PathBuf]) -> usize {
+fn spread_files(a: &Package, dir: &Path, base: Option<&str>, subtitles: bool, roots: &[PathBuf]) -> usize {
     let mut n = 0;
     let Some(base) = base else { return spread_pictures(a, dir, "", roots) };
     // Skips.
     let skip_path = dir.join(format!("{base}.skip.json"));
     let existing = [dir.join(format!("{base}.skip.json")), dir.join(format!("{base}.edl"))];
-    if !existing.iter().any(|p| plain(p))
-        && let Ok(info) = a.info()
-    {
-        let (found, _) = markers::from_wittyinfo(&info, Source::Wittyinfo);
+    if !existing.iter().any(|p| plain(p)) {
+        let (found, _) = markers::from_wittyinfo(&a.doc, Source::Wittyinfo, 1.0);
         let found: Vec<Marker> = found
             .into_iter()
             .filter(|m| matches!(m.kind, Kind::Intro | Kind::Recap | Kind::Credits | Kind::Commercial))
@@ -929,20 +931,16 @@ fn spread_files(a: &Archive, dir: &Path, base: Option<&str>, subtitles: bool, ro
         }
     }
     if subtitles {
-        let entries = a.manifest.get("subtitles").and_then(Value::as_array).cloned().unwrap_or_default();
-        for e in entries {
-            let Some(member) = e.get("file").and_then(Value::as_str) else { continue };
+        for e in info::subtitles(&a.doc) {
+            let Some(member) = e.file.as_deref() else { continue };
             let Some(body) = a.files.get(member) else { continue };
             let ext = Path::new(member).extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
             let mut name = base.to_owned();
-            if let Some(l) = e.get("language").and_then(Value::as_str).filter(|l| !l.is_empty()) {
+            if let Some(l) = e.language.as_deref() {
                 name.push_str(&format!(".{l}"));
             }
-            if e.get("forced").and_then(Value::as_bool) == Some(true) {
-                name.push_str(".forced");
-            }
-            if e.get("sdh").and_then(Value::as_bool) == Some(true) {
-                name.push_str(".sdh");
+            if matches!(e.kind.as_str(), "forced" | "sdh") {
+                name.push_str(&format!(".{}", e.kind));
             }
             let dest = dir.join(format!("{name}.{ext}"));
             if !plain(&dest) && write_beside(&dest, body, roots).is_ok() {
@@ -953,23 +951,19 @@ fn spread_files(a: &Archive, dir: &Path, base: Option<&str>, subtitles: bool, ro
     n + spread_pictures(a, dir, base, roots)
 }
 
-fn spread_pictures(a: &Archive, dir: &Path, base: &str, roots: &[PathBuf]) -> usize {
+fn spread_pictures(a: &Package, dir: &Path, base: &str, roots: &[PathBuf]) -> usize {
     let mut n = 0;
     let folder = FolderPictures::read(dir);
-    for (role, names) in a.artwork() {
-        let Some(first) = names.first() else { continue };
-        let Some(body) = a.files.get(first) else { continue };
-        let (suffix, r) = match role.as_str() {
-            "poster" => ("poster", Role::Poster),
-            "backdrop" => ("fanart", Role::Backdrop),
-            "thumb" => ("thumb", Role::Thumb),
-            _ => continue,
-        };
+    for (role, suffix, r) in
+        [("poster", "poster", Role::Poster), ("backdrop", "fanart", Role::Backdrop), ("thumb", "thumb", Role::Thumb)]
+    {
+        let Some(first) = a.pictures_of(role).into_iter().next() else { continue };
+        let Some(body) = a.files.get(&first) else { continue };
         if folder.find(r, base).is_some() {
             continue;
         }
         let ext =
-            Path::new(first).extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_else(|| "jpg".into());
+            Path::new(&first).extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_else(|| "jpg".into());
         let dest = if base.is_empty() {
             dir.join(format!("{suffix}.{ext}"))
         } else {
@@ -980,19 +974,4 @@ fn spread_pictures(a: &Archive, dir: &Path, base: &str, roots: &[PathBuf]) -> us
         }
     }
     n
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lyrics_are_read_from_lrc_lines_in_time_order() {
-        let lines =
-            lyrics_from_lrc("[ar:The Foxes]\n[00:12.50]Second\n[00:01.00][01:00.00]First and again\n\nplain words\n");
-        let text: Vec<(f64, &str)> =
-            lines.iter().map(|l| (l["start"].as_f64().unwrap(), l["text"].as_str().unwrap())).collect();
-        assert_eq!(text, vec![(1.0, "First and again"), (12.5, "Second"), (60.0, "First and again")]);
-    }
 }

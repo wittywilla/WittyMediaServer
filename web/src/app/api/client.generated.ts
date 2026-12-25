@@ -3651,15 +3651,15 @@ export interface WittyInfo {
   newer: boolean
   /** An edit is written beside the media; otherwise the server keeps it. */
   canWrite: boolean
-  /** Which video a new file is for (items only). */
-  identity?: Record<string, unknown>
+  /** Which video a new file is for, as an entry of cuts (items only). */
+  cut?: Record<string, unknown>
   durationSec?: number
   match?: WittyInfoMatch
-  /** What is wrong with a file beside the media that can not be used, each with where. */
+  /** What is wrong with a file beside the media that can not be used, or what is set aside in the one in use, each with where. */
   problems?: WittyInfoProblem[]
   /** For an episode: the season's and the show's files, each as {origin, segments, error?}. */
   defaults?: Record<string, unknown>
-  /** The video file's own chapters, to copy into scenes. */
+  /** The video file's own chapters, to copy into the file's. */
   chapters?: WittyInfoChapter[]
 }
 
@@ -3732,6 +3732,7 @@ export interface WittyInfoMatch {
 }
 
 export interface WittyInfoProblem {
+  /** A JSON Pointer into the manifest, a member's name, or empty for the whole file. */
   where: string
   what: string
 }
@@ -12551,7 +12552,7 @@ export const exportWittyinfoPath = (target: string, id: string, query?: ExportWi
 /** The file in use, to save. */
 export const exportWittyinfo = (http: Http, target: string, id: string, query?: ExportWittyinfoQuery, options?: Options): Promise<Response> => http.raw('GET', exportWittyinfoPath(target, id, query), undefined, options)
 
-/** Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest). */
+/** Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2). */
 export const importWittyinfo = (http: Http, target: string, id: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: ImportWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.upload('POST', `/wittyinfo/${segment(target)}/${segment(id)}/import${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
 
 /** Use a .wittyinfo made for another cut. */

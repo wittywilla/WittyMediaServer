@@ -37,6 +37,7 @@ wms-midi.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
 wms-scan.workspace = true
+witty-format.workspace = true
 wms-play.workspace = true
 wms-guard.workspace = true
 notify.workspace = true

@@ -6,25 +6,12 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use serde_json::{Map, Value};
-
-use crate::info::Info;
-use crate::{ROLES, VERSION, time};
-
-fn text<'a>(o: &'a Map<String, Value>, key: &str) -> &'a str {
-    o.get(key).and_then(Value::as_str).unwrap_or("")
-}
-
-fn clock(o: &Map<String, Value>, key: &str) -> Option<String> {
-    o.get(key).and_then(time::seconds).map(time::clock)
-}
-
-fn or_dash(s: &str) -> &str {
-    if s.is_empty() { "–" } else { s }
-}
+use serde_json::Value;
+use witty_format::edit::PICTURE_ROLES;
+use witty_format::{Package, VERSION, info, time};
 
 /// The description `wittyinfo show` prints.
-pub fn describe(x: &Info) -> String {
+pub fn describe(x: &Package) -> String {
     let mut out = String::new();
     // Writing to a string can't fail.
     let _ = write_to(x, &mut out);
@@ -32,123 +19,93 @@ pub fn describe(x: &Info) -> String {
     out.chars().filter(|&c| c == '\n' || !(c.is_control() && c != '\t')).collect()
 }
 
-fn write_to(x: &Info, w: &mut String) -> std::fmt::Result {
-    write!(w, "Format: .{}, version {}", x.text("format"), x.version())?;
-    if x.version() > VERSION {
+fn write_to(x: &Package, w: &mut String) -> std::fmt::Result {
+    let doc = &x.doc;
+    let version = doc.manifest.get("version").and_then(Value::as_u64).unwrap_or(0);
+    write!(w, "Format: {}, version {version}", doc.format.extension)?;
+    if doc.newer() {
         write!(w, " (newer than this program's {VERSION}: what it doesn't know is kept as it is)")?;
     }
     writeln!(w)?;
-    match x.scope() {
+    match doc.scope() {
         "show" => writeln!(w, "Defaults for every episode of a show")?,
         "season" => {
-            let n = x.manifest.get("season").and_then(Value::as_u64).unwrap_or(0);
+            let n = doc.manifest.get("season").and_then(Value::as_u64).unwrap_or(0);
             writeln!(w, "Defaults for every episode of season {n}")?;
         }
+        "item" => writeln!(w, "For one video")?,
         "song" => writeln!(w, "For one song")?,
         "album" => writeln!(w, "For every song of an album")?,
-        "artist" => writeln!(w, "For an artist")?,
-        _ => writeln!(w, "For one video")?,
+        other => writeln!(w, "For: {other}")?,
     }
-    if let Some(id) = x.object("identity") {
-        write!(
-            w,
-            "Made for: {}, {} long",
-            or_dash(text(id, "fileName")),
-            clock(id, "durationSec").unwrap_or_default()
-        )?;
-        if !text(id, "edition").is_empty() {
-            write!(w, " ({})", text(id, "edition"))?;
+    if let Some(made) = witty_format::fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(time::seconds) {
+        writeln!(w, "Made for: {} long", time::clock(made))?;
+    }
+    for maker in doc.entries("/record/makers") {
+        if let Some(name) = maker.1.get("name").and_then(Value::as_str) {
+            writeln!(w, "By: {name}")?;
         }
-        writeln!(w)?;
     }
-    if let Some(a) = x.object("authorship") {
-        write!(w, "By: {}, {}", or_dash(text(a, "author")), or_dash(text(a, "updated")))?;
-        if let Some(t) = a.get("tool").and_then(Value::as_object) {
-            write!(w, ", with {} {}", text(t, "name"), text(t, "version"))?;
-        }
-        writeln!(w)?;
-    }
-    let segments = x.list("segments");
+    let segments = info::segments(doc);
     if !segments.is_empty() {
         writeln!(w, "\nSegments")?;
         for s in segments {
-            let kind = text(s, "type");
-            let action = match text(s, "action") {
-                "" if kind == "postcredits" => "mark",
-                "" => "button",
-                a => a,
+            let action = match s.action {
+                info::Action::Button => "button",
+                info::Action::Auto => "auto",
+                info::Action::Mark => "mark",
             };
             writeln!(
                 w,
-                "  {kind:<11} {:>9} – {:<9} {action:<6} {}",
-                clock(s, "start").unwrap_or_default(),
-                clock(s, "end").unwrap_or_else(|| "the end".into()),
-                text(s, "label")
+                "  {:<11} {:>9} – {:<9} {action:<6} {}",
+                s.kind,
+                time::clock(s.start),
+                s.end.map_or_else(|| "the end".into(), time::clock),
+                s.label.unwrap_or_default()
             )?;
         }
     }
-    let absent: Vec<&str> =
-        x.manifest.get("absent").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let absent = info::absent(doc);
     if !absent.is_empty() {
         writeln!(w, "Has no: {}", absent.join(", "))?;
     }
-    let scenes = x.list("scenes");
-    if !scenes.is_empty() {
-        writeln!(w, "\nScenes")?;
-        for s in scenes {
-            writeln!(w, "  {:>9}  {}", clock(s, "start").unwrap_or_default(), text(s, "title"))?;
+    let chapters = info::chapters(doc);
+    if !chapters.is_empty() {
+        writeln!(w, "\nChapters")?;
+        for c in chapters {
+            writeln!(w, "  {:>9}  {}", time::clock(c.start), c.title)?;
         }
     }
-    let filters = x.list("filters");
+    let filters = info::filters(doc);
     if !filters.is_empty() {
         writeln!(w, "\nContent filters: {}", filters.len())?;
-        let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut count: BTreeMap<String, usize> = BTreeMap::new();
         for f in filters {
-            *count.entry(text(f, "category")).or_default() += 1;
+            *count.entry(f.category).or_default() += 1;
         }
         for (k, n) in count {
             writeln!(w, "  {k}: {n}")?;
         }
     }
-    if let Some(m) = x.object("metadata")
-        && !text(m, "title").is_empty()
-    {
-        writeln!(w, "\nTitle: {}", text(m, "title"))?;
+    let details = info::details(doc);
+    if let Some(title) = details.title {
+        writeln!(w, "\nTitle: {title}")?;
     }
-    if let Some(a) = x.object("audio") {
-        let artists: Vec<&str> =
-            a.get("artists").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-        writeln!(w, "\nMusic")?;
-        if !artists.is_empty() {
-            writeln!(w, "  Artists: {}", artists.join(", "))?;
-        }
-        if !text(a, "album").is_empty() {
-            writeln!(w, "  Album: {}", text(a, "album"))?;
-        }
-        if let Some(lines) = a.get("lyrics").and_then(|l| l.get("lines")).and_then(Value::as_array) {
-            writeln!(w, "  Lyric lines: {}", lines.len())?;
-        }
-    }
-    if ROLES.iter().any(|r| !x.pictures(r).is_empty()) {
+    if PICTURE_ROLES.iter().any(|r| !x.pictures_of(r).is_empty()) {
         writeln!(w, "\nPictures")?;
-        let mut roles = ROLES;
-        roles.sort_unstable();
-        for role in roles {
-            for (i, name) in x.pictures(role).iter().enumerate() {
+        for role in PICTURE_ROLES {
+            for (i, name) in x.pictures_of(role).iter().enumerate() {
                 let label = if i == 0 { role } else { "" };
                 writeln!(w, "  {label:<9} {name} ({} KB)", x.files.get(name).map_or(0, Vec::len) / 1024)?;
             }
         }
     }
-    let subtitles = x.list("subtitles").len();
+    let subtitles = info::subtitles(doc).len();
     if subtitles > 0 {
         writeln!(w, "\nSubtitles: {subtitles}")?;
     }
-    if let Some(t) = x.object("translations") {
-        writeln!(w, "\nTranslations: {}", t.keys().map(String::as_str).collect::<Vec<_>>().join(", "))?;
-    }
-    if !x.text("notes").is_empty() {
-        writeln!(w, "\nNotes: {}", x.text("notes"))?;
+    if let Some(notes) = doc.get("/notes").and_then(Value::as_str) {
+        writeln!(w, "\nNotes: {notes}")?;
     }
     Ok(())
 }

@@ -66,6 +66,7 @@ wms-play.workspace = true
 wms-modules.workspace = true
 wms-pictures.workspace = true
 wms-scan.workspace = true
+witty-format.workspace = true
 wms-screens.workspace = true
 # The SVG cleaner and the picture sniffer, for the server's logo.
 witty-screens.workspace = true

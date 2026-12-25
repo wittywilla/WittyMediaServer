@@ -1362,14 +1362,17 @@ fn timed(mut command: std::process::Command, secs: u64) -> bool {
 async fn spreading_writes_a_wittyinfos_skips_and_pictures_beside_the_media_and_leaves_what_is_there() {
     // RT4-162 to RT4-164: the other way round from gathering. The file the server keeps for a film gives a skip file
     // and its picture; a skip file that is there already is never replaced.
+    use witty_format::{Package, WITTYINFO};
     use wms_library::{ConvertOptions, InfoTarget, StopFlag};
-    use wms_scan::sidecars::wittyinfo_edit::{Archive, ImageChange};
     let w = world().await;
     let id = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
     let dir = w.media.join("Lamp (2011)");
-    let mut file = Archive::new("item");
-    file.manifest.insert("segments".into(), json!([{"type": "intro", "start": 10, "end": 40}]));
-    file.change_images("poster", ImageChange { picture: png(), ext: ".png".into(), ..ImageChange::default() }).unwrap();
+    let mut file = Package::new(&WITTYINFO);
+    file.change(|m| {
+        m.insert("segments".into(), json!([{"id": "a", "type": "intro", "start": 10, "end": 40}]));
+    })
+    .unwrap();
+    file.put_picture("poster", png(), false).unwrap();
     w.library.info_save(InfoTarget::Item(id), file, "Someone", "1", "2026-12-18T10:00:00Z", false).await.unwrap();
 
     let (s, _) = sources(&w, lantern_fetch(), config());

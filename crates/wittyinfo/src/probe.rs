@@ -114,7 +114,7 @@ pub fn probe(flag: Option<&Path>, video: &Path) -> Result<Probe, ProbeError> {
         .as_array()
         .into_iter()
         .flatten()
-        .take(crate::MAX_SCENES)
+        .take(1000)
         .filter_map(|c| {
             let title = c["tags"]["title"].as_str().unwrap_or("");
             Some(Chapter {

@@ -963,7 +963,9 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
   /* A phone: one suggestion to a row, its poster at the start and its words and buttons beside it. */
   .sdui [data-sdui-section="sofa-picks"] { flex-direction: column; align-items: stretch !important; /* as above */ }
   .sdui [data-sdui-section="sofa-picks"] > * { display: grid !important; grid-template-columns: 6rem minmax(0, 1fr); align-content: center; column-gap: var(--sp-3) !important; row-gap: var(--sp-1) !important; flex: none; justify-items: start; }
-  .sdui [data-sdui-section="sofa-picks"] > * > * { grid-column: 2; text-align: start; }
+  .sdui [data-sdui-section="sofa-picks"] > * > * { grid-column: 2; text-align: start !important; /* the page writes it inline */ }
+  .sdui [data-sdui-section="sofa-picks"] > * > * * { text-align: start !important; /* as above */ }
+  .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn { padding-inline: var(--sp-3); }
   .sdui [data-sdui-section="sofa-picks"] > * > .sdui-image-link { grid-column: 1; grid-row: 1 / span 5; align-self: center; }
   .sdui [data-sdui-section="sofa-picks"] .row-dir { justify-content: flex-start !important; /* as above */ }
 }

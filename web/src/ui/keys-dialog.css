@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.keys-list { display: grid; gap: var(--sp-2); margin: 0; }
+.keys-list > div { display: grid; grid-template-columns: minmax(9rem, auto) 1fr; gap: var(--sp-3); align-items: baseline; }
+.keys-list dd { margin: 0; overflow-wrap: anywhere; }
+.keys-head { margin-block: var(--sp-4) var(--sp-2); font-size: var(--text-md); }
+.keys-note { margin-block: var(--sp-4) 0; color: var(--fg-2); font-size: var(--text-sm); }

@@ -627,7 +627,7 @@ export type Device = 'tv' | 'phone' | 'tablet' | 'desktop' | 'web'
 export type Platform = 'web' | 'ios' | 'tvos' | 'macos' | 'android' | 'androidtv' | 'windows' | 'linux'
 export type Person = { id: string; name: string; profile?: string; admin: boolean }
 /** The server's name in its parts, so that a view can say where it goes back to in the name's own colours. */
-export type ServerName = { name: string; parts: { text: string; accent?: boolean }[] }
+export type ServerName = { name: string; parts: { text: string; accent?: boolean; color?: string; gradient?: { stops: string[]; angle: number } }[] }
 export type Hello = { api: string; module: string; view: string; server?: ServerName; params?: Record<string, unknown>; person: Person; device: Device; platform: Platform; theme: Theme; locale: string; can: string[] }
 
 // What this app can do that not every host can (hello's can). It has no cast or share dialog for views.

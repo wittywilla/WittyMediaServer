@@ -475,10 +475,11 @@ impl LibrarySources {
         let Some((library, _)) = self.library_of(ask, &req.source).await else {
             return Ok(ws::SourceResult::default());
         };
-        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
+        let shelves = self.page_of(ask, library).await.map_err(failed)?;
         let mut all: Vec<ws::Item> = shelves
             .collections
-            .into_iter()
+            .iter()
+            .cloned()
             .filter(|c| c.collection.is_none())
             .enumerate()
             .map(|(n, c)| ws::Item {
@@ -792,9 +793,11 @@ impl LibrarySources {
 
     async fn genres(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
-        let categories = self.library.categories(&ask.viewer, library, false).await.map_err(failed)?;
-        let all = categories
-            .into_iter()
+        let shelves = self.page_of(ask, library).await.map_err(failed)?;
+        let all = shelves
+            .categories
+            .iter()
+            .cloned()
             .map(|g| ws::Item {
                 id: format!("genre-{}", g.name),
                 kind: "genre".into(),

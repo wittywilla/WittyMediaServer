@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // A book with chapters: pages or one long scroll, its contents, search inside it, and the text as this person likes it.
 
+import { ReadAloudButton } from './ReadAloud'
 import { usePageTarget } from '../remote/RemoteProvider'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react'
 import { t, tn } from '../../i18n'
@@ -179,6 +180,7 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
   return (
     <Shell title={reading.title} leave={leave} theme={prefs.theme} tools={<>
       {!!reading.toc?.length && <Button variant="ghost" size="sm" onClick={() => setPanel('contents')}>{t('Contents')}</Button>}
+      <ReadAloudButton item={item} turnTo={(ms) => { const to = fromLocator(ms / 1000, spine.length); goChapter(to.chapter, { fraction: to.fraction }) }} />
       <Button variant="ghost" size="sm" onClick={() => setPanel('search')}>{t('Search')}</Button>
       <Button variant="ghost" size="sm" onClick={() => setPanel('bookmarks')}>{t('Bookmarks')}</Button>
       <Button variant="ghost" size="sm" onClick={() => setPanel('display')}>{t('Display')}</Button>

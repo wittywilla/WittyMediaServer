@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.ra-strip { position: fixed; z-index: var(--z-sticky); inset-block-end: calc(5rem + env(safe-area-inset-bottom, 0px)); inset-inline: var(--sp-3); margin-inline: auto; max-inline-size: 36rem; max-block-size: 45vh; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); background: var(--bg-2); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-2, 0 8px 32px rgb(0 0 0 / 0.4)); text-align: start; }
+.ra-head, .ra-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ra-head h2 { margin: 0; margin-inline-end: auto; font-size: var(--text-md); }
+.ra-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ra-name { flex: 1 1 10rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.ra-dot { inline-size: 0.75rem; block-size: 0.75rem; border-radius: 50%; background: var(--danger); }
+.ra-audio { inline-size: 100%; }

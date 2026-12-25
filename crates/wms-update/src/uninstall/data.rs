@@ -32,6 +32,7 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("channel-logos", "TV channel logos"),
     ("clone-guides", "TV guides read for cloning a station"),
     ("bumpers", "TV bumpers"),
+    ("read-aloud", "books read aloud"),
     ("separator", "the karaoke voice separator"),
     ("modules", "downloaded modules"),
     ("module-data", "what modules keep"),

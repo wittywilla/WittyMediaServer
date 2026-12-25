@@ -86,6 +86,7 @@ mod playing_extra;
 mod providers;
 mod queue;
 mod ranged;
+mod read_aloud;
 mod reader;
 pub(crate) mod remote;
 mod remote_control;

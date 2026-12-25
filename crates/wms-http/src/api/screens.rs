@@ -218,6 +218,7 @@ impl ScreensApi for App {
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
             clock: caller.person_clock.clone(),
+            kept: wms_screens::Kept::default(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
@@ -882,6 +883,7 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest, server: ServerCan) -> Re
         reached: caller.road.reached.clone(),
         server,
         clock: caller.person_clock.clone(),
+        kept: wms_screens::Kept::default(),
     })
 }
 
@@ -1039,6 +1041,7 @@ impl App {
             reached: caller.road.reached.clone(),
             server: self.server_can().await?,
             clock: caller.person_clock.clone(),
+            kept: wms_screens::Kept::default(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

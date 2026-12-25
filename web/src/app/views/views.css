@@ -6,6 +6,8 @@
 .view-page { position: fixed; inset: 0; z-index: var(--z-fullscreen); display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
 .view-bar { display: flex; flex: none; align-items: center; gap: var(--sp-3); min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--bg); }
 .view-bar .btn svg { flex: none; }
+/* Between the app's bars: below its top bar and above a phone's bottom one. */
+.view-page.under { inset-block: var(--frame-top, 0px) max(var(--tabbar-space), var(--frame-bottom, 0px)); z-index: var(--z-tabbar); }
 /* A module's world has its own way back, always in sight. The bar is there only when the view couldn't open. */
 .view-page.own:not(:has([role='alert'])) .view-bar { display: none; }
 .view-title { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); font-weight: 600; }

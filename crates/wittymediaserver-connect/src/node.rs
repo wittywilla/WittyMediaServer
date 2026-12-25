@@ -663,6 +663,12 @@ struct Loop {
     later: JoinSet<Later>,
     /// When each open connection was made.
     made: HashMap<ConnectionId, Instant>,
+    /// When this device lost the address of a network, until it is dealt with.
+    gone: Option<Instant>,
+    /// When it last left a network behind.
+    left: Option<Instant>,
+    /// When it last got an address.
+    came: Option<Instant>,
     static_relays: Vec<Multiaddr>,
 }
 
@@ -679,6 +685,11 @@ enum Later {
 /// How long requests under way on a relayed connection have before it is closed for the straight one.
 const UNRELAY_AFTER: Duration = Duration::from_secs(2);
 const MOVE_SETTLES: Duration = Duration::from_millis(500);
+const ROUTE_COMES: Duration = Duration::from_millis(50);
+/// Several things tell of one change of network: addresses go and come, and the system says so, often later. Within these
+/// times they are one change, and what was begun at the first goes on.
+const SAME_ADDRESSES: Duration = Duration::from_millis(250);
+const SAME_MOVE: Duration = Duration::from_secs(1);
 const RESERVE_AGAIN: Duration = Duration::from_secs(3);
 
 impl Loop {
@@ -740,6 +751,9 @@ async fn run(
         device,
         later: JoinSet::new(),
         made: HashMap::new(),
+        gone: None,
+        left: None,
+        came: None,
         static_relays: static_relays.clone(),
     };
     if layers.relay {
@@ -784,6 +798,10 @@ fn later(swarm: &mut Swarm<Behaviour>, me: &mut Loop, due: Later) {
 /// The device is on another network. What was open before then left from an address that is gone, and would only find
 /// that out in time; what was made since stays.
 fn leave(swarm: &mut Swarm<Behaviour>, me: &mut Loop, at: Instant) {
+    if me.left.is_some_and(|before| at < before + SAME_ADDRESSES) {
+        return;
+    }
+    (me.left, me.gone) = (Some(Instant::now()), None);
     let old: Vec<ConnectionId> = me.made.iter().filter(|(_, made)| **made < at).map(|(id, _)| *id).collect();
     for id in old {
         me.made.remove(&id);
@@ -944,7 +962,10 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
             if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
                 let _ = k.bootstrap();
             }
-            if me.device {
+            // Said of a network whose address was seen to come, this is no news. Some systems show no addresses: there every
+            // word counts, for the first may come while there is no network at all.
+            let recent = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < SAME_MOVE);
+            if me.device && !(recent(me.left) && recent(me.came)) {
                 leave(swarm, me, Instant::now());
             }
             me.snapshot(swarm);
@@ -1036,13 +1057,20 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
                 swarm.add_external_address(address.clone());
             }
             if me.device && outward(&address) {
-                me.status.moved.notify_one();
+                me.came = Some(Instant::now());
+                match me.gone.take() {
+                    // One network went and the next is there. Its address comes a moment before the way out of it.
+                    Some(at) => me.after(ROUTE_COMES, Later::Moved(at)),
+                    None => me.status.moved.notify_one(),
+                }
             }
             me.snapshot(swarm);
         }
         SwarmEvent::ExpiredListenAddr { address, .. } => {
             if me.device && outward(&address) {
-                me.after(MOVE_SETTLES, Later::Moved(Instant::now()));
+                let now = Instant::now();
+                me.gone = Some(now);
+                me.after(MOVE_SETTLES, Later::Moved(now));
             }
             if relay_of(&address).is_some() || me.local {
                 swarm.remove_external_address(&address);

@@ -87,37 +87,9 @@ pub(crate) fn confirm(ask: &Ask, id: &str, why: &str) -> Vec<Section> {
     ]
 }
 
-/// Name, picture, password, two-step sign-in and screen time.
-async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
-    let me: Account = match get(backend, &ask.viewer, Read::Me).await {
-        Ok(a) => a,
-        Err(fault) => return fault_page("you-account", "You", "user", &fault, "Your account can't be read."),
-    };
+/// The pages about the person asking, and those they look after others with.
+pub(crate) async fn places(backend: &dyn Backend, ask: &Ask) -> Vec<Link> {
     let adult = ask.viewer.account.role.is_adult();
-    let mut s = vec![
-        heading("who", &shown_name(&me)),
-        text("who-sub", "caption", &format!("{} · {}", isolate(&format!("@{}", me.name)), role_name(&word(&me.role)))),
-    ];
-    if !adult {
-        s.push(notice(
-            "looked-after",
-            "info",
-            "Looked after by the adults here",
-            "This profile's password and limits are managed by the adults of this server.",
-        ));
-    }
-    let mut about = vec![form(
-        "names",
-        "Name and picture",
-        "you.names",
-        "",
-        "Save",
-        vec![list("names-rows", "", "server.youNames", json!({}), "")],
-    )];
-    about.push(list("corner", "", "server.youCorner", json!({}), ""));
-    if ask.viewer.limits.time.is_some() {
-        about.push(list("today", "Screen time today", "server.youToday", json!({}), ""));
-    }
     let mut places = vec![
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
@@ -153,7 +125,58 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
             "users",
         ));
     }
-    about.push(links("places", "", places));
+    places
+}
+
+/// Every page [`places`] may list.
+#[cfg(test)]
+pub(crate) const ALL: &[&str] = &[
+    DEVICES,
+    PLAYING,
+    crate::looks::MINE,
+    NOTIFICATIONS,
+    "coming/up",
+    LEGAL,
+    "wishes/mine",
+    "morning/music",
+    "discs/all",
+    ACTIVITY,
+    crate::profiles::LIST,
+];
+
+/// Name, picture, password, two-step sign-in and screen time.
+async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
+    let me: Account = match get(backend, &ask.viewer, Read::Me).await {
+        Ok(a) => a,
+        Err(fault) => return fault_page("you-account", "You", "user", &fault, "Your account can't be read."),
+    };
+    let adult = ask.viewer.account.role.is_adult();
+    let mut s = vec![
+        heading("who", &shown_name(&me)),
+        text("who-sub", "caption", &format!("{} · {}", isolate(&format!("@{}", me.name)), role_name(&word(&me.role)))),
+    ];
+    if !adult {
+        s.push(notice(
+            "looked-after",
+            "info",
+            "Looked after by the adults here",
+            "This profile's password and limits are managed by the adults of this server.",
+        ));
+    }
+    let mut about = vec![form(
+        "names",
+        "Name and picture",
+        "you.names",
+        "",
+        "Save",
+        vec![list("names-rows", "", "server.youNames", json!({}), "")],
+    )];
+    about.push(list("corner", "", "server.youCorner", json!({}), ""));
+    if ask.viewer.limits.time.is_some() {
+        about.push(list("today", "Screen time today", "server.youToday", json!({}), ""));
+    }
+    about.extend(crate::find::searching(ask, "server.youFound"));
+    about.push(links("places", "", places(backend, ask).await));
     let asks = may_ask(ask);
     if ask.viewer.limits.can(wms_core::Feature::Activity) {
         about.push(heading("moving-heading", "Coming from another media server?"));
@@ -165,6 +188,10 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         about.push(button("moving", "Mark them as watched for me", "you.watched.nfo", json!({}), "", "secondary"));
     }
     about.push(button("sign-out", "Sign out", "session.end", json!({}), "Sign out on this device?", "secondary"));
+    if crate::find::is_searching(ask) {
+        // What was found stands alone, under the box it was typed in.
+        about = crate::find::searching(ask, "server.youFound");
+    }
     let mut parts = vec![("about", "You", about)];
     if adult {
         parts.push((

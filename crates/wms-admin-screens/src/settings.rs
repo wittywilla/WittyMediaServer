@@ -15,6 +15,7 @@ use wms_words::{LANGUAGES, isolate};
 use crate::{
     Fault, LOGO_UPLOAD, Listing,
     backend::{Backend, Read, get},
+    find,
     parts::*,
     values,
 };
@@ -39,9 +40,9 @@ pub(crate) const SECTIONS: [(&str, &str, &str); 3] = [
 ];
 
 /// The page for `settings` (the index) or `settings/<section>`.
-pub(crate) fn page(rest: &str) -> Option<Page> {
+pub(crate) fn page(ask: &Ask, rest: &str) -> Option<Page> {
     let Some(section) = rest.strip_prefix("settings/") else {
-        return (rest == "settings").then(index);
+        return (rest == "settings").then(|| index(ask));
     };
     let (id, title, about) = match values::section(section) {
         Some(s) => (s.id, s.title, s.about),
@@ -74,8 +75,8 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
     Some(document(&format!("admin-settings-{id}"), title, "settings", sections))
 }
 
-/// Every screen of the administrator, as one list to choose from.
-fn index() -> Page {
+/// Every screen of the administrator, in the groups the index lists them in: (id, title, the screens).
+pub(crate) fn groups() -> [(&'static str, &'static str, Vec<Link>); 4] {
     let mut server: Vec<Link> = SECTIONS
         .iter()
         .map(|(id, title, about)| go(id, title, about, &format!("admin/settings/{id}"), "settings"))
@@ -120,13 +121,21 @@ fn index() -> Page {
             "home",
         ),
     ];
-    let sections = vec![
-        links("server", "Server", server),
-        links("content", "Playing and content", content),
-        links("care", "Looking after the server", care),
-        links("reach", "Reaching the server", reach),
-        version(),
-    ];
+    [
+        ("server", "Server", server),
+        ("content", "Playing and content", content),
+        ("care", "Looking after the server", care),
+        ("reach", "Reaching the server", reach),
+    ]
+}
+
+/// Every screen of the administrator, as one list to choose from, and a box to find one or a setting in.
+fn index(ask: &Ask) -> Page {
+    let mut sections = find::searching(ask, "server.settingsFound");
+    if !find::is_searching(ask) {
+        sections.extend(groups().into_iter().map(|(id, title, screens)| links(id, title, screens)));
+        sections.push(version());
+    }
     document("admin-settings", "Server settings", "settings", sections)
 }
 

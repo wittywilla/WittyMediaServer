@@ -114,11 +114,11 @@ pub(crate) fn tabs(id: &str, parts: Vec<(&str, &str, Vec<Section>)>) -> Section 
 
 /// One place to go, in a list of them.
 pub(crate) struct Link {
-    id: String,
-    title: String,
-    subtitle: String,
-    to: String,
-    icon: String,
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub to: String,
+    pub icon: String,
 }
 
 /// A link to one of these screens, by its id (`admin/backup`).

@@ -86,6 +86,10 @@ impl LibrarySources {
             } else {
                 "The devices you're signed in on that are open now."
             };
+            // With nothing to pick from, the picker says so instead of being blank.
+            if devices.is_empty() {
+                devices.push((String::new(), "None open".into()));
+            }
             let device = if kept.device.is_empty() {
                 devices.first().map(|(id, _)| id.clone()).unwrap_or_default()
             } else {

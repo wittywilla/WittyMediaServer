@@ -15,7 +15,7 @@ import { getItem, getMyLimits, getSyncplay, type Item } from '../api/client.gene
 import { useReload } from '../forms'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
-import { useMe, useSession } from '../session'
+import { useSession } from '../session'
 import { allowed } from '../together/party'
 import { why } from '../words'
 import DiscEpisodes from './DiscEpisodes'

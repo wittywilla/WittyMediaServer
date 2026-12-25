@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* A show's seasons and episodes: what a page without them need not fetch (the rest: sdui.css, title-pages.css). */
+.ep-next { display: inline-block; margin-block-end: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-xs); background: var(--accent); color: var(--accent-fg); font-size: var(--text-xs); font-weight: 700; }
+.sdui-seasons .episode.next .thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 700px) { .sdui:not(.ff-tv) .sdui-seasons .ep-card .t > [data-part="title"] { -webkit-line-clamp: 3 !important; } }
+.sdui-episode-list > * + * { box-shadow: 0 -1px var(--border); }
+.sdui-season-one .muted { font-size: var(--text-sm); font-weight: 500; }
+.episode.ep-card .t::after { border-radius: var(--r-md); }
+.episode.ep-card .t:focus-visible { outline: none; }
+.episode.ep-card .t:focus-visible::after { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+.sdui-seasons .episode.sdui-ph .thumb { position: relative; }
+.sdui-seasons .episode.sdui-ph .thumb .skel { position: absolute; inset: 0; height: 100%; }
+.sdui-season:hover { color: var(--fg); border-bottom-color: var(--border-strong); }
+.sdui-season.active, .sdui-season.active:hover { color: var(--fg); border-bottom-color: var(--accent); }
+.sdui-season:focus-visible { outline-offset: -2px; border-radius: var(--r-xs); }
+.sdui-episode-list .episode.compact { grid-template-columns: minmax(0, 1fr); padding: var(--sp-3) var(--sp-2); }
+.sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * 112px) minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
+.sdui-episode-list .episode.compact .thumb { border-radius: var(--r-sm); cursor: pointer; }
+.sdui-episode-list .episode.compact.seen .thumb img { filter: brightness(.72); }
+.episode.ep-card .thumb { transition: transform var(--dur-2); }
+.episode.ep-card:hover .thumb { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .episode.ep-card .thumb { transition: none; } .episode.ep-card:hover .thumb { transform: none; } }
+.sdui-season:active { color: var(--fg); background: var(--pressed); }
+/* The playlist view of a season, where there is room: pictures large enough to tell episodes apart, words across. */
+@media (min-width: 900px) {
+  html:not(.tv-mode) .sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * clamp(112px, 13vw, 208px)) minmax(0, 1fr); gap: var(--sp-4); }
+  html:not(.tv-mode) .sdui-episode-list .episode.compact p { max-width: 100ch; }
+}
+
+/* A long show's seasons (.sdui-seasons.many): their numbers, all in sight, each with how much of it was watched along its
+   foot. Fetched by the page that has episodes (render/components.tsx). */
+.sdui-seasons.many .sdui-season-tabs { flex-wrap: wrap; gap: var(--sp-2); overflow: hidden auto; max-block-size: 15rem; border: 0; padding: 3px; margin: -3px; }
+.sdui-seasons.many .sdui-season { position: relative; justify-content: center; align-items: center; min-inline-size: 2.75rem; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); overflow: hidden; font-variant-numeric: tabular-nums; }
+.sdui-seasons.many .sdui-season:hover { border-color: var(--border-strong); }
+.sdui-seasons.many .sdui-season:is(.active, .active:hover) { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.sdui-seasons.many .sdui-season:focus-visible { outline-offset: 1px; border-radius: var(--r-md); }
+.sdui-season .seen { position: absolute; inset-block-end: 0; inset-inline-start: 0; block-size: 3px; background: var(--accent); }
+.sdui-season.active .seen { background: var(--accent-fg); }
+@media (pointer: coarse) { .sdui-seasons.many .sdui-season { min-block-size: 44px; } }
+/* A phone: one row to swipe, on the chosen one. */
+@media (max-width: 700px) { .sdui-seasons.many .sdui-season-tabs { flex-wrap: nowrap; overflow: auto hidden; scroll-snap-type: x proximity; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .sdui-seasons.many .sdui-season { min-inline-size: 48px; min-block-size: 48px; scroll-snap-align: center; } }
+
+/* A television: the season's name and the seasons on one line (a long show's numbers on two, if they need it). */
+html.tv-mode .sdui-seasons:not(.many) .sdui-season-tabs { flex: 0 1 auto; border: 0; }
+html.tv-mode .sdui-seasons:not(.many) .sdui-season-tabs + .sdui-season-head { margin-inline-start: auto; }
+html.tv-mode .sdui-seasons .sdui-season-bar { flex-direction: row; align-items: center; gap: calc(var(--tvu) * 24); }
+html.tv-mode .sdui-seasons.many .sdui-season-head { flex: 0 0 auto; }
+html.tv-mode .sdui-seasons.many .sdui-season-one { flex-direction: column; line-height: 1.15; }
+html.tv-mode .sdui-seasons.many .sdui-season-tabs { flex: 1 1 0; display: flex; gap: calc(var(--tvu) * 6); max-block-size: calc(var(--tvu) * 184); }
+html.tv-mode .sdui-seasons.many .sdui-season { min-inline-size: calc(var(--tvu) * 52); min-block-size: calc(var(--tvu) * 52); padding-inline: calc(var(--tvu) * 6); }
+
+/* The way to the next one to watch, over a season it stands far down in. */
+.ep-jump { display: inline-flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; min-block-size: var(--control-h-sm); padding: 0; border: 0; background: none; color: var(--accent-text); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.ep-jump span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-jump svg { flex: none; inline-size: 1em; block-size: 1em; }
+@media (max-width: 700px) { .ep-jump { order: 1; flex: 1 1 100%; min-block-size: 44px; text-align: start; } .ep-jump span { white-space: normal; } }

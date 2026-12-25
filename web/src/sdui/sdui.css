@@ -173,21 +173,15 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
   .sdui-detail-beside .sdui-action-label { overflow-wrap: anywhere; }
 }
 /* Seasons, episodes, tracks. */
-/* The bar above a show's episodes: seasons as underlined tabs on a hairline (one season: its name as a
-   heading), and the Cards / Playlist switch at the far end. */
-.sdui-season-bar { display: flex; align-items: flex-end; gap: var(--sp-4); margin: 0 0 var(--sp-5); border-bottom: 1px solid var(--border); }
-.sdui-season-tabs { display: flex; gap: var(--sp-5); flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; }
-.sdui-season-tabs::-webkit-scrollbar { display: none; }
-.sdui-season { flex: none; display: inline-flex; align-items: baseline; gap: var(--sp-2); min-height: var(--control-h); padding: var(--sp-2) 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--fg-2); cursor: pointer; transition: color var(--dur-2), border-color var(--dur-2); }
+/* The bar above a show's episodes: the seasons as underlined tabs on a hairline, then the chosen one's name with the Cards /
+   Playlist switch at the far end. A long show's are numbers (seasons.css). */
+.sdui-season-bar { display: flex; flex-direction: column; gap: var(--sp-3); margin: 0 0 var(--sp-5); padding-block-end: var(--sp-3); border-bottom: 1px solid var(--border); }
+.sdui-season-tabs { display: flex; gap: var(--sp-5); min-width: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.sdui-season { flex: none; display: inline-flex; align-items: baseline; min-height: var(--control-h); padding: var(--sp-2) 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--fg-2); cursor: pointer; transition: color var(--dur-2), border-color var(--dur-2); }
 .sdui-season .t { font-weight: 600; font-size: var(--text-base); white-space: nowrap; }
-.sdui-season .sub { font-size: var(--text-xs); color: var(--fg-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sdui-season:hover { color: var(--fg); border-bottom-color: var(--border-strong); }
-.sdui-season.active, .sdui-season.active:hover { color: var(--fg); border-bottom-color: var(--accent); }
-.sdui-season:focus-visible { outline-offset: -2px; border-radius: var(--r-xs); }
-.sdui-season-one { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-3); margin: 0; padding: var(--sp-2) 0 var(--sp-3); font-size: var(--text-lg); font-weight: 700; line-height: var(--leading-snug); }
-.sdui-season-one .muted { font-size: var(--text-sm); font-weight: 500; }
-.sdui-episode-view { flex: none; margin-left: auto; padding-bottom: var(--sp-2); }
-@media (max-width: 700px) { .sdui-season-tabs { gap: var(--sp-4); } .sdui-season .sub { display: none; } }
+.sdui-season-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.sdui-season-one { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-3); margin: 0; font-size: var(--text-lg); font-weight: 700; line-height: var(--leading-snug); }
+.sdui-episode-view { flex: none; margin-inline-start: auto; }
 /* An episode's row and card. The still's box is what its picture and placeholder fill: without it they cover the window. */
 :where(.sdui) .episodes { display: grid; gap: var(--sp-1); margin-inline: calc(-1 * var(--sp-2)); }
 :where(.sdui) .episode { position: relative; display: grid; grid-template-columns: clamp(150px, 20vw, 240px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-2); border-radius: var(--r-lg); cursor: pointer; transition: background var(--dur-2); }
@@ -217,25 +211,14 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
 .sdui-seasons .episode .thumb img { position: relative; }
 .sdui-seasons .episode .t { background: none; border: 0; padding: 0; text-align: start; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .sdui-episode-list { display: grid; }
-.sdui-episode-list .episode.compact { grid-template-columns: minmax(0, 1fr); padding: var(--sp-3) var(--sp-2); }
-/* A playlist row's still: 16:9, 112 points wide at the left, as in the apps. */
-.sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * 112px) minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
-.sdui-episode-list .episode.compact .thumb { border-radius: var(--r-sm); cursor: pointer; }
-.sdui-episode-list .episode.compact.seen .thumb img { opacity: .72; }
-.sdui-episode-list > * + * { box-shadow: 0 -1px var(--border); }
 /* Episodes as cards: a grid, more columns the wider the page and one or two on a phone. Each card is
    its still (running time and progress on it), the episode's number, its name, and a short synopsis.
    The name is the card's link, and stretches over the whole card (player.css, .episode .t::after). */
 .sdui-episode-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--sdui-pt, 1) * 248px)), 1fr)); gap: var(--sp-5) var(--sp-4); }
 .sdui-seasons .episode.ep-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: 0; min-width: 0; border-radius: var(--r-md); }
 .sdui-seasons .episode.ep-card:hover { background: none; }
-.episode.ep-card .t::after { border-radius: var(--r-md); }
-.episode.ep-card .t:focus-visible { outline: none; }
-.episode.ep-card .t:focus-visible::after { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
-.episode.ep-card .thumb { transition: transform var(--dur-2); }
-.episode.ep-card:hover .thumb { transform: translateY(-2px); }
 .episode.ep-card .thumb .ep-time { position: absolute; right: var(--sp-2); bottom: calc(var(--sp-2) + 3px); z-index: 3; max-width: calc(100% - var(--sp-4)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--r-xs); background: var(--scrim); color: var(--on-image); font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.episode.ep-card.seen .thumb img { opacity: .72; }
+.episode.ep-card.seen .thumb img { filter: brightness(.72); }
 .episode.ep-card .info { padding: 0 2px; }
 .episode.ep-card .t { margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; } /* long names (two-part titles, anime) get a second line */
 .episode.ep-card p { margin-top: var(--sp-1); max-width: none; }
@@ -243,10 +226,7 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
   .sdui-episode-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--sp-4) var(--sp-3); }
   .episode.ep-card p { display: none; } /* two columns on a phone: number and name; the synopsis is on the episode's page */
 }
-@media (prefers-reduced-motion: reduce) { .episode.ep-card .thumb { transition: none; } .episode.ep-card:hover .thumb { transform: none; } }
 .sdui.ff-tv .episode.ep-card .thumb .ep-time { font-size: var(--text-sm); }
-.sdui-seasons .episode.sdui-ph .thumb { position: relative; }
-.sdui-seasons .episode.sdui-ph .thumb .skel { position: absolute; inset: 0; height: 100%; }
 .sdui-tracks { max-width: 960px; }
 .sdui.ff-tv .sdui-tracks, html.tv-mode .sdui .sdui-tracks { max-width: none; } /* across the screen, under a header that is */
 /* A release on more than one disc: its heading over the disc's first song ("Disc 2"). */
@@ -766,7 +746,6 @@ html.tv-mode .app-framed:not(:has(.sdui-dock))::after { inset-block-end: 0; inse
 a.sdui-row:active, button.sdui-row:active { background: var(--pressed); }
 .sdui-row:is(:disabled, [aria-disabled=true]) { opacity: .45; cursor: default; }
 .sdui-row:focus-visible { outline-offset: -2px; }
-.sdui-season:active { color: var(--fg); background: var(--pressed); }
 /* Loading, empty and failed sections speak in one voice: secondary text at the body size, the section's own width. */
 .sdui-empty, .sdui-error { color: var(--fg-2); font-size: var(--text-md); line-height: var(--leading-snug); }
 .sdui-error { color: var(--fg); }
@@ -792,7 +771,7 @@ html.tv-mode .sdui-detail-more, html.tv-mode .sdui-detail .sdui-detail-bar { gap
 /* A television: list lines, songs and episodes in the TV's type (the name at body size, the second line at caption
    size): they were the desk's 14 and 12px under 29px buttons. */
 html.tv-mode .sdui-row-text > :first-child, html.tv-mode .tl-t b, html.tv-mode :where(.sdui) .episode .t { font-size: var(--tvm-body); line-height: var(--leading-snug); }
-html.tv-mode .sdui-row-text .muted, html.tv-mode .sdui-row-end, html.tv-mode .tl-t .muted, html.tv-mode .tl-n, html.tv-mode .tl-d, html.tv-mode :where(.sdui) .episode .sub, html.tv-mode :where(.sdui) .episode p, html.tv-mode .sdui-season .sub { font-size: var(--tvm-caption); }
+html.tv-mode .sdui-row-text .muted, html.tv-mode .sdui-row-end, html.tv-mode .tl-t .muted, html.tv-mode .tl-n, html.tv-mode .tl-d, html.tv-mode :where(.sdui) .episode .sub, html.tv-mode :where(.sdui) .episode p { font-size: var(--tvm-caption); }
 html.tv-mode .sdui-row { gap: calc(var(--tvu) * 24); padding: calc(var(--tvu) * 12) calc(var(--tvu) * 16); }
 html.tv-mode .sdui-row-ic { inline-size: calc(var(--tvu) * 64); block-size: calc(var(--tvu) * 64); }
 html.tv-mode .sdui-row-ic svg, html.tv-mode .sdui-row-go svg { inline-size: calc(var(--tvu) * 32); block-size: calc(var(--tvu) * 32); }
@@ -1075,11 +1054,6 @@ html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-p
 html:not(.tv-mode) .sdui.sdui .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) > .art-ph { justify-content: center; align-items: center; text-align: center; padding: var(--sp-2); font-size: var(--text-xl); }
 html:not(.tv-mode) .sdui-detail[data-kind="person"] > .detail .poster:has(.art-ph) { position: relative; }
 
-/* The playlist view of a season, where there is room: pictures large enough to tell episodes apart, words across. */
-@media (min-width: 900px) {
-  html:not(.tv-mode) .sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * clamp(112px, 13vw, 208px)) minmax(0, 1fr); gap: var(--sp-4); }
-  html:not(.tv-mode) .sdui-episode-list .episode.compact p { max-width: 100ch; }
-}
 
 /* A film or show with a wide picture, where there is width: the story on one side, the facts beside it. */
 @media (min-width: 1100px) {

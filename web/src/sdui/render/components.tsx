@@ -937,6 +937,19 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // The faint wash of the cover's colour, only where no picture is behind the words.
   const header = useRef<HTMLDivElement | null>(null)
   const wash = useWash(header, p.accent, !!p.ambient && (!backdrop || layout === 'compact'))
+  // More is offered where the words are cut short as drawn, whatever their length.
+  const words = useRef<HTMLParagraphElement | null>(null)
+  const [cut, setCut] = useState(false)
+  useLayoutEffect(() => {
+    const el = words.current
+    if (!el || open) return
+    const read = () => setCut(el.scrollHeight > el.clientHeight + 2)
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [overview, open])
   const button = (b: (typeof buttons)[number]) => {
     if (appsOwn(b)) return null
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
@@ -1027,8 +1040,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
           {!page.inert && <div className="sdui-detail-manage" data-sdui-manage="" />}
           {overview && (
             <div className="sdui-overview">
-              <p className={'overview' + (open ? '' : ' sdui-clamp')} data-part="overview" style={open ? undefined : clamp(view.lines.overview)}>{overview}</p>
-              {overview.length > 280 && <button type="button" className="btn sm ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? t('Less') : t('More')}</button>}
+              <p ref={words} className={'overview' + (open ? '' : ' sdui-clamp')} data-part="overview" style={open ? undefined : clamp(view.lines.overview)}>{overview}</p>
+              {(cut || open) && <button type="button" className="btn sm ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? t('Less') : t('More')}</button>}
             </div>
           )}
           {!page.inert && <Extras place="below" header={view.node} doc={page.doc} />}
@@ -1181,6 +1194,17 @@ function showOf(root: Node): string {
   return h?.kind === 'show' || h?.kind === 'season' ? h.itemId || '' : ''
 }
 
+/** With more seasons than this their names no longer fit one line: they are drawn as their numbers, all in sight. */
+const NAMED_SEASONS = 7
+
+/** Brings `el` to the middle of the part of the page that scrolls it (a strip, a row), and leaves the page where it is. */
+function within(box: HTMLElement | null | undefined, el: HTMLElement | null | undefined) {
+  if (!box || !el) return
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect()
+  box.scrollLeft += r.left + r.width / 2 - b.left - b.width / 2
+  box.scrollTop += r.top + r.height / 2 - b.top - b.height / 2
+}
+
 function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
   const page = usePage()
   const p = view.node.props || {}
@@ -1198,6 +1222,48 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
     if (mayChoose) putView(url!, view.id, v).catch((e) => toast((e as Error).message || t('Could not save that'), { tone: 'danger' }))
   }
   const waiting = loading(view, page.busy(view.id) && view.children.length === 0)
+  // Every season by its number, where each has its own in its name.
+  const many = seasons.length > NAMED_SEASONS && seasons.every((s) => !s.number || tx(s.title).includes(String(s.number)))
+  useLayoutEffect(() => { void import('../seasons.css') }, [])
+  const cards = cardsOf(view)
+  const nextAt = next ? cards.findIndex((c) => c.node.props?.playId === next) : -1
+  const strip = useRef<HTMLDivElement | null>(null)
+  // The chosen season stands in sight, and on a television, whose episodes are one row, so does the next one to watch.
+  useEffect(() => {
+    const show = () => within(strip.current, strip.current?.querySelector<HTMLElement>('.active'))
+    show()
+    if (!strip.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(show)
+    ro.observe(strip.current)
+    return () => ro.disconnect()
+  }, [chosen?.number, many])
+  useEffect(() => {
+    const row = box.current
+    if (!row || row.contains(document.activeElement)) return
+    if (nextAt < 1) { row.scrollLeft = 0; return }
+    // The one before it starts the row, whole: what was seen last, then what comes next.
+    const r = row.children[nextAt - 1].getBoundingClientRect(), b = row.getBoundingClientRect(), pad = parseFloat(getComputedStyle(row).paddingInlineStart) || 0
+    row.scrollLeft += getComputedStyle(row).direction === 'rtl' ? r.right - b.right + pad : r.left - b.left - pad
+  }, [chosen?.number, nextAt, waiting])
+  // A season's number, typed on a keyboard or a remote with numbers, goes to it: 1, then 4, is season 14.
+  const typed = useRef({ number: '', at: 0 })
+  const onDigit = (e: React.KeyboardEvent) => {
+    const keys = strip.current ? Array.from(strip.current.children) as HTMLElement[] : []
+    if (!many || e.ctrlKey || e.metaKey || e.altKey || !/^([0-9]|Home|End)$/.test(e.key)) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key.length > 1) { keys[e.key === 'Home' ? 0 : keys.length - 1]?.focus(); return }
+    const of = (n: string) => keys[seasons.findIndex((s) => String(s.number) === n)]
+    const longer = e.timeStamp - typed.current.at < 1500 ? typed.current.number + e.key : e.key
+    const number = of(longer) ? longer : e.key
+    typed.current = { number, at: e.timeStamp }
+    of(number)?.focus()
+  }
+  const toNext = () => {
+    const card = box.current?.children[nextAt]
+    card?.querySelector<HTMLElement>('.t')?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: 'center', behavior: page.reducedMotion ? 'auto' : 'smooth' })
+  }
   // As cards, the episodes are a grid whose column count is set by the width (sdui.css); a remote's
   // arrows move by row and column in it, so the page is told how many columns are drawn. A playlist is one.
   const box = useRef<HTMLDivElement | null>(null)
@@ -1211,42 +1277,55 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [list, view.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // On a season's own page its name is the page's heading already, until another season is chosen there.
+  const about = firstOf(page.doc.root, 'DetailHeader')?.props
+  const own = about?.kind === 'season' && !!chosen && about.title === chosen.title
+  const heading = (
+    <div className="sdui-season-head">
+      {chosen && <h2 className="sdui-season-one"><span data-button={seasons.length === 1 && chosen.selected ? 'main' : ''}>{own ? t('Episodes') : tx(chosen.title)}</span>{!!chosen.count && <bdi className="muted">{seasonCount(chosen)}</bdi>}</h2>}
+      {/* Far down the season: a way straight to it. */}
+      {nextAt > 3 && !page.tv && !page.inert && <button type="button" className="ep-jump" onClick={toNext}><span>{t('Up next')}: <bdi>{cards[nextAt].text.title}</bdi></span><IconDown /></button>}
+      {showId && !page.inert && (seasons.length > 1 || view.children.length !== 1) && (
+        <div className="sdui-episode-view">
+          <div className="seg" role="group" aria-label={t('Show episodes as')}>
+            <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
+            <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => pick('list')}>{t('Playlist')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
   return (
-    <section className="sdui-seasons" {...drawn(view)} role="region" aria-label={view.label} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={view.id}>
+    <section className={'sdui-seasons' + (many ? ' many' : '')} {...drawn(view)} role="region" aria-label={view.label} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={view.id}>
       {/* The seasons to choose from (more than one), then the chosen one's name with how many episodes it has, and the
-          Cards / Playlist switch at the far end. */}
+          Cards / Playlist switch at the far end. Seasons drawn as numbers come after that name, which says what they are. */}
       {(seasons.length > 0 || (showId && !page.inert)) && (
         <div className="sdui-season-bar" data-sdui-head data-nav-group>
+          {many && heading}
           {seasons.length > 1 && (
-            <div className="sdui-season-tabs" role="group" aria-label={t('Seasons')}>
+            <div ref={strip} className="sdui-season-tabs" role="group" aria-label={t('Seasons')} onKeyDown={onDigit}>
               {seasons.map((s) => {
                 const on = s.selected === true
+                const seen = s.count ? Math.round((1 - (s.unwatched ?? 0) / s.count) * 100) : 0
                 return (
+                  // As numbers they are one stop for Tab, and the arrows go among them.
                   <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(s.title), seasonCount(s), on)}
+                    tabIndex={many && s !== chosen ? -1 : undefined} title={many ? tx(s.title) : undefined}
                     onClick={() => { if (!on && s.url) page.more(view.id, s.url, true) }}>
-                    <span className="t" data-button={on ? 'main' : ''}>{tx(s.title)}</span>
+                    <span className="t" data-button={on ? 'main' : ''}>{many && s.number ? s.number : tx(s.title)}</span>
+                    {many && seen > 0 && <i className="seen" style={{ inlineSize: seen + '%' }} />}
                   </button>
                 )
               })}
             </div>
           )}
-          <div className="sdui-season-head">
-            {chosen && <h2 className="sdui-season-one"><span data-button={seasons.length === 1 && chosen.selected ? 'main' : ''}>{tx(chosen.title)}</span>{!!chosen.count && <span className="muted">{seasonCount(chosen)}</span>}</h2>}
-            {showId && !page.inert && (seasons.length > 1 || view.children.length !== 1) && (
-              <div className="sdui-episode-view">
-                <div className="seg" role="group" aria-label={t('Show episodes as')}>
-                  <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
-                  <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => pick('list')}>{t('Playlist')}</button>
-                </div>
-              </div>
-            )}
-          </div>
+          {!many && heading}
         </div>
       )}
       <StateLine view={view} />
       <div ref={box} className={list ? 'sdui-episode-list' : 'sdui-episode-grid'} role="list" aria-label={t('Episodes')} data-nav-group aria-busy={page.busy(view.id) || undefined}>
         {waiting ? Array.from({ length: list ? 4 : 6 }, (_, k) => <div key={k} className={'episode sdui-ph' + (list ? '' : ' ep-card')} aria-hidden="true"><span className="thumb"><i className="skel" /></span><div className="info" /></div>)
-          : cardsOf(view).map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} next={!!next && c.node.props?.playId === next} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
+          : cards.map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} next={!!next && c.node.props?.playId === next} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
       </div>
       {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
     </section>
@@ -1285,7 +1364,7 @@ function EpisodeRow({ view, next, compact, synopsis, picture }: { view: CardDraw
   // The still is for a pointer: the row's own button does the same for everyone else, and where it can be played, plays it.
   const press = () => { if (!page.inert) page.act(p.playId ? { type: 'play', item: p.playId } : view.node.action, view) }
   const words = synopsis && text.synopsis && <p className="sdui-clamp" data-part="synopsis" style={clamp(lines.synopsis)}>{text.synopsis}</p>
-  const name = <Pressable part view={view} className="t" title={text.title}><span className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</span></Pressable>
+  const name = <Pressable part view={view} className="t" title={text.title}><span className="sdui-clamp" data-part="title" style={clamp(lines.title)}><bdi>{text.title}</bdi></span></Pressable>
   const upNext = next && !watched && <span className="ep-next">{t('Up next')}</span>
   if (compact) {
     return (
@@ -1294,7 +1373,7 @@ function EpisodeRow({ view, next, compact, synopsis, picture }: { view: CardDraw
         <div className="info">
           {upNext}
           {name}
-          {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</div>}
+          {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}><bdi>{text.subtitle}</bdi></div>}
           {words}
         </div>
       </div>
@@ -1305,7 +1384,7 @@ function EpisodeRow({ view, next, compact, synopsis, picture }: { view: CardDraw
       <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={press}>
         {still}
         {p.playId && <span className="play"><span><IconPlay /></span></span>}
-        {text.subtitle && <span className="ep-time sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</span>}
+        {text.subtitle && <span className="ep-time sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}><bdi>{text.subtitle}</bdi></span>}
       </button>
       <div className="info">
         {upNext}

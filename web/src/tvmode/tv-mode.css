@@ -341,25 +341,59 @@ html.tv-mode .app:is([data-experience="aero"], [data-experience="paper"], [data-
 
 /* ---- a show: its facts in a column of 560 at the end, and the season's episodes in one row under Play, so both are on
    the first screen. */
-html.tv-mode .sdui.kind-detail:has(> .sdui-seasons):has(> .sdui-table[data-look="facts"]) { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--tvu) * 560); column-gap: calc(var(--tvu) * 64); row-gap: calc(var(--tvu) * 24); align-content: start; }
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons):has(> .sdui-table[data-look="facts"]) { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--tvu) * 480); column-gap: calc(var(--tvu) * 48); row-gap: calc(var(--tvu) * 16); align-content: start; }
 html.tv-mode .sdui.kind-detail:has(> .sdui-seasons):has(> .sdui-table[data-look="facts"]) > * { grid-column: 1 / -1; min-inline-size: 0; }
 html.tv-mode .sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-detail:has(~ .sdui-seasons) { grid-row: 1; }
-html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-detail:has(~ .sdui-seasons) > .detail { padding-inline-end: calc(var(--tvu) * 624); }
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-detail:has(~ .sdui-seasons) > .detail { padding-inline-end: calc(var(--tvu) * 528); }
 html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-table[data-look="facts"]) > .sdui-seasons { grid-column: 1; grid-row: 2; }
-html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] { grid-column: 2; grid-row: 1 / span 2; align-self: start; z-index: 1; padding: calc(var(--tvu) * 20) calc(var(--tvu) * 28); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] { grid-column: 2; grid-row: 1 / span 2; align-self: start; z-index: 1; margin-block-start: calc(var(--tvu) * -22); padding: calc(var(--tvu) * 20) calc(var(--tvu) * 28); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
 html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] :is(caption, h2) { font-size: var(--tvm-title); }
-html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] tbody th { inline-size: calc(var(--tvu) * 190); }
+html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] tbody th { inline-size: calc(var(--tvu) * 170); }
 html.tv-mode .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] tr:last-child > * { border-block-end: 0; }
 html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .detail-hero:not(.bare) { height: calc(var(--tvu) * 210); min-height: 0; }
+/* The episodes' names end over the key hints: a smaller cover near the top, and where the show belongs beside its year. */
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .detail-hero:not(.bare) + .detail { margin-block-start: calc(var(--tvu) * -200); }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail:not(.compact, .solo) { grid-template-columns: calc(var(--tvu) * 220) minmax(0, 1fr); }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail > :last-child { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: calc(var(--tvu) * 32); padding-block-start: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail > :last-child > * { flex: 1 1 100%; min-inline-size: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail > :last-child > .meta { flex: 0 1 auto; margin: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail > :last-child > .screen-way { flex: 1 1 calc(var(--tvu) * 240); }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail .screen-way > * { margin-block: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail > :last-child > :is(.sdui-detail-resume, .sdui-detail-actions, .sdui-overview) { margin-block: calc(var(--tvu) * 14) 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail > :last-child > :is(.sdui-detail-resume, .sdui-detail-actions, .sdui-overview) { order: 1; }
+/* The menu of this look is two rows: a line of the story, and the actions' words beside their marks. */
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) > .detail:not(.compact, .solo) { grid-template-columns: calc(var(--tvu) * 152) minmax(0, 1fr); }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .overview { -webkit-line-clamp: 1 !important; }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .sdui-action { flex-direction: row; min-block-size: calc(var(--tvu) * 56); }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail .sdui-detail.sdui-detail:has(~ .sdui-seasons) > .detail > :last-child > :is(.sdui-detail-resume, .sdui-detail-actions, .sdui-overview) { margin-block: calc(var(--tvu) * 8) 0; }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] { padding-block: calc(var(--tvu) * 10); }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"] tr > * { block-size: auto; padding-block: calc(var(--tvu) * 4) !important; line-height: 1.2 !important; }
+html.tv-mode .app[data-experience="crossbar"] .sdui.kind-detail.kind-detail:has(> .sdui-seasons), html.tv-mode .app[data-experience="dashboard"] .sdui.kind-detail.kind-detail:has(> .sdui-seasons) { row-gap: calc(var(--tvu) * 8); }
+html.tv-mode .app[data-experience="dashboard"] .sdui.sdui.kind-detail > .sdui-seasons { padding-block: calc(var(--tvu) * 6) 0; }
+/* The room over the key hints fades in a shorter step here: names stand right above it. */
+html.tv-mode .app-framed:not([data-r-dock], #_):has(.kind-detail > .sdui-seasons) > .main::after { block-size: calc(var(--tvu) * 134); background: linear-gradient(0deg, var(--bg) calc(var(--tvu) * 116), transparent); }
+/* "More" ends the story's last line, so the episodes' names are on the first screen too. */
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .sdui-overview { display: flex; align-items: flex-end; gap: calc(var(--tvu) * 24); margin-block-end: 0; }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .sdui-overview .btn { flex: none; }
+/* A few facts end beside the header: the episodes have the whole width under both. */
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-table[data-look="facts"]):not(:has(> .sdui-table[data-look="facts"] tr:nth-child(5))) > .sdui-seasons { grid-column: 1 / -1; }
+html.tv-mode .sdui.sdui.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"]:not(:has(tr:nth-child(5))) { grid-row: 1; }
+/* Words on a light page, or on the page of these two looks: the picture is a faint ground behind them. */
+html.tv-mode:is([data-scheme="light"], :has(.app:is([data-experience="aero"], [data-experience="paper"]))) .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .detail-hero .bg { opacity: .16; }
+html.tv-mode .sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--tvu) * 256) minmax(0, 1fr); gap: calc(var(--tvu) * 28); }
 html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .overview { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ }
+html.tv-mode .sdui-season-head .sdui-season-one { font-size: var(--tvm-body); }
+html.tv-mode .sdui-season-head .sdui-season-one .muted { font-size: var(--tvm-caption); }
 /* "Up next" lies on the still, so every name starts on one line. */
 html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid .ep-next { position: absolute; z-index: 3; inset-block-start: calc(var(--tvu) * 8); inset-inline-start: calc(var(--tvu) * 8); margin: 0; }
 /* One line of where it belongs: a kind that has no room there is on the next line, which comes into sight with the focus. */
-html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .screen-way { flex-wrap: nowrap; overflow: hidden; block-size: calc(var(--tvu) * 48 + var(--sp-3)); }
+html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .screen-way { overflow: hidden; block-size: calc(var(--tvu) * 48); margin: 0; align-self: center; }
 html.tv-mode .sdui.kind-detail .sdui-detail:has(~ .sdui-seasons) .screen-way > .screen-trail:not(:last-child) { flex: none; }
 html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid .ep-card p { display: none; } /* what happens in it is on its own page, as on a phone */
-html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-season-bar { margin-block-end: calc(var(--tvu) * 12); padding-block-end: 0; border: 0; }
-html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(var(--tvu) * 276); gap: calc(var(--tvu) * 28); overflow-x: auto; scrollbar-width: none; padding: calc(var(--tvu) * 12); margin-inline: calc(var(--tvu) * -12); scroll-padding-inline: calc(var(--tvu) * 12); }
+html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-season-bar { margin-block-end: calc(var(--tvu) * 6); padding-block-end: 0; border: 0; }
+html.tv-mode .sdui.kind-detail .sdui-seasons .sdui-episode-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(var(--tvu) * 360); gap: calc(var(--tvu) * 28); overflow-x: auto; scrollbar-width: none; padding: calc(var(--tvu) * 12); margin-inline: calc(var(--tvu) * -12); scroll-padding-inline: calc(var(--tvu) * 48); }
+html.tv-mode .sdui-seasons.sdui-seasons .episode.ep-card .t > [data-part="title"] { -webkit-line-clamp: 3 !important; /* the page writes its line count inline */ line-height: 1.2; }
+html.tv-mode .app:is([data-experience="retro"], [data-experience="classicCable"]) .sdui-seasons .episode.ep-card .t > [data-part="title"] { font-size: calc(var(--tvu) * 26); } /* their letters are wide */
 
 /* ---- search: the year, the kinds and "Clear recent searches" share one row of 64, the results right under it. */
 html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: calc(var(--tvu) * 24); row-gap: calc(var(--tvu) * 32); align-content: start; align-items: start; }

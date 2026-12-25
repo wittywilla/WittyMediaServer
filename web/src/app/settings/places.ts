@@ -91,7 +91,7 @@ export function redirect(rest: string, hash: string, role: string, here: ModuleH
 }
 
 /** What this person may do, as far as the rows of the menu care. */
-export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean; remoteControl: boolean; activity: boolean }
+export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean; remoteControl: boolean; activity: boolean; downloads?: boolean }
 
 /**
  * The features whose rows are hidden. An administrator keeps the Share links row when links are off, since the page is
@@ -105,5 +105,6 @@ export function offFor(role: string, features: Allowed | undefined, shareLinks: 
   if (role !== 'admin' && (shareLinks === false || (features && !features.sharing))) off.push('sharing')
   if (features && !features.watchParties) off.push('syncplay')
   if (features && !features.remoteControl) off.push('remoteControl')
+  if (features?.downloads === false) off.push('downloads')
   return off
 }

@@ -379,7 +379,12 @@ impl LibrarySources {
                         .iter()
                         .map(|v| {
                             let id = v.account.id;
-                            let mut face = person(v, false);
+                            let mut face = ws::Item {
+                                id: format!("person-{id}"),
+                                kind: "person".into(),
+                                title: v.account.shown_name().to_owned(),
+                                ..ws::Item::default()
+                            };
                             let on = looking.people.contains(&id);
                             let mut people: Vec<i64> =
                                 looking.people.iter().copied().filter(|p| *p != id).collect();

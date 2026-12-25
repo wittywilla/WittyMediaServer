@@ -944,7 +944,8 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
 .sdui [data-sdui-section^="sofa-"].row-dir, .sdui [data-sdui-section="sofa-chips"] .row-dir, .sdui [data-sdui-section="sofa-picks"] .row-dir { justify-content: center; }
 .sdui.sdui [data-sdui-section="sofa-who"] { --card-w: 3.5rem !important; /* the page writes its width inline: faces to tap, not portraits */ }
 .sdui [data-sdui-section="sofa-who"] .row { justify-content: center; }
-.sdui [data-sdui-section="sofa-who"] .sdui-person { opacity: .65; }
+.sdui.sdui [data-sdui-section="sofa-who"] .sdui-person { inline-size: auto; min-inline-size: 6rem; opacity: .65; }
+.sdui [data-sdui-section="sofa-who"] .sdui-person-art { flex: 0 0 auto; }
 .sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) { opacity: 1; }
 .sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) .sdui-person-art { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
 .sdui [data-sdui-section="sofa-chips"] .row-dir:has(> .btn) { gap: 2px !important; /* the page writes its gap inline */ }

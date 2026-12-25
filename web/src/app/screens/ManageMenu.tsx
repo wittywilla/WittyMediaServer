@@ -34,6 +34,8 @@ const label = (key: ManageKey, kind: string, home = false): string => {
     case 'bulk': return t('Select titles')
     case 'categories': return t('Categories')
     case 'matches': return t('Fix matches')
+    case 'musicEdit': return t('Edit details and picture')
+    case 'musicSongs': return t('Edit songs')
   }
 }
 

@@ -335,7 +335,7 @@ pub(crate) fn song_seen(viewer: &Viewer) -> Sql {
 }
 
 /// That the album `al` has a song the viewer may see.
-fn album_seen(viewer: &Viewer) -> Sql {
+pub(crate) fn album_seen(viewer: &Viewer) -> Sql {
     let song = song_seen(viewer);
     Sql {
         text: format!(
@@ -352,7 +352,7 @@ fn album_seen(viewer: &Viewer) -> Sql {
 const BY_ALBUM: &str = "items p CROSS JOIN items i ON i.parent_id = p.id LEFT JOIN items g ON g.id = p.parent_id";
 
 /// That the artist `ar` has a song the viewer may see.
-fn artist_seen(viewer: &Viewer) -> Sql {
+pub(crate) fn artist_seen(viewer: &Viewer) -> Sql {
     let song = song_seen(viewer);
     Sql {
         text: format!(

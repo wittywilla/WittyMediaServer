@@ -2554,6 +2554,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
     }
 
+    /// The details of songs, an album or an artist, for editing.
+    pub async fn get_music_details(&self, kind: &str, query: &GetMusicDetailsQuery) -> Result<MusicDetails, Error> {
+        self.send(Method::GET, with_query(path(&["music", "details", kind])?, query)?, None::<&()>).await
+    }
+
+    /// Change the details or the picture of songs, an album or an artist.
+    pub async fn edit_music_details(&self, kind: &str, body: &MusicEdit) -> Result<MusicEdited, Error> {
+        self.send(Method::POST, path(&["music", "details", kind])?, Some(body)).await
+    }
+
+    /// Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes.
+    pub async fn stage_music_picture(&self, content_type: &str, body: bytes::Bytes) -> Result<StagedPicture, Error> {
+        self.upload(Method::PUT, path(&["music", "details-picture"])?, content_type, body).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await

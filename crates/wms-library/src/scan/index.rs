@@ -297,9 +297,12 @@ impl Runner {
                     {
                         store::rebase(tx, item, &old, &f.path)?;
                     }
+                    let led = crate::music_edit::overlay(tx, library, &mut job)?;
                     let mut parent = job.draft.parent;
                     for anc in &job.ancestors {
-                        let key = (anc.kind.clone(), anc.key.clone());
+                        // The album a song was led to is remembered apart: its own songs still bring its cover up to date.
+                        let kind = if led.away { format!("{} by hand", anc.kind) } else { anc.kind.clone() };
+                        let key = (kind, anc.key.clone());
                         parent = Some(match cache.get(&key) {
                             Some(id) => *id,
                             None => {
@@ -321,6 +324,7 @@ impl Runner {
                         }
                     }
                     let one = store::save(tx, library, &job.draft, &run, at)?;
+                    led.keep(tx, one.id)?;
                     if let Some(made) = &job.made {
                         super::creators::keep(tx, one.id, made, at)?;
                     }

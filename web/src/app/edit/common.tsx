@@ -78,7 +78,7 @@ export async function undoBatches(http: Http, batch: string, after?: () => void)
 }
 
 /** A list of short things: chips, with a box for the next one. */
-export function Tokens({ value, onChange, label, id, ...described }: { value: string[]; onChange: (v: string[]) => void; label?: string; id?: string; 'aria-describedby'?: string }) {
+export function Tokens({ value, onChange, label, id, placeholder, ...described }: { value: string[]; onChange: (v: string[]) => void; label?: string; id?: string; placeholder?: string; 'aria-describedby'?: string }) {
   const [text, setText] = useState('')
   const add = (raw: string) => { const next = addedTo(value, raw); if (next.length !== value.length) onChange(next); setText('') }
   return (
@@ -88,7 +88,7 @@ export function Tokens({ value, onChange, label, id, ...described }: { value: st
           <button type="button" aria-label={t('Remove {name}', { name: v })} onClick={() => onChange(value.filter((x) => x !== v))}><IconClose size={14} /></button>
         </span>
       ))}
-      <Input {...described} id={id} aria-label={label} value={text}
+      <Input {...described} id={id} aria-label={label} placeholder={placeholder} value={text}
         onChange={(e) => { if (e.target.value.includes(',')) add(e.target.value); else setText(e.target.value) }}
         onBlur={() => add(text)}
         onKeyDown={(e) => { if (e.key === 'Enter' && text.trim() && !e.ctrlKey && !e.metaKey) { e.preventDefault(); add(text) } }} />

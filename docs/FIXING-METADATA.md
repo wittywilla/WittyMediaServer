@@ -11,6 +11,7 @@ All of this is for administrators. To see where details come from in the first p
 - [Artwork](#artwork)
 - [Translations](#translations)
 - [Skipping](#skipping)
+- [Songs and albums](#songs-and-albums)
 - [Bonus features, versions and moving](#bonus-features-versions-and-moving)
 - [Logos](#logos)
 - [Refreshing a title](#refreshing-a-title)
@@ -31,6 +32,7 @@ All of this is for administrators. To see where details come from in the first p
 | Write a title's words in another language | [**Translations**](#translations) on its page |
 | Fix a show whose episodes have the wrong numbers | [**Renumber episodes**](#fixing-episode-numbers) |
 | Change a genre or tag on many titles at once | [**Edit together**](#editing-several-titles-together) |
+| Fix a song, an album or an artist: names, numbers, year, genre or picture | [**⋯ → Edit details and picture**](#songs-and-albums) |
 | Teach the server how a folder is named | [**Naming rules**](#naming-rules) |
 | Make lots of small fixes in a text editor, or work with the server stopped | [The metadata folder](METADATA-FOLDER.md) |
 | Fix a game | **Fix match** on its page: see [Video games](METADATA.md#video-games) |
@@ -161,6 +163,23 @@ For administrators: the editor's **Intro and scenes** part (a disc's page has **
 
 ### Songs and albums
 
+#### Names, numbers and pictures
+
+For administrators: **⋯ → Edit details and picture** on a song, in any list of songs, or **More → Edit details and picture** on the page of an album or an artist.
+
+- **A song** has its title, artist, album artist, album, track and disc numbers, year, genres, composer, the name it is sorted by, and a picture of its own.
+- **An album** has its name, album artist, artist, year, genres, composer, the name it is sorted by, and its cover. A change here reaches every song on it.
+- **An artist** has a name, the name it is sorted by, and a picture. A new name goes on all their albums and songs.
+- **Several songs**: **More → Edit songs** on an album or an artist. Tick the songs (or find others in the whole library), then **Edit songs**. Up to 500 at once.
+
+Only what you change is changed. Where songs differ, the field says **Mixed** and each keeps its own until you type something; **Empty all** clears it on every one of them.
+
+**Albums and artists follow their songs.** Songs with the same album and album artist are one album. So an album you give the name of another by the same artist joins it, a song you give another album moves there, and an album with nothing left in it goes away. Songs you add later with the old name in them join the renamed album or artist too.
+
+**What you type stays.** Scans never change it back. **Put back** beside a field returns it to what the file says, and **Undo** takes back the whole change, right after saving or later under [History](#history-and-undo).
+
+**Your music files are never changed**, and neither are the tags in them. Where the server may save beside your media, it also writes what you typed to the song's `.wittyaudio`, and to the `album.wittyaudio` of an album that has a folder to itself. An artist's name and picture are only kept by the server. The server doesn't read these details back from a `.wittyaudio`.
+
 #### Lyrics
 
 For administrators: a song's **⋯ → Lyrics**, on a list of songs or in the player, or **Fix lyrics → Time the lyrics** beside the words. It starts from whatever lyrics the song already has.
@@ -175,7 +194,7 @@ A song's lyrics come from the first of these that has them: a correction made un
 
 #### A song's file
 
-A song's lyrics editor has a **File** part too, showing what its `.wittyaudio` holds, with the same download and preview. **Not in the web app:** changing a song's or an album's music details, pictures and languages; `wittyinfo edit` changes a file's details and pictures on a small page.
+A song's lyrics editor has a **File** part too, showing what its `.wittyaudio` holds, with the same download and preview. Its **Details** and **Pictures** parts are the song's own, [above](#names-numbers-and-pictures). **Not in the web app:** a song's or an album's details in other languages; `wittyinfo edit` changes any file's details and pictures on a small page.
 
 ### Converting a whole library
 

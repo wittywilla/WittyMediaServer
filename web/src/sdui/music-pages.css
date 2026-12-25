@@ -119,4 +119,5 @@ html:not(.tv-mode) .sdui:not(.ff-tv)[data-sdui-page^="library-music"] [data-node
 @media (max-width: 760px) {
   /* Three equal columns across Play's width, so Shuffle, More and Like stand evenly. */
   html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"]) .sdui-detail-actions:not(.sdui-detail-bar) { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; }
+  html:not(.tv-mode) .sdui:not(.ff-tv) .sdui-detail:is([data-kind="album"], [data-kind="playlist"]) .sdui-detail-actions:not(.sdui-detail-bar) > .btn.primary:has(> svg) { justify-self: stretch; }
 }

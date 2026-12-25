@@ -43,7 +43,7 @@ use witty_screens as ws;
 use wms_core::{Core, Viewer};
 use wms_words::{Words, isolate};
 
-pub use ask::{Ask, PersonClock, ServerCan};
+pub use ask::{Ask, Kept, PersonClock, ServerCan};
 pub use builtin::wish_address;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
@@ -471,6 +471,7 @@ impl Screens {
             reached: None,
             server: ServerCan::default(),
             clock: PersonClock::default(),
+            kept: Kept::default(),
         };
         // The shelf's own words are said in the server's language: tvOS asks for it without saying one.
         let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));

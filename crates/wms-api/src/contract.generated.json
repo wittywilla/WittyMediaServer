@@ -21141,6 +21141,265 @@
         }
       }
     },
+    "/items/{itemId}/read-aloud": {
+      "get": {
+        "operationId": "listReadAlouds",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "What this profile can hear of a book or comic, its own first.",
+        "description": "Its own, and those for everyone. One of its own without durationMs waits for its sound (sendReadAloudSound). 404 for titles that aren't read.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The books read aloud.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloudList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "beginReadAloud",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Begin a book read aloud. Its sound is sent next, with sendReadAloudSound.",
+        "description": "At most 50 of one book (409 after that). forEveryone takes a profile that may write comments. One whose sound never comes is forgotten after a day.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1048576,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAloudEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It, without its sound.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloud"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/read-aloud/{readAloudId}": {
+      "put": {
+        "operationId": "changeReadAloud",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Change one of this profile's own. What isn't given stays.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1048576,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAloudEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloud"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteReadAloud",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Delete one with its sound.",
+        "description": "This profile's own. An administrator also deletes one that is for everyone.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/read-aloud/{readAloudId}/sound": {
+      "get": {
+        "operationId": "getReadAloudSound",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "The sound, in pieces when a Range header asks for them.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound, or with a Range header the piece asked for (206).",
+            "content": {
+              "audio/mp4": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "sendReadAloudSound",
+        "tags": [
+          "read-aloud"
+        ],
+        "summary": "Send the sound of one of this profile's own, once.",
+        "description": "Any sound this server can read, as a browser or phone records it: at most 1 GB and 6 hours. It is kept as an MP4 every device plays, at an even loudness, without what the recorder wrote about itself. 409 when it is here already.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1073741824,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "readAloudId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It with its sound.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAloud"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/remote-control": {
       "get": {
         "operationId": "getRemoteControl",
@@ -49655,6 +49914,114 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QueueSummary"
+            }
+          }
+        }
+      },
+      "PageTurn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "atMs",
+          "positionMs"
+        ],
+        "properties": {
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "When in the sound."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Where the book is from then on, counted as saveProgress counts it: the reader's own number."
+          }
+        }
+      },
+      "ReadAloud": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mine",
+          "forEveryone",
+          "turns",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called, such as who reads."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether this profile made it."
+          },
+          "forEveryone": {
+            "type": "boolean",
+            "description": "Whether everyone who may open the book hears it."
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it is. Left out until its sound was sent."
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageTurn"
+            },
+            "description": "When the pages turn, in order."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReadAloudList": {
+        "type": "object",
+        "required": [
+          "readAlouds",
+          "mayShare"
+        ],
+        "properties": {
+          "readAlouds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadAloud"
+            }
+          },
+          "mayShare": {
+            "type": "boolean",
+            "description": "Whether this profile may make one for everyone."
+          }
+        }
+      },
+      "ReadAloudEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The profile's name when a new one has none."
+          },
+          "forEveryone": {
+            "type": "boolean",
+            "description": "Off for a new one."
+          },
+          "turns": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+              "$ref": "#/components/schemas/PageTurn"
             }
           }
         }

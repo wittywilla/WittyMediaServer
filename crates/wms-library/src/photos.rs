@@ -8,12 +8,57 @@ use std::path::{Path, PathBuf};
 use wms_core::{Change, LibraryKind, Viewer};
 use wms_db::rusqlite::{OptionalExtension, params};
 
-use crate::{Error, ItemKind, Library, items, upload::own_folder};
+use crate::items::Item;
+use crate::{Browse, BrowseSort, Error, ItemKind, Library, items, upload::own_folder};
 
 /// The folder a network drive keeps deleted files in. A scan of a photo library leaves it out.
 const RECYCLE: &str = "#recycle";
 
+/// The most photos of one year in [`Library::photos_then`].
+const OF_A_YEAR: usize = 12;
+
 impl Library {
+    /// The photos the viewer may see that were taken in the week around `today` in past years, the latest year first, each
+    /// with how many years ago that is. Of a year with many, the first few.
+    pub async fn photos_then(
+        &self,
+        viewer: &Viewer,
+        library: Option<i64>,
+        today: jiff::civil::Date,
+    ) -> Result<Vec<(Item, i64)>, Error> {
+        let days: Vec<jiff::civil::Date> =
+            (-3..=3).filter_map(|n| today.checked_add(jiff::Span::new().days(n)).ok()).collect();
+        let on = days.iter().map(|d| d.strftime("%m-%d").to_string()).collect();
+        // Last week isn't a past year, though New Year may lie between.
+        let before = today.checked_sub(jiff::Span::new().days(180)).unwrap_or(today).to_string();
+        let query = Browse {
+            library,
+            kinds: vec![ItemKind::Photo],
+            taken: Some((on, before)),
+            sort: BrowseSort::Taken,
+            limit: 500,
+            ..Browse::default()
+        };
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let found = crate::browse::browse(c, &viewer, &query)?.items;
+                let mut day = c.prepare_cached("SELECT substr(taken_at, 1, 10) FROM photo_facts WHERE item_id = ?1")?;
+                let mut out: Vec<(Item, i64)> = Vec::new();
+                for item in found {
+                    let taken: String = day.query_row([item.id], |r| r.get(0))?;
+                    let Ok(taken) = taken.parse::<jiff::civil::Date>() else { continue };
+                    let ago = taken.until(today).map_or(0, |s| i64::from(s.get_days()));
+                    let years = (ago + 182) / 365;
+                    if years > 0 && out.iter().filter(|(_, y)| *y == years).count() < OF_A_YEAR {
+                        out.push((item, years));
+                    }
+                }
+                Ok(out)
+            })
+            .await
+    }
+
     /// Deletes the files of a photo, or of a video in a photo library, and takes it out of the library. An
     /// administrator may delete any; an adult only what lies in their own uploads folder; nobody else anything. The
     /// caller has checked that the server allows deleting files. Nothing is touched unless every file of the title

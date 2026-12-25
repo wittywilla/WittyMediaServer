@@ -88,7 +88,7 @@ pub(crate) const FEATURES: [(&str, &str, &str); 12] = [
 const ALLOWANCES: [i32; 9] = [0, 30, 45, 60, 90, 120, 180, 240, 360];
 
 /// A daily allowance in words.
-fn allowance(m: i32) -> String {
+pub(crate) fn allowance(m: i32) -> String {
     match m {
         0 => "No limit".into(),
         m if m < 60 => counted("{count} minute", "{count} minutes", m.unsigned_abs().into()),
@@ -152,6 +152,9 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     let rest = id.strip_prefix("profiles/")?;
     if rest == "all" {
         return Some(all(ask));
+    }
+    if let Some(id) = rest.strip_suffix("/time") {
+        return crate::time_asked::page(backend, ask, id).await;
     }
     // The page itself, or what was found to choose for it.
     let (rest, find) = rest.split_once("/find/").map_or((rest, None), |(id, words)| (id, Some(words)));

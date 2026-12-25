@@ -1351,6 +1351,22 @@ export interface PortCheck {
   warnings: string[]
 }
 
+export interface CollectionFile {
+  format: CollectionFormat
+  name: string
+  description?: string
+  /** In their order. Only what tells a title is filled in, never what anybody watched. */
+  titles: HistoryTitle[]
+}
+
+/** What the file is. */
+export type CollectionFormat = 'witty-list-1' | (string & {})
+
+export interface CollectionRead {
+  collection?: Collection
+  read: HistoryRead
+}
+
 export type CollectionKind = 'manual' | 'smart' | (string & {})
 
 /** What a smart playlist asks for. Everything is optional and all of it must hold. */
@@ -4546,10 +4562,20 @@ export interface MyLimits {
   time?: TimeRules
   features: MyFeatures
   screenTime: ScreenTime
+  timeAsked?: TimeAsked
   stream?: MyStreamCap
   parentsPinSet: boolean
   /** Whether leaving this profile on a device takes the parents' PIN. */
   pinToLeave: boolean
+}
+
+/** A request for more screen time today. */
+export interface TimeAsked {
+  /** How many minutes more were asked for. */
+  minutes: number
+  askedAt: string
+  /** The answer: how many minutes were given, 0 for no. Left out while nobody has answered. */
+  given?: number
 }
 
 /** The most this account may be sent: the server's limit for everyone and the account's own, the smaller of each. Left out altogether when there is none. */
@@ -5571,8 +5597,8 @@ export interface MusicSongList {
   items: MusicSong[]
 }
 
-/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
-export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+/** What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen. */
+export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads' | 'invites' | 'requests' | 'people' | 'signins' | 'scans' | 'modules' | 'server' | 'messages' | 'weekly' | (string & {})
 
 /** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
 export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
@@ -6773,6 +6799,8 @@ export interface PlaybackPace {
   keepingUp: boolean
   /** The fastest setting is already in use, so only a lower quality would help. */
   fastest: boolean
+  /** The first piece from where the player is is still being made. The player should go on waiting. */
+  preparing: boolean
 }
 
 export interface PlaybackEncoder {
@@ -7259,7 +7287,7 @@ export interface RemoteCommand {
   audio?: string
   /** play and subtitle: a track's id, or off. */
   subtitle?: string
-  /** volume: 0 to 1. */
+  /** volume: 0 to 1. play: how loud it begins, for a device that can change its volume. */
   level?: number
   /** mute: on or off. */
   muted?: boolean
@@ -9621,6 +9649,11 @@ export const LIMITS = {
     changes: { maxItems: 500 },
     order: { maxItems: 1000 },
   },
+  CollectionFile: {
+    name: { maxLength: 200 },
+    description: { maxLength: 4000 },
+    titles: { maxItems: 2000 },
+  },
   CollectionRule: {
     libraries: { maxItems: 100 },
     libraryTypes: { maxItems: 30 },
@@ -10818,6 +10851,8 @@ export interface PublishScreenDraftQuery {
 export interface GetItemFrameQuery {
   at: number
   width?: number
+  /** As width: a page asks for each of its pictures by this name. */
+  w?: number
 }
 
 /** What `listFolder` can be asked. */
@@ -11840,6 +11875,12 @@ export const getScreenTime = (http: Http, accountId: string, options?: Options):
 /** Give an account more time today, and as long past its hours from now. */
 export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
 
+/** The extra time an account asked for today. 404 when it asked for none. */
+export const getTimeRequest = (http: Http, accountId: string, options?: Options): Promise<TimeAsked> => http.json('GET', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
+
+/** Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer. */
+export const refuseExtraTime = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
+
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
 
@@ -12102,6 +12143,15 @@ export const deleteCollection = (http: Http, collectionId: string, options?: Opt
 
 /** The title that follows another when a collection is played through. */
 export const getNextInCollection = (http: Http, collectionId: string, query: GetNextInCollectionQuery, options?: Options): Promise<NextInCollection> => http.json('GET', `/collections/${segment(collectionId)}/next${search(query)}`, undefined, options)
+
+/** Make a collection of your own from a file that exportCollection gave, here or on another server. */
+export const importCollection = (http: Http, body: CollectionFile, options?: Options): Promise<CollectionRead> => http.json('POST', '/collections/file', body, options)
+
+/** A collection as a small file, to keep or give to someone with a server of their own. */
+export const exportCollection = (http: Http, collectionId: string, options?: Options): Promise<CollectionFile> => http.json('GET', `/collections/${segment(collectionId)}/file`, undefined, options)
+
+/** Put one of your own collections in this order, such as the order a story is told in. */
+export const orderCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<void> => http.none('PUT', `/collections/${segment(collectionId)}/order`, body, options)
 
 /** Put titles in one of your own collections. A smart playlist fills itself, so it refuses. */
 export const addToCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<CollectionAdded> => http.json('POST', `/collections/${segment(collectionId)}/items`, body, options)
@@ -12411,6 +12461,9 @@ export const exportMyHistory = (http: Http, options?: Options): Promise<HistoryF
 
 /** Read in a file that exportMyHistory gave, here or on another server. */
 export const importMyHistory = (http: Http, body: HistoryFile, options?: Options): Promise<HistoryRead> => http.json('POST', '/me/history/file', body, options)
+
+/** Mark as watched, for you, the films and episodes whose NFO files say they were watched. */
+export const readWatchedFromNfo = (http: Http, options?: Options): Promise<void> => http.none('POST', '/me/history/nfo', undefined, options)
 
 /** What a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)
@@ -13048,6 +13101,9 @@ export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Optio
 
 /** Get more screen time today, on your own device, with a parent's consent. */
 export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
+
+/** Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device. */
+export const requestExtraTime = (http: Http, body: ExtraTime, options?: Options): Promise<TimeAsked> => http.json('POST', '/me/screen-time/request', body, options)
 
 /** Your streaming quality choices, and what applies where you are now. */
 export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)

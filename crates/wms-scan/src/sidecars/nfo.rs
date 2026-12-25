@@ -108,6 +108,12 @@ pub struct Nfo {
     pub recording_id: String,
     /// Music video: `<musicbrainztrackid>`.
     pub track_id: String,
+    /// `<watched>`, or a `<playcount>` above none.
+    pub watched: bool,
+    /// `<playcount>`.
+    pub play_count: i64,
+    /// `<lastplayed>`: its day, as year, month and day.
+    pub last_played: Option<(i32, u8, u8)>,
     /// Who it names.
     pub people: NfoPeople,
     /// The line the root starts on.
@@ -120,6 +126,13 @@ fn valid_year(y: i32) -> bool {
 
 fn int(s: &str) -> Option<i32> {
     s.trim().parse::<i32>().ok()
+}
+
+/// The day a time such as `2024-05-17 21:03:00` starts with.
+fn day_of(s: &str) -> Option<(i32, u8, u8)> {
+    let mut parts = s.trim().get(..10)?.split('-');
+    let (y, m, d) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    (valid_year(y) && (1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
 }
 
 fn rating_of(s: &str) -> Option<f64> {
@@ -187,8 +200,11 @@ impl Nfo {
             thumbs: r.texts("thumb"),
             fanart: r.child("fanart").map(|f| f.texts("thumb")).unwrap_or_default(),
             people: NfoPeople::from_element(r),
+            play_count: int(t("playcount")).map_or(0, |n| i64::from(n.clamp(0, 100_000))),
+            last_played: day_of(t("lastplayed")),
             ..Nfo::default()
         };
+        n.watched = n.play_count > 0 || t("watched").trim().eq_ignore_ascii_case("true");
         n.rating = rating_of(t("rating")).filter(|v| *v > 0.0).or_else(|| {
             r.child("ratings")
                 .and_then(|rs| rs.all("rating").find_map(|x| rating_of(x.child_text("value")).filter(|v| *v > 0.0)))
@@ -531,5 +547,20 @@ mod tests {
         let p = d.path().join("big.nfo");
         std::fs::write(&p, format!("<movie><plot>{}</plot></movie>", "x".repeat(1 << 20))).unwrap();
         assert!(read_file(&p, None, NfoSettings::default()).unwrap_err().msg.contains("too big"));
+    }
+
+    #[test]
+    fn watched_marks_are_read() {
+        let read = |x: &str| {
+            let n = Nfo::parse(format!("<movie><title>A</title>{x}</movie>").as_bytes(), Some(NfoKind::Movie)).unwrap();
+            (n.watched, n.play_count, n.last_played)
+        };
+        let both = "<watched>true</watched><playcount>2</playcount><lastplayed>2024-05-17 21:03:00</lastplayed>";
+        assert_eq!(read(both), (true, 2, Some((2024, 5, 17))));
+        assert_eq!(read("<playcount>1</playcount>"), (true, 1, None));
+        assert_eq!(
+            read("<watched>false</watched><playcount>0</playcount><lastplayed>never</lastplayed>"),
+            (false, 0, None)
+        );
     }
 }

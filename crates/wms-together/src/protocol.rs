@@ -142,7 +142,7 @@ pub struct Command {
     /// play and subtitle: a track's id, or `off` for no subtitles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
-    /// volume: 0 to 1.
+    /// volume: 0 to 1. play: how loud it begins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<f64>,
     /// mute: on or off.
@@ -196,6 +196,9 @@ impl Command {
             "play" => {
                 if self.item_id <= 0 && self.queue.is_empty() {
                     return bad("play needs itemId or queue");
+                }
+                if self.level.is_some_and(|l| !(0.0..=1.0).contains(&l)) {
+                    return bad("level goes from 0 to 1");
                 }
                 if self.queue.len() > MAX_QUEUE_ITEMS {
                     return bad("the queue is too long");

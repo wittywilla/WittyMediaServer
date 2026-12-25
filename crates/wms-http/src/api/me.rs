@@ -7,7 +7,7 @@ use witty_client_api::{Invalid, Secret};
 use wms_api::{Outcome, Problem, server::MeApi};
 use wms_play::plan::Choice;
 
-use super::accounts::{screen_time, shown_limits, time_rules};
+use super::accounts::{screen_time, shown_limits, time_asked, time_rules};
 use super::*;
 use crate::{App, Caller, play::PlayRules};
 
@@ -144,6 +144,7 @@ impl App {
             time: shown.time,
             features,
             screen_time: screen_time(verdict),
+            time_asked: self.core.time_asked(&viewer, viewer.account.id).await.map_err(problem)?.map(time_asked),
             parents_pin_set,
             pin_to_leave,
         })
@@ -188,6 +189,14 @@ impl MeApi for App {
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
         let given = self.core.ask_for_time(caller.viewer()?, minutes, consent, caller.origin.address);
         Ok(screen_time(given.await.map_err(problem)?).into())
+    }
+
+    async fn request_extra_time(&self, caller: Caller, body: ExtraTime) -> Outcome<TimeAsked> {
+        let viewer = caller.viewer()?;
+        let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
+        let (asked, told) = self.core.request_time(viewer, minutes).await.map_err(problem)?;
+        self.tell_of_time_asked(viewer, &asked, &told).await;
+        Ok(time_asked(asked).into())
     }
 
     async fn get_my_streaming(&self, caller: Caller) -> Outcome<MyStreaming> {

@@ -158,6 +158,7 @@ fn pace(p: wms_play::hls::Pace) -> PlaybackPace {
         lead_seconds: p.lead_sec.round().clamp(0.0, 1_000_000.0) as i32,
         keeping_up: p.keeping_up,
         fastest: p.fastest,
+        preparing: p.preparing,
     }
 }
 

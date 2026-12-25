@@ -8290,6 +8290,7 @@ dependencies = [
  "witty-screens",
  "wms-core",
  "wms-library",
+ "wms-media",
  "wms-play",
  "wms-screens",
  "wms-words",
@@ -8685,6 +8686,7 @@ dependencies = [
  "wms-share",
  "wms-together",
  "wms-update",
+ "wms-words",
  "zip",
 ]
 

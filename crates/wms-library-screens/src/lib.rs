@@ -7,7 +7,10 @@
 
 mod about;
 mod coming;
+mod compare;
+mod disc_places;
 mod house;
+mod morning;
 mod music;
 mod notes;
 mod room;
@@ -19,6 +22,7 @@ mod titles;
 pub mod transcode;
 mod wishes;
 
+pub use morning::Players;
 pub use shown::{encode, kinds_for};
 pub use sofa::{Looking, sofa_titles};
 
@@ -100,6 +104,7 @@ pub struct LibrarySources {
     pub(crate) scanning: Option<Arc<dyn Scanning>>,
     pub(crate) art: Option<Arc<dyn Art>>,
     pub(crate) lookup: Option<Arc<dyn TitleLookup>>,
+    pub(crate) players: Option<Arc<dyn Players>>,
 }
 
 /// A failure of the library, told to the page without the details: they are for the log.
@@ -116,7 +121,7 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core, watch: None, scanning: None, art: None, lookup: None }
+        LibrarySources { library, core, watch: None, scanning: None, art: None, lookup: None, players: None }
     }
 
     /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.
@@ -147,6 +152,13 @@ impl LibrarySources {
         self
     }
 
+    /// Says which devices music can be started on. Without it there are none.
+    #[must_use]
+    pub fn with_players(mut self, players: Arc<dyn Players>) -> LibrarySources {
+        self.players = Some(players);
+        self
+    }
+
     /// Registers what the library answers where the pages are put together.
     #[must_use]
     pub fn register(self, builder: Builder) -> Builder {
@@ -168,6 +180,10 @@ impl LibrarySources {
             .declare(room::declaration())
             .pages(Arc::new(notes::NotePages(this.clone())))
             .declare(notes::declaration())
+            .pages(Arc::new(disc_places::DiscPages(this.clone())))
+            .declare(disc_places::declaration())
+            .pages(Arc::new(morning::MorningPages(this.clone())))
+            .declare(morning::declaration())
             .pages(this)
     }
 }
@@ -186,6 +202,8 @@ impl Source for LibrarySources {
                 .chain(coming::TYPES)
                 .chain(room::TYPES)
                 .chain(notes::TYPES)
+                .chain(disc_places::TYPES)
+                .chain(morning::TYPES)
                 .copied()
                 .collect()
         })

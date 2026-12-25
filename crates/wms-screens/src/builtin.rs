@@ -9,6 +9,7 @@ use witty_screens as ws;
 use witty_screens::catalogue::{PropSpec, SourceSpec};
 
 /// What a search that found nothing says.
+const THIS_WEEK_THEN: &str = "This week in past years";
 const NOTHING_FOUND: &str = "Nothing here matches that.";
 /// What to try then.
 const NOTHING_HINT: &str = "Check the spelling, or search for fewer words.";
@@ -172,6 +173,7 @@ pub(crate) const WORDS: &[&str] = &[
     ASK_FOR_IT,
     HOUSE_LIST,
     COMING_UP,
+    THIS_WEEK_THEN,
     EMPTY_MUSIC,
     EMPTY_BOOKS,
     EMPTY_PODCASTS,
@@ -226,6 +228,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         module: crate::SERVER.into(),
         sources: vec![
             source("ruleChoices", "A smart playlist's choices", "view", "tile", &["part", "page"]),
+            source("photos", "Photos by the day they were taken", "photo", "photo", &["library", "part"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
@@ -495,6 +498,30 @@ fn left_for_you(page: &mut ws::Page) {
     }
 }
 
+/// A row of the photos taken this week in past years, on Home and on top of a photo library. The library itself goes by
+/// the day a photo was taken.
+fn photos_then(page: &mut ws::Page) {
+    let kind = format!("{}.photos", crate::SERVER);
+    let props = json!({"title": THIS_WEEK_THEN, "cardStyle": "square", "empty": "hide", "seeAll": "never"});
+    let home = page.id == "home";
+    let library = json!(if home { "" } else { "$library" });
+    let mut source = json!({"type": kind.clone(), "part": "then"});
+    if !home {
+        source["library"] = library.clone();
+    }
+    let row = section("photos-then", "Shelf", props, source);
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        for all in sections.iter_mut().filter(|s| !home && s.id == "all" && s.source_type() == "recentlyAdded") {
+            all.source = section("all", "Grid", json!({}), json!({"type": kind.clone(), "library": library})).source;
+            // The row above it is of photos too, so this one says what it is.
+            all.props.entry("title").or_insert_with(|| json!("All photos"));
+        }
+        let at =
+            if home { sections.iter().position(|s| s.id == "recent").map_or(sections.len(), |n| n + 1) } else { 0 };
+        sections.insert(at, row.clone());
+    }
+}
+
 /// Puts Home in order: the big picture, the greeting, what the person was in the middle of, the next episodes and what is
 /// new, then what modules have, such as what is on TV now, and only then the libraries, which the menu has too, and what
 /// else there is. What a module has to say, in a notice or a banner, stays by the greeting.
@@ -502,7 +529,7 @@ pub(crate) fn to_watch_first(page: &mut ws::Page) {
     if page.id != "home" {
         return;
     }
-    const ORDER: [&str; 10] = [
+    const ORDER: [&str; 11] = [
         "setup",
         "welcome",
         "welcome-guest",
@@ -513,6 +540,7 @@ pub(crate) fn to_watch_first(page: &mut ws::Page) {
         "nextup",
         "recent",
         "new-music-videos",
+        "photos-then",
     ];
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
         let greeting = ORDER.iter().position(|id| *id == "greeting").unwrap_or_default();
@@ -1009,7 +1037,9 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
             welcomes(&mut page);
             newest_music_videos(&mut page);
             left_for_you(&mut page);
+            photos_then(&mut page);
         }
+        "library-photos" => photos_then(&mut page),
         "library-shows" | "library-anime" => coming_up(&mut page),
         "library-games" => games_in_order(&mut page),
         "library-music" => {

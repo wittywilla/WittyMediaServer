@@ -61,6 +61,8 @@ pub enum BrowseSort {
     Albums,
     /// By the console or system a module says a title is for, then the name; those without one last.
     Platform,
+    /// The photo taken last first; one whose camera noted no day by when it was added.
+    Taken,
 }
 
 /// Whether a title is a disc. A show is when one of its episodes is.
@@ -99,6 +101,10 @@ pub struct Browse {
     pub year: Option<i64>,
     /// Only this decade, by its first year (1990).
     pub decade: Option<i64>,
+    /// Only what was added since this time, in seconds since 1970.
+    pub added_since: Option<i64>,
+    /// Only photos taken on one of these days of any year (MM-DD), and before a day (YYYY-MM-DD).
+    pub taken: Option<(Vec<String>, String)>,
     /// Nothing longer than this many minutes. A show counts by its first episode, and what has no known length isn't found.
     pub within: Option<i64>,
     /// Only this certificate, as the title says it.
@@ -289,9 +295,12 @@ fn written(c: &Connection, library: Option<i64>, list: &str) -> Result<Vec<Strin
         Some(l) => items::listed_in(c, l)?.replace('?', "?1"),
         None => "?1 IS NULL".to_owned(),
     };
+    // Titles with an empty list have no values: said here, the genres are read from their own index, which has none of
+    // the episodes and songs.
+    let some = if list == "i.genres" { " AND i.genres <> '[]'" } else { "" };
     let sql = format!(
         "SELECT DISTINCT v.value FROM items i, json_each({list}) v \
-         WHERE {place} AND v.type = 'text'"
+         WHERE {place}{some} AND v.type = 'text'"
     );
     Ok(c.prepare(&sql)?.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?)
 }
@@ -386,6 +395,19 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     if let Some(content) = &b.content {
         let n = a.push(content.clone());
         filters.push(format!("i.content_rating = {n} COLLATE NOCASE"));
+    }
+    if let Some((days, before)) = &b.taken {
+        let days: Vec<String> = days.iter().map(|d| a.push(d.clone())).collect();
+        let before = a.push(before.clone());
+        filters.push(format!(
+            "i.id IN (SELECT f.item_id FROM photo_facts f WHERE f.taken_at IS NOT NULL
+               AND substr(f.taken_at, 6, 5) IN ({}) AND f.taken_at < {before})",
+            days.join(", ")
+        ));
+    }
+    if let Some(since) = b.added_since {
+        let n = a.push(since);
+        filters.push(format!("i.added_at >= {n}"));
     }
     if let Some(min) = b.min_rating {
         let n = a.push(min);
@@ -560,6 +582,11 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
     let (key, natural_desc) = match b.sort {
         BrowseSort::Title => ("i.sort_title", false),
         BrowseSort::Added => ("i.added_at", true),
+        BrowseSort::Taken => (
+            "coalesce((SELECT substr(f.taken_at, 1, 19) FROM photo_facts f WHERE f.item_id = i.id),
+               strftime('%Y-%m-%dT%H:%M:%S', i.added_at, 'unixepoch'))",
+            true,
+        ),
         BrowseSort::Newest => ("coalesce(i.year, 0)", true),
         BrowseSort::Oldest => ("coalesce(i.year, 9999)", false),
         BrowseSort::Rating => ("coalesce(i.rating, 0)", true),
@@ -633,7 +660,7 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
     format!("{key} {dir}, i.sort_title {dir}, i.id {dir}")
 }
 
-fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Found, Error> {
+pub(crate) fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Found, Error> {
     let (base, mut args) = clauses(viewer, b, c)?;
     let total: i64 =
         c.query_row(&format!("SELECT count(*) FROM {FROM} WHERE {base}"), params_from_iter(&args), |r| r.get(0))?;

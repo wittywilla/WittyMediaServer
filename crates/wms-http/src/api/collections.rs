@@ -242,6 +242,38 @@ impl CollectionsApi for App {
         Ok(CollectionAdded { added, collection_id: id.to_string() }.into())
     }
 
+    async fn order_collection(&self, caller: Caller, collection_id: String, body: CollectionTitles) -> Outcome<()> {
+        let (id, titles) = (number(&collection_id)?, titles(body)?);
+        self.library.order_collection(caller.viewer()?, id, &titles).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
+    async fn export_collection(&self, caller: Caller, collection_id: String) -> Outcome<CollectionFile> {
+        let taken = self.library.list_to_take(caller.viewer()?, number(&collection_id)?).await;
+        let (list, titles) = taken.map_err(library_problem)?;
+        Ok(CollectionFile {
+            format: CollectionFormat::WittyList1,
+            name: list.name,
+            description: Some(list.description).filter(|d| !d.is_empty()),
+            titles: titles.into_iter().map(super::history::written).collect(),
+        }
+        .into())
+    }
+
+    async fn import_collection(&self, caller: Caller, body: CollectionFile) -> Outcome<CollectionRead> {
+        let viewer = caller.viewer()?;
+        let titles: Vec<lib::Kept> = body.titles.into_iter().map(super::history::read_in).collect();
+        let names: Vec<String> = titles.iter().map(super::history::named).collect();
+        let description = body.description.unwrap_or_default();
+        let made = self.library.take_list_in(viewer, &body.name, &description, titles).await;
+        let (made, came) = made.map_err(library_problem)?;
+        Ok(CollectionRead {
+            collection: made.map(|c| collection(viewer.account.id, c)),
+            read: super::history::read(&came, &names),
+        }
+        .into())
+    }
+
     async fn remove_from_collection(
         &self,
         caller: Caller,

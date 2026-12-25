@@ -168,10 +168,21 @@ impl Layers {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launcher(PathBuf);
 
+/// The running program, for this process to start once more. On Linux its file can be replaced while it runs, as an update
+/// does: the program is then reached through the process itself, so that what is started is what is running.
+pub fn own_program() -> std::io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    #[cfg(target_os = "linux")]
+    if !exe.exists() {
+        return Ok(PathBuf::from("/proc/self/exe"));
+    }
+    Ok(exe)
+}
+
 impl Launcher {
     /// This program, which must call [`run_if_asked`] first thing in `main`.
     pub fn here() -> std::io::Result<Self> {
-        Ok(Self(std::env::current_exe()?))
+        Ok(Self(own_program()?))
     }
 
     /// Another program that calls [`run_if_asked`] first thing.

@@ -1505,6 +1505,67 @@
         }
       }
     },
+    "/accounts/{accountId}/screen-time/request": {
+      "get": {
+        "operationId": "getTimeRequest",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The extra time an account asked for today. 404 when it asked for none.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked, and the answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAsked"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "refuseExtraTime",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is told."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/activity": {
       "get": {
         "operationId": "getActivity",
@@ -4533,6 +4594,118 @@
         }
       }
     },
+    "/collections/file": {
+      "post": {
+        "operationId": "importCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Make a collection of your own from a file that exportCollection gave, here or on another server.",
+        "description": "It keeps the file's order. Titles that aren't here, or that your limits hide, are named in the answer. With none here, no collection is made.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8388608,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/file": {
+      "get": {
+        "operationId": "exportCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "A collection as a small file, to keep or give to someone with a server of their own.",
+        "description": "Its titles in their order, told by their numbers in the open catalogues and by their names. Nothing in it says who watched what. Those your limits hide are left out. A smart playlist gives what it finds now.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/order": {
+      "put": {
+        "operationId": "orderCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Put one of your own collections in this order, such as the order a story is told in.",
+        "description": "What it holds and isn't named comes after, as it stood. A smart playlist's order is part of its rule, so it refuses.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Put in order."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections/{collectionId}/items": {
       "post": {
         "operationId": "addToCollection",
@@ -7240,6 +7413,16 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "As width: a page asks for each of its pictures by this name."
           }
         ],
         "responses": {
@@ -7432,6 +7615,25 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/history/nfo": {
+      "post": {
+        "operationId": "readWatchedFromNfo",
+        "tags": [
+          "history"
+        ],
+        "summary": "Mark as watched, for you, the films and episodes whose NFO files say they were watched.",
+        "description": "Another media server may have written that beside the files. The server looks in the background, for the titles your limits let you see, and sends a notification with how many it marked. What was watched here stays. 409 while it is looking for you already. Sends the event progress.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "It is looking."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -14179,6 +14381,42 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScreenTime"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/screen-time/request": {
+      "post": {
+        "operationId": "requestExtraTime",
+        "tags": [
+          "me"
+        ],
+        "summary": "Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.",
+        "description": "Nothing is given by asking. The request and its answer are in timeAsked of getMyLimits. 409 without time rules, when nobody else here can answer, and for half an hour after a no.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtraTime"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAsked"
                 }
               }
             }
@@ -31186,6 +31424,56 @@
           }
         }
       },
+      "CollectionFile": {
+        "type": "object",
+        "required": [
+          "format",
+          "name",
+          "titles"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/CollectionFormat"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "titles": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/HistoryTitle"
+            },
+            "description": "In their order. Only what tells a title is filled in, never what anybody watched."
+          }
+        }
+      },
+      "CollectionFormat": {
+        "type": "string",
+        "description": "What the file is.",
+        "enum": [
+          "witty-list-1"
+        ]
+      },
+      "CollectionRead": {
+        "type": "object",
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/Collection"
+          },
+          "read": {
+            "$ref": "#/components/schemas/HistoryRead"
+          }
+        }
+      },
       "CollectionKind": {
         "type": "string",
         "enum": [
@@ -41187,6 +41475,9 @@
           "screenTime": {
             "$ref": "#/components/schemas/ScreenTime"
           },
+          "timeAsked": {
+            "$ref": "#/components/schemas/TimeAsked"
+          },
           "stream": {
             "$ref": "#/components/schemas/MyStreamCap"
           },
@@ -41196,6 +41487,31 @@
           "pinToLeave": {
             "type": "boolean",
             "description": "Whether leaving this profile on a device takes the parents' PIN."
+          }
+        }
+      },
+      "TimeAsked": {
+        "type": "object",
+        "description": "A request for more screen time today.",
+        "additionalProperties": false,
+        "required": [
+          "minutes",
+          "askedAt"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many minutes more were asked for."
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "given": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The answer: how many minutes were given, 0 for no. Left out while nobody has answered."
           }
         }
       },
@@ -44502,7 +44818,7 @@
       },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
+        "description": "What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen.",
         "enum": [
           "titles",
           "episodes",
@@ -44515,7 +44831,8 @@
           "scans",
           "modules",
           "server",
-          "messages"
+          "messages",
+          "weekly"
         ]
       },
       "NotificationShow": {
@@ -48149,7 +48466,8 @@
           "ratePercent",
           "leadSeconds",
           "keepingUp",
-          "fastest"
+          "fastest",
+          "preparing"
         ],
         "properties": {
           "speedPercent": {
@@ -48173,6 +48491,10 @@
           "fastest": {
             "type": "boolean",
             "description": "The fastest setting is already in use, so only a lower quality would help."
+          },
+          "preparing": {
+            "type": "boolean",
+            "description": "The first piece from where the player is is still being made. The player should go on waiting."
           }
         }
       },
@@ -49618,7 +49940,7 @@
           },
           "level": {
             "type": "number",
-            "description": "volume: 0 to 1."
+            "description": "volume: 0 to 1. play: how loud it begins, for a device that can change its volume."
           },
           "muted": {
             "type": "boolean",

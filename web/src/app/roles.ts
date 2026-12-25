@@ -18,7 +18,7 @@ export const LIBRARY_KINDS: LibraryKind[] = ['movies', 'shows', 'anime', 'discs'
 
 export const kindName = (kind: LibraryKind): string => {
   switch (kind) {
-    case 'movies': return t('Movies')
+    case 'movies': return t('Films')
     case 'shows': return t('TV shows')
     case 'music': return t('Music')
     case 'videos': return t('Home videos')

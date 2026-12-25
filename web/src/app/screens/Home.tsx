@@ -129,11 +129,9 @@ export function withAddLibrary(doc: Document): Document {
   return added ? { ...doc, root: root as Document['root'] } : doc
 }
 
-/** Libraries, but nothing on Home yet. The words differ while a scan runs. */
-export function EmptyHome({ libraries }: { libraries: string[] }) {
+/** Whether any of these libraries is being read. */
+function useScanning(libraries: string[]) {
   const { http } = useSession()
-  const me = useMe()
-  const admin = me?.role === 'admin'
   const [scanning, setScanning] = useState(false)
   const key = libraries.join()
   const look = useCallback(() => {
@@ -141,6 +139,26 @@ export function EmptyHome({ libraries }: { libraries: string[] }) {
   }, [http, key]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { look() }, [look])
   useChanges(['tasks', 'libraries'], look)
+  // Asked again while a scan runs, so that the words go when it ends.
+  useEffect(() => {
+    if (!scanning) return
+    const timer = window.setInterval(look, 5000)
+    return () => window.clearInterval(timer)
+  }, [scanning, look])
+  return scanning
+}
+
+/** Titles are on Home already, and more are on the way. */
+export function ScanningLine({ libraries }: { libraries: string[] }) {
+  const scanning = useScanning(libraries)
+  return <p className="screen-scanning muted" role="status">{scanning ? t('Still reading your files. More will appear.') : ''}</p>
+}
+
+/** Libraries, but nothing on Home yet. The words differ while a scan runs. */
+export function EmptyHome({ libraries }: { libraries: string[] }) {
+  const me = useMe()
+  const admin = me?.role === 'admin'
+  const scanning = useScanning(libraries)
   return (
     <div className="screen-card" role="status">
       <h2>{scanning ? t('Reading your files') : t('Nothing to show yet')}</h2>

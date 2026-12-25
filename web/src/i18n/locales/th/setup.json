@@ -85,7 +85,7 @@
   "Add a Kids profile": "เพิ่มโปรไฟล์เด็ก",
   "Also here when you want them": "มีให้ใช้ตรงนี้เมื่อคุณต้องการ",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} แปลงไฟล์ของคุณไว้ล่วงหน้า เพื่อให้เล่นได้ทุกที่โดยเซิร์ฟเวอร์ไม่ต้องทำงานหนัก มันเขียนไฟล์ของคุณใหม่ จึงปิดไว้จนกว่าคุณจะเปิดที่ การตั้งค่า, แปลงไฟล์ในคลังสื่อ",
-  "Library transcoding": "การแปลงรหัสคลังสื่อ",
+  "Converting your library": "การแปลงรหัสคลังสื่อ",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name} สร้างจากคลังสื่อของคุณได้ในกดเดียว ที่หน้าช่องของผังรายการ ({button}) เมื่อสแกนเสร็จแล้ว",
   "TV channels": "ช่องทีวี",
   "Edit channels": "แก้ไขช่อง",

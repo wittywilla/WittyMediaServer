@@ -85,7 +85,7 @@
   "Add a Kids profile": "Додати дитячий профіль",
   "Also here when you want them": "Ще є, коли знадобиться",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name} заздалегідь перекодовує ваші файли, щоб вони відтворювалися будь-де без зайвого навантаження на сервер. Він перезаписує файли, тому вимкнений, доки ви не ввімкнете його в розділі Налаштування, Перекодування бібліотек.",
-  "Library transcoding": "Перекодування бібліотеки",
+  "Converting your library": "Перекодування бібліотеки",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name} створюються з ваших бібліотек одним натисканням на сторінці «Канали» в телепрограмі ({button}), коли бібліотеки проскановано.",
   "TV channels": "ТБ-канали",
   "Edit channels": "Змінити канали",

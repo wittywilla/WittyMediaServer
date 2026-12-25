@@ -30,10 +30,10 @@ export function LibraryTranscoding() {
   const [chosen, setChosen] = useState('')
   const ready = !!options.value && !!settings.value && !!libraries.value
   useHashTarget(ready)
-  const head = <PageHead title={t('Library transcoding')} desc={<>{t('Converts the files of a library ahead of time, so that they play everywhere or take less room. What happens while someone watches is under')} <Link to="/settings/transcoding">{t('Live transcoding')}</Link>.</>} />
+  const head = <PageHead title={t('Converting your library')} desc={<>{t('Converts the files of a library ahead of time, so that they play everywhere or take less room. What happens while someone watches is under')} <Link to="/settings/transcoding">{t('Converting while you watch')}</Link>.</>} />
   const failed = options.failed ?? settings.failed ?? libraries.failed
   if (!options.value || !settings.value || !libraries.value) {
-    return <>{head}{failed ? <LoadFailed what={t('Library transcoding')} why={why(failed)} retry={() => { options.reload(); settings.reload(); libraries.reload() }} /> : <Spinner />}</>
+    return <>{head}{failed ? <LoadFailed what={t('Converting your library')} why={why(failed)} retry={() => { options.reload(); settings.reload(); libraries.reload() }} /> : <Spinner />}</>
   }
   const list = libraries.value.libraries
   const lib = list.find((l) => l.id === chosen) ?? list[0]

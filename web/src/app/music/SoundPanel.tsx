@@ -61,8 +61,8 @@ function Playing({ info }: { info: NonNullable<Engine['info']> }) {
   const rows: [string, string][] = [
     [t('Sent'), info.method === 'direct' ? t('As the file is') : t('Converted by the server')],
     [t('File type'), from?.container ?? ''],
-    [t('Codec'), [from?.videoCodec, ...(from?.audioCodecs ?? [])].filter(Boolean).join(', ')],
-    [t('Bit rate'), from?.bitrateKbps ? t('{n} kbps', { n: from.bitrateKbps }) : ''],
+    [t('Sound format'), (from?.audioCodecs ?? []).filter(Boolean).join(', ')],
+    [t('Quality'), from?.bitrateKbps ? t('{n} kbps', { n: from.bitrateKbps }) : ''],
     [t('Size'), from?.sizeBytes ? fileSizeText(from.sizeBytes) : ''],
   ]
   return (

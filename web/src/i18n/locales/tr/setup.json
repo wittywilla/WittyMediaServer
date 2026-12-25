@@ -85,7 +85,7 @@
   "Add a Kids profile": "Çocuk profili ekle",
   "Also here when you want them": "İstediğinizde bunlar da burada",
   "{name} converts your files ahead of time, so they play anywhere without the server working as hard. It rewrites your files, so it stays off until you turn it on in Settings, Library transcoding.": "{name}: dosyalarınızı önceden dönüştürür, böylece sunucu o kadar yorulmadan her yerde oynatılırlar. Dosyalarınızı yeniden yazdığı için, siz Ayarlar, Kitaplık dönüştürme bölümünden açana kadar kapalı kalır.",
-  "Library transcoding": "Kitaplık dönüştürme",
+  "Converting your library": "Kitaplık dönüştürme",
   "{name} are made from your libraries in one press, on the guide’s Channels page ({button}), once they’ve been scanned.": "{name}: kitaplıklarınız tarandıktan sonra, rehberin Kanallar sayfasında ({button}) tek dokunuşla oluşturulur.",
   "TV channels": "TV kanalları",
   "Edit channels": "Kanalları düzenle",

@@ -71,15 +71,15 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Result<Listing, Fault> {
     if kind == "server.homeAutomationTold" {
         return Ok(vec![
-            item("event", "What happened", "event is started, paused, resumed, stopped or test"),
-            item("device", "On which device", "device has its name, so that only the living room's lights change"),
-            item("media", "Picture or sound", "media is video or audio"),
+            item("event", "What happened", "Started, paused, resumed or stopped, and when (event, at)"),
+            item("device", "On which device", "Its name, so that only the living room's lights change (device)"),
+            item("media", "Picture or sound", "So that a song can leave the lights alone (media)"),
             item(
                 "signature",
-                "Who sent it",
-                "The header X-WittyMediaServer-Signature has sha256= and the HMAC of the body under your secret; id and at are new each time",
+                "That it came from here",
+                "Each call is signed with your secret, in the header X-WittyMediaServer-Signature",
             ),
-            item("private", "Never what or who", "The title and the person aren't sent"),
+            item("private", "Never the title or the person", "Your hub isn't told what is played or who plays it"),
         ]
         .into());
     }

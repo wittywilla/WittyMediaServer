@@ -995,8 +995,8 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
 @media (max-width: 700px) {
   html:not(.tv-mode) .sdui.kind-search > .sdui-filters { inline-size: auto; margin-inline: 0; }
   /* The kinds scroll: their end fades, so it reads as more and not as a cut word. */
-  html:not(.tv-mode) .sdui.kind-search .seg { padding-inline-end: var(--sp-6); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--sp-8)), transparent); }
-  [dir="rtl"] .sdui.kind-search .seg { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - var(--sp-8)), transparent); }
+  html:not(.tv-mode) .sdui.kind-search .seg { padding-inline-end: var(--sp-6); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--sp-8)), transparent); } /* design-ok: a mask takes only alpha */
+  [dir="rtl"] .sdui.kind-search .seg { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - var(--sp-8)), transparent); } /* design-ok: a mask takes only alpha */
 }
 
 /* A page still on its way: the shape of what comes, faintly, after a moment. */
@@ -1020,8 +1020,8 @@ html:not(.tv-mode) .sdui.kind-search > .btn { display: flex; inline-size: fit-co
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .info { bottom: var(--sp-5); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .dots { bottom: var(--sp-4); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero > .info > [data-part="synopsis"] { -webkit-line-clamp: 2 !important; margin-block-end: var(--sp-3); }
-  html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek) > .bg { inset-inline-start: 35%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%), var(--hero-fade); mask-image: linear-gradient(90deg, transparent, #000 30%), var(--hero-fade); -webkit-mask-composite: source-in; mask-composite: intersect; }
-  [dir="rtl"] .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek) > .bg { -webkit-mask-image: linear-gradient(270deg, transparent, #000 30%), var(--hero-fade); mask-image: linear-gradient(270deg, transparent, #000 30%), var(--hero-fade); }
+  html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek) > .bg { inset-inline-start: 35%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%), var(--hero-fade); mask-image: linear-gradient(90deg, transparent, #000 30%), var(--hero-fade); -webkit-mask-composite: source-in; mask-composite: intersect; } /* design-ok: a mask takes only alpha */
+  [dir="rtl"] .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek) > .bg { -webkit-mask-image: linear-gradient(270deg, transparent, #000 30%), var(--hero-fade); mask-image: linear-gradient(270deg, transparent, #000 30%), var(--hero-fade); } /* design-ok: a mask takes only alpha */
   html:not(.tv-mode, [data-scheme="light"]) .sdui.kind-home:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek) > .shade { background: linear-gradient(0deg, var(--bg), rgb(var(--bg-rgb) / 0) 45%); }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > [data-node="libraries"] .sdui-tile { aspect-ratio: 4 / 1; }
   html:not(.tv-mode) .sdui.kind-home:not(.ff-tv) > .sdui-text.role-pageTitle + :not(.hero) { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }

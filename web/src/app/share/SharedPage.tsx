@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // What someone sees when they open a link they were sent: only what was shared, and no way into the server. No account,
 // no menu.
+import { LanguageGlobe } from '../language/corner'
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
 import '../../gallery.css'
@@ -51,6 +52,7 @@ export default function SharedPage({ secret }: { secret: string }) {
   if (!link) return <StandaloneCard server={server}><h1 className="sr-only">{t('Loading')}</h1><Spinner /></StandaloneCard>
   return (
     <main className="gal-public" id="main" tabIndex={-1}>
+      <LanguageGlobe />
       <header className="share-head">
         <p className="muted">{t('Shared with you')}</p>
         <h1>{link.title}</h1>

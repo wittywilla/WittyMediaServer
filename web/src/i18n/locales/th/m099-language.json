@@ -1,0 +1,10 @@
+{
+  "Choose your language": "เลือกภาษาของคุณ",
+  "Your device": "อุปกรณ์ของคุณ",
+  "Other languages": "ภาษาอื่น",
+  "Search languages": "ค้นหาภาษา",
+  "partly in English": "บางส่วนเป็นภาษาอังกฤษ",
+  "No language found": "ไม่พบภาษา",
+  "Language: {language}": "ภาษา: {language}",
+  "What devices show, the sign-in page too, until someone chooses their own there. Titles stay as your files and sources give them.": "สิ่งที่อุปกรณ์แสดง รวมถึงหน้าลงชื่อเข้าใช้ จนกว่าจะมีคนเลือกภาษาของตนเองในอุปกรณ์นั้น ชื่อเรื่องจะคงตามที่ไฟล์และแหล่งข้อมูลของคุณระบุ"
+}

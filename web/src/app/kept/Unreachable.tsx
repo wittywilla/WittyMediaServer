@@ -3,6 +3,7 @@
 // The app's first page when the server can't be reached and something is kept on this device: what there is to watch, in
 // the look the app last had, and the player for it. It goes on asking for the server by itself, but never while a film
 // plays: that would take it away.
+import { LanguageGlobe } from '../language/corner'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { t } from '../../i18n'
@@ -44,6 +45,7 @@ function List({ server, account, retry }: { server?: NameShown; account: string;
   useHeadingFocus('unreachable', true)
   return (
     <main className="kp-page kp-alone" id="main" tabIndex={-1}>
+      <LanguageGlobe />
       <div className="sa-brand"><BrandMark server={server} /><Brand server={server} /></div>
       <header className="kp-head">
         <h1>{t('No connection to your server')}</h1>

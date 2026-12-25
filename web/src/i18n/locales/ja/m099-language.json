@@ -1,0 +1,10 @@
+{
+  "Choose your language": "言語を選んでください",
+  "Your device": "お使いの端末",
+  "Other languages": "ほかの言語",
+  "Search languages": "言語を検索",
+  "partly in English": "一部は英語",
+  "No language found": "言語が見つかりません",
+  "Language: {language}": "言語：{language}",
+  "What devices show, the sign-in page too, until someone chooses their own there. Titles stay as your files and sources give them.": "各端末とサインインページに表示される言語です。端末で自分の言語を選ぶと、そちらが優先されます。タイトルはファイルや情報元のとおりです。"
+}

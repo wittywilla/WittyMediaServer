@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The globe: the same top corner of every page that has no settings menu to hand. */
+.lang-globe {
+  position: absolute; z-index: 5; inset-block-start: max(var(--sp-2), env(safe-area-inset-top, 0px)); inset-inline-end: max(var(--sp-3), env(safe-area-inset-right, 0px));
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-block-size: 2.75rem; min-inline-size: 2.75rem; padding: 0 var(--sp-3);
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bg-2); color: var(--fg); font: inherit; font-size: var(--text-md); cursor: pointer;
+}
+.lang-globe:hover { background: var(--bg-3, var(--bg-2)); border-color: var(--fg-3); }
+.lang-globe.inline { position: static; }
+.sa-page:has(> .lang-globe), .kp-alone:has(> .lang-globe), .gal-public:has(> .lang-globe) { padding-block-start: 3.75rem; }
+.help-public-head, .legal-public-head { padding-inline-end: 9rem; }
+/* On a TV the card fills the screen: the globe sits in its top corner, so nothing is pushed off the bottom. */
+html.tv-mode .sa-page:has(> .lang-globe) { padding-block-start: var(--sp-4); }
+html.tv-mode .lang-globe:not(.inline) { inset-block-start: calc(var(--sp-4) + var(--tvu) * 20); inset-inline-end: calc(var(--tvu) * 48); }
+html.tv-mode .lang-globe { min-block-size: calc(var(--tvu) * 72); font-size: var(--tvm-body); }
+.app-switch-lang { align-self: stretch; display: flex; justify-content: flex-end; inline-size: 100%; }
+/* On a phone the server's name takes the whole row: the globe has a row of its own above it. */
+@media (max-width: 760px) { .oobe:has(> .lang-globe) .oobe-shell { padding-block-start: calc(3.75rem + env(safe-area-inset-top, 0px)); } }

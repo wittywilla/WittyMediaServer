@@ -10,7 +10,8 @@ import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, ge
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
-import { LanguageSelect } from '../settings/Language'
+import FirstLanguage from '../language/First'
+import { LanguageGlobe } from '../language/corner'
 import { useSession } from '../session'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Bar, Brand, BrandMark, Spinner, Tick } from '../ui/parts'
@@ -74,11 +75,11 @@ function StepActions({ back, children }: { back?: () => void; children: ReactNod
 
 function Welcome({ start }: { start: (advanced: boolean) => void }) {
   const [restoring, setRestoring] = useState(false)
+  useHeadingFocus('welcome', true)
   return (
     <section className="oobe-welcome">
       <img className="oobe-welcome-logo" src="/icon.svg" alt="" />
       <StepHead title={t('Let’s set up your server')} lead={t('It takes a few minutes, and you can change everything later.')} />
-      <div className="app-start-lang"><LanguageSelect /></div>
       <ul className="su-does">
         <li><IconDevices />{t('Plays your movies, shows, music and photos on your phone, computer and TV.')}</li>
         <li><IconUsers />{t('Keeps what each person watches and may see to themselves.')}</li>
@@ -94,17 +95,22 @@ function Welcome({ start }: { start: (advanced: boolean) => void }) {
   )
 }
 
+// A new language draws the whole app again. What setup must not forget meanwhile: that the language was asked, which
+// step was open before there was an account to keep it under, and the names typed there (never the password).
+const held = { asked: false, step: '', name: '', serverName: '' }
+
 type Problems = { name?: string; password?: string; again?: string; code?: string }
 
 // Everything is checked when Create account is pressed, with the reason beside the field, rather than by a button that is
 // off: a remote can't land on a button that's off, and it says nothing about why.
 function Account({ back, next }: { back: () => void; next: () => void }) {
   const { http, keep, refresh } = useSession()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(held.name)
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [show, setShow] = useState(false)
-  const [serverName, setServerName] = useState('')
+  const [serverName, setServerName] = useState(held.serverName)
+  useEffect(() => { held.name = name; held.serverName = serverName }, [name, serverName])
   // The server asks for it only of someone setting up from another computer, and says so when it is left out.
   const [needCode, setNeedCode] = useState(false)
   const [code, setCode] = useState('')
@@ -195,7 +201,9 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const { http, server, me } = useSession()
   const signedIn = !!me
   const [advanced, setAdvanced] = useState(leftAdvanced)
-  const [wanted, show] = useState(() => (server.setupRequired ? 'welcome' : setupLeft() ?? 'welcome'))
+  const [wanted, show] = useState(() => (server.setupRequired ? held.step || 'welcome' : setupLeft() ?? 'welcome'))
+  const [asked, setAsked] = useState(held.asked)
+  useEffect(() => { held.step = wanted }, [wanted])
   // Another browser, or one that forgot, carries on from the stage the server kept.
   useEffect(() => {
     if (!signedIn || setupLeft()) return
@@ -234,6 +242,7 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const finish = async (to?: string) => {
     try { await finishFirstRun(http) } catch (e) { toast(t('Setup couldn’t be marked as finished. {why}', { why: why(e) }), { tone: 'danger' }); return }
     keepStep(null)
+    Object.assign(held, { asked: false, step: '', name: '', serverName: '' })
     onFinish(to)
   }
   const start = (all: boolean) => { setAdvanced(all); keepAdvanced(all); show(all ? 'locale' : 'account') }
@@ -268,9 +277,12 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   }
   // Setup loads the facts before it shows a step after the account, so none appears out of order.
   const waiting = signedIn && !facts.value
+  // Before any other word, the language.
+  if (server.setupRequired && !signedIn && !asked && wanted === 'welcome') return <FirstLanguage done={() => { held.asked = true; setAsked(true) }} />
   return (
     <div className="oobe">
       <div className="oobe-glow" aria-hidden="true" />
+      <LanguageGlobe />
       <div className="oobe-shell">
         <header className="oobe-head">
           <div className="brand"><BrandMark server={server} /><Brand server={server} /></div>

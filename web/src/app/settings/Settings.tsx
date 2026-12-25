@@ -94,7 +94,15 @@ function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
     const part = parts.find((g) => g.id === m.group)
     if (part) part.rows.push(line); else parts.push({ id: m.group, title: t('More'), rows: [line] })
   }
-  return parts
+  // Language comes first of everything, under the globe: the one who can't read the page finds it by its place.
+  for (const part of parts) {
+    const at = part.rows.findIndex((r) => r.to.split('#')[0] === '/settings/language')
+    if (at < 0) continue
+    const [row] = part.rows.splice(at, 1)
+    parts[0].rows.unshift({ ...row, icon: iconOf('Globe') })
+    break
+  }
+  return parts.filter((p) => p.rows.length)
 }
 
 // Where the menu is a page of its own: on a phone, below this width.

@@ -4,10 +4,15 @@
    ordinary screen's; only backgrounds and rows of pictures run on to the edges of the screen. */
 @media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
   html:not(.tv-mode) {
-    --page-max: clamp(1600px, 62vw, 2400px);
+    --ultra-w: clamp(1600px, 62vw, 2400px);
+    --page-max: var(--ultra-w);
     --display: clamp(3.25rem, 2.2vw, 4.75rem);
     --bar-room: max(var(--sp-4), calc((100% - 2400px) / 2));
   }
+
+  /* An album's or a show's page is wider, and a library, which is all pictures, the widest. */
+  html:not(.tv-mode):has(.sdui-detail:is([data-kind="album"], [data-kind="show"])) { --ultra-w: 72vw; }
+  html:not(.tv-mode):has(.sdui.kind-library) { --ultra-w: 88vw; }
 
   /* The billboard is as high as it must be for its picture to be seen, not a band cut out of its middle. */
   html:not(.tv-mode) .hero:not(.banner, .bare, .peek) { height: 62vh; max-height: 960px; }

@@ -78,15 +78,6 @@ html.tv-mode .app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1
 html.tv-mode .app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="retro"] .sdui :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
 
-/* ---- the player: square keys in capitals with the page's white frame, a square line (round pills were Lumen's) ---- */
-.app[data-experience="retro"] :is(.ap-pill, .ap-tab, .ap-choice) { border-radius: 0; }
-.app[data-experience="retro"] :is(.ap-pill, .ap-tab) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
-.app[data-experience="retro"] .ap-pill:not(.ap-accent) { background: var(--bg-2); box-shadow: inset 0 0 0 2px var(--fg); }
-.app[data-experience="retro"] .ap-pill:not(.ap-accent):hover { background: var(--accent); color: var(--accent-fg); }
-.app[data-experience="retro"] .ap-seek::-webkit-slider-runnable-track { border-radius: 0; }
-.app[data-experience="retro"] .ap-seek::-moz-range-track, .app[data-experience="retro"] .ap-seek::-moz-range-progress { border-radius: 0; }
-.app[data-experience="retro"] .ap-seek::-webkit-slider-thumb { border-radius: 0; }
-.app[data-experience="retro"] .ap-seek::-moz-range-thumb { border-radius: 0; }
 /* "Nothing here" and "couldn't be loaded": the sign stands in a square block and the words are the page's capitals. */
 .app[data-experience="retro"] .empty-ic { border-radius: 0; background: var(--bg-2); color: var(--accent-text); }
 .app[data-experience="retro"] .empty .empty-title { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }

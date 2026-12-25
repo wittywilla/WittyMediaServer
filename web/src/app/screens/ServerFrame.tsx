@@ -19,6 +19,7 @@ import { plan } from '../../sdui/routes'
 import type { Action, Menu } from '../../sdui/screens'
 import { toast } from '../../ui/Toast'
 import '../../sdui/sdui.css'
+import { LookContext } from '../../sdui/uprightCards'
 import { useDevice } from '../../sdui/useDevice'
 import { VersionError } from '../../sdui/version'
 import { useSession } from '../session'
@@ -100,7 +101,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
       <div className="main">
         {failed && !menu ? <LoadFailed what={t('The menu')} why={why(failed)} retry={() => setTries((x) => x + 1)} /> : null}
         {frame.failed ? <LoadFailed what={t('The menu')} why={t('This browser couldn’t lay it out.')} retry={frame.retry} /> : null}
-        <main className="content" id="main" tabIndex={-1}>{tv ? <LevelGate back={back}>{children}</LevelGate> : children}</main>
+        <main className="content" id="main" tabIndex={-1}><LookContext.Provider value={experience}>{tv ? <LevelGate back={back}>{children}</LevelGate> : children}</LookContext.Provider></main>
       </div>
     </div>
   )

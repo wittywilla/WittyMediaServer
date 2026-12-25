@@ -11,7 +11,8 @@ import { LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
-import { ask, Dialog } from '../../ui/Overlay'
+import { ask } from '../../ui/Overlay'
+import { Frame } from './Frame'
 import { deleteWittyinfoSubtitle, editWittyinfoSubtitle, getWittyinfoSubtitlePath, listWittyinfoSubtitles, putWittyinfoSubtitle, useWittyinfoAnyway as forceWittyinfo, type WittyInfo, type WittyInfoSubtitle } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useReload } from '../forms'
@@ -195,8 +196,8 @@ function Subtitles({ itemId, close }: { itemId: string; close: () => void }) {
   }
 
   return (
-    <Dialog title={t('Subtitles')} size="wide" onClose={() => void askClose()} actions={<Button onClick={() => void askClose()}>{t('Close')}</Button>}>
+    <Frame title={t('Subtitles')} size="wide" onClose={() => void askClose()} actions={<Button onClick={() => void askClose()}>{t('Close')}</Button>}>
       {draw()}
-    </Dialog>
+    </Frame>
   )
 }

@@ -10,7 +10,8 @@ import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { Field, Input, Select } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
-import { ask, Dialog } from '../../ui/Overlay'
+import { ask } from '../../ui/Overlay'
+import { Frame } from './Frame'
 import { toast } from '../../ui/Toast'
 import { getItemFramePath, getMarkers, getWittyinfo, putWittyinfo, resetMarkers, useWittyinfoAnyway as forceWittyinfo, type ItemMarkers, type PlaybackSegment, type WittyInfo } from '../api/client.generated'
 import { BASE } from '../api/http'
@@ -485,14 +486,14 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
   const handSet = !!saved && !!loaded && (saved.skips.length > 0 || saved.absent.length > 0 || loaded.markers.manual)
   const editing = !!work && !keeper.found
   return (
-    <Dialog title={heading} description={<bdi>{title.name}</bdi>} size="wide" className="tl" onClose={() => void tryClose()}
+    <Frame title={heading} description={<bdi>{title.name}</bdi>} size="wide" className="tl" onClose={() => void tryClose()}
       actions={<>
         {editing && handSet && <Button variant="ghost" disabled={busy} onClick={() => void byFiles()}>{t('Go by the files again')}</Button>}
         <Button variant="ghost" onClick={() => void tryClose()}>{t('Close')}</Button>
         {editing && <Button variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>{t('Save')}</Button>}
       </>}>
       <div onKeyDown={onKeys}>{draw()}</div>
-    </Dialog>
+    </Frame>
   )
 }
 

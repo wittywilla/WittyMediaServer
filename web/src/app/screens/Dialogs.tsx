@@ -19,8 +19,7 @@ const CanvasManager = named(() => import('../canvas/CanvasStudio').then((m) => m
 const MarkersEditor = named(() => import('../edit/MarkersEditor').then((m) => m.MarkersEditor))
 const FindIntros = named(() => import('../edit/FindIntros').then((m) => m.FindIntros))
 const TitleExtrasDialog = named(() => import('../edit/TitleExtras').then((m) => m.TitleExtrasDialog))
-const SubtitlesDialog = named(() => import('../edit/Subtitles').then((m) => m.SubtitlesDialog))
-const TranslationsDialog = named(() => import('../edit/Translations').then((m) => m.TranslationsDialog))
+const TitleFile = named(() => import('../edit/TitleFile').then((m) => m.TitleFile))
 const ShareDialog = named(() => import('../edit/ShareDialog').then((m) => m.ShareDialog))
 const SaveDialog = named(() => import('../edit/SaveDialog').then((m) => m.SaveDialog))
 const ScanDialog = named(() => import('../edit/ScanControl').then((m) => m.ScanDialog))
@@ -40,8 +39,7 @@ export default function Dialogs({ opened: { what, id, name }, close, onChanged }
       case 'markers': return <MarkersEditor {...title} />
       case 'intros': return <FindIntros {...title} />
       case 'extras': return <TitleExtrasDialog itemId={id} close={close} />
-      case 'subtitles': return <SubtitlesDialog itemId={id} close={close} />
-      case 'translations': return <TranslationsDialog {...title} />
+      case 'titlefile': return <TitleFile {...title} />
       case 'share': return <ShareDialog itemId={id} close={close} />
       case 'save': return <SaveDialog {...title} />
       case 'libraryRefresh': return <LibraryRefreshDialog {...library} name={name} />

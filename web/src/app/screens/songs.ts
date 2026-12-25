@@ -17,7 +17,7 @@ import { why } from '../words'
 
 const AddToPlaylist = lazy(() => Promise.all([import('../music/Playlist'), import('../music/music.css')]).then(([m]) => ({ default: m.AddToPlaylist })))
 
-const LyricTiming = lazy(() => import('../music/LyricTiming').then((m) => ({ default: m.LyricTiming })))
+const LyricTiming = lazy(() => import('../edit/TitleFile').then((m) => ({ default: m.SongEditor })))
 
 export function useSongs({ music, library }: { music: boolean; library: string }): SongTools {
   const { http, me } = useSession()

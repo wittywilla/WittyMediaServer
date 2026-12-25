@@ -1381,7 +1381,8 @@ impl App {
     ) -> Result<(lib::Item, Vec<lib::MediaFile>, lib::InfoPlayback), Problem> {
         let viewer = caller.viewer()?;
         let item = self.library.item(viewer, number(item_id)?).await.map_err(library_problem)?;
-        if !item.kind.playable() {
+        use lib::ItemKind::{Episode, Extra, Movie, Track, Video};
+        if !matches!(item.kind, Track | Movie | Episode | Video | Extra) {
             return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That can't be played")
                 .detail("Only songs, films, episodes and videos play."));
         }

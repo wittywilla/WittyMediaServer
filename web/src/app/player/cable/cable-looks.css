@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The TV themes over a channel's picture: banner, mini guide, info and options. The guide draws its own. */
+.cb-swatch[data-look="modern"] { --tv-panel: #0c0e14; --tv-second: #262932; --tv-text: #fff; --tv-soft: #b9bbc2; --tv-line: #3a3d46; --tv-highlight: #fff; --tv-on-highlight: #0c0e14; --tv-accent: var(--accent); --tv-head: #0c0e14; } /* design-ok: a theme's own colours */
+:is(.cb, .cb-swatch)[data-look="classic"] { --tv-panel: #0b2472; --tv-second: #12318f; --tv-text: #ffffff; --tv-soft: #cfdcff; --tv-line: #6f94f2; --tv-highlight: #ffd60a; --tv-on-highlight: #10121a; --tv-accent: #ffd60a; --tv-head: #12318f; } /* design-ok: a theme's own colours */
+:is(.cb, .cb-swatch)[data-look="satellite"] { --tv-panel: #0c0e13; --tv-second: #1d2028; --tv-text: #f4f1ea; --tv-soft: #bdb9ae; --tv-line: #6a6f7c; --tv-highlight: #ffb300; --tv-on-highlight: #10121a; --tv-accent: #ffb300; --tv-head: #0c0e13; } /* design-ok: a theme's own colours */
+:is(.cb, .cb-swatch)[data-look="teletext"] { --tv-panel: #000000; --tv-second: #0000ff; --tv-text: #ffffff; --tv-soft: #00ffff; --tv-line: #00ffff; --tv-highlight: #ffff00; --tv-on-highlight: #000000; --tv-accent: #ffff00; --tv-head: #0000ff; } /* design-ok: a theme's own colours */
+:is(.cb, .cb-swatch)[data-look="newspaper"] { --tv-panel: #f6f1e5; --tv-second: #e9e1cf; --tv-text: #1a1712; --tv-soft: #51493c; --tv-line: #7d7362; --tv-highlight: #1a1712; --tv-on-highlight: #f6f1e5; --tv-accent: #9c1c12; --tv-head: #f6f1e5; } /* design-ok: a theme's own colours */
+
+.cb[data-look]:not([data-look="modern"]) :is(.cb-panel, .cb-dial, .cb-sleep) { background: var(--tv-panel); color: var(--tv-text); border-color: var(--tv-line); }
+.cb[data-look]:not([data-look="modern"]) :is(.cb-sub, .cb-times, .cb-next, .cb-clock, .cb-head, small) { color: var(--tv-soft); }
+.cb[data-look]:not([data-look="modern"]) :is(.cb-tile, .cb-pair, .cb .ap-pill, .ap-pill, .cb-item) { background: var(--tv-second); color: var(--tv-text); }
+.cb[data-look]:not([data-look="modern"]) .cb-line { background: var(--tv-second); }
+.cb[data-look]:not([data-look="modern"]) .cb-line > span { background: var(--tv-accent); }
+.cb[data-look]:not([data-look="modern"]) .cb-badge { border-color: var(--tv-line); }
+.cb[data-look]:not([data-look="modern"]) .cb-title > bdi:first-of-type { color: var(--tv-accent); }
+.cb[data-look]:not([data-look="modern"]) .cb-row[aria-current] { box-shadow: inset 4px 0 0 var(--tv-accent); }
+.cb[data-look]:not([data-look="modern"]) :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) { background: var(--tv-highlight); color: var(--tv-on-highlight); outline-color: var(--tv-highlight); }
+.cb[data-look]:not([data-look="modern"]) :is(.cb-row, .cb-item, .cb-key, .ap-pill):is(:hover, :focus, :focus-visible) :is(*) { color: var(--tv-on-highlight); }
+.cb[data-look]:not([data-look="modern"]) input[type="range"] { accent-color: var(--tv-accent); }
+.cb[data-look]:not([data-look="modern"]) { --focus: var(--tv-highlight); }
+.cb[data-look="newspaper"] input[type="range"] { filter: invert(1) hue-rotate(180deg); }
+
+/* Classic: a boxed banner on blue, ruled. */
+.cb[data-look="classic"] :is(.cb-panel, .cb-dial) { border-width: 2px; border-radius: 6px; font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif; }
+.cb[data-look="classic"] .cb-channel { background: var(--tv-head); padding-inline: var(--sp-2); }
+/* Satellite: a near black strip under an amber rule, numbers in even figures. */
+.cb[data-look="satellite"] :is(.cb-panel, .cb-dial) { border-radius: 0; border-width: 0; border-block-start: 3px solid var(--tv-accent); }
+.cb[data-look="satellite"] :is(.cb-times, .cb-clock, .cb-tile b) { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+/* Teletext: square, even letters in capitals, a blue line of names. */
+.cb[data-look="teletext"] :is(.cb-panel, .cb-dial) { border: 0; border-radius: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-transform: uppercase; }
+.cb[data-look="teletext"] :is(.cb-tile, .cb-pair, .ap-pill, .cb-item, .cb-row, .cb-key, .cb-badge, .cb-line) { border-radius: 0; }
+.cb[data-look="teletext"] .cb-channel { background: var(--tv-head); color: #fff; padding-inline: var(--sp-2); } /* design-ok: teletext's white on blue */
+.cb[data-look="teletext"] .cb-tile { background: var(--tv-accent); color: #000; } /* design-ok: a number block */
+/* Newspaper: ink on paper, a double rule, heavy headlines. */
+.cb[data-look="newspaper"] :is(.cb-panel, .cb-dial) { border-width: 0; border-radius: 0; border-block-start: 6px double var(--tv-line); font-family: Georgia, "Times New Roman", serif; }
+.cb[data-look="newspaper"] .cb-title { font-weight: 800; }
+.cb[data-look="newspaper"] :is(.cb-tile, .cb-pair, .ap-pill, .cb-item, .cb-row, .cb-key) { border-radius: 0; }
+
+/* The Look list: each theme as a small drawn picture of its banner. */
+.cb-looks { flex-wrap: wrap; }
+.cb-look { display: grid; gap: 0.3rem; justify-items: center; }
+.cb-look[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--tv-accent, var(--accent)); }
+.cb-swatch { display: grid; grid-template-columns: 1.4rem 1fr; grid-template-rows: auto auto 1fr; gap: 3px; inline-size: 6rem; block-size: 3.4rem; padding: 5px; background: var(--tv-panel); border: 1px solid var(--tv-line); }
+.cb-swatch i { display: block; block-size: 5px; }
+.cb-swatch i:nth-child(1) { grid-row: span 2; block-size: 100%; background: var(--tv-second); }
+.cb-swatch i:nth-child(2) { background: var(--tv-accent); inline-size: 80%; }
+.cb-swatch i:nth-child(3) { background: var(--tv-text); inline-size: 60%; }
+.cb-swatch[data-look="newspaper"] { border-block-start: 4px double var(--tv-line); }
+.cb-swatch[data-look="satellite"] { border-block-start: 3px solid var(--tv-accent); }
+.cb-swatch[data-look="classic"] { border-width: 2px; border-radius: 5px; }

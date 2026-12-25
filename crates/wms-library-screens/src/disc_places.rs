@@ -24,7 +24,7 @@ pub(crate) struct DiscPages(pub(crate) Arc<LibrarySources>);
 /// Where it is, in one line.
 fn told(d: &DiscPlace) -> String {
     let since = jiff::Timestamp::from_second(d.lent_at).ok().filter(|_| d.lent_at > 0);
-    let since = since.map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %b %Y").to_string());
+    let since = since.map(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%-d %b %Y").to_string());
     let lent = match (d.lent_to.is_empty(), since) {
         (false, Some(day)) => format!("With {} since {day}", isolate(&d.lent_to)),
         (true, Some(day)) => format!("Lent out since {day}"),

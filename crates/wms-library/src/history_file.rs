@@ -338,7 +338,7 @@ fn watched_in(b: &Beside) -> Option<Kept> {
     }
     let played = n.last_played.and_then(|(y, m, d)| {
         let day = jiff::civil::Date::new(i16::try_from(y).ok()?, i8::try_from(m).ok()?, i8::try_from(d).ok()?).ok()?;
-        Some(day.at(12, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).ok()?.timestamp().as_second())
+        Some(day.at(12, 0, 0, 0).to_zoned_datetime(jiff::tz::TimeZone::UTC).ok()?.timestamp().as_second())
     });
     let written = || {
         let at = std::fs::metadata(&path).ok()?.modified().ok()?;

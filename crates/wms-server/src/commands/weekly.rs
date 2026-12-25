@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn letters_go_out_once_on_friday_evening() {
-        let at = |t: &str| t.parse::<jiff::civil::DateTime>().expect("a time").to_zoned(jiff::tz::TimeZone::UTC);
+        let at = |t: &str| t.parse::<jiff::civil::DateTime>().expect("a time").to_zoned_datetime(jiff::tz::TimeZone::UTC);
         let at = |t: &str| at(t).expect("a time that exists");
         assert!(due(&at("2026-12-25T17:00:00"), "2026-12-18"));
         assert!(!due(&at("2026-12-25T16:59:00"), "2026-12-18"));

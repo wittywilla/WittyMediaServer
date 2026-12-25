@@ -5741,6 +5741,10 @@ export interface MusicSong {
   playCount: number
   /** Where this account stopped, when it did. */
   positionMs?: number
+  /** What a podcast's or an audiobook's episode is about, as plain text. Left out for music and when nothing says. */
+  synopsis?: string
+  /** The day it came out, such as 2024-05-31. Left out when unknown. */
+  releaseDate?: string
   pictures?: Pictures
   loudness?: MusicLoudness
   /** The music video it is tied to (getMusicLinks), when the person may see it. */
@@ -8545,6 +8549,8 @@ export interface ServerInfo {
   api: string
   /** The server's version. Only for someone signed in. */
   version?: string
+  /** The oldest version of the apps this server works with, such as 0.10.0-alpha. An older app asks its person to update it. Left out when any will do. */
+  oldestApp?: string
   /** True until the first account exists. */
   setupRequired: boolean
   /** True when making the first account from here takes the code the server shows at its own computer. Left out otherwise. */

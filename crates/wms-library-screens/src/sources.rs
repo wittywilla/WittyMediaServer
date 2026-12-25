@@ -71,6 +71,8 @@ pub(crate) const TYPES: &[&str] = &[
     "savedView",
     "statistics",
     "server.musicPlaylists",
+    "server.musicBuiltInLists",
+    "server.newPlaylistName",
     "server.musicVideos",
     "server.musicQuick",
     "server.musicMixes",
@@ -343,7 +345,7 @@ impl LibrarySources {
             "similar" => Box::pin(self.similar(ask, req)),
             "versions" => Box::pin(self.versions(ask, req)),
             "listsFor" => Box::pin(self.lists_for(ask, req)),
-            "newList" => Box::pin(async {
+            "newList" | "server.newPlaylistName" => Box::pin(async {
                 Ok(cut(vec![field_row()], &ws::SourceRequest { limit: 1, ..ws::SourceRequest::default() }))
             }),
             "year" => Box::pin(self.year(ask, req)),
@@ -357,6 +359,7 @@ impl LibrarySources {
             "server.musicRediscover" | "server.musicMoreBy" => Box::pin(self.music_row(ask, req, kind.clone())),
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
+            "server.musicBuiltInLists" => Box::pin(self.built_in_lists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
             "server.commercials" => Box::pin(self.commercials(ask, req)),
             "brands" => Box::pin(self.brands(ask, req)),
@@ -1097,8 +1100,54 @@ impl LibrarySources {
                 action: Some(ws::Action::navigate(route)),
                 ..ws::ItemAction::default()
             }));
+            item.actions.extend(crate::music::to_playlist(ask, &item.id));
+            let by = song.album_artist.as_deref().or(song.artist.as_deref());
+            item.actions.extend(crate::music::to_artist(song.library_id, by));
         }
         Ok(cut(shown, &req))
+    }
+
+    /// The lists a music library has of its own accord: what this person liked, plays most and played lately. One with
+    /// no song in it is left out.
+    async fn built_in_lists(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let guest = ask.viewer.account.role == wms_core::Role::Guest;
+        let lists = [
+            ("liked", "Liked songs", "heart", "liked-songs", BrowseSort::Added),
+            ("played", "Most played", "fire", "most-played-songs", BrowseSort::Plays),
+            ("recent", "Played lately", "clock", "played-lately-songs", BrowseSort::Played),
+        ];
+        let mut all = Vec::new();
+        for (view, title, icon, tab, sort) in lists.into_iter().filter(|l| !(guest && l.0 == "liked")) {
+            let query = Browse {
+                library: Some(library),
+                kinds: vec![ItemKind::Track],
+                liked: view == "liked",
+                played: view != "liked",
+                sort,
+                limit: 1,
+                ..Browse::default()
+            };
+            let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
+            let count = u64::try_from(found.total).unwrap_or(0);
+            let Some(first) = self.shown(ask).items(found.items).await.map_err(failed)?.into_iter().next() else {
+                continue;
+            };
+            all.push(ws::Item {
+                id: format!("built-in-{view}"),
+                kind: "collection".into(),
+                title: title.into(),
+                subtitle: wms_words::counted("{count} song", "{count} songs", count),
+                count: i64::try_from(count).unwrap_or(0),
+                icon: icon.into(),
+                route: format!("/library/{library}?tab={tab}"),
+                images: first.images,
+                ..ws::Item::default()
+            });
+        }
+        Ok(cut(all, &req))
     }
 
     /// Albums and artists of a library.
@@ -1122,10 +1171,12 @@ impl LibrarySources {
             exclude = own.ok().map(|a| a.id);
         }
         let sort = sort_of(all.text_or("sort", if artists { "title" } else { "added" }));
+        // The artist chosen on a library's page, which the catalogue's filters don't carry.
+        let chosen = ask.params.get("artist").filter(|_| !artists && all.flag("filterable", false)).cloned();
         let query = Browse {
             library: Some(library),
             kinds: vec![if artists { ItemKind::Artist } else { ItemKind::Album }],
-            artist: text("artist"),
+            artist: text("artist").or(chosen.filter(|a| !a.is_empty())),
             genre: text("genre"),
             year: number(&all, "year"),
             decade: number(&all, "decade"),
@@ -1339,7 +1390,8 @@ impl LibrarySources {
     /// The viewer's own lists a title can be in, each a switch: on when the title is in it.
     async fn lists_for(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
-        self.library.item(&ask.viewer, id).await.map_err(failed)?;
+        // Watch later is for what is watched or read, not for a song.
+        let song = self.library.item(&ask.viewer, id).await.map_err(failed)?.kind == ItemKind::Track;
         let holding = self.library.collections_holding(&ask.viewer, &[id]).await.map_err(failed)?;
         let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
         let mut all = Vec::new();
@@ -1349,6 +1401,9 @@ impl LibrarySources {
         {
             let on = holding.contains(&c.id);
             let watch_later = c.system.as_deref() == Some("watchlater");
+            if song && watch_later {
+                continue;
+            }
             all.push(ws::Item {
                 id: c.id.to_string(),
                 kind: "collection".into(),
@@ -1563,17 +1618,37 @@ impl LibrarySources {
 
     async fn markers(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
-        let found = self.library.markers_of(&ask.viewer, id).await.map_err(failed)?;
-        let all = found
-            .into_iter()
+        // The viewer's limits first; then every source of markers, as the player's Skip has them.
+        let runtime = self.library.item(&ask.viewer, id).await.map_err(failed)?.runtime_ms;
+        let info = self.library.wittyinfo_playback(id).await.map_err(failed)?;
+        let merged = self.library.merged_markers(id, &info, runtime).await.map_err(failed)?;
+        let all = merged
+            .segments
+            .iter()
             .enumerate()
-            .map(|(n, m)| ws::Item {
-                id: format!("marker-{n}"),
-                kind: "view".into(),
-                title: if m.label.is_empty() { m.kind.clone() } else { m.label.clone() },
-                subtitle: format!("{} \u{2013} {}", clock(m.start_ms), clock(m.end_ms)),
-                icon: "flag".into(),
-                ..ws::Item::default()
+            .map(|(n, m)| {
+                let from = match m.source.as_str() {
+                    "manual" => "Set by an administrator",
+                    "chapters" => "From the file's chapters",
+                    "detected" => "Found by comparing episodes",
+                    "show" => "Set for the whole show",
+                    "skip.json" | "edl" => "From a skip file beside the video",
+                    _ => "From a .wittyinfo file",
+                };
+                let kind = m.kind.as_str();
+                let mut title = m.label.clone();
+                if title.is_empty() {
+                    let mut letters = kind.chars();
+                    title = letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default();
+                }
+                ws::Item {
+                    id: format!("marker-{n}"),
+                    kind: "view".into(),
+                    title,
+                    subtitle: format!("{} \u{2013} {} \u{b7} {from}", clock(m.start_ms), clock(m.end_ms)),
+                    icon: "flag".into(),
+                    ..ws::Item::default()
+                }
             })
             .collect();
         Ok(cut(all, &req))
@@ -1717,7 +1792,12 @@ impl LibrarySources {
                 }
             })
             .collect();
-        Ok(cut(items, &req))
+        let mut result = cut(items, &req);
+        // The data's provider asks for a credit wherever it is shown.
+        if !result.items.is_empty() {
+            result.reason = wms_library::WATCH_CREDIT.into();
+        }
+        Ok(result)
     }
 
     /// Administrators: titles whose match is missing or doubtful (or in the state asked for), each opening its match page.

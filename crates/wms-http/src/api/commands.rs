@@ -8,10 +8,10 @@ use http::StatusCode;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::{
-    AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
-    CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    HouseVote, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace,
-    Reaction, ScanMode, ScanRequest, SettingsChange, SubscribeInput,
+    AddToQueueQuery, CanvasRequest, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind,
+    CollectionRule, CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery,
+    ForgetRequest, HouseVote, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange,
+    QueueAdd, QueuePlace, Reaction, ScanMode, ScanRequest, SettingsChange, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
@@ -19,7 +19,7 @@ use wms_api::{
     Operation, Problem,
     server::{
         AccountsApi, ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, HouseApi,
-        ItemsApi, LibrariesApi, MetaApi, QueueApi, SettingsApi, StoreApi,
+        ItemsApi, LibrariesApi, MetaApi, PlaybackApi, QueueApi, SettingsApi, StoreApi,
     },
 };
 use wms_core::Viewer;
@@ -151,13 +151,15 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 46] = [
+const SAME_AS: [(&str, &str); 48] = [
     ("podcast.follow", "followPodcast"),
     ("podcast.refresh", "refreshPodcast"),
     ("podcast.keep", "changePodcast"),
     ("podcast.unfollow", "unfollowPodcast"),
     ("episode.keep", "keepEpisode"),
     ("episode.drop", "dropEpisode"),
+    ("canvas.make", "makeCanvas"),
+    ("canvas.remove", "deleteCanvas"),
     ("house.add", "addToHouseList"),
     ("house.remove", "removeFromHouseList"),
     ("house.vote", "voteOnHouseList"),
@@ -318,6 +320,14 @@ impl App {
                 let first = queue.items.iter().find(|e| Some(e.entry_id) == queue.current);
                 let first = first.ok_or_else(Problem::not_found)?;
                 Ok(json!({"go": ws::Action::play(first.item_id.to_string())}))
+            }
+            "canvas.make" => {
+                self.make_canvas(me, said.item.to_owned(), CanvasRequest::default()).await?;
+                Ok(done("Making the canvas"))
+            }
+            "canvas.remove" => {
+                self.delete_canvas(me, said.item.to_owned()).await?;
+                Ok(done("The canvas is removed"))
             }
             "collection.add" => {
                 self.add_to_collection(me, said.text("collection"), said.titles()?).await?;
@@ -857,9 +867,15 @@ mod tests {
             assert!(operation_of(command).is_some(), "{command}: the API has no {id}");
         }
         assert_eq!(operation_of("comment.add").unwrap().auth, wms_api::Auth::Adult);
-        for command in
-            ["podcast.follow", "episode.drop", "library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE]
-        {
+        for command in [
+            "canvas.make",
+            "canvas.remove",
+            "podcast.follow",
+            "episode.drop",
+            "library.create",
+            channel_rows::FOR_ALL,
+            channel_rows::FOR_ONE,
+        ] {
             assert_eq!(operation_of(command).unwrap().auth, wms_api::Auth::Admin, "{command}");
         }
     }

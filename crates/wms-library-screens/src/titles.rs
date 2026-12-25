@@ -502,6 +502,17 @@ impl LibrarySources {
                 |label: &str, options: Vec<ws::EnumOption>| Facet { id: field.clone(), label: label.into(), options };
             match field.as_str() {
                 "genre" => out.push(facet("Genre", list(&found.genres, 60))),
+                "artist" if kind.word() == "music" => {
+                    let query = wms_library::Browse {
+                        library: Some(id),
+                        kinds: vec![ItemKind::Artist],
+                        sort: BrowseSort::Title,
+                        limit: wms_library::MAX_BROWSE,
+                        ..Default::default()
+                    };
+                    let artists = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
+                    out.push(facet("Artist", artists.items.iter().map(|a| option(&a.title, &a.title)).collect()));
+                }
                 // Only those of games this person can see.
                 "platform" if kind.word() == "games" => {
                     let platforms = self.library.platforms(&ask.viewer, id).await.map_err(failed)?;

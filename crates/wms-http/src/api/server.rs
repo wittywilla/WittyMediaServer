@@ -10,6 +10,10 @@ use wms_api::{Outcome, rt::Upload, server::ServerApi};
 use super::{name::*, *};
 use crate::{App, Caller, events};
 
+/// The oldest version of the apps this server works with, told in [`ServerInfo`]. Raise it here, and only here, when
+/// a change to the contract leaves older apps unable to work.
+const OLDEST_APP: &str = "0.10.0-alpha";
+
 impl App {
     /// What this server can do now, for its pages.
     pub(super) async fn server_can(&self) -> Result<wms_screens::ServerCan, Problem> {
@@ -85,6 +89,7 @@ impl ServerApi for App {
             fingerprint: Some(self.core.fingerprint()),
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.as_ref().map(|_| env!("CARGO_PKG_VERSION").into()),
+            oldest_app: Some(OLDEST_APP.into()),
             setup_required,
             setup_code_required: (setup_required && !self.sets_up_freely(&caller)).then_some(true),
             unencrypted: caller.origin.plain_away().then_some(true),

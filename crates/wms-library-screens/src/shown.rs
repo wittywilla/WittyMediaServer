@@ -48,6 +48,8 @@ pub(crate) struct Shown<'a> {
 /// What is known about a list's titles.
 #[derive(Default)]
 struct Known {
+    /// The creators of the videos that have one.
+    creators: HashMap<i64, wms_library::CreatorMark>,
     progress: HashMap<i64, Progress>,
     later: std::collections::HashSet<i64>,
     sources: BTreeMap<i64, ItemSource>,
@@ -110,8 +112,10 @@ impl Shown<'_> {
             },
             kinds: self.library_kinds().await,
             no_play: false,
+            creators: HashMap::new(),
             send: viewer.is_admin() && self.library.manager_link().await.is_ok_and(|l| l.enabled && !l.url.is_empty()),
         };
+        known.creators = self.library.creator_marks(of_kind(&[ItemKind::Movie, ItemKind::Video])).await?;
         if list.iter().any(|i| i.kind.playable()) {
             known.no_play = self.no_play().await;
         }
@@ -290,6 +294,18 @@ impl Shown<'_> {
             }
             _ => {}
         }
+        if let Some(c) = known.creators.get(&i.id) {
+            out.artist = c.creator.clone();
+            out.artist_route = format!("/creator/{}", c.creator_id);
+            if c.has_avatar {
+                out.images.insert("avatar".into(), format!("/api/v2/creators/{}/art/avatar", c.creator_id));
+            }
+            let views = u64::try_from(c.views).ok().filter(|n| *n > 0);
+            let views = views.map(|n| wms_words::counted("{count} view", "{count} views", n));
+            let parts =
+                [Some(wms_words::isolate(&c.creator)), views, age(&c.upload_date, jiff::ZonedDateTime::now().date())];
+            out.subtitle = parts.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
+        }
         if let Some(p) = known.progress.get(&i.id) {
             out.watched = p.watched;
             if !p.watched && p.position_ms > 0 {
@@ -352,6 +368,19 @@ impl Shown<'_> {
             out.images.insert("logo".into(), url("logo"));
         }
     }
+}
+
+/// How long ago a day (`YYYY-MM-DD`) was, in the largest whole unit. None for a day that can't be read or is to come.
+fn age(day: &str, today: jiff::civil::Date) -> Option<String> {
+    let then: jiff::civil::Date = day.get(..10)?.parse().ok()?;
+    let days = u64::try_from(then.until(today).ok()?.get_days()).ok()?;
+    Some(match days {
+        0 => "Today".to_owned(),
+        1..7 => wms_words::counted("{count} day ago", "{count} days ago", days),
+        7..30 => wms_words::counted("{count} week ago", "{count} weeks ago", days / 7),
+        30..365 => wms_words::counted("{count} month ago", "{count} months ago", (days / 30).min(11)),
+        _ => wms_words::counted("{count} year ago", "{count} years ago", days / 365),
+    })
 }
 
 /// Takes what plays out of an item: the profile's screen time is over.

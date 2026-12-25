@@ -56,5 +56,7 @@
 .sdui .sdui-empty-state:has(> a) > :is(p, span) { flex-basis: 100%; }
 
 /* Said on Home while libraries are being read; nothing, and no room, otherwise. */
-.screen-scanning { margin-block: var(--sp-2); text-align: center; }
-.screen-scanning:empty { margin: 0; }
+/* Its own line above the spotlight picture, on the page's ground so art never covers it. */
+.screen-scanning { position: relative; z-index: 2; inline-size: fit-content; margin: var(--sp-3) auto; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-lg); background: var(--bg); color: var(--fg-2); font-size: var(--text-md); text-align: center; }
+.screen-scanning:empty { margin: 0; padding: 0; }
+html.tv-mode .screen-scanning { font-size: var(--text-lg); }

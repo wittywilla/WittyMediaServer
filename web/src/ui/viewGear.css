@@ -9,5 +9,5 @@
 html.tv-mode .view-gear { inline-size: calc(var(--tvu) * 80); block-size: calc(var(--tvu) * 80); }
 html.tv-mode .view-gear svg { inline-size: calc(var(--tvu) * 40); block-size: calc(var(--tvu) * 40); }
 html.tv-mode body .view-menu { min-inline-size: calc(var(--tvu) * 420); }
-html.tv-mode body .view-menu .ui-menu-item { min-block-size: calc(var(--tvu) * 72); font-size: var(--tvm-body); }
+html.tv-mode body .view-menu.ui-menu .ui-menu-item[role] { min-height: max(4rem, calc(var(--tvu) * 72)); font-size: var(--tvm-body); }
 html.tv-mode body .view-menu .ui-menu-heading { font-size: var(--tvm-caption); }

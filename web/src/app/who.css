@@ -9,8 +9,6 @@
 /* Where the globe stands in the page (Switch account), the gear is beside it in the corner. */
 .app-switch.who-card .view-gear { inset-block-start: var(--sp-6); inset-inline-end: 0; }
 .app-switch.who-card:has(.view-gear) .app-switch-lang { padding-inline-end: 3.25rem; box-sizing: border-box; }
-/* On a TV the card reaches the page's corner, where the globe is: the gear is under it. */
-html.tv-mode .sa-card.who-card .view-gear { inset-block-start: 4.5rem; inset-inline-end: calc(var(--tvu) * 16); }
 
 /* A name is shown whole: it wraps and is never cut. */
 html:root .who-card .who-grid .who-name,

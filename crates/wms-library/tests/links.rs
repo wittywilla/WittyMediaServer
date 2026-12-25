@@ -328,7 +328,9 @@ async fn the_copies_of_a_title_share_one_place_and_one_watched_mark() {
     let save = |id, position_ms, watched| {
         let library = w.library.clone();
         let viewer = w.admin.clone();
-        async move { library.save_progress(&viewer, id, wms_library::ProgressInput { position_ms, watched, made_at: None }).await }
+        async move {
+            library.save_progress(&viewer, id, wms_library::ProgressInput { position_ms, watched, made_at: None }).await
+        }
     };
     let at = |id| {
         let library = w.library.clone();

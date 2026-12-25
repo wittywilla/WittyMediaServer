@@ -63,7 +63,7 @@ impl App {
             }
             // Not a try: the app asks for both, and sends them together.
             Err(wms_core::Error::CodeNeeded) => {
-                Err(said(routes::unconfirmed().detail("it takes the code of two-factor sign-in with the password")))
+                Err(said(routes::unconfirmed().detail("it takes the code of two-step sign-in with the password")))
             }
             Err(wms_core::Error::TooManyTries { wait }) => {
                 Err(Problem::new(StatusCode::TOO_MANY_REQUESTS, "WM2013", "Too many wrong passwords")

@@ -79,7 +79,7 @@ pub(crate) fn picture_rows(a: &Account, initial: &str) -> Vec<Item> {
             item("shape", "Picture", "Shown on Who's watching and around the app"),
             select("shape", &shape, &shapes),
         ),
-        with_control(item("colour", "Colour", ""), colour_control),
+        with_control(item("colour", "Color", ""), colour_control),
     ]
 }
 

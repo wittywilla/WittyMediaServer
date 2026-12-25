@@ -131,7 +131,7 @@ fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
                 }];
                 issue.options.retain(|_| offered);
                 issue.steps = vec![format!(
-                    "To reinstall afterwards: wittymediaserver doctor reinstall {id}, or use the Modules page in Settings."
+                    "To reinstall afterward: wittymediaserver doctor reinstall {id}, or use the Modules page in Settings."
                 )];
             }
             out.push(issue);

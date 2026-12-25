@@ -176,14 +176,14 @@ fn run(o: &Options) -> Result<bool, String> {
             }
             None => built_in_modules()?,
         };
-        let category = modules.get(id).ok_or_else(|| format!("no module {id:?} in the catalogue"))?;
+        let category = modules.get(id).ok_or_else(|| format!("no module {id:?} in the catalog"))?;
         let mut files = Files::new();
         if o.png {
             let img =
-                kit.module_icon(id, category, 1024).ok_or_else(|| format!("{id} has no mark or category colour"))?;
+                kit.module_icon(id, category, 1024).ok_or_else(|| format!("{id} has no mark or category color"))?;
             files.insert("icon.png".into(), image::encode_png(&img));
         } else {
-            let art = kit.module_art(id, category).ok_or_else(|| format!("{id} has no mark or category colour"))?;
+            let art = kit.module_art(id, category).ok_or_else(|| format!("{id} has no mark or category color"))?;
             files.insert("icon.svg".into(), art.svg());
         }
         let differ = sync(&files, &o.out, o.check)?;

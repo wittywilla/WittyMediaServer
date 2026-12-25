@@ -96,7 +96,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "hw-encoder",
             "The graphics card's encoder failed",
             "Hardware transcoding was asked for, but the graphics card or its driver wouldn't do it.",
-            "Update the graphics driver, or turn off this encoder in Settings, Transcoding. Software transcoding still works.",
+            "Update the graphics driver, or turn off this encoder in Settings, Converting while you watch. Software transcoding still works.",
         ),
         rule(
             r#"(?i)unknown encoder|encoder .* not found|decoder .* not found|no decoder|unsupported codec"#,
@@ -131,7 +131,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "memory",
             "It ran out of memory",
             "The computer didn't have enough free memory for this.",
-            "Close other programs, or lower how many transcodes run at once in Settings, Transcoding.",
+            "Close other programs, or lower how many transcodes run at once in Settings, Converting while you watch.",
         ),
         rule(
             r#"(?i)too many open files|EMFILE"#,

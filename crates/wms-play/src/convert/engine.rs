@@ -464,7 +464,7 @@ impl Engine {
                     for p in &mut out {
                         p.plan = decide(&p.source, policy, env, PlanOptions { together: shared });
                         p.plan.notes.push(format!(
-                            "This is one of {} parts of a split film. The parts are converted together with the same settings and stay separate files.",
+                            "This is one of {} parts of a split movie. The parts are converted together with the same settings and stay separate files.",
                             paths.len()
                         ));
                     }
@@ -627,10 +627,10 @@ impl Engine {
         match went {
             Ok(()) => {}
             Err(_) if ctl.is_cancelled() => {
-                all_become(&mut outs, FileState::Failed, "The conversion was cancelled, and the file is as it was.");
+                all_become(&mut outs, FileState::Failed, "The conversion was canceled, and the file is as it was.");
             }
             Err(Error::Cancelled) => {
-                all_become(&mut outs, FileState::Failed, "The conversion was cancelled, and the file is as it was.");
+                all_become(&mut outs, FileState::Failed, "The conversion was canceled, and the file is as it was.");
             }
             Err(Error::Refused(m)) => all_become(&mut outs, FileState::Refused, &m),
             Err(Error::InUse) => all_become(&mut outs, FileState::Postponed, IN_USE),
@@ -646,7 +646,7 @@ impl Engine {
                 let mut m = e.to_string();
                 if paths.len() > 1 {
                     m = format!(
-                        "One part of this split film couldn't be converted, so all its parts stay as they are. {m}"
+                        "One part of this split movie couldn't be converted, so all its parts stay as they are. {m}"
                     );
                 }
                 all_become(&mut outs, FileState::Failed, &m);
@@ -852,7 +852,7 @@ impl Engine {
                             None => std::fs::remove_file(&copy).map_err(Error::from),
                         };
                         if let Err(error) = back {
-                            tracing::warn!(%error, file = %copy.display(), "a part of a split film couldn't be put back");
+                            tracing::warn!(%error, file = %copy.display(), "a part of a split movie couldn't be put back");
                         }
                     }
                     return Err(e);
@@ -1074,7 +1074,7 @@ impl Engine {
 
 /// Why all parts of a split film are left alone, when it is only one of them that can't be converted.
 pub fn left_together(why: &str) -> String {
-    format!("One part of this split film can't be converted, so all its parts are left alone. {why}")
+    format!("One part of this split movie can't be converted, so all its parts are left alone. {why}")
 }
 
 const IN_USE: &str = "This file is being played, so it was left for next time.";

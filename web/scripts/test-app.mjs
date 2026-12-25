@@ -639,7 +639,7 @@ test('an administrator is removed only with your own password again', async () =
 
 test('the app’s language is chosen for this device, and kept', async () => {
   await a.go('/settings/language')
-  await a.see('Films, shows and their details keep their own languages.')
+  await a.see('Movies, shows and their details keep their own languages.')
   const all = await a.field('Language of these pages', 'options.length')
   ok(all > 20, `only ${all} languages`)
   await a.choose('Language of these pages', 'ar')
@@ -647,7 +647,7 @@ test('the app’s language is chosen for this device, and kept', async () => {
   await a.go('/settings/language')
   await a.page.until(`document.documentElement.lang === 'ar' && document.querySelector('select')?.value === 'ar'`, 40000, 'the language to be kept')
   await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
-  await a.see('Films, shows and their details keep their own languages.')
+  await a.see('Movies, shows and their details keep their own languages.')
 })
 
 test('the open-source licenses are listed, found and read', async () => {
@@ -944,7 +944,7 @@ test('a module is installed from a store, turned on, renamed in its kind of libr
   await a.press('Rename Charts')
   await a.press('Use the usual name')
   await a.see('Kind of library: Maps')
-  await a.press('Read licences')
+  await a.press('Read licenses')
   await a.see('The made-up licence of Atlas.')
   await a.press('Close')
 })
@@ -1680,7 +1680,7 @@ test('a restore that waits can be taken back, and the last one undone, which ask
   await a.go('/settings/backup')
   await a.see('A restore is waiting')
   await a.press('Cancel it')
-  await a.told('The restore was cancelled')
+  await a.told('The restore was canceled')
   await a.see('an-earlier-one.zip')
   await a.press('Undo the last restore')
   await a.see('Undo the last restore?')

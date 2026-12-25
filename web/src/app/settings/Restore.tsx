@@ -67,10 +67,10 @@ export function Restore({ view, changed, check, asked }: { view: BackupView; ask
     } catch (e) { setFailure(why(e)) } finally { setSending(null) }
   }
   const takeBack = async () => {
-    try { await cancelRestore(http); changed(); toast(t('The restore was cancelled')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    try { await cancelRestore(http); changed(); toast(t('The restore was canceled')) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 
-  if (job.restarting) return <Section id="restore" title={t('Restore a backup')}><Restarting before={instance} to="/" words={t('The server is starting again to bring your data in. Everyone signs in again afterwards.')} /></Section>
+  if (job.restarting) return <Section id="restore" title={t('Restore a backup')}><Restarting before={instance} to="/" words={t('The server is starting again to bring your data in. Everyone signs in again afterward.')} /></Section>
   return (
     <Section id="restore" title={t('Restore a backup')} desc={t('Bring back a backup from this server or from a file. Every file in it is checked before anything changes, and one that doesn’t pass is refused.')}>
       {view.pending && (
@@ -150,8 +150,8 @@ function Inspected({ found, asked, changed }: { found: BackupInspection; asked: 
       <Parts parts={found.parts} chosen={chosen} choose={setChosen} label={t('What to bring back')} more={holds} />
       {lacks.length > 0 && <Notice tone="warn">{t('Some of what you’ve chosen needs parts that are left out.')}</Notice>}
       <p>{t('Anything you untick stays as it is on this server now, unless it depends on something you’re replacing.')}</p>
-      {chosen.has('users') && <Block title={t('Who can sign in afterwards')} items={found.accounts.map((a) => <><b>{a.name}</b>{a.admin && ' ' + t('(administrator)')}</>)}>
-        <p>{t('These replace the accounts here, with the passwords they had. If you don’t recognise an administrator here, stop: whoever made this backup could sign in.')}</p>
+      {chosen.has('users') && <Block title={t('Who can sign in afterward')} items={found.accounts.map((a) => <><b>{a.name}</b>{a.admin && ' ' + t('(administrator)')}</>)}>
+        <p>{t('These replace the accounts here, with the passwords they had. If you don’t recognize an administrator here, stop: whoever made this backup could sign in.')}</p>
       </Block>}
       {chosen.has('library') && <Block title={t('Folders the server will use')} items={found.libraries.map((l) => <><b>{l.name}</b>: <bdi className="app-path">{l.folders.join(', ') || t('no folders')}</bdi></>)} />}
       <Block title={t('Addresses it would contact')} items={found.addresses} />

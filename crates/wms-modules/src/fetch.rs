@@ -188,7 +188,7 @@ impl Fetcher {
         to: &Path,
         report: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<(), Error> {
-        let other = || Error::Package("what arrived isn't the file the store's catalogue describes".into());
+        let other = || Error::Package("what arrived isn't the file the store's catalog describes".into());
         let mut body = self.get(raw, reach).await?.into_body().limit(size);
         let mut file = std::fs::File::create(to)?;
         let (mut hash, mut done) = (Sha256::new(), 0u64);

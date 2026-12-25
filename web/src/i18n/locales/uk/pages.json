@@ -560,7 +560,7 @@
   "Settings tour": "Огляд налаштувань",
   "Where to change what, page by page.": "Де що змінювати, сторінка за сторінкою.",
   "Pages and the menu": "Сторінки та меню",
-  "Customise a page for yourself, and change Home, the libraries and the menu for everyone.": "Налаштуйте сторінку під себе і змініть Головну, бібліотеки й меню для всіх.",
+  "Customize a page for yourself, and change Home, the libraries and the menu for everyone.": "Налаштуйте сторінку під себе і змініть Головну, бібліотеки й меню для всіх.",
   "Troubleshooting": "Усунення несправностей",
   "Something’s wrong: find it by what you’re seeing.": "Щось не так: знайдіть причину за тим, що бачите.",
   "Your media": "Ваші медіа",
@@ -671,7 +671,7 @@
   "Server-driven screens": "Екрани, керовані сервером",
   "Screens the server describes and every app draws, and how to change them.": "Екрани, які описує сервер і малює кожен застосунок, і як їх змінювати.",
   "A module's screens": "Екрани модуля",
-  "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Що модуль додає в кожен застосунок у вигляді даних: сторінки, рядки, пункти меню, налаштування й кольори.",
+  "What a module adds to every app as data: its pages, rows, menu entries, settings and colors.": "Що модуль додає в кожен застосунок у вигляді даних: сторінки, рядки, пункти меню, налаштування й кольори.",
   "A module that owns its feature": "Модуль, що сам відповідає за свою функцію",
   "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: власні маршрути, екрани, дані й налаштування модуля, вбудовані в сервер, щоб оновлюватися з крамниці.",
   "Who may call what": "Хто що може викликати",
@@ -689,5 +689,5 @@
   "Design standards": "Стандарти дизайну",
   "The interface’s rules and shared parts.": "Правила інтерфейсу та спільні компоненти.",
   "Translation": "Переклад",
-  "The app in the server’s language, and how to add words, catalogues and a module’s own.": "Застосунок мовою сервера і як додавати тексти, каталоги та тексти модуля."
+  "The app in the server’s language, and how to add words, catalogs and a module’s own.": "Застосунок мовою сервера і як додавати тексти, каталоги та тексти модуля."
 }

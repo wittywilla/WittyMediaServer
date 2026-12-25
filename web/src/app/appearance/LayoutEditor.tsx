@@ -36,8 +36,8 @@ type Draft = { placements: Placements; changed: string[]; menu: Menu; menuChange
 const DEVICES: [string, string][] = [['web', tk('Web browser')], ['desktop', tk('Computer app')], ['phone', tk('Phone')], ['tablet', tk('Tablet')], ['tv', tk('Television')], ['headset', tk('Headset')]]
 const GROUPS = [tk('Watch'), tk('Listen'), tk('Read'), tk('Play')]
 const WORDS: Record<string, string> = {
-  start: tk('Left'), end: tk('Right'), center: tk('Centre'), top: tk('Top'), bottom: tk('Bottom'), side: tk('Side'), nav: tk('In the menu'), dock: tk('In the controls row'),
-  floating: tk('Floating'), centre: tk('Centre'), billboard: tk('Billboard'), banner: tk('Banner'), carousel: tk('Carousel'), row: tk('Row'),
+  start: tk('Left'), end: tk('Right'), center: tk('Center'), top: tk('Top'), bottom: tk('Bottom'), side: tk('Side'), nav: tk('In the menu'), dock: tk('In the controls row'),
+  floating: tk('Floating'), centre: tk('Center'), billboard: tk('Billboard'), banner: tk('Banner'), carousel: tk('Carousel'), row: tk('Row'),
   names: tk('Icons and names'), icons: tk('Icons only'),
 }
 const PRESET_NAMES: Record<string, string> = { left: tk('Menu on the left'), top: tk('Menu on top'), right: tk('Menu on the right'), bottom: tk('Menu at the bottom'), calm: tk('Calm: no clock or key legend'), dockbottom: tk('Controls at the bottom') }

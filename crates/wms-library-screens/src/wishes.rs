@@ -22,7 +22,7 @@ pub(crate) const TYPES: &[&str] =
     &["server.wishAsk", "server.wishSuggest", "server.wishesMine", "server.wishesAll", "server.wishAnswer"];
 
 const KINDS: [(&str, &str); 6] = [
-    ("film", "A film"),
+    ("film", "A movie"),
     ("show", "A show"),
     ("album", "An album"),
     ("book", "A book"),
@@ -323,7 +323,7 @@ impl LibrarySources {
             .take(SUGGESTED)
             .enumerate()
             .map(|(n, f)| {
-                let (kind, label) = if f.show { ("show", "A show") } else { ("film", "A film") };
+                let (kind, label) = if f.show { ("show", "A show") } else { ("film", "A movie") };
                 let year = f.year.map(|y| format!("{y} \u{b7} ")).unwrap_or_default();
                 let route = wish_address(kind, f.year.unwrap_or_default(), &f.title);
                 let mut row = choice(format!("found-{n}"), isolate(&f.title), format!("{year}{label}"), route);

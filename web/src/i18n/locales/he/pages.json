@@ -542,7 +542,7 @@
   "Settings tour": "סיור בהגדרות",
   "Where to change what, page by page.": "איפה משנים מה, דף אחר דף.",
   "Pages and the menu": "דפים והתפריט",
-  "Customise a page for yourself, and change Home, the libraries and the menu for everyone.": "התאם דף לעצמך, ושנה את דף הבית, הספריות והתפריט עבור כולם.",
+  "Customize a page for yourself, and change Home, the libraries and the menu for everyone.": "התאם דף לעצמך, ושנה את דף הבית, הספריות והתפריט עבור כולם.",
   "Troubleshooting": "פתרון בעיות",
   "Something’s wrong: find it by what you’re seeing.": "משהו לא בסדר: מצא אותו לפי מה שאתה רואה.",
   "Your media": "המדיה שלך",
@@ -653,7 +653,7 @@
   "Server-driven screens": "מסכים שהשרת מגדיר",
   "Screens the server describes and every app draws, and how to change them.": "מסכים שהשרת מתאר וכל אפליקציה מציירת, ואיך לשנות אותם.",
   "A module's screens": "המסכים של מודול",
-  "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "מה מודול מוסיף לכל אפליקציה כנתונים: הדפים, השורות, פריטי התפריט, ההגדרות והצבעים שלו.",
+  "What a module adds to every app as data: its pages, rows, menu entries, settings and colors.": "מה מודול מוסיף לכל אפליקציה כנתונים: הדפים, השורות, פריטי התפריט, ההגדרות והצבעים שלו.",
   "A module that owns its feature": "מודול שאחראי לתכונה שלו",
   "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: הנתיבים, המסכים, הנתונים וההגדרה של המודול עצמו, משולבים בשרת כך שהוא מתעדכן מהחנות.",
   "Who may call what": "מי רשאי לקרוא למה",
@@ -671,5 +671,5 @@
   "Design standards": "תקני עיצוב",
   "The interface’s rules and shared parts.": "הכללים והרכיבים המשותפים של הממשק.",
   "Translation": "תרגום",
-  "The app in the server’s language, and how to add words, catalogues and a module’s own.": "האפליקציה בשפת השרת, ואיך מוסיפים מילים, קטלוגים ומילים של מודול."
+  "The app in the server’s language, and how to add words, catalogs and a module’s own.": "האפליקציה בשפת השרת, ואיך מוסיפים מילים, קטלוגים ומילים של מודול."
 }

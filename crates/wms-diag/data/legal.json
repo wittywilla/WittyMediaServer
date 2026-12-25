@@ -29,7 +29,7 @@
       "id": "no-affiliation",
       "title": "No affiliation",
       "body": [
-        "The WittyMediaServer project, its contributors and affiliates aren't associated with, sponsored by or endorsed by any film, TV, music, game or book company, any console or disc-format owner, any metadata, podcast, radio, TV or streaming service, any other media software project, or any creator whose name appears in a library. If you see a third party's name, it describes where something came from or what the software works with, and nothing more.",
+        "The WittyMediaServer project, its contributors and affiliates aren't associated with, sponsored by or endorsed by any movie, TV, music, game or book company, any console or disc-format owner, any metadata, podcast, radio, TV or streaming service, any other media software project, or any creator whose name appears in a library. If you see a third party's name, it describes where something came from or what the software works with, and nothing more.",
         "A fork or a modified copy of this software may be run by someone else, under its own name. The project isn't responsible for it. The [NOTICE](https://github.com/wittywilla/WittyMediaServer/blob/master/NOTICE) file says what a redistributed copy has to keep."
       ]
     },
@@ -75,7 +75,7 @@
         "Names of consoles, disc formats, services, companies and other products appear only to describe what this software works with or where information came from. They belong to their owners. Using a name here doesn't mean the owner made, licensed, tested, sponsored or endorsed this software, and this software isn't certified by any of them.",
         "“DVD” is a trademark of DVD Format/Logo Licensing Corporation. “Blu-ray” and “Blu-ray Disc” are trademarks of the Blu-ray Disc Association. This software isn't a licensed or certified DVD or Blu-ray product, and it uses neither organization's logos. FFmpeg is a trademark of Fabrice Bellard. The names of game consoles belong to the companies that make them.",
         "Disc menus, posters and artwork shown while something plays come from the media itself or from the services above, and belong to their owners.",
-        "Logos of studios, networks, consoles and services are an optional download an administrator has to agree to, and are never part of this software. They come from Wikimedia Commons, only where the file's own page gives a free licence or says it's in the public domain, or from the server's owner. Being free to copy as a picture doesn't change who owns a trademark: logos are shown only to name who made something, not to suggest any connection. Each one's source, licence and author are listed in Settings, Metadata agents.",
+        "Logos of studios, networks, consoles and services are an optional download an administrator has to agree to, and are never part of this software. They come from Wikimedia Commons, only where the file's own page gives a free license or says it's in the public domain, or from the server's owner. Being free to copy as a picture doesn't change who owns a trademark: logos are shown only to name who made something, not to suggest any connection. Each one's source, license and author are listed in Settings, Metadata agents.",
         "Streaming listings are an optional feature, off until an administrator has read and accepted what it means. They name services such as subscription video platforms only to sort the media already on this server by which titles those services list. **Nothing plays from those services, no account with them is used, and the project has no connection with any of them.** The listings come from JustWatch, through TMDB."
       ]
     },
@@ -125,7 +125,7 @@
       "id": "flashing",
       "title": "Flashing images",
       "body": [
-        "Films, shows, games, disc menus and visual effects can contain flashing lights and fast-changing patterns. These can trigger seizures in people with photosensitive epilepsy, and can affect other people too, sometimes with no history of it. The software can't detect this or warn about particular media. If you notice dizziness, altered vision, twitching or anything else unusual, stop and talk to a doctor."
+        "Movies, shows, games, disc menus and visual effects can contain flashing lights and fast-changing patterns. These can trigger seizures in people with photosensitive epilepsy, and can affect other people too, sometimes with no history of it. The software can't detect this or warn about particular media. If you notice dizziness, altered vision, twitching or anything else unusual, stop and talk to a doctor."
       ]
     },
     {
@@ -280,7 +280,7 @@
         "retroachievements.org",
         "media.retroachievements.org"
       ],
-      "gets": "Your Web API key, a console's list of known game checksums, and the achievements and their badge pictures for a game it recognises. Your game files' checksums are matched on this server and never sent.",
+      "gets": "Your Web API key, a console's list of known game checksums, and the achievements and their badge pictures for a game it recognizes. Your game files' checksums are matched on this server and never sent.",
       "when": "Only after a key is added: when a game's page or panel shows its achievements, at most once a second. Lists are kept for days.",
       "control": "Settings, Metadata agents",
       "setting": "/settings/metadata"
@@ -360,7 +360,7 @@
     {
       "name": "Pictures named elsewhere",
       "hosts": [],
-      "gets": "The address of a picture, asked of whichever site an agent, catalogue, NFO file, metadata file or feed names.",
+      "gets": "The address of a picture, asked of whichever site an agent, catalog, NFO file, metadata file or feed names.",
       "when": "The first time the picture is needed. After that it comes from this server.",
       "control": "Follows whatever named it",
       "setting": ""

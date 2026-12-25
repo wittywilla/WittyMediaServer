@@ -31,7 +31,7 @@ export const FX_GROUPS: FxGroup[] = [
   ] },
   { title: tk('Voice dynamics and place'), controls: [
     { id: 'compress', label: tk('Compression'), min: 0, max: 100, step: 5, unit: '%', help: tk('Evens out loud and quiet lines') },
-    { id: 'pan', label: tk('Pan'), min: -100, max: 100, step: 5, unit: '', help: tk('Left or right of centre') },
+    { id: 'pan', label: tk('Pan'), min: -100, max: 100, step: 5, unit: '', help: tk('Left or right of center') },
     { id: 'double', label: tk('Doubling'), min: 0, max: 100, step: 5, unit: '%', help: tk('A second, slightly late voice, for a fuller sound') },
   ] },
   { title: tk('Voice echo and reverb'), controls: [
@@ -132,7 +132,7 @@ export function decodeFx(text: string | null | undefined): Fx {
 export const encodeFx = (fx: Fx) => JSON.stringify(cleanFx(fx))
 
 export function fxValue(c: Pick<Control, 'unit' | 'id'>, v: number, t: Say = english): string {
-  if (c.id === 'pan') return v === 0 ? t('Centre') : v < 0 ? t('{n}% left', { n: Math.abs(v) }) : t('{n}% right', { n: Math.abs(v) })
+  if (c.id === 'pan') return v === 0 ? t('Center') : v < 0 ? t('{n}% left', { n: Math.abs(v) }) : t('{n}% right', { n: Math.abs(v) })
   if (c.id === 'lowCut' && v <= 20) return t('Off')
   if (c.unit === 'dB') return `${v > 0 ? '+' : ''}${v} dB`
   if (c.unit === 's') return `${v.toFixed(1)} s`

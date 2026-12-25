@@ -274,7 +274,7 @@ impl LibrarySources {
                         "Of a show, the length of its first episode.",
                         select("minutes", &minutes, &lengths),
                     ));
-                    let kinds = [("", "Anything"), ("film", "A film"), ("show", "A show to start")];
+                    let kinds = [("", "Anything"), ("film", "A movie"), ("show", "A show to start")];
                     rows.push(row("kind", "What are you in the mood for?", "", select("kind", &looking.kind, &kinds)));
                     rows
                 }

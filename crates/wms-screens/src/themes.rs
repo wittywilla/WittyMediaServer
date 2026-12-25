@@ -348,7 +348,7 @@ impl Screens {
             None => None,
             Some(c) => {
                 let colours: Palette = serde_json::from_value(c.into())
-                    .map_err(|_| Error::Invalid(vec![("/colours".into(), "is tokens and colours, as text".into())]))?;
+                    .map_err(|_| Error::Invalid(vec![("/colours".into(), "is tokens and colors, as text".into())]))?;
                 let wrong = wrong_colours(&colours);
                 if !wrong.is_empty() {
                     return Err(Error::Invalid(wrong));
@@ -361,7 +361,7 @@ impl Screens {
                         .filter(|k| k.account.is_some() == own && !k.key.is_empty() && k.key != scope)
                         .count();
                     if others >= catalogue::MAX_SCOPES {
-                        return Err(Error::Invalid(vec![("/module".into(), "too many modules have colours".into())]));
+                        return Err(Error::Invalid(vec![("/module".into(), "too many modules have colors".into())]));
                     }
                 }
                 Some(catalogue::check_overrides(&colours).map_err(|e| refused("/colours", &e))?)
@@ -451,9 +451,9 @@ fn wrong_colours(colours: &Palette) -> Vec<(String, String)> {
         .iter()
         .filter_map(|(token, colour)| {
             let wrong = if !catalogue::is_colour_token(token) {
-                "isn't a colour token a theme has"
+                "isn't a color token a theme has"
             } else if catalogue::normalise_colour(colour).is_none() {
-                "isn't a colour: use #rrggbb, #rrggbbaa or rgb()"
+                "isn't a color: use #rrggbb, #rrggbbaa or rgb()"
             } else {
                 return None;
             };

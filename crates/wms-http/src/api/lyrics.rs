@@ -17,7 +17,8 @@ use crate::{App, Caller};
 fn lyrics_problem(error: ly::Error) -> Problem {
     match error {
         ly::Error::Invalid(words) => {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
+                .detail(words)
         }
         ly::Error::Off(words) => Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words),
         ly::Error::Online(why) => {

@@ -44,7 +44,7 @@ export function NameDialog({ saved, close }: { saved: Settings; close: () => voi
   // Words under 4.5 to 1 are said beside the colour controls; saving them anyway is a second, plain choice.
   const [readable, setReadable] = useState(true)
   const save = async () => {
-    if (spanCount(draft.cells) > MAX_SPANS) { setProblem(t('The name has too many changes of colour.')); return }
+    if (spanCount(draft.cells) > MAX_SPANS) { setProblem(t('The name has too many changes of color.')); return }
     setBusy(true); setProblem('')
     try {
       await changeSettings(http, changeOf(draft, saved))

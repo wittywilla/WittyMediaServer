@@ -28,7 +28,7 @@ export const searchEntries = (saved: Settings | undefined): SearchEntry[] => [
   { page: 'libraries', id: 'library-grouping', title: () => t('Folders of the same kind') },
   ...healthEntries,
   // The parts of Appearance, each under its own words. The name and logo are an administrator's.
-  { page: 'appearance', id: 'theme', title: () => t('Theme'), desc: () => t('colours dark light contrast scheme') },
+  { page: 'appearance', id: 'theme', title: () => t('Theme'), desc: () => t('colors dark light contrast scheme') },
   { page: 'appearance', id: 'look', title: () => t('Look'), desc: () => t('layout menu style corners type focus') },
   { page: 'appearance', id: 'player', title: () => t('Playing on this device'), desc: () => t('motion television big screen tv mode player spacing moving backgrounds legal notices') },
   ...(saved ? [{ page: 'appearance', id: 'name', title: () => t('Name and logo'), desc: () => t('server name badge picture brand') }] : []),

@@ -217,8 +217,8 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
           </section>
         )}
         {(ed.moveInfo.can || ed.moveInfo.why) && (
-          <section className="te-section" aria-label={t('Organise')}>
-            <h3>{t('Organise')}</h3>
+          <section className="te-section" aria-label={t('Organize')}>
+            <h3>{t('Organize')}</h3>
             {ed.moveInfo.movedFromName && <p className="muted">{t('Moved here from {name}.', { name: ed.moveInfo.movedFromName })}</p>}
             {ed.moveInfo.can ? (
               <Field label={t('Move to another library')}>

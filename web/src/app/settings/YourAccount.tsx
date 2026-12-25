@@ -291,7 +291,7 @@ export function Invite() {
     if (!made) return
     try { await cancelDeviceInvite(http, made.id) } catch (e) { if (!(e instanceof Failed && e.status === 404)) { toast(why(e), { tone: 'danger' }); return } }
     setMade(null)
-    setEnded(t('The code was cancelled.'))
+    setEnded(t('The code was canceled.'))
   }
   const make = async () => {
     if (busy) return

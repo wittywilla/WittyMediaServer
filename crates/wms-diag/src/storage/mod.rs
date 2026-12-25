@@ -447,7 +447,7 @@ impl Check<'_> {
         let ty = f.fs_type.as_str();
         if matches!(ty, "fat32" | "vfat" | "msdos" | "fat") {
             self.add(Finding::new(Severity::Warn, "FAT32 can't hold files of 4 GB or more")
-                .what("A disc image or a film at good quality is usually bigger. A copy to this drive fails or gets cut short at 4 GB.")
+                .what("A disc image or a movie at good quality is usually bigger. A copy to this drive fails or gets cut short at 4 GB.")
                 .fix("Use the drive with NTFS, exFAT or ext4. This means copying everything off it first."));
         } else if ty == "exfat" && role == "data" {
             self.add(
@@ -475,7 +475,7 @@ impl Check<'_> {
             );
         } else if ty.starts_with("fuse.") {
             self.add(Finding::new(Severity::Info, "This folder is on a user-space file system").what(
-                "These add some delay to each read: fine for most uses, and seen most when jumping around in a film.",
+                "These add some delay to each read: fine for most uses, and seen most when jumping around in a movie.",
             ));
         }
     }
@@ -1088,7 +1088,7 @@ pub fn speed_finding(total: u64, spent: Duration, times: &mut [Duration]) -> Fin
             .details(details)
     } else if bits >= HD_BITS * 1.2 {
         Finding::new(Severity::Info, format!("Reads at about {mbs:.0} MB/s"))
-            .what(format!("Fine for most films. The very largest may stall.{caution}"))
+            .what(format!("Fine for most movies. The very largest may stall.{caution}"))
             .details(details)
     } else {
         Finding::new(Severity::Warn, format!("Reads slowly, at about {mbs:.1} MB/s"))

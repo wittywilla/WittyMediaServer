@@ -78,7 +78,7 @@ version is updated or removed. This does the same, with the server stopped, on t
 
   wittymediaserver setup --post-update [--data <dir>]
                             says whether setup waits, and lists every module that needs a choice
-    --update <module>       installs the version made for this server, from the catalogue (goes online)
+    --update <module>       installs the version made for this server, from the catalog (goes online)
     --remove <module>       removes it; its settings and saved data are kept for a later install
     --remove-all            removes every module that needs a choice, keeping their data
     --finish                finishes setup once no module needs a choice, so everyone can use the server

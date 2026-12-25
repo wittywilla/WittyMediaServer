@@ -85,7 +85,7 @@ export function ThemeSection({ looks, themes, themeId, formFactor, scope, setSco
   )
 
   return (
-    <Section id="theme" title={t('Theme')} desc={required ? <><IconLock /> {lockText(required)}.</> : t('The colours, light or dark. Automatic follows this device’s own setting.')}>
+    <Section id="theme" title={t('Theme')} desc={required ? <><IconLock /> {lockText(required)}.</> : t('The colors, light or dark. Automatic follows this device’s own setting.')}>
       <ScopeChoice scope={scope} setScope={setScope} admin={admin} />
       <div className="theme-stage">
         {shown === AUTO ? pair(true) : (

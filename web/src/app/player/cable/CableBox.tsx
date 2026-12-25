@@ -627,12 +627,12 @@ export const CableBox = forwardRef<CableHandle, CableProps>(function CableBox(p,
             </div>}
             {view === 'tracks' && <div className="cb-menu">
               {p.onAudio && <Item first label={t('Audio & language')} onClick={() => { shut(); p.onAudio!() }} />}
-              {p.noSubtitles && <p className="cb-note">{t('This programme has no subtitles')}</p>}
+              {p.noSubtitles && <p className="cb-note">{t('This program has no subtitles')}</p>}
               {p.onSubtitles && <Item first={!p.onAudio} label={t('Subtitles')} onClick={() => { shut(); p.onSubtitles!() }} />}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
             {view === 'sleep' && <div className="cb-menu" role="group" aria-label={t('Sleep timer')}>
-              {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this programme') : t('{n} minutes', { n })); setView('main') }} />)}
+              {[0, 15, 30, 60, 90, -1].map((n) => <Item key={n} first={n === 0} label={n === 0 ? t('Off') : n < 0 ? t('End of this program') : t('{n} minutes', { n })} onClick={() => { sleep(n, n === 0 ? t('Off') : n < 0 ? t('End of this program') : t('{n} minutes', { n })); setView('main') }} />)}
               <Item label={t('Back')} onClick={() => setView('main')} />
             </div>}
             {choosing && <h2 className="cb-title">{t(view === 'looks' ? 'Look' : view === 'colors' ? 'Colors' : ROLES.find(([k]) => k === role)![1])}</h2>}

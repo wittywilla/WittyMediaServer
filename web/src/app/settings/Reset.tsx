@@ -28,7 +28,7 @@ export function Reset() {
   if (!view) return <><PageHead title={title} />{failed ? <LoadFailed what={title} why={why(failed)} retry={reload} /> : <Spinner />}</>
 
   const cancel = async () => {
-    try { await cancelReset(http); toast(t('The reset was cancelled')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
+    try { await cancelReset(http); toast(t('The reset was canceled')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
     <>

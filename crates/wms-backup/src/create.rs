@@ -707,7 +707,7 @@ This holds your server's data and metadata, as of the date in manifest.json. To 
 back, use Settings, Backup, or first-time setup, or: wittymediaserver backup restore <this file>
 
 What isn't here, on purpose: your media files, modules' programs and the files they keep
-(those are only in a backup with a password), game cores, BIOS files, logs, sign-ins, API keys, two-factor secrets and share links. Passwords are
+(those are only in a backup with a password), game cores, BIOS files, logs, sign-ins, API keys, two-step sign-in secrets and share links. Passwords are
 only ever kept as a hash, and it's still best to keep this file somewhere private.
 
 metadata/ holds one plain text file for each title, if you made them. You can fix them by

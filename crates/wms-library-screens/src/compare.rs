@@ -78,7 +78,7 @@ fn facts(file: &ItemFile) -> Vec<(&'static str, &'static str, String)> {
         out.push(("picture", "Picture", format!("{} \u{d7} {} \u{b7} {}", v.width, v.height, codec(&s.codec))));
         let range =
             dynamic_range_name(s).unwrap_or_else(|| if picture_range(s).is_hdr() { "HDR" } else { "Standard" }.into());
-        out.push(("range", "Colour range", range));
+        out.push(("range", "Color range", range));
         if let Some((n, d)) = v.frame_rate.filter(|(n, d)| *n > 0 && *d > 0) {
             let rate = f64::from(n) / f64::from(d);
             let rate = format!("{rate:.3}").trim_end_matches('0').trim_end_matches('.').to_owned();

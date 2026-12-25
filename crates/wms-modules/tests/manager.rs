@@ -1369,7 +1369,7 @@ async fn a_store_that_goes_back_in_time_isnt_followed() {
     dated("2026-12-19T00:00:00Z");
     for _ in 0..2 {
         let looked = s.m.check_store(&s.store).await.unwrap();
-        assert!(looked.problem.unwrap().contains("older catalogue"));
+        assert!(looked.problem.unwrap().contains("older catalog"));
     }
     assert_eq!(s.m.offers().await.unwrap()[0].versions[0].version, "1.1.0", "the newer one is still used");
     let told = notes(&s.db, admin).await.into_iter().filter(|(title, _)| title.contains("back in time")).count();
@@ -1479,11 +1479,11 @@ async fn a_folder_that_goes_back_in_time_isnt_followed() {
     let m = open_local(&db, data.path(), &shop).await;
     assert_eq!(m.store(LOCAL).await.unwrap().problem, None);
     dated("1.0.0", "2026-12-19T00:00:00Z");
-    assert!(m.check_store(LOCAL).await.unwrap().problem.unwrap().contains("older catalogue"));
+    assert!(m.check_store(LOCAL).await.unwrap().problem.unwrap().contains("older catalog"));
     drop(m);
     // Nor when the server starts again.
     let m = open_local(&db, data.path(), &shop).await;
-    assert!(m.store(LOCAL).await.unwrap().problem.unwrap().contains("older catalogue"));
+    assert!(m.store(LOCAL).await.unwrap().problem.unwrap().contains("older catalog"));
     assert_eq!(m.offers().await.unwrap()[0].versions[0].version, "1.1.0");
 }
 

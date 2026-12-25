@@ -260,7 +260,7 @@ function Display({ prefs, change, rtl, setRtl, close }: { prefs: ReadPrefs; chan
       {range(t('Text size'), prefs.size, 80, 220, 10, (size) => change({ size }))}
       {range(t('Line height'), prefs.line, 1.2, 2.4, 0.1, (line) => change({ line }))}
       {range(t('Margins'), prefs.margin, 0, 20, 2, (margin) => change({ margin }))}
-      <Field label={t('Page colour')}>
+      <Field label={t('Page color')}>
         <Select value={prefs.theme} onChange={(e) => change({ theme: e.target.value as ReadPrefs['theme'] })}
           options={[{ value: 'app', label: t('As the app') }, { value: 'sepia', label: t('Sepia') }, { value: 'night', label: t('Night') }]} />
       </Field>

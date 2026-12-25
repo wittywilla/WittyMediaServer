@@ -21,7 +21,7 @@ const ICON: &str = "globe";
 const MISSING: &str = "Titles aren't looked up on this server.";
 
 /// The kinds of library an agent can be asked for.
-const KINDS: [(&str, &str); 4] = [("movies", "Films"), ("discs", "Discs"), ("videos", "Videos"), ("books", "Books")];
+const KINDS: [(&str, &str); 4] = [("movies", "Movies"), ("discs", "Discs"), ("videos", "Videos"), ("books", "Books")];
 
 /// The list, one agent's page, or the page that adds one (`new`).
 pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, which: Option<&str>) -> Option<Page> {
@@ -79,7 +79,7 @@ fn index(list: &MetadataAgentList) -> Page {
     let mut s = vec![text(
         "about",
         "body",
-        "A custom agent is a web address that answers with JSON: a club's film list, a family archive or a script of your own. Agents are asked before the built-in services, and only fill in what's still empty.",
+        "A custom agent is a web address that answers with JSON: a club's movie list, a family archive or a script of your own. Agents are asked before the built-in services, and only fill in what's still empty.",
     )];
     if list.agents.is_empty() {
         s.push(text("none", "body", "No custom agents yet."));
@@ -128,7 +128,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
     let id = source.text("agent");
     let agent = list.agents.iter().find(|a| a.id == id);
     let mut rows: Vec<Item> = vec![
-        with_control(item("name", "Name", ""), field("name", agent.map_or("", |a| &a.name), "text", "Film club")),
+        with_control(item("name", "Name", ""), field("name", agent.map_or("", |a| &a.name), "text", "Movie club")),
         with_control(
             item("url", "Address", ""),
             field(

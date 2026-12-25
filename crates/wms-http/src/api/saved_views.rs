@@ -22,9 +22,13 @@ fn words(filter: ViewFilter) -> Result<BTreeMap<String, String>, Problem> {
     if let Some(sort) = words.get("sort").filter(|s| !s.is_empty())
         && !offered_sort(sort)
     {
-        return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-            .detail("That isn't an order titles can be sorted in.")
-            .field("/filter/sort"));
+        return Err(Problem::new(
+            http::StatusCode::BAD_REQUEST,
+            "invalid",
+            "That didn't work. Reload the page and try again.",
+        )
+        .detail("That isn't an order titles can be sorted in.")
+        .field("/filter/sort"));
     }
     Ok(words)
 }

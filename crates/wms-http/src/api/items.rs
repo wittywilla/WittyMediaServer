@@ -319,9 +319,13 @@ impl ItemsApi for App {
             LinkKind::Extra => lib::Link::Extra,
             LinkKind::Version => lib::Link::Version,
             LinkKind::Unknown => {
-                return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                    .detail("That isn't a way to attach a title.")
-                    .field("/link"));
+                return Err(Problem::new(
+                    http::StatusCode::BAD_REQUEST,
+                    "invalid",
+                    "That didn't work. Reload the page and try again.",
+                )
+                .detail("That isn't a way to attach a title.")
+                .field("/link"));
             }
         };
         let (extra, label) = (body.extra_type.unwrap_or_default(), body.label.unwrap_or_default());

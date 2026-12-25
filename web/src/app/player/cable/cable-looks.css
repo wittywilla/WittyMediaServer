@@ -63,3 +63,8 @@
 /* Read from three metres: no words of the mini guide or Info under 24 px (the box is drawn 1.35 times). */
 .cb-tv :is(.cb-mini, .cb-info) :is(.cb-head, .cb-head span, .cb-row, .cb-row b, .cb-row bdi, .cb-row small, .cb-channel, p, .cb-next, .ap-pill) { font-size: max(1.125rem, 1em); }
 .cb-looks-back > .cb-item { grid-column: 1 / -1; text-align: center; }
+
+/* While the banner, controls, mini guide, Info or a list is up, the channel's own graphic steps aside softly; it is
+   there again afterwards if it still has time. */
+.ap-graphics { transition: opacity var(--dur-2, 160ms), visibility 0s; }
+.ap:has(.cb-panel, .cb-bar) .ap-graphics { opacity: 0; visibility: hidden; transition: opacity var(--dur-2, 160ms), visibility 0s var(--dur-2, 160ms); }

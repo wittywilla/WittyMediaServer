@@ -24,6 +24,7 @@ const ArtworkPicker = lazy(() => import('./ArtworkPicker').then((m) => ({ defaul
 const Scenes = lazy(() => import('./MarkersEditor').then((m) => ({ default: m.MarkersEditor })))
 const Subtitles = lazy(() => import('./Subtitles').then((m) => ({ default: m.SubtitlesDialog })))
 const Languages = lazy(() => import('./Translations').then((m) => ({ default: m.TranslationsDialog })))
+const MusicEdit = lazy(() => import('./MusicEdit').then((m) => ({ default: m.MusicEdit })))
 const Lyrics = lazy(() => import('../music/LyricTiming').then((m) => ({ default: m.LyricTiming })))
 
 type Part = { id: string; label: string; body: () => ReactNode }
@@ -105,11 +106,13 @@ function Loaded(props: TitleProps) {
   )
 }
 
-/** A song's editor: its lyrics and its file. */
+/** A song's editor: its lyrics, its details and picture, and its file. */
 export function SongEditor(props: { http: Http; songId: string; title: string; close: () => void; saved?: () => void }) {
   const parts: Part[] = [
     { id: 'lyrics', label: t('Lyrics'), body: () => <Lyrics {...props} /> },
+    { id: 'details', label: t('Details'), body: () => <MusicEdit kind="song" ids={[props.songId]} part="details" close={props.close} onChanged={props.saved} /> },
+    { id: 'pictures', label: t('Pictures'), body: () => <MusicEdit kind="song" ids={[props.songId]} part="pictures" close={props.close} onChanged={props.saved} /> },
     { id: 'file', label: t('File'), body: () => <FilePart target="item" id={props.songId} /> },
   ]
-  return <Editor heading={t('Lyrics')} name={props.title} parts={parts} close={props.close} />
+  return <Editor heading={t('Edit song')} name={props.title} parts={parts} close={props.close} />
 }

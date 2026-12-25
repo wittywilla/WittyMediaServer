@@ -17502,6 +17502,133 @@
         }
       }
     },
+    "/music/details/{kind}": {
+      "get": {
+        "operationId": "getMusicDetails",
+        "tags": [
+          "musicEdit"
+        ],
+        "summary": "The details of songs, an album or an artist, for editing.",
+        "description": "For several songs, a field they don't share is mixed.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "song, album or artist."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 12000
+            },
+            "description": "One id, or up to 500 songs of one library with commas between them."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fields, in the order to show them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "editMusicDetails",
+        "tags": [
+          "musicEdit"
+        ],
+        "summary": "Change the details or the picture of songs, an album or an artist.",
+        "description": "Only the fields sent change. A change to an album or an artist reaches every song in it, and one renamed to a name another has joins it. The music files are never written to. Undo it with undoMetaBatch.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "song, album or artist."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MusicEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicEdited"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/details-picture": {
+      "put": {
+        "operationId": "stageMusicPicture",
+        "tags": [
+          "musicEdit"
+        ],
+        "summary": "Keep a picture for the editor to show, without changing anything. Answers its address, which editMusicDetails takes.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 20971520,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {},
+            "image/gif": {},
+            "image/webp": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedPicture"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/notifications": {
       "get": {
         "operationId": "listNotifications",
@@ -44813,6 +44940,162 @@
             "items": {
               "$ref": "#/components/schemas/MusicSong"
             }
+          }
+        }
+      },
+      "MusicDetails": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ids",
+          "songs",
+          "name",
+          "artist",
+          "libraryId",
+          "pictureYours",
+          "fields"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "song, album or artist."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many songs a change reaches."
+          },
+          "name": {
+            "type": "string",
+            "description": "Empty for several songs."
+          },
+          "artist": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "picture": {
+            "type": "string",
+            "description": "The address of the picture it has. Missing without one, and for songs whose pictures differ."
+          },
+          "pictureYours": {
+            "type": "boolean",
+            "description": "An administrator chose the picture."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicField"
+            }
+          }
+        }
+      },
+      "MusicField": {
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "mixed",
+          "yours"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "title, sortTitle, artist, albumArtist, album, track, disc, year, genres or composer."
+          },
+          "value": {
+            "type": "string",
+            "description": "Genres have | between them. Empty when mixed."
+          },
+          "mixed": {
+            "type": "boolean",
+            "description": "The songs don't all have the same."
+          },
+          "yours": {
+            "type": "boolean",
+            "description": "An administrator set it."
+          },
+          "original": {
+            "type": "string",
+            "description": "What putting it back gives, when that is one thing."
+          }
+        }
+      },
+      "MusicEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            }
+          },
+          "set": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "The fields to change, by name. picture takes a web address, a picture from stageMusicPicture, or a file in a library.",
+            "items": {
+              "$ref": "#/components/schemas/FieldValue"
+            }
+          },
+          "revert": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "The fields to put back to what the files say. picture too.",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            }
+          }
+        }
+      },
+      "MusicEdited": {
+        "type": "object",
+        "required": [
+          "batch",
+          "songs",
+          "libraryId",
+          "id",
+          "artist",
+          "album"
+        ],
+        "properties": {
+          "batch": {
+            "type": "string",
+            "description": "The name of the change, for undoMetaBatch."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The song, album or artist as it is now: a renamed album may have joined another."
+          },
+          "artist": {
+            "type": "string",
+            "description": "The artist it is under now."
+          },
+          "album": {
+            "type": "string",
+            "description": "The album; empty for an artist."
           }
         }
       },

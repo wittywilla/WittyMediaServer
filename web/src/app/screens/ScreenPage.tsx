@@ -55,7 +55,7 @@ import { refusalOf, type Refusal } from '../read/refusal'
 import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage, useHomeVideo } from './ManageMenu'
-import { aboutPage, bookOf, manageEntries, VIDEO_LIBRARIES, type About, type ManageKey, type Sharing } from './manage'
+import { aboutPage, bookOf, isMusic, manageEntries, VIDEO_LIBRARIES, type About, type ManageKey, type Sharing } from './manage'
 import { cardsChanged, Selection } from '../../sdui/selection'
 import { PickContext } from '../../sdui/render/pick'
 import { ModuleActions } from '../settings/ModuleActions'
@@ -207,10 +207,10 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   // Titles are chosen among all of the library's: shelves are turned to that view.
   const startRef = useRef<() => void>(() => {})
   const startPicking = useCallback(() => startRef.current(), [])
-  const openDialog = useCallback((what: ManageKey, id: string, name = '') => {
+  const openDialog = useCallback((what: ManageKey, id: string, name = '', kind?: string) => {
     if (what === 'bulk') { startPicking(); return }
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setOpened({ what, id, name })
+    setOpened({ what, id, name, kind })
   }, [startPicking])
   const closeDialog = useCallback(() => {
     setOpened(null)
@@ -352,7 +352,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     if (!wantsEdit || !doc) return
     const about = aboutPage(doc.page, header, libraries)
     if (about?.page !== 'title') return
-    if (mayManage(me)) openDialog('edit', about.id)
+    if (mayManage(me)) openDialog(isMusic(about) ? 'musicEdit' : 'edit', about.id, '', about.kind)
     void navigate(withQuery(loc.pathname, loc.search, { edit: '' }), { replace: true })
   }, [wantsEdit, doc, libraries]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -588,7 +588,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   if (book) return <Navigate to={book} replace />
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
   // A film's, a show's, an episode's: all of it is in the header's one "…" menu (TitleManage below), with no button here.
-  const inMenu = about?.page === 'title' && titleBar(about.kind)
+  const inMenu = about?.page === 'title' && (titleBar(about.kind) || isMusic(about))
   const manage = about && !inMenu && <><Manage key={about.page + about.id} about={about} small={narrow && about.page === 'library'} open={(what) => openDialog(what, about.id, name)} />
     <ModuleActions key={'mod' + about.page + about.id} about={{ on: about.page === 'title' ? 'item' : 'library', id: about.id, mediaKind: about.page === 'title' ? about.kind : undefined, libraryKind: about.page === 'library' ? about.kind : undefined }} /></>
   // A library's actions stand on its title's row.
@@ -629,7 +629,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
       {about?.page !== 'library' && (manageAt ? createPortal(manage, manageAt) : manage)}
-      {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
+      {about && inMenu && <TitleManage key={about.kind + about.id} about={about} open={(what) => openDialog(what, about.id, name, about.page === 'title' ? about.kind : undefined)} />}
       {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       {about?.page === 'library' && about.kind === 'music' && !loc.search && <Greeting />}
       {home && !!allLibraries?.length && !emptyHome(doc.root) && <ScanningLine libraries={allLibraries.map((l) => l.id)} />}
@@ -673,6 +673,8 @@ const MANAGE: Partial<Record<ManageKey, { label: (kind: string, home: boolean) =
   canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
   markers: { label: (kind) => (kind === 'show' ? t('Skip times') : t('Edit scenes and skips')), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
+  musicEdit: { label: () => t('Edit details and picture'), icon: <IconEdit /> },
+  musicSongs: { label: () => t('Edit songs'), icon: <IconStack /> },
   titlefile: { label: (_, home) => (home ? t('Chapters, subtitles and languages') : t('Scenes, subtitles and languages')), icon: <IconSubs /> },
 }
 
@@ -683,7 +685,7 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const me = useMe()
   // As ManageMenu: only who may make a link is asked about it. Not known is may not.
   const sharing = useReload(async (): Promise<Sharing> => {
-    if (!mayMakeCollection(me)) return {}
+    if (!mayMakeCollection(me) || isMusic(about)) return {}
     const [choices, limits] = await Promise.all([getAppChoices(http), getMyLimits(http)])
     return { linksOn: choices.shareLinks, limits }
   })

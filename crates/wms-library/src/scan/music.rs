@@ -27,15 +27,15 @@ use super::sound::{apply_midi, read_midi};
 use super::store::{self, Draft, Pic, Run};
 use crate::Error;
 
-const UNKNOWN_ARTIST: &str = "Unknown Artist";
-const UNKNOWN_ALBUM: &str = "Unknown Album";
+pub(crate) const UNKNOWN_ARTIST: &str = "Unknown Artist";
+pub(crate) const UNKNOWN_ALBUM: &str = "Unknown Album";
 
 /// The key an artist is kept under: names that differ only in capitals are one artist (LIB-079).
-fn artist_key(name: &str) -> String {
+pub(crate) fn artist_key(name: &str) -> String {
     name.to_lowercase()
 }
 
-fn album_key(owner: &str, album: &str) -> String {
+pub(crate) fn album_key(owner: &str, album: &str) -> String {
     format!("{}\n{}", owner.to_lowercase(), album.to_lowercase())
 }
 
@@ -341,14 +341,23 @@ fn range(folder: &Path) -> (String, String) {
 fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), Error> {
     let (lo, hi) = range(folder);
     let mut tracks: Vec<Track> = Vec::new();
+    let mut by_hand: HashSet<i64> = HashSet::new();
     {
+        // A song an administrator put in an album counts as what it was before, and stays where they put it.
         let mut q = tx.prepare_cached(
-            "SELECT i.id, m.path, i.title, coalesce(i.artist, ''), coalesce(i.album_artist, ''), coalesce(i.album, ''),
-                    i.number, i.disc_number, i.year, coalesce(i.runtime_ms, 0)
+            "SELECT i.id, m.path, i.title, coalesce(i.artist, ''),
+                    coalesce(json_extract(x.baseline, '$.albumArtist'), i.album_artist, ''),
+                    coalesce(json_extract(x.baseline, '$.album'), i.album, ''),
+                    i.number, i.disc_number, i.year, coalesce(i.runtime_ms, 0),
+                    json_extract(coalesce(x.owned, '{}'), '$.album') IS NOT NULL
              FROM items i JOIN media_files m ON m.item_id = i.id AND m.part = 0
+               LEFT JOIN item_meta x ON x.item_id = i.id
              WHERE i.library_id = ?1 AND i.kind = 'track' AND i.missing = 0 AND m.path >= ?2 AND m.path < ?3",
         )?;
         for row in q.query_map(params![library, lo, hi], |r| {
+            if r.get::<_, i64>(10)? != 0 {
+                by_hand.insert(r.get::<_, i64>(0)?);
+            }
             Ok(Track {
                 id: r.get(0)?,
                 path: PathBuf::from(r.get::<_, String>(1)?),
@@ -378,18 +387,20 @@ fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), 
     }
     let at = crate::now();
     for (t, was) in tracks.iter().zip(before) {
-        if (t.album.clone(), t.album_artist.clone()) == was {
+        if by_hand.contains(&t.id) || (t.album.clone(), t.album_artist.clone()) == was {
             continue;
         }
         let owner = if t.album_artist.is_empty() { t.artist.clone() } else { t.album_artist.clone() };
         let owner = if owner.is_empty() { VARIOUS_ARTISTS.to_owned() } else { owner };
+        let file = owner;
+        let (owner, name) = crate::music_edit::renamed(tx, library, &file, &t.album)?;
         let mut artist = Draft::new("artist", artist_key(&owner), owner.clone());
         artist.describe = true;
         let artist_id = store::save(tx, library, &artist, run, at)?.id;
         let mut album = Draft::new(
             "album",
-            album_key(&owner, &t.album),
-            if t.album.is_empty() { UNKNOWN_ALBUM.into() } else { t.album.clone() },
+            album_key(&owner, &name),
+            if name.is_empty() { UNKNOWN_ALBUM.into() } else { name.clone() },
         );
         album.parent = Some(artist_id);
         album.artist = Some(owner.clone());
@@ -399,8 +410,11 @@ fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), 
         let album_id = store::save(tx, library, &album, run, at)?.id;
         tx.execute(
             "UPDATE items SET parent_id = ?2, album = ?3, album_artist = ?4, updated_at = ?5 WHERE id = ?1",
-            params![t.id, album_id, t.album, owner, at],
+            params![t.id, album_id, name, owner, at],
         )?;
+        if (&owner, &name) != (&file, &t.album) {
+            crate::music_edit::led_from(tx, t.id, &file, &t.album)?;
+        }
     }
     Ok(())
 }

@@ -69,7 +69,7 @@ impl App {
         }
     }
 
-    async fn info_may_write(&self) -> Result<bool, Problem> {
+    pub(super) async fn info_may_write(&self) -> Result<bool, Problem> {
         Ok(self.core.settings().await.map_err(problem)?.writes_wittyinfo())
     }
 

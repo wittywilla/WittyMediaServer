@@ -513,6 +513,13 @@ impl Library {
                 let country = store::default_country(tx);
                 let (mut n, mut libs, mut seen) = (0, BTreeMap::<i64, Vec<i64>>::new(), BTreeSet::new());
                 for (_, item, before, _) in &rows {
+                    if let Some((library, changed)) = crate::music_edit::undo(tx, before)? {
+                        if !changed.is_empty() {
+                            libs.entry(library).or_default().extend(changed);
+                        }
+                        n += 1;
+                        continue;
+                    }
                     let Ok(mut t) = store::load(tx, *item) else { continue };
                     let Ok(snap) = serde_json::from_str(before) else { continue };
                     history::restore(tx, &mut t, snap, &country)?;

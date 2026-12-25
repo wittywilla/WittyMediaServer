@@ -23,3 +23,9 @@
 .draft-offer { display: grid; gap: var(--sp-3); justify-items: center; text-align: center; }
 .draft-offer p { margin: 0; }
 .draft-offer-do { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+
+/* A subtitle of the title's own file: its name and buttons, then Language and Kind side by side. */
+.te-list > li.te-sub { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.te-sub .te-grow { flex: 1 1 12rem; overflow-wrap: anywhere; }
+.te-sub-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.te-sub-name { grid-column: 1 / -1; }

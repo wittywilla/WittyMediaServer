@@ -97,6 +97,15 @@ fn told_by(k: &Kept) -> Vec<(u8, String)> {
         }
         return by;
     }
+    // Every show has a first season: one is told by its show.
+    if k.kind == "season" {
+        let Some(number) = k.number else { return by };
+        by.extend(k.show_ids.iter().map(|(of, id)| (1, format!("season/{of}/{id}/{number}"))));
+        if let Some(show) = k.show.as_deref().map(bare).filter(|s| !s.is_empty()) {
+            by.push((2, format!("season-in/{show}/{number}")));
+        }
+        return by;
+    }
     let title = bare(&k.title);
     if title.is_empty() {
         return by;
@@ -114,7 +123,7 @@ fn told_by(k: &Kept) -> Vec<(u8, String)> {
 }
 
 /// The titles a filter leaves, as they are told.
-fn told(c: &Connection, filter: &str, args: &[Value], mut each: impl FnMut(i64, Kept)) -> Result<(), Error> {
+pub(crate) fn told(c: &Connection, filter: &str, args: &[Value], mut each: impl FnMut(i64, Kept)) -> Result<(), Error> {
     let sql = format!(
         "SELECT i.id, i.kind, i.title, i.year, i.ids, s.title, s.ids, CASE WHEN p.kind = 'season' THEN p.number END, i.number,
                 coalesce(i.album_artist, i.artist), i.album
@@ -142,7 +151,7 @@ fn told(c: &Connection, filter: &str, args: &[Value], mut each: impl FnMut(i64, 
 }
 
 /// The titles the viewer may see, for a WHERE.
-fn seen_by(viewer: &Viewer) -> (String, Vec<Value>) {
+pub(crate) fn seen_by(viewer: &Viewer) -> (String, Vec<Value>) {
     let (limits, args) = items::limits(viewer);
     (format!("i.missing = 0 AND i.hidden = 0 AND ({limits})"), args)
 }
@@ -197,7 +206,7 @@ fn take_along(c: &Connection, viewer: &Viewer) -> Result<Vec<Kept>, Error> {
 }
 
 /// Which titles here each of these is. A title that is here twice is both.
-fn found(c: &Connection, viewer: &Viewer, list: &[Kept]) -> Result<Vec<Vec<i64>>, Error> {
+pub(crate) fn found(c: &Connection, viewer: &Viewer, list: &[Kept]) -> Result<Vec<Vec<i64>>, Error> {
     let mut wanted: HashMap<String, Vec<(usize, u8)>> = HashMap::new();
     for (at, kept) in list.iter().enumerate() {
         for (sure, key) in told_by(kept) {
@@ -209,7 +218,7 @@ fn found(c: &Connection, viewer: &Viewer, list: &[Kept]) -> Result<Vec<Vec<i64>>
     told(c, &seen, &args, |id, here| {
         let mut keys = told_by(&here);
         // One written down without its year is looked for by its name alone.
-        if here.artist.is_none() && here.kind != "episode" {
+        if here.artist.is_none() && !matches!(here.kind.as_str(), "episode" | "season") {
             keys.push((3, format!("name/{}/{}", here.kind, bare(&here.title))));
         }
         for (_, key) in keys {

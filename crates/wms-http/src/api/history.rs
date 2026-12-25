@@ -27,7 +27,7 @@ fn by_catalogue(ids: Option<Vec<HistoryNumber>>) -> std::collections::BTreeMap<S
 }
 
 /// A title of a history as its file tells it.
-fn written(k: lib::Kept) -> HistoryTitle {
+pub(crate) fn written(k: lib::Kept) -> HistoryTitle {
     let whole = |n: Option<i64>| n.and_then(|n| i32::try_from(n).ok());
     HistoryTitle {
         kind: lib::ItemKind::from_word(&k.kind).map_or(ItemKind::Video, items::kind),
@@ -55,8 +55,31 @@ fn written(k: lib::Kept) -> HistoryTitle {
     }
 }
 
+/// What a title of a file is called, for the list of those that aren't here.
+pub(crate) fn named(k: &lib::Kept) -> String {
+    match (&k.show, &k.artist) {
+        (Some(show), _) if k.kind == "episode" => {
+            let number = |n: Option<i64>| n.map_or_else(|| "?".to_owned(), |n| n.to_string());
+            format!("{show} · {} × {} · {}", number(k.season), number(k.number), k.title)
+        }
+        (Some(show), _) => format!("{show} · {}", k.title),
+        (None, Some(artist)) => format!("{artist} · {}", k.title),
+        (None, None) => k.year.map_or_else(|| k.title.clone(), |y| format!("{} ({y})", k.title)),
+    }
+}
+
+/// What came of reading a file's titles in, by their names.
+pub(crate) fn read(came: &lib::TakenIn, names: &[String]) -> HistoryRead {
+    const NAMED: usize = 500;
+    HistoryRead {
+        found: i32::try_from(came.found).unwrap_or(i32::MAX),
+        missing: came.missing.iter().take(NAMED).filter_map(|at| names.get(*at).cloned()).collect(),
+        more: i32::try_from(came.missing.len().saturating_sub(NAMED)).unwrap_or(i32::MAX),
+    }
+}
+
 /// A title of a history's file, to be looked for here.
-fn read_in(t: HistoryTitle) -> lib::Kept {
+pub(crate) fn read_in(t: HistoryTitle) -> lib::Kept {
     let word = serde_json::to_value(t.kind).ok().and_then(|v| v.as_str().map(str::to_owned));
     lib::Kept {
         kind: word.unwrap_or_default(),
@@ -116,24 +139,10 @@ impl HistoryApi for App {
     async fn import_my_history(&self, caller: Caller, body: HistoryFile) -> Outcome<HistoryRead> {
         let viewer = caller.viewer()?;
         let list: Vec<lib::Kept> = body.titles.into_iter().map(read_in).collect();
-        let named = |k: &lib::Kept| match (&k.show, &k.artist) {
-            (Some(show), _) => {
-                let number = |n: Option<i64>| n.map_or_else(|| "?".to_owned(), |n| n.to_string());
-                format!("{show} · {} × {} · {}", number(k.season), number(k.number), k.title)
-            }
-            (None, Some(artist)) => format!("{artist} · {}", k.title),
-            (None, None) => k.year.map_or_else(|| k.title.clone(), |y| format!("{} ({y})", k.title)),
-        };
         let names: Vec<String> = list.iter().map(named).collect();
         let came = self.library.take_history_in(viewer, list).await.map_err(library_problem)?;
         self.core.tell(wms_core::Change::Progress { account: viewer.account.id });
-        const NAMED: usize = 500;
-        Ok(HistoryRead {
-            found: i32::try_from(came.found).unwrap_or(i32::MAX),
-            missing: came.missing.iter().take(NAMED).filter_map(|at| names.get(*at).cloned()).collect(),
-            more: i32::try_from(came.missing.len().saturating_sub(NAMED)).unwrap_or(i32::MAX),
-        }
-        .into())
+        Ok(read(&came, &names).into())
     }
 
     async fn read_watched_from_nfo(&self, caller: Caller) -> Outcome<()> {

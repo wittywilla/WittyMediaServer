@@ -47,6 +47,7 @@ wms-remote.workspace = true
 wittymediaserver-tray.workspace = true
 wms-together.workspace = true
 wms-update.workspace = true
+wms-words.workspace = true
 http.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -15,6 +15,7 @@ use witty_client_api::{Client, Error, types::*};
 const PIN: &str = "2468";
 
 /// The code of the problem a call ended in.
+#[track_caller]
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     match result {
         Err(Error::Problem(problem)) => problem.code,
@@ -368,6 +369,8 @@ async fn a_child_asks_for_time_and_only_who_looks_after_it_answers() {
     add(&owner, "parent", Role::Adult).await;
     let other = add(&owner, "other", Role::Kids).await;
     let ask = |minutes| ExtraTime { minutes };
+    let free = Limits { time: None, ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &free).await.unwrap();
     assert_eq!(code(child.request_extra_time(&ask(30)).await), "conflict", "nothing limits it");
     let time = TimeRules { school_day_minutes: Some(30), weekend_minutes: Some(30), ..TimeRules::default() };
     let limits = Limits { time: Some(time.clone()), ..owner.get_limits(&kid.id).await.unwrap() };

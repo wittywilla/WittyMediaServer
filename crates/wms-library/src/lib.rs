@@ -38,6 +38,7 @@ mod history;
 mod history_file;
 mod items;
 mod links;
+mod list_file;
 mod logos;
 mod loudness;
 mod matching;
@@ -334,6 +335,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0038_unread.sql"),
     include_str!("../migrations/0039_disc_places.sql"),
     include_str!("../migrations/0040_photo_days.sql"),
+    include_str!("../migrations/0041_list_order.sql"),
 ];
 
 /// Seconds since 1970.

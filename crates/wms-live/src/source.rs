@@ -102,6 +102,17 @@ pub struct Over {
     pub subtitle: bool,
     /// A second sound and picture, timed from the start of the piece.
     pub second: wms_play::hls::Second,
+    /// Subtitle files beside the input.
+    pub beside: Vec<Beside>,
+}
+
+/// A file of subtitles beside what a piece plays.
+#[derive(Debug, Clone, Default)]
+pub struct Beside {
+    /// The language it names, or nothing.
+    pub language: String,
+    /// Its words as WebVTT, on the input's own clock.
+    pub vtt: String,
 }
 
 /// A piece of a playout.

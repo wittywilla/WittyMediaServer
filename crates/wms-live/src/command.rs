@@ -534,8 +534,7 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
             }
             hls(&mut a, &sound_dir(r.dir, n), r.segment);
         }
-        for (n, pick) in extra.subtitles.iter().enumerate() {
-            let Some(at) = pick else { continue };
+        for (n, at) in extra.subtitles.iter().enumerate() {
             a.add(["-map".to_owned(), format!("0:s:{at}"), "-vn".into(), "-an".into(), "-dn".into()]);
             a.add(["-c:s", "webvtt"]);
             if let Some(l) = r.length {
@@ -728,7 +727,8 @@ mod tests {
         let sound = SecondSound { timed: timed(), gain: -3.0 };
         let moves = vec![wms_play::hls::Move { at: 9.0, x: 0.1, y: 0.2, width: 0.5 }];
         let picture = SecondPicture { timed: timed(), x: 0.5, y: 0.5, width: 0.25, moves, see_through: 51 };
-        let over = Over { subtitle: true, second: Second { sound: Some(sound), picture: Some(picture) } };
+        let second = Second { sound: Some(sound), picture: Some(picture) };
+        let over = Over { subtitle: true, second, ..Over::default() };
         let facts = Facts::from(&info("h264", 1080, |_| {}));
         let work = Work::File {
             input: &i,

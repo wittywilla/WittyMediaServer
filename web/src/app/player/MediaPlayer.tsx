@@ -25,7 +25,7 @@ import { why } from '../words'
 import { thisDevice } from './device'
 import { clock, isHls, outsideTicket, ownHlsWhole, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
-import { useStreamTracks, type TrackSource } from './streamTracks'
+import { namedTracks, useStreamTracks, type TrackSource } from './streamTracks'
 import { asked, deviceChoice, deviceStreaming, deviceSwitch, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
@@ -358,6 +358,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       streamed.follow(null)
       if (Lib && (!native || Lib.isSupported())) {
         const h = new Lib() as unknown as Hls
+        const channel = session.current?.stream.live === true
+        const address = channel ? namedTracks(p.url) : p.url
         if (session.current) streamed.follow(h as unknown as TrackSource)
         // Levels come lowest first.
         if (!deviceSwitch('autoQuality')) h.on('hlsManifestParsed', () => { const n = h.levels?.length ?? 0; if (n > 1) h.currentLevel = n - 1 })
@@ -381,7 +383,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           if (session.current) { if (data.fatal) again() }
           else if (itemId && (data.fatal || data.details === 'bufferAddCodecError')) lost.current()
         })
-        h.loadSource(p.url)
+        h.loadSource(address)
         h.attachMedia(v)
         hls.current = h
       } else {
@@ -1016,7 +1018,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           toggle={toggle} seekBy={seekBy} seek={seekPlace} backToLive={backToLive} close={view.close} dock={view.dock} retry={() => void start(undefined)}
           full={fullSupported ? { on: full, toggle: toggleFull } : undefined} volume={showVolume ? { muted, toggle: toggleMute } : undefined}
           fill={view_.picture === 'fill'} setFill={(on) => changeView({ picture: on ? 'fill' : 'fit' })}
-          sound={audio.length > 1 ? audio.find((a) => a.on)?.label ?? '' : ''} captions={subtitles.length > 1}
+          sound={audio.length > 1 ? audio.find((a) => a.on)?.label ?? '' : ''} captions={subtitles.length > 1 && !streamed.silent} noSubtitles={!!module && streamed.silent}
           onAudio={audio.length > 1 ? () => (detailed ? setPicker('audio') : openSheet('audio')) : undefined}
           onSubtitles={subtitles.length > 1 ? () => (detailed ? setPicker('subtitle') : openSheet('subtitles')) : undefined} />
       ) : gaveUp ? null : (

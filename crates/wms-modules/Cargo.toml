@@ -47,6 +47,7 @@ wms-net.workspace = true
 wms-guard.workspace = true
 wms-log.workspace = true
 wms-live.workspace = true
+wms-scan.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
 wms-settings.workspace = true

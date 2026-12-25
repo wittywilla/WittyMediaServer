@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Select } from '../../ui/Field'
@@ -11,6 +11,7 @@ import { changeSettings, checkStores, getModuleSettings, getSettings, installFro
 import { Failed } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { AppSduiHost } from '../screens/host'
 import { DefaultChannel } from '../settings/modules/Channels'
 import { useModules } from '../settings/modules/data'
 import { mainOffer, pick } from '../settings/modules/list'
@@ -22,6 +23,8 @@ import { LoadFailed, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import type { StepProps } from './more'
 import '../settings/modules/modules.css'
+
+const ScreenPage = lazy(() => import('../screens/ScreenPage'))
 
 type Outcome = { id: string; name: string; state: 'waiting' | 'working' | 'done' | 'failed'; why?: string }
 
@@ -170,6 +173,8 @@ export function ModuleStepPage({ module, step, label, run, open, back, next }: {
     if (await ask({ title: t('Finish setup and open it?'), body: t('The steps left are all in Settings.'), confirm: t('Finish and open') })) open(to)
   }
   const route = run?.kind === 'page' || run?.kind === 'view' ? appRoute(run.to) : ran?.to
+  // A page the module has the server draw is shown here, as a step of setup; a view of its own still needs the app.
+  const inside = run?.kind === 'page' && route?.startsWith('/page/') ? decodeURIComponent(route.slice('/page/'.length).split('?')[0]) : ''
   const lead: ReactNode = run ? t('This module has a step of its own.') : has ? t('What this module lets you set for everyone.') : t('This module has nothing to fill in here. You can set it up from its own pages after setup.')
   return (
     <section className="su-narrow">
@@ -179,7 +184,8 @@ export function ModuleStepPage({ module, step, label, run, open, back, next }: {
         : has && <SettingsForm module={module} scope="server" title={label} saved={sheet.value} changed={sheet.set} />}
       {run?.kind === 'call' && <p><Button busy={running} onClick={() => void runIt()}>{t('Run it now')}</Button></p>}
       <p role="status">{ran?.message}</p>
-      {route && <p><Button onClick={() => void openRoute(route)}>{t('Finish setup and open it')}</Button></p>}
+      {inside && <Suspense fallback={<Spinner />}><AppSduiHost><ScreenPage key={inside} page={inside} params={{}} /></AppSduiHost></Suspense>}
+      {route && !inside && <p><Button onClick={() => void openRoute(route)}>{t('Finish setup and open it')}</Button></p>}
       <div className="oobe-actions su-actions">
         {back ? <Button variant="ghost" onClick={back}>{t('Back')}</Button> : <span />}
         <span className="su-actions-go">

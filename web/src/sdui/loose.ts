@@ -7,7 +7,7 @@
 export type Dir = 'up' | 'down' | 'left' | 'right'
 
 const PRESSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]'
-const OWN = '[data-sdui-focus], [data-sdui-stop], [data-sdui-head], [data-sdui-keys], [data-nav-skip], [role=grid], [role=dialog], [role=menu], [aria-hidden="true"], [inert]'
+const OWN = '[data-sdui-focus], [data-sdui-stop], [data-sdui-head], [data-sdui-keys], [data-nav-skip], [role=grid], [role=dialog], [role=menu], [aria-hidden="true"], [inert], .ff-tv.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"]'
 
 /** Whether this control is outside the document's order. One beside a card or in a row's line belongs to that line. */
 export function isLoose(el: HTMLElement): boolean {

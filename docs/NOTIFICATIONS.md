@@ -51,7 +51,7 @@ settings page, an administrator can have their own notifications (the kinds they
   port 587 is the usual one; TLS is port 465), the account's name and password, and the address to send
   to. Without encryption, only a mail server on the same machine can be used, so a password never crosses
   your network in the clear.
-- **A webhook**: an address on a service of your own (a home automation hub, a chat bot) that is sent each
+- **A webhook**: an address on a service of your own (such as a chat bot) that is sent each
   notification as JSON. Give it a secret and each delivery is signed with it in the
   `X-WittyMediaServer-Signature` header (`sha256=` and the HMAC of the body), so the service can tell the
   message came from your server.
@@ -75,6 +75,8 @@ What a webhook is sent:
 ```
 
 `link` is a path in the web app: put your server's address in front of it to open it.
+
+To dim the lights when a film starts, see [Home automation](HOME-AUTOMATION.md).
 
 ---
 

@@ -11,6 +11,7 @@ import { t, tx } from '../i18n'
 import { OwnerNotice } from './OwnerNotice'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
+import './legal.css'
 import { Brand, BrandMark, PageHead, Section } from './ui/parts'
 
 // **bold**, [text](address) and [[FILL IN: what to write]]: all the markup legal.json uses.

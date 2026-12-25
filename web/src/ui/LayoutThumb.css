@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* A layout’s little picture, fetched with the pages that show one (LayoutThumb.tsx). */
+/* ---- a look's layout wireframe, in the colours of the theme it is drawn for ---- */
+.layout-thumb { display: block; inline-size: 100%; block-size: auto; border-radius: var(--r-sm); overflow: hidden; --lt-bg: var(--bg); --lt-surface: var(--bg-2); --lt-accent: var(--accent); }
+.layout-thumb .lt-bg { fill: var(--lt-bg); }
+.layout-thumb .lt-surface { fill: var(--lt-surface); }
+.layout-thumb .lt-surface2 { fill: color-mix(in srgb, var(--lt-surface) 70%, var(--fg-3)); }
+.layout-thumb .lt-accent { fill: var(--lt-accent); }
+.layout-thumb .lt-onaccent { fill: var(--accent-fg); }
+.layout-thumb .lt-fg { fill: var(--fg-2); }
+.layout-thumb .lt-mute { fill: var(--fg-3); }
+.layout-thumb .lt-scrim { fill: color-mix(in srgb, var(--picture-bg) 55%, transparent); }
+.layout-thumb .lt-red { fill: var(--danger); }
+.layout-thumb .lt-green { fill: var(--ok); }
+.layout-thumb .lt-yellow { fill: var(--warn); }
+/* An upright frame (a phone, a tablet) is sized by its height, so it doesn't grow taller than the card beside it. */
+.ap-looks .layout-thumb:is(.lt-phone, .lt-tablet) { inline-size: auto; width: auto; block-size: 9rem; height: 9rem; max-inline-size: 100%; margin-inline: auto; }

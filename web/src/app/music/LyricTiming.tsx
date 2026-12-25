@@ -2,12 +2,16 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // "Time the lyrics" (administrators): paste the words, tap along as the song plays, check and adjust the times, and
 // save them into the song's .wittyaudio. It plays the song itself, so it works from a song's menu and from the player.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { num, t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { Field, Input, Textarea } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
+import { toast } from '../../ui/Toast'
+import '../edit/edit.css'
+import { DraftOffer } from '../edit/DraftOffer'
+import { useDraft } from '../edit/useDraft'
 import { forgetLyrics, getLyrics, getWittyinfo, putWittyinfo, setLyricsOffset, startPlayback, stopPlayback, useWittyinfoAnyway as forceWittyinfo } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { thisDevice } from '../player/device'
@@ -82,14 +86,18 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
   }
 
   const dirty = !!lines && (picture(lines) !== base.current || (step === 'words' && draft !== asText(lines)))
-  useEffect(() => {
-    if (!dirty) return
-    const stay = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', stay)
-    return () => window.removeEventListener('beforeunload', stay)
-  }, [dirty])
+  // Kept on this device as it is made: closing, Back or a dropped connection loses nothing.
+  const work = useMemo(() => (lines ? { lines, draft, step } : null), [lines, draft, step])
+  const keeper = useDraft(`lyrics.${songId}`, work, dirty)
+  const goOn = () => {
+    if (!keeper.found) return
+    const was = keeper.found.value
+    setLines(was.lines); setDraft(was.draft); setStep(was.step)
+    keeper.resume()
+  }
   const tryClose = async () => {
-    if (dirty && !await ask({ title: t('Close without saving?'), body: t('What you changed here is lost.'), confirm: t('Close without saving'), cancel: t('Keep editing'), danger: true })) return
+    if (dirty && !keeper.kept && !await ask({ title: t('Close without saving?'), body: t('This device can’t keep your work, so it is lost.'), confirm: t('Close without saving'), cancel: t('Keep editing'), danger: true })) return
+    if (dirty && keeper.kept && !keeper.found) toast(t('Not saved yet. Your work is kept on this device.'))
     close()
   }
 
@@ -124,7 +132,11 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
       await setLyricsOffset(http, songId, { shared: true })
       await setLyricsOffset(http, songId, {})
       base.current = picture(all)
-      setNotice(put.origin === 'file' && put.path ? t('Saved beside the song: {path}', { path: put.path }) : t('Saved. The server keeps it: it was not written beside the song.'))
+      const kept = put.keptBecause === 'readOnlyLibrary' ? t('This library is read-only, so the server keeps this itself. It still shows in the player.')
+        : put.keptBecause === 'off' ? t('Writing beside media is turned off in Settings, so the server keeps this itself. It still shows in the player.')
+          : put.keptBecause === 'folder' ? t('The song’s folder can’t be written to, so the server keeps this itself. It still shows in the player.')
+            : t('Saved. The server keeps it: it was not written beside the song.')
+      setNotice(put.origin === 'file' && put.path ? t('Saved beside the song: {path}', { path: put.path }) : kept)
       saved?.()
     } catch (e) { setFailed(e) }
     setBusy(false)
@@ -134,11 +146,11 @@ export function LyricTiming({ http, songId, title, close, saved }: { http: Http;
 
   return (
     <Dialog title={t('Time the lyrics')} description={<bdi>{title}</bdi>} onClose={() => void tryClose()} size="wide" className="lt">
-      <Segmented<Step> className="lt-steps" label={t('Steps')} value={step} onChange={go}
-        options={steps.map(([id, label]) => ({ value: id, label, disabled: !lines || (id !== 'words' && !lines.length && !draft.trim()) }))} />
-      <audio ref={audio} className="lt-audio" controls preload="auto" hidden={step === 'words'} onPlay={hush} aria-label={t('The song')} />
+      {!keeper.found && <Segmented<Step> className="lt-steps" label={t('Steps')} value={step} onChange={go}
+        options={steps.map(([id, label]) => ({ value: id, label, disabled: !lines || (id !== 'words' && !lines.length && !draft.trim()) }))} />}
+      <audio ref={audio} className="lt-audio" controls preload="auto" hidden={step === 'words' || !!keeper.found} onPlay={hush} aria-label={t('The song')} />
       {!!unplayable && step !== 'words' && <p className="error" role="alert">{why(unplayable)}</p>}
-      {!lines ? (failed ? <div><p className="error" role="alert">{why(failed)}</p><Button onClick={load}>{t('Try again')}</Button></div> : <Spinner />) : <>
+      {!lines ? (failed ? <div><p className="error" role="alert">{why(failed)}</p><Button onClick={load}>{t('Try again')}</Button></div> : <Spinner />) : keeper.found ? <DraftOffer at={keeper.found.at} goOn={goOn} startOver={keeper.discard} /> : <>
         {step === 'words' && <>
           <Field label={lines.length ? t('Words') : t('Paste words')} hint={t('One line of the song on each line.')}>
             <Textarea rows={12} dir="auto" value={draft} onChange={(e) => { setDraft(e.target.value); setNotice('') }} />

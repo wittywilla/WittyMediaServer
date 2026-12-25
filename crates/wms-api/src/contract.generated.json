@@ -10849,7 +10849,159 @@
         }
       }
     },
+    "/wittyinfo/{target}/{id}/subtitles": {
+      "get": {
+        "operationId": "listWittyinfoSubtitles",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Every subtitle a film or an episode has, and where each comes from.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode)."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subtitles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfoSubtitles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/wittyinfo/{target}/{id}/subtitles/{name}": {
+      "get": {
+        "operationId": "getWittyinfoSubtitle",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "A subtitle file kept in a .wittyinfo, to save.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode)."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "editWittyinfoSubtitle",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Change what a subtitle file in a .wittyinfo says of itself.",
+        "description": "What is left out stays; an empty language or label clears it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode)."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WittyInfoSubtitleEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
       "put": {
         "operationId": "putWittyinfoSubtitle",
         "tags": [
@@ -37996,6 +38148,10 @@
             "type": "boolean",
             "description": "An edit is written beside the media; otherwise the server keeps it."
           },
+          "keptBecause": {
+            "type": "string",
+            "description": "In the answer to a change the server kept instead of writing it beside the media, why: readOnlyLibrary, off (writing is turned off in Settings) or folder (the folder could not be written to)."
+          },
           "cut": {
             "type": "object",
             "description": "Which video a new file is for, as an entry of cuts (items only)."
@@ -38023,6 +38179,74 @@
               "$ref": "#/components/schemas/WittyInfoChapter"
             },
             "description": "The video file's own chapters, to copy into the file's."
+          }
+        }
+      },
+      "WittyInfoSubtitles": {
+        "type": "object",
+        "required": [
+          "subtitles",
+          "otherCut"
+        ],
+        "properties": {
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WittyInfoSubtitle"
+            }
+          },
+          "otherCut": {
+            "type": "boolean",
+            "description": "The .wittyinfo was made for another cut of the video, so its subtitles are not offered while playing."
+          }
+        }
+      },
+      "WittyInfoSubtitle": {
+        "type": "object",
+        "required": [
+          "from",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "video (inside the video file), beside (a file next to it) or info (inside its .wittyinfo, the only ones that can be changed)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file's name, or the track's; may be empty for a track inside the video."
+          },
+          "language": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "full, forced, sdh, easy-read, signs, commentary or karaoke."
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WittyInfoSubtitleEdit": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "maxLength": 35
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
           }
         }
       },

@@ -24,6 +24,7 @@ const label = (key: ManageKey): string => {
     case 'artwork': return t('Artwork')
     case 'canvas': return t('Canvas')
     case 'markers': return t('Skip times')
+    case 'subtitles': return t('Subtitles')
     case 'intros': return t('Find intros and credits')
     case 'save': return t('Save to collection or playlist')
     case 'share': return t('Share')

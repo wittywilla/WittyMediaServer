@@ -1589,6 +1589,29 @@ impl<T: Transport> Client<T> {
         .await
     }
 
+    /// Every subtitle a film or an episode has, and where each comes from.
+    pub async fn list_wittyinfo_subtitles(&self, target: &str, id: &str) -> Result<WittyInfoSubtitles, Error> {
+        self.send(Method::GET, path(&["wittyinfo", target, id, "subtitles"])?, None::<&()>).await
+    }
+
+    /// A subtitle file kept in a .wittyinfo, to save.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_wittyinfo_subtitle_path(&self, target: &str, id: &str, name: &str) -> Result<String, Error> {
+        path(&["wittyinfo", target, id, "subtitles", name])
+    }
+
+    /// Change what a subtitle file in a .wittyinfo says of itself.
+    pub async fn edit_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        body: &WittyInfoSubtitleEdit,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::PATCH, path(&["wittyinfo", target, id, "subtitles", name])?, Some(body)).await
+    }
+
     /// Add or replace a subtitle file kept in a .wittyinfo.
     pub async fn put_wittyinfo_subtitle(
         &self,

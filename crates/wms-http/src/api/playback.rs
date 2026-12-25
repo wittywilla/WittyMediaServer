@@ -71,7 +71,7 @@ fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
 }
 
 /// Whether a track's title says it is for the hard of hearing. Whole words: "access" is not "CC".
-fn says_sdh(title: &str) -> bool {
+pub(super) fn says_sdh(title: &str) -> bool {
     title
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|w| w.eq_ignore_ascii_case("sdh") || w.eq_ignore_ascii_case("cc"))
@@ -162,15 +162,53 @@ fn pace(p: wms_play::hls::Pace) -> PlaybackPace {
 }
 
 /// The subtitle files beside a title: where, and what they are.
-struct Beside {
-    path: std::path::PathBuf,
-    language: Option<String>,
-    title: Option<String>,
-    forced: bool,
+pub(super) struct Beside {
+    pub(super) path: std::path::PathBuf,
+    pub(super) language: Option<String>,
+    pub(super) title: Option<String>,
+    pub(super) forced: bool,
     default: bool,
+    pub(super) sdh: bool,
+    commentary: bool,
 }
 
-fn beside(files: Vec<lib::SideFile>) -> Vec<Beside> {
+/// The subtitle files kept in a title's `.wittyinfo`, written out for as long as the playback lasts: what converts and
+/// draws subtitles reads files. One that can't be written is left out.
+async fn written_out(inside: Vec<lib::InfoSubtitle>) -> (Vec<Beside>, Option<tempfile::TempDir>) {
+    if inside.is_empty() {
+        return (Vec::new(), None);
+    }
+    let made = tokio::task::spawn_blocking(move || {
+        let folder = tempfile::Builder::new().prefix("wms-subtitles-").tempdir()?;
+        let mut out = Vec::new();
+        for (n, s) in inside.into_iter().enumerate() {
+            let ext = s.name.rsplit_once('.').map_or("srt", |(_, e)| e).to_ascii_lowercase();
+            let path = folder.path().join(format!("{n}.{ext}"));
+            std::fs::write(&path, &s.data)?;
+            out.push(Beside {
+                path,
+                language: s.language,
+                title: Some(s.label.unwrap_or(s.name)),
+                forced: s.kind == "forced",
+                default: false,
+                sdh: s.kind == "sdh",
+                commentary: s.kind == "commentary",
+            });
+        }
+        Ok::<_, std::io::Error>((out, folder))
+    })
+    .await;
+    match made {
+        Ok(Ok((out, folder))) => (out, Some(folder)),
+        Ok(Err(error)) => {
+            tracing::warn!(cat = "play", %error, "subtitles in a .wittyinfo couldn't be made ready");
+            (Vec::new(), None)
+        }
+        Err(_) => (Vec::new(), None),
+    }
+}
+
+pub(super) fn beside(files: Vec<lib::SideFile>) -> Vec<Beside> {
     let text = |f: &lib::SideFile, k: &str| f.facts.get(k).and_then(|v| v.as_str()).map(str::to_owned);
     let flag = |f: &lib::SideFile, k: &str| f.facts.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
     files
@@ -181,6 +219,8 @@ fn beside(files: Vec<lib::SideFile>) -> Vec<Beside> {
             title: text(f, "title"),
             forced: flag(f, "forced"),
             default: flag(f, "default"),
+            sdh: false,
+            commentary: false,
         })
         .collect()
 }
@@ -778,7 +818,13 @@ impl PlaybackApi for App {
         // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
         let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
         let mut playback = self
-            .start_one(caller.clone(), item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info))
+            .start_one(
+                caller.clone(),
+                item_id.clone(),
+                body,
+                info.start_at_ms,
+                (FilePrefs::of(&info), info.subtitles.clone()),
+            )
             .await?
             .into_value();
         self.playbacks.judged(&self.core, &viewer, &playback.id).await?;
@@ -1192,7 +1238,7 @@ impl App {
         item_id: String,
         body: PlaybackRequest,
         start_at_ms: Option<i64>,
-        prefs: FilePrefs,
+        (prefs, inside): (FilePrefs, Vec<lib::InfoSubtitle>),
     ) -> Outcome<Playback> {
         let viewer = caller.viewer()?;
         let item = self.library.item(viewer, number(&item_id)?).await.map_err(library_problem)?;
@@ -1355,6 +1401,9 @@ impl App {
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let mut sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
+        // Then the ones kept in the title's own `.wittyinfo`, which whoever may play the title may read.
+        let (own, scratch) = written_out(inside).await;
+        sides.extend(own);
         if !may_see {
             let looked = tokio::task::spawn_blocking(move || {
                 sides.retain(|b| super::places::says_no_place(&b.path));
@@ -1458,8 +1507,8 @@ impl App {
             let n = embedded.len() + k;
             let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));
             subtitle_tracks.push(Track {
-                sdh: title.as_deref().is_some_and(says_sdh),
-                commentary: title.as_deref().is_some_and(says_commentary),
+                sdh: b.sdh || title.as_deref().is_some_and(says_sdh),
+                commentary: b.commentary || title.as_deref().is_some_and(says_commentary),
                 index: i32::try_from(n).unwrap_or(i32::MAX),
                 codec: b.path.extension().and_then(|e| e.to_str()).unwrap_or("subrip").to_ascii_lowercase(),
                 language: b.language.clone(),
@@ -1671,6 +1720,7 @@ impl App {
                 .rungs(ids, start)
                 .replaceable(replaceable)
                 .list(list)
+                .scratch(scratch)
                 .stopping(stopper);
             // What only goes into another container is no conversion to speak of.
             if chosen.method == Method::Transcode {
@@ -1707,6 +1757,7 @@ impl App {
         };
         let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing)
             .item(item.id)
+            .scratch(scratch)
             .subtitles(subtitles, Vec::new());
         self.playbacks.insert(id.clone(), entry);
         Ok(Playback {

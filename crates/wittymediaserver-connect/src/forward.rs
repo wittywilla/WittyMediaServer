@@ -18,7 +18,7 @@ use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     time::Instant,
 };
-use wms_p2p::{DEVICE_HEADER, PATH_HEADER, SECRET_HEADER};
+use wms_p2p::{DEVICE_HEADER, PATH_HEADER, SECRET_HEADER, WEB_HEADER};
 
 /// The most a request's head may take, as the Go server's HTTP listener allowed.
 pub const MAX_HEAD: usize = 64 << 10;
@@ -75,8 +75,8 @@ pub async fn read_head<R: AsyncRead + Unpin>(from: &mut R) -> Result<(Vec<u8>, V
 }
 
 /// Rewrites a request's head for the server: the device's own `x-witty-*` headers are dropped, the helper's three are
-/// added, and the connection is made to close after this request, unless the device is asking to upgrade it.
-pub fn rewrite_head(head: &[u8], secret: &str, device: &str, path: &str) -> Result<Vec<u8>, Refused> {
+/// added, and the connection is made to close after this request: it is the only one that is known to be the device's. What comes from a web page (`web`) is marked so, and has no cookies.
+pub fn rewrite_head(head: &[u8], secret: &str, device: &str, path: &str, web: bool) -> Result<Vec<u8>, Refused> {
     if head.len() > MAX_HEAD {
         return Err(Refused::TooLong);
     }
@@ -99,8 +99,6 @@ pub fn rewrite_head(head: &[u8], secret: &str, device: &str, path: &str) -> Resu
         return Err(Refused::Odd);
     }
     let mut kept: Vec<&[u8]> = Vec::new();
-    let mut upgrade = false;
-    let mut connection: Vec<&[u8]> = Vec::new();
     for line in lines {
         if line.first().is_some_and(|b| *b == b' ' || *b == b'\t') {
             return Err(Refused::Odd);
@@ -109,12 +107,9 @@ pub fn rewrite_head(head: &[u8], secret: &str, device: &str, path: &str) -> Resu
         let name = line[..colon].trim_ascii().to_ascii_lowercase();
         match name.as_slice() {
             n if n.starts_with(b"x-witty-") => {}
-            b"upgrade" => {
-                upgrade = true;
-                kept.push(line);
-            }
-            b"connection" => connection.push(line),
-            b"keep-alive" | b"proxy-connection" => {}
+            // The server never changes to another protocol, and a second request would carry none of the headers below.
+            b"upgrade" | b"connection" | b"keep-alive" | b"proxy-connection" => {}
+            b"cookie" if web => {}
             _ => kept.push(line),
         }
     }
@@ -125,19 +120,16 @@ pub fn rewrite_head(head: &[u8], secret: &str, device: &str, path: &str) -> Resu
         out.extend_from_slice(line);
         out.extend_from_slice(b"\r\n");
     }
-    if upgrade {
-        for line in connection {
-            out.extend_from_slice(line);
-            out.extend_from_slice(b"\r\n");
-        }
-    } else {
-        out.extend_from_slice(b"Connection: close\r\n");
-    }
+    out.extend_from_slice(b"Connection: close\r\n");
     for (name, value) in [(SECRET_HEADER, secret), (DEVICE_HEADER, device), (PATH_HEADER, path)] {
         out.extend_from_slice(name.as_bytes());
         out.extend_from_slice(b": ");
         out.extend_from_slice(value.as_bytes());
         out.extend_from_slice(b"\r\n");
+    }
+    if web {
+        out.extend_from_slice(WEB_HEADER.as_bytes());
+        out.extend_from_slice(b": 1\r\n");
     }
     out.extend_from_slice(b"\r\n");
     Ok(out)
@@ -283,7 +275,7 @@ mod tests {
     #[test]
     fn forged_headers_go_and_the_real_ones_come() {
         let head = b"GET /api/v2/me HTTP/1.1\r\nHost: x\r\nX-Witty-Device: forged\r\nx-witty-secret: guess\r\nX-WITTY-PATH: local\r\nConnection: keep-alive\r\nAccept: */*\r\n\r\n";
-        let out = text(rewrite_head(head, "s3cret", "12D3KooWdevice", "relayed").expect("rewrites"));
+        let out = text(rewrite_head(head, "s3cret", "12D3KooWdevice", "relayed", false).expect("rewrites"));
         assert_eq!(
             out,
             "GET /api/v2/me HTTP/1.1\r\nHost: x\r\nAccept: */*\r\nConnection: close\r\nx-witty-secret: s3cret\r\nx-witty-device: 12D3KooWdevice\r\nx-witty-path: relayed\r\n\r\n"
@@ -291,10 +283,21 @@ mod tests {
     }
 
     #[test]
-    fn an_upgrade_keeps_its_connection_header() {
-        let head = b"GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
-        let out = text(rewrite_head(head, "s", "d", "direct").expect("rewrites"));
-        assert!(out.contains("Connection: Upgrade\r\n") && !out.contains("close"), "{out}");
+    fn a_web_page_is_marked_and_sends_no_cookies() {
+        let head = b"GET /a HTTP/1.1\r\nHost: x\r\nCookie: a=b\r\nX-Witty-Web: 0\r\n\r\n";
+        let page = text(rewrite_head(head, "s", "d", "direct", true).expect("rewrites"));
+        assert!(page.ends_with("x-witty-path: direct\r\nx-witty-web: 1\r\n\r\n") && !page.contains("ookie"), "{page}");
+        let app = text(rewrite_head(head, "s", "d", "direct", false).expect("rewrites"));
+        assert!(app.contains("Cookie: a=b") && !app.to_lowercase().contains("x-witty-web"), "{app}");
+    }
+
+    #[test]
+    fn nothing_keeps_the_connection_open_for_a_second_request() {
+        let head =
+            b"GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: x\r\nConnection: keep-alive\r\nconnection: Upgrade\r\n\r\n";
+        let out = text(rewrite_head(head, "s", "d", "direct", false).expect("rewrites"));
+        assert!(out.contains("Connection: close\r\n"), "{out}");
+        assert!(!out.contains("pgrade") && !out.contains("keep-alive"), "{out}");
     }
 
     #[test]
@@ -307,10 +310,15 @@ mod tests {
             b"GET / HTTP/1.1\r\nHost x\r\n\r\n",
             b"GET / HTTP/1.1\r\nHost: x\0\r\n\r\n",
         ] {
-            assert_eq!(rewrite_head(head, "s", "d", "direct"), Err(Refused::Odd), "{}", String::from_utf8_lossy(head));
+            assert_eq!(
+                rewrite_head(head, "s", "d", "direct", false),
+                Err(Refused::Odd),
+                "{}",
+                String::from_utf8_lossy(head)
+            );
         }
         let long = format!("GET / HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(MAX_HEAD));
-        assert_eq!(rewrite_head(long.as_bytes(), "s", "d", "direct"), Err(Refused::TooLong));
+        assert_eq!(rewrite_head(long.as_bytes(), "s", "d", "direct", false), Err(Refused::TooLong));
     }
 
     #[tokio::test]

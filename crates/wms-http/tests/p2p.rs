@@ -595,6 +595,36 @@ async fn a_request_through_the_helper_is_never_from_home() {
 }
 
 #[tokio::test]
+async fn a_web_pages_sign_in_is_good_from_that_page_only() {
+    let (server, owner) = running().await;
+    let (page, other) = (key(), key());
+    owner.add_p2p_device(&new_device(&page, "Page")).await.unwrap();
+    owner.add_p2p_device(&new_device(&other, "Other")).await.unwrap();
+    let secret = server.helper.as_ref().unwrap().secrets().pop().unwrap();
+    let bearer = format!("Bearer {}", server.token("owner").await.expose());
+    let get = async |device: &str, web: bool| {
+        let mut headers = vec![("authorization", bearer.as_str())];
+        if !device.is_empty() {
+            headers.extend([(DEVICE_HEADER, device), (SECRET_HEADER, secret.as_str())]);
+        }
+        if web {
+            headers.push((wms_p2p::WEB_HEADER, "1"));
+        }
+        server.send("GET", "/api/v2/me", &headers).await.0
+    };
+    // Said by anyone but the helper, the mark means nothing.
+    assert_eq!(get("", true).await, StatusCode::OK);
+    assert_eq!(get("", false).await, StatusCode::OK);
+    assert_eq!(get(&page, true).await, StatusCode::OK);
+    assert_eq!(get(&page, true).await, StatusCode::OK);
+    assert_eq!(get(&other, true).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(&other, false).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(get("", false).await, StatusCode::UNAUTHORIZED);
+    let device = |id: &str| server.p2p.as_ref().unwrap().device(id).unwrap().platform;
+    assert_eq!(device(&page), "browser");
+}
+
+#[tokio::test]
 async fn a_device_taken_off_the_list_ends_the_sign_ins_used_from_it() {
     let (server, owner) = running().await;
     let (laptop, tv) = (key(), key());

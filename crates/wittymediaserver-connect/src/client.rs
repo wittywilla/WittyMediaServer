@@ -599,7 +599,11 @@ pub enum ClientEvent {
 
 /// Reads addresses, leaving out what isn't one.
 pub fn parse_addrs(list: &[String]) -> Vec<Multiaddr> {
-    list.iter().filter_map(|a| a.trim().parse().ok()).collect()
+    list.iter()
+        .filter_map(|a| a.trim().parse().ok())
+        // Those are for browsers.
+        .filter(|a: &Multiaddr| !a.iter().any(|p| p == libp2p::multiaddr::Protocol::WebRTCDirect))
+        .collect()
 }
 
 /// A device's node: listening anywhere (a hole is punched from a port that is listened on), and never asking a router.

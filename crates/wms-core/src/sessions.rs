@@ -98,6 +98,8 @@ pub struct Viewer {
     pub(crate) confirmed_until: i64,
     /// Who the server asks for two-factor sign-in: [`Viewer::two_factor_met`].
     pub(crate) rules: crate::TwoFactorRules,
+    /// The only device key this session may be used with, or empty.
+    pub(crate) only_from: String,
     /// Where what they are refused is written down.
     pub(crate) refusals: crate::activity::Refusals,
 }
@@ -446,7 +448,7 @@ impl Core {
         let (now, refusals) = (now(), crate::activity::Refusals::new(self));
         let read = self.inner.db.read(move |c| {
             let sql = format!(
-                "SELECT {}, a.limits, s.id, s.confirmed_until, s.place IN ('machine', 'home') FROM sessions s JOIN accounts a ON a.id = s.account_id
+                "SELECT {}, a.limits, s.id, s.confirmed_until, s.place IN ('machine', 'home'), s.only_from FROM sessions s JOIN accounts a ON a.id = s.account_id
                  WHERE {which} AND s.expires_at > ?2",
                 Account::COLUMNS
             );
@@ -454,15 +456,15 @@ impl Core {
             let mut query = c.prepare_cached(&sql)?;
             let row = query.query_row(params![value, now], |r| {
                 let limits: Option<String> = r.get(NEXT)?;
-                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get(NEXT + 2)?, r.get(NEXT + 3)?))
+                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get(NEXT + 2)?, r.get(NEXT + 3)?, r.get(NEXT + 4)?))
             });
-            let Some((account, limits, session, confirmed_until, home)) = row.optional()? else { return Ok(None) };
+            let Some((account, limits, session, confirmed_until, home, only_from)) = row.optional()? else { return Ok(None) };
             let limits = crate::limits::now(c, account.id, account.role, limits.as_deref())?;
             if limits.ended() {
                 return Ok(None);
             }
             let rules = crate::TwoFactorRules::read(c)?;
-            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until, rules, refusals }, home)))
+            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until, rules, only_from, refusals }, home)))
         });
         read.await
     }
@@ -692,6 +694,22 @@ impl Core {
             "sign-ins that crossed the internet unencrypted were ended"
         );
         Ok(ids.len())
+    }
+
+    /// Whether a sign-in may be used by this device (`None`: none is named). The first web page that uses one keeps it for
+    /// itself, so that a token taken from the page is worth nothing anywhere else.
+    pub async fn may_use_from(&self, viewer: &Viewer, device: Option<&str>, web: bool) -> Result<bool, Error> {
+        if !viewer.only_from.is_empty() {
+            return Ok(device == Some(viewer.only_from.as_str()));
+        }
+        let Some(device) = device.filter(|_| web).map(str::to_owned) else { return Ok(true) };
+        let session = viewer.session;
+        let write = self.inner.db.write(move |tx| {
+            tx.execute("UPDATE sessions SET only_from = ?1 WHERE id = ?2 AND only_from = ''", params![device, session])?;
+            let sql = "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?2 AND only_from = ?1)";
+            Ok::<_, Error>(tx.query_row(sql, params![device, session], |r| r.get(0))?)
+        });
+        write.await
     }
 
     /// Notes that a sign-in was used over a private connection from this device, so that taking the device off the

@@ -35,7 +35,7 @@ mod tries;
 
 use std::time::Duration;
 
-pub use helper::{DEVICE_HEADER, FakeHelper, Helper, NoHelper, PATH_HEADER, Run, SECRET_HEADER, Seen};
+pub use helper::{DEVICE_HEADER, FakeHelper, Helper, NoHelper, PATH_HEADER, Run, SECRET_HEADER, Seen, WEB_HEADER};
 pub use identity::Seed;
 pub use invitations::{FileWish, Lock, Maker, News, Way, What};
 pub use invites::{Invite, invite_addrs};

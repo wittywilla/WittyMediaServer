@@ -15,7 +15,7 @@
 .app[data-experience="classic"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--text-4xl); line-height: var(--leading-tight); text-wrap: balance; }
 .app[data-experience="classic"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"] { font-size: var(--text-lg); letter-spacing: var(--tracking-heading); }
 .app[data-experience="classic"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
-.app[data-experience="classic"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 3 / 2; min-height: 15rem; }
+.app[data-experience="classic"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 3 / 2; min-height: 20rem; }
 .app[data-experience="classic"] .sdui.ff-phone .sdui-hero h1[data-part="title"] { font-size: var(--text-2xl); }
 .app[data-experience="classic"] .sdui.ff-phone.kind-home > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { font-size: var(--text-xl); }
 .app[data-experience="classic"] .sdui.ff-tablet.kind-home > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { font-size: var(--text-2xl); }

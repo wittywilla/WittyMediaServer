@@ -174,6 +174,10 @@ pub async fn quic_first(handle: &Handle, peer: PeerId, at: &[Multiaddr], wait: D
     }
 }
 
+/// How long a relay that says no, or nothing, is asked again within one round. When a relay or the server's network has
+/// just started again, the device is often there a moment before the server.
+const AGAIN_FOR: Duration = Duration::from_secs(5);
+
 /// Tries every way in the list at once and keeps the first that gets through. A relay is connected to first, at
 /// whichever of its addresses answers, and the server is then asked for through it: libp2p keeps only one such asking
 /// at a time for a relay it isn't connected to yet.
@@ -204,8 +208,18 @@ async fn dial_ways(handle: &Handle, server: PeerId, list: &[Multiaddr], wait: Du
         .into_iter()
         .map(|(relay, at)| {
             async move {
-                quic_first(handle, relay, &at, wait).await?;
-                handle.dial(with_peer(&at[0].clone().with(Protocol::P2pCircuit), server), server, wait).await
+                let (from, mut pause) = (tokio::time::Instant::now(), Duration::from_millis(300));
+                loop {
+                    let through = async {
+                        quic_first(handle, relay, &at, wait).await?;
+                        handle.dial(with_peer(&at[0].clone().with(Protocol::P2pCircuit), server), server, wait).await
+                    };
+                    match through.await {
+                        Err(_) if from.elapsed() + pause < AGAIN_FOR => sleep(pause).await,
+                        done => return done,
+                    }
+                    pause *= 2;
+                }
             }
             .boxed()
         })

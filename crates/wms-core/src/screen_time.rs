@@ -60,6 +60,9 @@ pub struct AwayStretch {
     pub seconds: u32,
 }
 
+/// A stretch worked out: its id and what it adds to each day, or why it isn't counted.
+type Planned = Result<(String, Vec<(i32, u32)>), &'static str>;
+
 /// What came of a stretch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reported {
@@ -712,7 +715,7 @@ impl Core {
         let oldest = now.date().checked_sub(REPORTED_DAYS.days()).map_or(0, day_number);
         let latest = now.timestamp().as_second();
         // Each stretch as the days it adds to.
-        let mut planned: Vec<Result<(String, Vec<(i32, u32)>), &'static str>> = Vec::with_capacity(stretches.len());
+        let mut planned: Vec<Planned> = Vec::with_capacity(stretches.len());
         for s in stretches {
             let span = s.ended.saturating_sub(s.started);
             let day_of = |at: i64| Timestamp::from_second(at).ok().map(|t| t.to_zoned_datetime(zone.clone()).date());

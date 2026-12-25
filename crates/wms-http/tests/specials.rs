@@ -30,9 +30,17 @@ async fn only_an_administrator_adds_and_only_from_allowed_folders() {
     let asks: [(&str, &str, Option<(&str, &str)>); 7] = [
         ("GET", "/api/v2/specials/files", None),
         ("GET", "/api/v2/items/1/specials", None),
-        ("POST", "/api/v2/items/1/specials", Some(("application/json", r#"{"files":[{"path":"/etc/hosts","extraType":"trailer"}]}"#))),
+        (
+            "POST",
+            "/api/v2/items/1/specials",
+            Some(("application/json", r#"{"files":[{"path":"/etc/hosts","extraType":"trailer"}]}"#)),
+        ),
         ("POST", "/api/v2/items/1/specials/guess", Some(("application/json", r#"{"paths":["/etc"]}"#))),
-        ("POST", "/api/v2/items/1/specials/uploads?name=a.mp4&extraType=trailer", Some(("application/octet-stream", "x"))),
+        (
+            "POST",
+            "/api/v2/items/1/specials/uploads?name=a.mp4&extraType=trailer",
+            Some(("application/octet-stream", "x")),
+        ),
         ("PUT", "/api/v2/specials/1", Some(("application/json", r#"{"onId":"1","extraType":"trailer"}"#))),
         ("DELETE", "/api/v2/specials/1", None),
     ];

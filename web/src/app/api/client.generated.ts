@@ -3651,6 +3651,8 @@ export interface WittyInfo {
   newer: boolean
   /** An edit is written beside the media; otherwise the server keeps it. */
   canWrite: boolean
+  /** In the answer to a change the server kept instead of writing it beside the media, why: readOnlyLibrary, off (writing is turned off in Settings) or folder (the folder could not be written to). */
+  keptBecause?: string
   /** Which video a new file is for, as an entry of cuts (items only). */
   cut?: Record<string, unknown>
   durationSec?: number
@@ -3661,6 +3663,30 @@ export interface WittyInfo {
   defaults?: Record<string, unknown>
   /** The video file's own chapters, to copy into the file's. */
   chapters?: WittyInfoChapter[]
+}
+
+export interface WittyInfoSubtitles {
+  subtitles: WittyInfoSubtitle[]
+  /** The .wittyinfo was made for another cut of the video, so its subtitles are not offered while playing. */
+  otherCut: boolean
+}
+
+export interface WittyInfoSubtitle {
+  /** video (inside the video file), beside (a file next to it) or info (inside its .wittyinfo, the only ones that can be changed). */
+  from: string
+  /** The file's name, or the track's; may be empty for a track inside the video. */
+  name: string
+  language?: string
+  /** full, forced, sdh, easy-read, signs, commentary or karaoke. */
+  kind: string
+  label?: string
+  size?: number
+}
+
+export interface WittyInfoSubtitleEdit {
+  language?: string
+  kind?: string
+  label?: string
 }
 
 export interface ConvertStart {
@@ -9723,6 +9749,11 @@ export const LIMITS = {
   ConversionStart: {
     items: { maxItems: 10000 },
   },
+  WittyInfoSubtitleEdit: {
+    language: { maxLength: 35 },
+    kind: { maxLength: 20 },
+    label: { maxLength: 200 },
+  },
   IntroRequest: {
     season: { minimum: 0, maximum: 10000 },
   },
@@ -12611,6 +12642,22 @@ export const deleteWittyinfoImage = (http: Http, target: string, id: string, rol
 
 /** Show one of a role's pictures first. */
 export const showWittyinfoImageFirst = (http: Http, target: string, id: string, role: string, query: ShowWittyinfoImageFirstQuery, options?: Options): Promise<WittyInfo> => http.json('POST', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}/first${search(query)}`, undefined, options)
+
+/** Every subtitle a film or an episode has, and where each comes from. */
+export const listWittyinfoSubtitles = (http: Http, target: string, id: string, options?: Options): Promise<WittyInfoSubtitles> => http.json('GET', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles`, undefined, options)
+
+/**
+ * A subtitle file kept in a .wittyinfo, to save.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getWittyinfoSubtitlePath = (target: string, id: string, name: string): string => `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}`
+
+/** A subtitle file kept in a .wittyinfo, to save. */
+export const getWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, options?: Options): Promise<Response> => http.raw('GET', getWittyinfoSubtitlePath(target, id, name), undefined, options)
+
+/** Change what a subtitle file in a .wittyinfo says of itself. */
+export const editWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, body: WittyInfoSubtitleEdit, options?: Options): Promise<WittyInfo> => http.json('PATCH', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}`, body, options)
 
 /** Add or replace a subtitle file kept in a .wittyinfo. */
 export const putWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: PutWittyinfoSubtitleQuery, options?: Options): Promise<WittyInfo> => http.upload('PUT', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)

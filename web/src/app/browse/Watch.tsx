@@ -25,6 +25,7 @@ import { Reactions } from './Reactions'
 import './browse.css'
 
 const ShareDialog = lazy(() => import('../edit/ShareDialog').then((m) => ({ default: m.ShareDialog })))
+const SubtitlesDialog = lazy(() => import('../edit/Subtitles').then((m) => ({ default: m.SubtitlesDialog })))
 const EditDetails = lazy(() => import('../edit/EditDetails').then((m) => ({ default: m.EditDetails })))
 
 export function Watch({ id }: { id: string }) {
@@ -38,7 +39,7 @@ export function Watch({ id }: { id: string }) {
   const [n, setN] = useState(0)
   const [wide, setWide] = useState(false)
   const [open, setOpen] = useState(false)
-  const [dialog, setDialog] = useState<'share' | 'edit' | 'video' | null>(null)
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'video' | 'subtitles' | null>(null)
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [subtitle, setSubtitle] = useState<number | null | undefined>(undefined)
   const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
@@ -89,6 +90,7 @@ export function Watch({ id }: { id: string }) {
           {!tv && <Button size="sm" className="br-wide" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>}
           {me?.role === 'admin' && <>
             <Button size="sm" onClick={() => setDialog('edit')}>{t('Edit details')}</Button>
+            <Button size="sm" onClick={() => setDialog('subtitles')}>{t('Subtitles')}</Button>
             <Button size="sm" onClick={() => setDialog('video')}>{t('Source and tags')}</Button>
           </>}
         </div>
@@ -106,6 +108,7 @@ export function Watch({ id }: { id: string }) {
         <ul className="br-videos">{next.map((v) => <VideoCard key={v.item.id} v={v} />)}</ul>
       </aside>
       <Suspense fallback={null}>
+        {dialog === 'subtitles' && <SubtitlesDialog itemId={id} close={() => setDialog(null)} />}
         {dialog === 'share' && <ShareDialog itemId={id} close={() => setDialog(null)} />}
         {dialog === 'edit' && <EditDetails itemId={id} close={() => setDialog(null)} onChanged={() => setN((x) => x + 1)} />}
       </Suspense>

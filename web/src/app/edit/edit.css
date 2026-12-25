@@ -18,3 +18,8 @@
 .te-grid img { max-inline-size: 100%; max-block-size: 12rem; object-fit: contain; }
 .te-thumb { inline-size: 4rem; block-size: 6rem; object-fit: cover; border-radius: var(--r-sm); flex: none; }
 .te-token { display: inline-flex; align-items: center; gap: 4px; }
+
+/* An edit left half done (DraftOffer.tsx). */
+.draft-offer { display: grid; gap: var(--sp-3); justify-items: center; text-align: center; }
+.draft-offer p { margin: 0; }
+.draft-offer-do { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }

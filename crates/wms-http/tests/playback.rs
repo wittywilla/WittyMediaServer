@@ -2956,3 +2956,128 @@ async fn a_discs_titles_keep_their_own_places() {
     assert_eq!(list(other).await.0, 404);
     assert_eq!(put(other, 2, at(100_000)).await, 404);
 }
+
+/// A film in a library of its own folder, so a `.wittyinfo` can be written beside it.
+async fn film_in_a_folder(server: &Server, folder: &Path) -> i64 {
+    let film = folder.join("test film.mp4");
+    make_film(&ffmpeg_path().await, &film, "320x180", "3", &[]);
+    let id = seed_film(server, 3000, &[&film]).await;
+    let root = folder.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("DELETE FROM library_folders WHERE library_id = 1", [])?;
+            tx.execute("INSERT INTO library_folders (library_id, path, position) VALUES (1, ?1, 0)", [root])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    id
+}
+
+async fn put_words(server: &Server, film: i64, token: &str) -> (http::StatusCode, Value) {
+    let path = format!("/api/v2/wittyinfo/item/{film}/subtitles/words.de.srt?language=de&forced=true");
+    let srt = "1\n00:00:00,500 --> 00:00:02,500\nEin paar Worte\n";
+    let (status, _, text) = server.raw("PUT", &path, Some(token), Some(("application/octet-stream", srt))).await;
+    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn a_subtitle_added_to_the_wittyinfo_is_a_track_and_can_be_changed_and_removed() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    adult(&owner, "Grown").await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = film_in_a_folder(&server, folder.path()).await;
+    let device = web_device(&server, token).await;
+    let play = format!("/api/v2/items/{film}/playback");
+    let base = format!("/api/v2/wittyinfo/item/{film}/subtitles");
+
+    let (status, added) = put_words(&server, film, token).await;
+    assert_eq!(status, 200, "{added}");
+    assert!(added.get("keptBecause").is_none() && added["origin"] == "file", "{added}");
+
+    let (status, played) = post(&server, &play, token, &json!({ "device": device })).await;
+    assert_eq!(status, 201, "{played}");
+    let tracks = played["subtitleTracks"].as_array().unwrap();
+    assert_eq!(tracks.len(), 1, "{played}");
+    assert_eq!((tracks[0]["language"].as_str(), tracks[0]["forced"].as_bool()), (Some("de"), Some(true)));
+    let (status, _, vtt) = server.send("GET", tracks[0]["url"].as_str().unwrap(), &[]).await;
+    assert!(status == 200 && vtt.starts_with("WEBVTT") && vtt.contains("Ein paar Worte"), "{vtt}");
+
+    // Only an administrator sees the list or the file, or changes them.
+    let grown = server.token("Grown").await;
+    for (method, path) in [("GET", base.clone()), ("GET", format!("{base}/words.de.srt"))] {
+        let (status, ..) = server.raw(method, &path, Some(grown.expose()), None).await;
+        assert_eq!(status, 403, "{method} {path}");
+    }
+    let (status, ..) = server.raw("DELETE", &format!("{base}/words.de.srt"), Some(grown.expose()), None).await;
+    assert_eq!(status, 403);
+
+    let change = json!({ "language": "nl", "kind": "sdh", "label": "Woorden" }).to_string();
+    let (status, _, text) =
+        server.raw("PATCH", &format!("{base}/words.de.srt"), Some(token), Some(("application/json", &change))).await;
+    assert_eq!(status, 200, "{text}");
+    let (status, _, text) = server.raw("GET", &base, Some(token), None).await;
+    assert_eq!(status, 200, "{text}");
+    let listed: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(listed["otherCut"], false);
+    let one = &listed["subtitles"][0];
+    assert_eq!(
+        (one["from"].as_str(), one["language"].as_str(), one["kind"].as_str(), one["label"].as_str()),
+        (Some("info"), Some("nl"), Some("sdh"), Some("Woorden")),
+        "{listed}"
+    );
+    let (status, headers, file) = server.raw("GET", &format!("{base}/words.de.srt"), Some(token), None).await;
+    assert!(status == 200 && file.contains("Ein paar Worte"), "{file}");
+    assert!(headers["content-disposition"].to_str().unwrap().contains("words.de.srt"));
+
+    let (status, ..) = server.raw("DELETE", &format!("{base}/words.de.srt"), Some(token), None).await;
+    assert_eq!(status, 200);
+    let (status, ..) = server.raw("DELETE", &format!("{base}/words.de.srt"), Some(token), None).await;
+    assert_eq!(status, 404);
+    let (_, played) = post(&server, &play, token, &json!({ "device": device })).await;
+    assert_eq!(played["subtitleTracks"].as_array().unwrap().len(), 0, "{played}");
+}
+
+#[tokio::test]
+async fn a_subtitle_the_folder_cannot_take_is_kept_by_the_server_and_says_why() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = film_in_a_folder(&server, folder.path()).await;
+    let device = web_device(&server, token).await;
+    let beside = folder.path().join("test film.wittyinfo");
+
+    owner.set_library_read_only("1", &ReadOnlyChoice { read_only: true }).await.unwrap();
+    let (status, added) = put_words(&server, film, token).await;
+    assert_eq!(status, 200, "{added}");
+    assert_eq!((added["keptBecause"].as_str(), added["origin"].as_str()), (Some("readOnlyLibrary"), Some("stored")));
+    assert!(!beside.exists(), "a read-only library is never written to");
+    owner.set_library_read_only("1", &ReadOnlyChoice { read_only: false }).await.unwrap();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |m| std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o555);
+        // Someone who may write anywhere (root) has no folder they can't write to.
+        let barred = std::fs::write(folder.path().join("probe"), "x").is_err();
+        if barred {
+            let (status, added) = put_words(&server, film, token).await;
+            assert_eq!(status, 200, "{added}");
+            assert_eq!((added["keptBecause"].as_str(), added["origin"].as_str()), (Some("folder"), Some("stored")));
+            let (_, played) =
+                post(&server, &format!("/api/v2/items/{film}/playback"), token, &json!({ "device": device })).await;
+            assert_eq!(played["subtitleTracks"].as_array().unwrap().len(), 1, "{played}");
+            let remove = format!("/api/v2/wittyinfo/item/{film}/subtitles/words.de.srt");
+            let (status, _, text) = server.raw("DELETE", &remove, Some(token), None).await;
+            assert!(status == 200 && text.contains("\"keptBecause\":\"folder\""), "{text}");
+        }
+        mode(0o755);
+    }
+}

@@ -133,30 +133,30 @@ async fn progress_and_watched() {
     let w = world().await;
     let ids = add(&w.db, &[("movie", "Long Film", Some(0), None), ("show", "A Show", None, None)]).await;
     let p =
-        w.library.save_progress(&w.admin, ids[0], ProgressInput { position_ms: 600_000, watched: None }).await.unwrap();
+        w.library.save_progress(&w.admin, ids[0], ProgressInput { position_ms: 600_000, watched: None, made_at: None }).await.unwrap();
     assert!(!p.watched);
     assert_eq!(w.library.progress(&w.admin, ids[0]).await.unwrap().unwrap().position_ms, 600_000);
     let p = w
         .library
-        .save_progress(&w.admin, ids[0], ProgressInput { position_ms: 3_500_000, watched: None })
+        .save_progress(&w.admin, ids[0], ProgressInput { position_ms: 3_500_000, watched: None, made_at: None })
         .await
         .unwrap();
     assert!(p.watched && p.play_count == 1 && p.position_ms == 0);
     let p = w
         .library
-        .save_progress(&w.admin, ids[0], ProgressInput { position_ms: 0, watched: Some(false) })
+        .save_progress(&w.admin, ids[0], ProgressInput { position_ms: 0, watched: Some(false), made_at: None })
         .await
         .unwrap();
     assert!(!p.watched);
     // A whole show is marked through its episodes.
     let season = add(&w.db, &[("season", "S1", None, Some(ids[1]))]).await[0];
     let eps = add(&w.db, &[("episode", "One", None, Some(season)), ("episode", "Two", None, Some(season))]).await;
-    w.library.save_progress(&w.admin, ids[1], ProgressInput { position_ms: 0, watched: Some(true) }).await.unwrap();
+    w.library.save_progress(&w.admin, ids[1], ProgressInput { position_ms: 0, watched: Some(true), made_at: None }).await.unwrap();
     for ep in eps {
         assert!(w.library.progress(&w.admin, ep).await.unwrap().unwrap().watched);
     }
     assert!(matches!(
-        w.library.save_progress(&w.admin, ids[1], ProgressInput { position_ms: 5, watched: None }).await,
+        w.library.save_progress(&w.admin, ids[1], ProgressInput { position_ms: 5, watched: None, made_at: None }).await,
         Err(wms_library::Error::Invalid { .. })
     ));
     let _ = ItemKind::ALL;
@@ -194,14 +194,14 @@ async fn what_a_child_watches_and_is_refused_is_kept_for_whoever_looks_after_the
     let season = add(&w.db, &[("season", "Season 1", Some(0), Some(show))]).await[0];
     let episode = add(&w.db, &[("episode", "The Pond", Some(0), Some(season))]).await[0];
     let kid = child(&w).await;
-    let at = |position_ms| ProgressInput { position_ms, watched: None };
+    let at = |position_ms| ProgressInput { position_ms, watched: None, made_at: None };
     for position in [10_000, 20_000, 30_000] {
         w.library.save_progress(&kid, episode, at(position)).await.unwrap();
         w.library.save_progress(&w.admin, episode, at(position)).await.unwrap();
     }
     // A jump ahead isn't time watched, and neither is a mark made by hand.
     w.library.save_progress(&kid, episode, at(1_800_000)).await.unwrap();
-    w.library.save_progress(&kid, episode, ProgressInput { position_ms: 0, watched: Some(true) }).await.unwrap();
+    w.library.save_progress(&kid, episode, ProgressInput { position_ms: 0, watched: Some(true), made_at: None }).await.unwrap();
     for _ in 0..2 {
         assert!(matches!(w.library.item(&kid, hidden).await, Err(wms_library::Error::NotFound)));
         assert!(matches!(w.library.item(&kid, 999).await, Err(wms_library::Error::NotFound)));
@@ -359,4 +359,18 @@ async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
     assert_eq!(kind(fixed).await, "show");
     assert!(w.library.set_kind(fixed, "album".into()).await.is_err());
     assert!(w.library.set_kind(999_999, "movie".into()).await.is_err());
+}
+
+#[tokio::test]
+async fn a_place_noted_while_away_never_overwrites_a_newer_one() {
+    let w = world().await;
+    let film = add(&w.db, &[("movie", "Night Shift", Some(0), None)]).await[0];
+    let note = |position_ms, made_at| ProgressInput { position_ms, watched: None, made_at };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    w.library.save_progress(&w.admin, film, note(600_000, None)).await.unwrap();
+    let kept = w.library.save_progress(&w.admin, film, note(100_000, Some(now - 3600))).await.unwrap();
+    assert_eq!(kept.position_ms, 600_000, "an older note changes nothing");
+    let newer = w.library.save_progress(&w.admin, film, note(700_000, Some(now + 86_400))).await.unwrap();
+    assert_eq!(newer.position_ms, 700_000);
+    assert!(newer.updated_at <= now + 60, "a time still to come is taken as now");
 }

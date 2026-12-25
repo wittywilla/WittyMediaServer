@@ -401,6 +401,7 @@ components:
         positionMs: { type: integer, format: int64, minimum: 0 }
         watched: { type: boolean, description: Set it to mark the title by hand. }
         paused: { type: boolean, description: 'Whether the player is paused. It isn''t kept: home automation is told.' }
+        madeAt: { type: string, format: date-time, description: 'When this was made, for one kept while away and sent later. One older than what is kept changes nothing; a time still to come is taken as now. Left out, it is now.' }
     DiscTitle:
       type: object
       required: [title, episode, positionMs, watched]

@@ -265,6 +265,13 @@ fn when(seconds: i64) -> String {
     Timestamp::from_second(seconds).unwrap_or(Timestamp::UNIX_EPOCH).to_string()
 }
 
+/// A time an app wrote, such as 2026-05-02T19:30:00Z, in Unix seconds.
+fn time_of(text: &str, field: &str) -> Result<i64, Problem> {
+    text.parse::<Timestamp>().map(Timestamp::as_second).map_err(|_| {
+        Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That isn't a time").field(field.to_owned())
+    })
+}
+
 fn role(r: core::Role) -> Role {
     match r {
         core::Role::Admin => Role::Admin,

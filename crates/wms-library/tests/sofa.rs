@@ -72,7 +72,7 @@ async fn only_the_willing_and_those_looked_after_are_counted_in_and_each_ones_li
     assert_eq!(picks(vec![me.clone()], Some(120)).await, [1, 2]);
     assert!(picks(vec![], None).await.is_empty());
     // What one of them has started isn't new to all of them.
-    let begun = ProgressInput { position_ms: 0, watched: Some(true) };
+    let begun = ProgressInput { position_ms: 0, watched: Some(true), made_at: None };
     library.save_progress(&friend, 2, begun).await.unwrap();
     assert_eq!(picks(vec![me.clone(), friend], None).await, [1, 3]);
     // Marking for someone goes by their own limits.

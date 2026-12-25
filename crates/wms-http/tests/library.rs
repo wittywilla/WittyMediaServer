@@ -178,7 +178,7 @@ async fn a_child_sees_only_what_their_limits_allow() {
     let hidden = seeded.films[3].to_string();
     assert_eq!(code(kid.get_item(&hidden).await), "not_found");
     assert_eq!(code(kid.get_progress(&hidden).await), "not_found");
-    let input = ProgressInput { position_ms: 1000, watched: None, paused: None };
+    let input = ProgressInput { position_ms: 1000, watched: None, paused: None, made_at: None };
     assert_eq!(code(kid.save_progress(&hidden, &input).await), "not_found");
     assert_eq!(kid.get_item(&seeded.films[0].to_string()).await.unwrap().title, "Lantern A");
     // Nor in search.
@@ -313,7 +313,7 @@ async fn where_you_got_to_is_kept_for_you_alone() {
     let seeded = seed(&server).await;
     let film = seeded.films[0].to_string();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
-    owner.save_progress(&film, &ProgressInput { position_ms: 120_000, watched: None, paused: None }).await.unwrap();
+    owner.save_progress(&film, &ProgressInput { position_ms: 120_000, watched: None, paused: None, made_at: None }).await.unwrap();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 120_000, watched: false });
     // It shows in the title and in lists.
     assert_eq!(owner.get_item(&film).await.unwrap().progress, Some(Progress { position_ms: 120_000, watched: false }));
@@ -322,16 +322,16 @@ async fn where_you_got_to_is_kept_for_you_alone() {
     assert_eq!(started.progress.as_ref().map(|p| p.position_ms), Some(120_000));
     assert!(list.items.iter().filter(|i| i.id != film).all(|i| i.progress.is_none()));
     // Near the end counts as watched, and starts over.
-    owner.save_progress(&film, &ProgressInput { position_ms: 3_500_000, watched: None, paused: None }).await.unwrap();
+    owner.save_progress(&film, &ProgressInput { position_ms: 3_500_000, watched: None, paused: None, made_at: None }).await.unwrap();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: true });
-    owner.save_progress(&film, &ProgressInput { position_ms: 0, watched: Some(false), paused: None }).await.unwrap();
+    owner.save_progress(&film, &ProgressInput { position_ms: 0, watched: Some(false), paused: None, made_at: None }).await.unwrap();
     assert!(!owner.get_progress(&film).await.unwrap().watched);
     // Somebody else's progress is their own.
     let kid = child(&server, &owner).await;
     assert_eq!(kid.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
     // A negative position is refused by the contract.
     assert_eq!(
-        code(owner.save_progress(&film, &ProgressInput { position_ms: -5, watched: None, paused: None }).await),
+        code(owner.save_progress(&film, &ProgressInput { position_ms: -5, watched: None, paused: None, made_at: None }).await),
         "invalid"
     );
     assert_eq!(code(owner.get_progress("9999").await), "not_found");
@@ -352,7 +352,7 @@ async fn a_show_is_marked_watched_with_everything_in_it() {
     owner.clear_watched(&seeded.show.to_string()).await.unwrap();
     assert!(!owner.get_progress(&seeded.episodes[0].to_string()).await.unwrap().watched);
     // A whole show has no position to keep.
-    let input = ProgressInput { position_ms: 5, watched: None, paused: None };
+    let input = ProgressInput { position_ms: 5, watched: None, paused: None, made_at: None };
     assert_eq!(code(owner.save_progress(&seeded.show.to_string(), &input).await), "invalid");
     assert_eq!(code(owner.set_watched("9999").await), "not_found");
     assert_eq!(code(server.client().list_items(&ListItemsQuery::default()).await), "signed_out");

@@ -171,7 +171,7 @@ async fn clearing_a_history_takes_that_accounts_and_no_others() {
     };
     let (parent, child) = (server.sign_in("mum").await, server.sign_in("kid").await);
     child
-        .save_progress(&boats.to_string(), &ProgressInput { position_ms: 600_000, watched: None, paused: None })
+        .save_progress(&boats.to_string(), &ProgressInput { position_ms: 600_000, watched: None, paused: None, made_at: None })
         .await
         .unwrap();
     let before = left().await;

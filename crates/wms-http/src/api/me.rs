@@ -191,6 +191,35 @@ impl MeApi for App {
         Ok(screen_time(given.await.map_err(problem)?).into())
     }
 
+    async fn report_offline_time(&self, caller: Caller, body: OfflineTime) -> Outcome<OfflineTimeCounted> {
+        let viewer = caller.viewer()?;
+        let mut stretches = Vec::with_capacity(body.sessions.len());
+        for s in &body.sessions {
+            stretches.push(core::AwayStretch {
+                id: s.id.clone(),
+                started: time_of(&s.started_at, "/sessions")?,
+                ended: time_of(&s.ended_at, "/sessions")?,
+                seconds: u32::try_from(s.seconds).map_err(|e| Problem::internal(&e))?,
+            });
+        }
+        let came = self.core.report_away(viewer, &stretches).await.map_err(problem)?;
+        let words = caller.words(&self.core);
+        let sessions = stretches
+            .into_iter()
+            .zip(came)
+            .map(|(s, came)| {
+                let (result, seconds, reason) = match came {
+                    core::Reported::Counted(n) => (OfflineTimeResult::Counted, n, None),
+                    core::Reported::Before => (OfflineTimeResult::Already, 0, None),
+                    core::Reported::Refused(why) => (OfflineTimeResult::Refused, 0, Some(words.say(why).into_owned())),
+                };
+                OfflineSessionCounted { id: s.id, result, seconds: i64::from(seconds), reason }
+            })
+            .collect();
+        let verdict = self.core.screen_time(viewer, viewer.account.id).await.map_err(problem)?;
+        Ok(OfflineTimeCounted { sessions, screen_time: screen_time(verdict) }.into())
+    }
+
     async fn request_extra_time(&self, caller: Caller, body: ExtraTime) -> Outcome<TimeAsked> {
         let viewer = caller.viewer()?;
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;

@@ -55,6 +55,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScreenTime' }
         default: { $ref: '#/components/responses/Problem' }
+  /me/screen-time/offline:
+    post:
+      operationId: reportOfflineTime
+      tags: [me]
+      summary: Tell what was watched while the server couldn't be reached, so that it counts into screen time.
+      description: >-
+        Counted into the day it was watched on, for the profile signed in and no other. It only ever adds: at most the
+        seconds that fit between startedAt and endedAt, each id once, and never gives time back. Refused are stretches
+        that began more than 30 days ago, end in the future or last more than a day.
+      x-witty-auth: user
+      x-witty-max-body: 65536
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfflineTime' }
+      responses:
+        '200':
+          description: What came of each, and your screen time now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfflineTimeCounted' }
+        default: { $ref: '#/components/responses/Problem' }
   /me/screen-time/request:
     post:
       operationId: requestExtraTime
@@ -139,6 +162,39 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    OfflineSession:
+      type: object
+      additionalProperties: false
+      required: [id, startedAt, endedAt, seconds]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64, description: 'The app''s own id for this stretch of watching, the same each time it is sent.' }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
+        seconds: { type: integer, format: int32, minimum: 0, maximum: 86400, description: How long was watched between them, without pauses. }
+    OfflineTime:
+      type: object
+      additionalProperties: false
+      required: [sessions]
+      properties:
+        sessions: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/OfflineSession' } }
+    OfflineTimeResult:
+      type: string
+      description: 'counted: added. already: this id was counted before. refused: not counted; reason says why. Don''t send any of them again.'
+      enum: [counted, already, refused]
+    OfflineSessionCounted:
+      type: object
+      required: [id, result, seconds]
+      properties:
+        id: { type: string }
+        result: { $ref: '#/components/schemas/OfflineTimeResult' }
+        seconds: { type: integer, format: int64, description: The seconds added. }
+        reason: { type: string, description: 'Why it was refused, in plain words.' }
+    OfflineTimeCounted:
+      type: object
+      required: [sessions, screenTime]
+      properties:
+        sessions: { type: array, items: { $ref: '#/components/schemas/OfflineSessionCounted' } }
+        screenTime: { $ref: '#/components/schemas/ScreenTime' }
     MyLimits:
       type: object
       required: [limited, role, features, screenTime, parentsPinSet, pinToLeave]

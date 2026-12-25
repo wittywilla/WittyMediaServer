@@ -139,7 +139,7 @@ impl App {
     /// Marks a title, or everything under it, watched or not.
     async fn watched(&self, caller: &Caller, item_id: &str, watched: bool) -> Outcome<()> {
         let viewer = caller.viewer()?;
-        let input = lib::ProgressInput { position_ms: 0, watched: Some(watched) };
+        let input = lib::ProgressInput { position_ms: 0, watched: Some(watched), made_at: None };
         self.library.save_progress(viewer, number(item_id)?, input).await.map_err(library_problem)?;
         self.core.tell(Change::Progress { account: viewer.account.id });
         Ok(().into())
@@ -341,12 +341,19 @@ impl ItemsApi for App {
 
     async fn save_progress(&self, caller: Caller, item_id: String, body: ProgressInput) -> Outcome<()> {
         let (viewer, item) = (caller.viewer()?, number(&item_id)?);
-        let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched };
-        let what = wms_notify::Played::Item(item);
-        self.player_did(wms_notify::Heard::Goes { session: viewer.session, what, paused: body.paused });
+        let made_at = body.made_at.as_deref().map(|at| time_of(at, "/madeAt")).transpose()?;
+        let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched, made_at };
+        // One sent long after it was made, by a device that was away, is no sign that anything plays now.
+        let live = made_at.is_none_or(|at| jiff::Timestamp::now().as_second() - at < 90);
+        if live {
+            let what = wms_notify::Played::Item(item);
+            self.player_did(wms_notify::Heard::Goes { session: viewer.session, what, paused: body.paused });
+        }
         self.library.save_progress(viewer, item, input).await.map_err(library_problem)?;
         // Counted as watching, and never refused: where they got to is kept when their time is up.
-        self.core.still_watching(viewer).await;
+        if live {
+            self.core.still_watching(viewer).await;
+        }
         self.core.tell(Change::Progress { account: viewer.account.id });
         Ok(().into())
     }

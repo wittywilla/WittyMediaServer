@@ -42,6 +42,35 @@ pub const MAX_DAY_EPISODES: u16 = 100;
 /// When the day starts for an account with a bedtime and no earliest time. Without it, bedtime would end at midnight.
 const DEFAULT_FROM: u16 = 6 * 60;
 
+/// How long after it was watched a stretch told of later still counts.
+const REPORTED_DAYS: i32 = 30;
+/// How far ahead a device's clock may be.
+const CLOCK_SLACK_SECS: i64 = 120;
+
+/// A stretch of watching a device had while it couldn't reach the server.
+#[derive(Debug, Clone)]
+pub struct AwayStretch {
+    /// The app's own id for it, so that it counts once.
+    pub id: String,
+    /// When it began and ended, in Unix seconds.
+    pub started: i64,
+    /// See `started`.
+    pub ended: i64,
+    /// How long was watched between them.
+    pub seconds: u32,
+}
+
+/// What came of a stretch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reported {
+    /// This many seconds were added.
+    Counted(u32),
+    /// It was told of before.
+    Before,
+    /// It isn't counted, and why.
+    Refused(&'static str),
+}
+
 /// When an account may play things, and for how long each day. The default is no rule at all.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -674,6 +703,77 @@ impl Core {
         self.screen_time(viewer, account).await
     }
 
+    /// Counts what this person watched while their device was away into the days it was watched on. It only ever
+    /// adds: never more than fits between the times given, never twice for one id, and only to their own account.
+    pub async fn report_away(&self, viewer: &Viewer, stretches: &[AwayStretch]) -> Result<Vec<Reported>, Error> {
+        let account = viewer.account.id;
+        let now = self.inner.screen.now();
+        let zone = now.time_zone().clone();
+        let oldest = now.date().checked_sub(REPORTED_DAYS.days()).map_or(0, day_number);
+        let latest = now.timestamp().as_second();
+        // Each stretch as the days it adds to.
+        let mut planned: Vec<Result<(String, Vec<(i32, u32)>), &'static str>> = Vec::with_capacity(stretches.len());
+        for s in stretches {
+            let span = s.ended.saturating_sub(s.started);
+            let day_of = |at: i64| Timestamp::from_second(at).ok().map(|t| t.to_zoned(zone.clone()).date());
+            planned.push(match day_of(s.started) {
+                _ if span < 0 || span > i64::from(MAX_DAY_MINUTES) * 60 => Err("Those times don't fit together."),
+                _ if s.ended > latest + CLOCK_SLACK_SECS => Err("That time is still to come."),
+                Some(day) if day_number(day) >= oldest => {
+                    let counted = i64::from(s.seconds).min(span);
+                    let tomorrow = day.tomorrow().unwrap_or(day);
+                    let first = counted.min((midnight(tomorrow, &zone).as_second() - s.started).max(0));
+                    let days = [(day_number(day), first), (day_number(tomorrow), counted - first)];
+                    let days = days.into_iter().filter(|(_, secs)| *secs > 0).map(|(d, secs)| (d, secs as u32));
+                    Ok((s.id.clone(), days.collect()))
+                }
+                _ => Err("That was too long ago to count."),
+            });
+        }
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        if let Some(t) = tracked.get_mut(&account) {
+            self.flush_one(account, t).await;
+            t.loaded = false; // read again, with what is added
+        }
+        let write = self.inner.db.write(move |tx| {
+            let old = "DELETE FROM screen_time_reports WHERE account_id = ?1 AND day < ?2";
+            tx.execute(old, params![account, oldest])?;
+            let mut out = Vec::with_capacity(planned.len());
+            for stretch in planned {
+                let (id, days) = match stretch {
+                    Ok(found) => found,
+                    Err(why) => {
+                        out.push(Reported::Refused(why));
+                        continue;
+                    }
+                };
+                let sql = "INSERT OR IGNORE INTO screen_time_reports (account_id, report_id, day) VALUES (?1, ?2, ?3)";
+                let day = days.first().map_or(oldest, |d| d.0);
+                if tx.execute(sql, params![account, id, day])? == 0 {
+                    out.push(Reported::Before);
+                    continue;
+                }
+                let mut counted = 0;
+                for (day, seconds) in days {
+                    // A day holds no more than a day, and what is in it already is never lowered.
+                    let sql = "INSERT INTO screen_time (account_id, day, seconds) VALUES (?1, ?2, min(?3, 86400))
+                               ON CONFLICT (account_id, day) DO UPDATE SET
+                               seconds = max(seconds, min(seconds + excluded.seconds, 86400))";
+                    tx.execute(sql, params![account, day, seconds])?;
+                    counted += seconds;
+                }
+                out.push(Reported::Counted(counted));
+            }
+            Ok::<_, Error>(out)
+        });
+        let out = write.await?;
+        drop(tracked);
+        // Whatever plays now looks again at how much is left.
+        self.inner.screen.turning.notify_waiters();
+        self.tell(Change::Me(account));
+        Ok(out)
+    }
+
     /// Adds time to an account's day. Whoever calls has checked that it may be given.
     pub(crate) async fn add_time(&self, account: i64, minutes: u16) -> Result<(), Error> {
         let now = self.inner.screen.now();
@@ -1145,5 +1245,44 @@ mod tests {
             .await
             .expect("count");
         assert_eq!(left, 0, "too old to show");
+    }
+
+    #[tokio::test]
+    async fn what_was_watched_away_is_added_once_to_the_day_and_never_taken_away() {
+        let (_folder, core) = with_accounts(2).await;
+        let now = core.screen_now().timestamp().as_second();
+        let viewer = core.viewer_for(1).await.expect("read").expect("there");
+        let stretch = |id: &str, ago: i64, long: i64, seconds| AwayStretch {
+            id: id.into(),
+            started: now - ago,
+            ended: now - ago + long,
+            seconds,
+        };
+        let day_of = |at: i64| {
+            day_number(Timestamp::from_second(at).expect("a time").to_zoned(wms_settings::clock::zone()).date())
+        };
+        let total = |rows: Vec<(i32, i64)>| rows.iter().map(|r| r.1).sum::<i64>();
+        // No more than fits between the times given.
+        let got = core.report_away(&viewer, &[stretch("a", 3600, 600, 5000)]).await.expect("reported");
+        assert_eq!(got, [Reported::Counted(600)]);
+        // Told again, under the same id, it adds nothing, whatever it says now.
+        let again = core.report_away(&viewer, &[stretch("a", 7200, 900, 900)]).await.expect("reported");
+        assert_eq!(again, [Reported::Before]);
+        assert_eq!(total(written(&core, 1).await), 600);
+        assert!(written(&core, 2).await.is_empty(), "nobody else's");
+        // Times the wrong way round, times still to come and days long past are refused; nothing takes time back.
+        let bad = [
+            stretch("b", 100, -50, 50),
+            stretch("c", -3600, 60, 60),
+            stretch("d", 40 * 86_400, 60, 60),
+            stretch("e", 90_000 * 2, 90_000, 60),
+        ];
+        let got = core.report_away(&viewer, &bad).await.expect("reported");
+        assert!(got.iter().all(|r| matches!(r, Reported::Refused(_))), "{got:?}");
+        assert_eq!(total(written(&core, 1).await), 600);
+        // A day holds no more than a day.
+        let long: Vec<_> = (0..3).map(|n| stretch(&format!("f{n}"), 5 * 86_400, 86_400, 86_400)).collect();
+        core.report_away(&viewer, &long).await.expect("reported");
+        assert!(written(&core, 1).await.iter().all(|(day, secs)| *secs <= 86_400 || *day == day_of(now)));
     }
 }

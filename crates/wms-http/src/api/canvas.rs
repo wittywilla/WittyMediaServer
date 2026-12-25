@@ -175,7 +175,8 @@ struct Finder<'a> {
     canvases: &'a Canvases,
 }
 
-/// The canvas of a title the viewer may see, when it may be shown: what the canvas's own answer names.
+/// The canvas of a title the viewer may see, when it may be shown: what the canvas's own answer names, and whether
+/// the server keeps it itself (so it can remove it).
 pub(crate) async fn find_canvas(
     library: &wms_library::Library,
     scan: &crate::Scan,
@@ -183,10 +184,11 @@ pub(crate) async fn find_canvas(
     canvases: &Canvases,
     viewer: &wms_core::Viewer,
     item: i64,
-) -> Result<Option<PathBuf>, Problem> {
+) -> Result<Option<(PathBuf, bool)>, Problem> {
     let title = library.item(viewer, item).await.map_err(library_problem)?;
     let found = Finder { library, scan, engine, canvases }.canvas_of(item, title.kind).await?;
-    Ok(found.filter(|f| f.refused().is_none()).map(|f| f.path))
+    let kept = |f: &Found| matches!(f.source, CanvasSource::Made | CanvasSource::Uploaded);
+    Ok(found.filter(|f| f.refused().is_none()).map(|f| (kept(&f), f)).map(|(kept, f)| (f.path, kept)))
 }
 
 impl Finder<'_> {

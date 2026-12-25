@@ -70,6 +70,13 @@ impl LibrarySources {
         }
         let words = all.text("search").trim().to_lowercase();
         let mut lists = self.library.playlists(&ask.viewer, &libraries).await.map_err(failed)?;
+        // A playlist just made holds nothing yet: its maker still sees it here.
+        let me = ask.viewer.account.id;
+        let own = self.library.collections(&ask.viewer).await.map_err(failed)?;
+        lists.extend(own.into_iter().filter(|c| {
+            c.owner_id == me && c.system.is_none() && c.count == 0 && c.kind == wms_library::CollectionKind::Manual
+        }));
+        lists.sort_by_key(|c| (c.name.to_lowercase(), c.id));
         lists.retain(|c| c.name.to_lowercase().contains(&words));
         if all.text("sort") == "added" {
             lists.sort_by_key(|c| std::cmp::Reverse(c.id));
@@ -94,6 +101,8 @@ impl LibrarySources {
                     icon: "collection".into(),
                     route: format!("/collections/{}", c.id),
                     images,
+                    // One that fills itself from a rule says so.
+                    badges: (c.kind == wms_library::CollectionKind::Smart).then(|| "Smart".to_owned()).into_iter().collect(),
                     title: c.name,
                     ..ws::Item::default()
                 }

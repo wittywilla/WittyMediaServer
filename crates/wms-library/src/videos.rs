@@ -5,6 +5,7 @@
 //! its place and the limits work as everywhere else; here is what it has on top, such as who made it, when it was
 //! first shown, and how it did where it came from.
 
+use std::collections::HashMap;
 use std::collections::{BTreeMap, HashSet};
 
 use wms_core::Viewer;
@@ -138,6 +139,21 @@ fn a_creators_library(c: &Connection, viewer: &Viewer, library: i64) -> Result<(
 
 fn like(words: &str) -> Value {
     Value::Text(format!("%{}%", words.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
+}
+
+/// What a card says of the creator's video it shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreatorMark {
+    /// Who made it.
+    pub creator_id: i64,
+    /// Their name.
+    pub creator: String,
+    /// Whether they have a picture.
+    pub has_avatar: bool,
+    /// The day it was first shown, `YYYY-MM-DD`; empty when unknown.
+    pub upload_date: String,
+    /// Plays here and where it came from.
+    pub views: i64,
 }
 
 /// What a video has on top of being a title.
@@ -372,6 +388,37 @@ fn change_video(tx: &Connection, id: i64, change: &VideoChange) -> Result<i64, E
     tx.execute("UPDATE items SET updated_at = ?2 WHERE id = ?1", params![id, now()])?;
     Ok(library)
 }
+
+    /// The creators' marks of these titles, by title. The caller has already read them under the viewer's limits.
+    pub async fn creator_marks(&self, ids: Vec<i64>) -> Result<HashMap<i64, CreatorMark>, Error> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        self.db
+            .read(move |c| {
+                let marks = vec!["?"; ids.len()].join(", ");
+                let sql = format!(
+                    "SELECT ci.item_id, ci.creator_id, cr.name, cr.avatar <> '', ci.upload_date, ci.orig_views +
+                       (SELECT coalesce(sum(plays), 0) FROM item_stats WHERE item_id = ci.item_id)
+                     FROM creator_items ci JOIN creators cr ON cr.id = ci.creator_id WHERE ci.item_id IN ({marks})"
+                );
+                let found = c
+                    .prepare(&sql)?
+                    .query_map(params_from_iter(&ids), |r| {
+                        let mark = CreatorMark {
+                            creator_id: r.get(1)?,
+                            creator: r.get(2)?,
+                            has_avatar: r.get(3)?,
+                            upload_date: r.get(4)?,
+                            views: r.get(5)?,
+                        };
+                        Ok((r.get(0)?, mark))
+                    })?
+                    .collect::<Result<_, _>>()?;
+                Ok::<_, Error>(found)
+            })
+            .await
+    }
 
 impl Library {
     /// One page of creators' videos the viewer may see, and whether there is more.

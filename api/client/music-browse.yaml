@@ -250,6 +250,8 @@ components:
         liked: { type: boolean }
         playCount: { type: integer, format: int64 }
         positionMs: { type: integer, format: int64, description: 'Where this account stopped, when it did.' }
+        synopsis: { type: string, description: 'What a podcast''s or an audiobook''s episode is about, as plain text. Left out for music and when nothing says.' }
+        releaseDate: { type: string, description: 'The day it came out, such as 2024-05-31. Left out when unknown.' }
         pictures: { $ref: '#/components/schemas/Pictures' }
         loudness: { $ref: '#/components/schemas/MusicLoudness' }
         videoId: { type: string, description: 'The music video it is tied to (getMusicLinks), when the person may see it.' }

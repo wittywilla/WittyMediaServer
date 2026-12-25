@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 use witty_screens as ws;
-use witty_screens::catalogue::{PropSpec, SourceSpec};
+use witty_screens::catalogue::{CommandSpec, PropSpec, SourceSpec};
 
 /// What a search that found nothing says.
 const PHOTO_PEOPLE: &str = "People";
@@ -58,6 +58,11 @@ const VIDEOS_AND_SONGS: &str = "Tie videos to their songs";
 const FIND_ALBUM: &str = "Find an album";
 const FIND_ARTIST: &str = "Find an artist";
 const FIND_PLAYLIST: &str = "Find a playlist";
+/// Making a playlist from the Playlists tab.
+const NEW_PLAYLIST: &str = "A new playlist";
+const MAKE_PLAYLIST: &str = "Make a playlist";
+const MAKE_SMART_PLAYLIST: &str = "Make a smart playlist";
+const BUILT_IN_LISTS: &str = "Built-in lists";
 const FIND_VIDEO: &str = "Find a music video";
 const NO_PLAYLISTS: &str = "No playlists with music from here yet.";
 const NO_VIDEOS: &str = "No music videos here.";
@@ -152,6 +157,10 @@ pub(crate) const WORDS: &[&str] = &[
     FIND_ALBUM,
     FIND_ARTIST,
     FIND_PLAYLIST,
+    NEW_PLAYLIST,
+    MAKE_PLAYLIST,
+    MAKE_SMART_PLAYLIST,
+    BUILT_IN_LISTS,
     FIND_VIDEO,
     NO_PLAYLISTS,
     NO_VIDEOS,
@@ -230,11 +239,13 @@ pub(crate) fn declaration() -> ws::ModuleUi {
     ws::ModuleUi {
         sdui: ws::VERSION,
         module: crate::SERVER.into(),
+        commands: canvas_commands(),
         sources: vec![
             source("ruleChoices", "A smart playlist's choices", "view", "tile", &["part", "page"]),
             source("photos", "Photos by the day they were taken", "photo", "photo", &["library", "part"]),
             source("photoPeople", "People named in photos", "view", "circle", &["library"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
+            source("musicBuiltInLists", BUILT_IN_LISTS, "collection", "tile", &["library"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
             source("musicMixes", MADE_FOR_YOU, "track", "square", &["library"]),
@@ -268,6 +279,20 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         ],
         ..ws::ModuleUi::default()
     }
+}
+
+/// What the buttons of a title's canvas page do.
+fn canvas_commands() -> Vec<CommandSpec> {
+    let command = |op: &str, label: &str, what: &str| CommandSpec {
+        op: op.into(),
+        label: label.into(),
+        description: what.into(),
+        ..CommandSpec::default()
+    };
+    vec![
+        command("canvas.make", "Make a canvas", "Cuts a canvas from a title's own video (item). Administrators."),
+        command("canvas.remove", "Remove the canvas", "Removes the canvas the server keeps (item). Administrators."),
+    ]
 }
 
 /// Whether there is anything on a page for a person to arrange. A page that states what may be changed is taken at its
@@ -689,11 +714,18 @@ fn music_rows(page: &mut ws::Page) {
     };
     let mut newest = own("musicNewest");
     newest["limit"] = 30.into();
+    let mut videos = own("musicVideos");
+    videos["sort"] = "added".into();
+    videos["desc"] = true.into();
+    videos["limit"] = 20.into();
     let mut rows = vec![
         row("quick", QUICK, "tile", own("musicQuick")),
+        // Songs and audiobooks part way through, each with how far it got.
+        row("continue", CONTINUE_LISTENING, "square", json!({"type": "continueWatching", "media": "listen"})),
         row("made-for-you", MADE_FOR_YOU, "square", own("musicMixes")),
         row("mixes", MIXES, "square", own("musicGenreMixes")),
         row("newest", NEW_MUSIC, "album", newest),
+        row("new-music-videos", NEWEST_VIDEOS, "landscape", videos),
         row("most-played", MOST_PLAYED, "square", songs("played", "most-played-songs")),
         row("played-lately", PLAYED_LATELY, "square", songs("recent", "played-lately-songs")),
         row("liked", LIKED_SONGS, "square", songs("liked", "liked-songs")),
@@ -836,6 +868,47 @@ fn more_music(page: &mut ws::Page) {
     );
     tab.when = serde_json::from_value(json!({"hasLibrary": "musicvideos"})).ok();
     views.children.push(tab);
+}
+
+/// Puts on the Playlists tab the built-in lists above the person's own, and after them, for whoever may make one, a
+/// form for a new playlist and the way to a smart one.
+fn playlist_tools(page: &mut ws::Page) {
+    let Some(views) = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") else { return };
+    let Some(tab) = views.children.iter_mut().find(|t| t.id == "playlists") else { return };
+    if tab.children.iter().any(|s| s.id == "built-in-lists") {
+        return;
+    }
+    let at = tab.children.iter().position(|s| s.id == "playlists-grid").unwrap_or(tab.children.len());
+    let props = json!({"cardStyle": "tile", "empty": "hide"});
+    let source = json!({"type": format!("{}.musicBuiltInLists", crate::SERVER), "library": "$library"});
+    tab.children.insert(at, section("built-in-lists", "Grid", props, source));
+    let makers = serde_json::from_value(json!({"not": {"profileKind": ["kids", "guest"]}})).ok();
+    let props = json!({"op": "collection.create", "submitLabel": MAKE_PLAYLIST, "title": NEW_PLAYLIST});
+    let mut form = section("new-playlist", "Form", props, Value::Null);
+    form.children = vec![section("new-playlist-name", "List", json!({}), json!({"type": "newList"}))];
+    let props = json!({"label": MAKE_SMART_PLAYLIST, "icon": "filter", "variant": "secondary", "to": "/smart-list"});
+    let smart = section("new-smart-playlist", "Button", props, Value::Null);
+    for mut made in [form, smart] {
+        made.when.clone_from(&makers);
+        tab.children.push(made);
+    }
+}
+
+/// Lets a music library's albums be narrowed to one artist. Added as a page is drawn, not to the page itself: the
+/// catalogue has no such field, so a page an administrator saves must not name it.
+pub(crate) fn artists_to_choose(page: &mut ws::Page) {
+    fn find(sections: &mut [ws::Section]) {
+        for s in sections {
+            if s.id == "albums-filters"
+                && let Some(Value::Array(fields)) = s.props.get_mut("fields")
+                && !fields.iter().any(|f| f == "artist")
+            {
+                fields.push("artist".into());
+            }
+            find(&mut s.children);
+        }
+    }
+    find(&mut page.sections);
 }
 
 /// Puts, on the tab of a music library's videos, a way to the page that ties each video to its song.
@@ -1097,6 +1170,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "library-games" => games_in_order(&mut page),
         "library-music" => {
             more_music(&mut page);
+            playlist_tools(&mut page);
             songs_views_apart(&mut page.sections);
             play_the_songs(&mut page.sections);
             music_rows(&mut page);

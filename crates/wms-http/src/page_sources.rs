@@ -671,7 +671,16 @@ impl ServerSources {
         else {
             return Ok((Vec::new(), false));
         };
-        let title = self.library.item(&ask.viewer, id).await.map_err(failed)?.title;
+        let item = self.library.item(&ask.viewer, id).await.map_err(failed)?;
+        // Only a video has something to cut from.
+        let video = matches!(
+            item.kind,
+            wms_library::ItemKind::Movie
+                | wms_library::ItemKind::Episode
+                | wms_library::ItemKind::Video
+                | wms_library::ItemKind::Extra
+        );
+        let title = item.title;
         let made_for = format!("Making a canvas for {title}");
         let mut rows = vec![ws::Item {
             trailing: if found.is_some() { "Available" } else { "None" }.into(),
@@ -683,6 +692,23 @@ impl ServerSources {
         let cutting = tasks.iter().any(|t| t.kind == "canvas" && t.state == TaskState::Running && t.title == made_for);
         if cutting {
             rows.push(ws::Item { trailing: "Running".into(), ..row("making", "Cutting from the movie", "", "plug") });
+        }
+        // An administrator's buttons; the commands check again who presses them.
+        if ask.viewer.is_admin() && !cutting {
+            let command = |name: &str| ws::Action::command(name, id.to_string());
+            if video {
+                let (title, help) = match &found {
+                    Some(_) => ("Make it again", "Cuts a new one from the video, in place of one kept before."),
+                    None => ("Make a canvas", "Cuts a few seconds from the video."),
+                };
+                rows.push(ws::Item { action: Some(command("canvas.make")), ..row("make", title, help, "refresh") });
+            }
+            if found.as_ref().is_some_and(|(_, kept)| *kept) {
+                let mut remove = command("canvas.remove");
+                remove.confirm = "Remove this canvas?".into();
+                let help = "Takes away the one this server keeps.";
+                rows.push(ws::Item { action: Some(remove), ..row("remove", "Remove it", help, "trash") });
+            }
         }
         Ok((rows, cutting))
     }

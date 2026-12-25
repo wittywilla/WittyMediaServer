@@ -120,7 +120,7 @@ pub use describe::editor::{
 };
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
-pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
+pub use describe::listings::{ListedService, ListingSettings, ListingTarget, WATCH_CREDIT};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs, picture_path};
@@ -180,7 +180,7 @@ pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
-pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
+pub use videos::{CreatorMark, Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wishes::{NewWish, Wish, Wished};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};

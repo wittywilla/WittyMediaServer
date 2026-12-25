@@ -750,6 +750,9 @@ impl Screens {
         if setup.flags.contains(&"noMusicPlays") {
             builtin::nobodys_artists(&mut page);
         }
+        if page.id == "library-music" {
+            builtin::artists_to_choose(&mut page);
+        }
         let home = if page.id == "library-music" {
             builtin::arrange_home(&mut page, setup.personal.as_ref())
         } else {
@@ -762,6 +765,7 @@ impl Screens {
             let mut doc = ws::render(&page, ctx).map_err(render_error)?;
             header::in_page(&mut doc.root, ctx.resolver);
             list_home_rows(&mut doc, home, words);
+            count_albums(&mut doc.root, words);
             name_plain_sections(&mut doc, words);
             // An app offers to arrange a page only when it is told of an arrangement.
             if !builtin::arrangeable(&page) {
@@ -1258,6 +1262,20 @@ fn name_plain_sections(doc: &mut ws::Document, words: &Words) {
         };
         section.title = name.into();
         words.put(&mut section.title);
+    }
+}
+
+/// A music library's albums are counted as albums, not as titles.
+fn count_albums(node: &mut ws::Node, words: &Words) {
+    if node.id == "albums-filters"
+        && let Some(count) = node.props.get("count").and_then(Value::as_u64)
+    {
+        let mut text = wms_words::counted("{count} album", "{count} albums", count);
+        words.put(&mut text);
+        node.props.insert("countText".into(), text.into());
+    }
+    for child in &mut node.children {
+        count_albums(child, words);
     }
 }
 

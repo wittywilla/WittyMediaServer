@@ -14,6 +14,9 @@ use super::Sources;
 use super::run::read_inputs;
 use crate::{Error, Library, now};
 
+/// The credit the data's provider asks for wherever the offers are shown.
+pub const WATCH_CREDIT: &str = "Where to watch comes from JustWatch, by way of TMDB.";
+
 /// The listings switch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListingSettings {

@@ -1940,6 +1940,36 @@ async fn a_child_is_held_to_the_same_rules_by_a_pages_buttons() {
     }
 }
 
+/// A song's way into a playlist is only for who may have one, and a canvas is made and removed only by an
+/// administrator.
+#[tokio::test]
+async fn playlists_and_canvases_are_only_for_who_may_have_them() {
+    let w = world().await;
+    let owner = w.server.sign_in("owner").await;
+    for (name, role) in [("Child", Role::Kids), ("Visitor", Role::Guest), ("Grown", Role::Adult)] {
+        let account = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+        owner.create_account(&account).await.unwrap();
+    }
+    let songs = json!({"type": "songs", "library": "3", "view": "all"});
+    for (name, may) in [("owner", true), ("Grown", true), ("Child", false), ("Visitor", false)] {
+        let ask = ask_for(viewer_of(&w.server, name).await, &[]);
+        let found = ask_source(&w, &ask, songs.clone()).await;
+        assert!(!found.items.is_empty(), "{name}");
+        let offered = found.items.iter().any(|song| song.actions.iter().any(|a| a.id == "playlist"));
+        assert_eq!(offered, may, "{name}");
+    }
+    let kite = json!({"item": w.ids.kite.to_string()});
+    for name in ["Child", "Visitor", "Grown"] {
+        let them = person(&w, name).await;
+        let ops = offers(&them.page("canvas", kite.clone()).await);
+        assert!(!ops.iter().any(|op| op.starts_with("canvas.")), "{name}: {ops:?}");
+        for op in ["canvas.make", "canvas.remove"] {
+            let (status, said) = them.press("canvas", op, w.ids.kite.into(), json!({})).await;
+            assert_eq!(status, 403, "{name} {op}: {said}");
+        }
+    }
+}
+
 /// The orders a page's filter bar offers, and the one it is in.
 fn orders(page: &Value, bar: &str) -> (Vec<String>, String, bool) {
     fn find<'a>(v: &'a Value, bar: &str) -> Option<&'a Value> {

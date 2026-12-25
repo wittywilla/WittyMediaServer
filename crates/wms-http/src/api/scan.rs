@@ -63,7 +63,7 @@ pub(super) fn watch_offers(found: lib::Watching) -> api::WatchOffers {
                 .collect(),
         }),
         region: found.region,
-        credit: (!groups.is_empty()).then(|| "Where to watch comes from JustWatch, by way of TMDB.".to_owned()),
+        credit: (!groups.is_empty()).then(|| lib::WATCH_CREDIT.to_owned()),
         groups,
         link: some(found.link),
         reason: found.reason.map(|r| match r {

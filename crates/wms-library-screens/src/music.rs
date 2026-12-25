@@ -31,6 +31,19 @@ fn action(id: &str, label: &str, icon: &str, does: ws::Action) -> ws::ItemAction
     }
 }
 
+/// The way to the lists a song can be put in: only for who may make playlists, so not a guest or a child.
+pub(crate) fn to_playlist(ask: &Ask, song: &str) -> Option<ws::ItemAction> {
+    let open = ws::Action::navigate(format!("/save-to/{song}"));
+    ask.viewer.account.role.is_adult().then(|| action("playlist", "Add to a playlist", "list", open))
+}
+
+/// The way to the page of whoever a song is by.
+pub(crate) fn to_artist(library: i64, name: Option<&str>) -> Option<ws::ItemAction> {
+    let name = name.filter(|n| !n.is_empty())?;
+    let open = ws::Action::navigate(format!("/artist/{library}?name={}", encode(name)));
+    Some(action("artist", "Go to artist", "artist", open))
+}
+
 /// An album's name without what only says which version it is: "(Deluxe Edition)", "[Remastered 2011]", "- Live".
 fn bare(title: &str) -> String {
     let mut out = String::new();
@@ -103,7 +116,7 @@ impl LibrarySources {
     }
 
     /// Gives songs in a list what an album's page offers for them: next, the queue, a heart, a station of songs like it
-    /// and the way to its album. Nothing that plays is offered once screen time is over.
+    /// and the way to its artist and album. A grown-up may add it to a playlist. Nothing that plays is offered once screen time is over.
     pub(crate) async fn song_actions(&self, ask: &Ask, songs: &mut [ws::Item]) -> Result<(), SourceError> {
         if songs.is_empty() {
             return Ok(());
@@ -132,7 +145,14 @@ impl LibrarySources {
                 let (op, label) = if on { ("song.unlike", "Unlike") } else { ("song.like", "Like") };
                 song.actions.push(action("like", label, "heart", ws::Action::command(op, song.id.clone())));
             }
+            if let Some(add) = to_playlist(ask, &song.id) {
+                song.actions.push(add);
+            }
             let Some(own) = of.iter().find(|i| i.id.to_string() == song.id) else { continue };
+            let by = own.album_artist.as_deref().or(own.artist.as_deref());
+            if let Some(go) = to_artist(own.library_id, by) {
+                song.actions.push(go);
+            }
             if let Some(album) = own.album.as_deref().filter(|a| !a.is_empty()) {
                 let by = own.album_artist.as_deref().or(own.artist.as_deref()).unwrap_or_default();
                 let route = format!("/album/{}?artist={}&album={}", own.library_id, encode(by), encode(album));

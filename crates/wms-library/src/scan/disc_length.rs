@@ -118,7 +118,7 @@ fn unread(c: &Connection, library: i64) -> Result<Vec<Disc>, Error> {
     let sql = "SELECT i.id, m.path, m.size, m.modified, coalesce(json_extract(i.extra, '$.discLength.of'), '')
                FROM items i JOIN media_files m ON m.item_id = i.id AND m.missing = 0
                WHERE i.library_id = ?1 AND i.missing = 0 AND i.kind IN ('movie', 'episode', 'video', 'extra')
-                 AND json_extract(i.extra, '$.disc.format') IN ('dvd', 'bluray')
+                 AND (json_extract(i.extra, '$.disc.format') LIKE 'dvd%' OR json_extract(i.extra, '$.disc.format') LIKE 'bluray%')
                ORDER BY i.id, m.part";
     let mut all: Vec<(Disc, String)> = Vec::new();
     let mut q = c.prepare_cached(sql)?;

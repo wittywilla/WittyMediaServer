@@ -452,7 +452,7 @@ async fn a_flash_movie_plays_as_itself_and_is_kept_like_any_film() {
     owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let (status, played) = post(&server, &play, token.expose(), &ask).await;
-    assert_eq!(status.as_u16(), 200, "{played}");
+    assert_eq!(status.as_u16(), 201, "{played}");
     assert_eq!(played["mimeType"], "application/x-shockwave-flash");
     assert_eq!(played["method"], "direct");
     let url = played["url"].as_str().unwrap();

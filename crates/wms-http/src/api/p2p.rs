@@ -142,14 +142,14 @@ fn third_parties(s: &p2p::Settings) -> Vec<P2pThirdParty> {
     if s.layers.dht {
         add(
             "dht",
-            "Other computers that keep the public address book, and the bootstrap nodes that introduce them",
+            "Computers that keep a public address book, so your devices can find this server",
             "This server's connection ID and its public IP address",
         );
     }
     if s.layers.relay {
         add(
             "relay",
-            "The public relays this server holds a place on, and your own WittyRelays",
+            "The relays this server uses: public ones, and any you add",
             "That this server is online, its IP address, and how much a connection carries. Never what it carries",
         );
     }
@@ -163,7 +163,7 @@ fn third_parties(s: &p2p::Settings) -> Vec<P2pThirdParty> {
     if s.layers.hole_punch {
         add(
             "holePunch",
-            "The device that is connecting, through a relay",
+            "Your own device, when it connects through a relay",
             "Each other's public IP addresses, to make a direct connection",
         );
     }

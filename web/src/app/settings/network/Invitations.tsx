@@ -14,7 +14,7 @@ import {
 import { Failed } from '../../api/http'
 import { useFormState, useReload } from '../../forms'
 import { useMe, useSession } from '../../session'
-import { LoadFailed, Row, Section, Spinner, Tick } from '../../ui/parts'
+import { Row, Section, Spinner, Tick } from '../../ui/parts'
 import { why } from '../../words'
 import { fileNeedsWords, needsPassword, ownPasswordProblem } from './model'
 import { CopyLine, OwnerDialog, saveBytes, type OwnerAsk } from './parts'
@@ -45,7 +45,7 @@ export function Waiting({ list }: { list: Invitations }) {
   return (
     <Section title={tn('A device wants to come in', '{count} devices want to come in', waiting.length)}
       desc={t('Ask whoever holds it for the six digits on its screen. The name proves nothing: anyone can choose it.')}>
-      {waiting.some(({ i }) => i.uses === 1 && i.waiting.length > 1) && <div className="app-pad"><p className="inv-warn">{t('An invitation for one device is on more than one. Let in only the device whose number you were told.')}</p></div>}
+      {waiting.some(({ i }) => i.uses === 1 && i.waiting.length > 1) && <div className="app-pad"><p className="inv-warn">{t('Two devices or more use an invitation meant for one. Let in only the one whose number you were told.')}</p></div>}
       {waiting.map(({ i, d }) => <WaitingDevice key={i.id + d.id} invitation={i} device={d} reload={list.reload} />)}
     </Section>
   )
@@ -85,7 +85,7 @@ function WaitingDevice({ invitation: i, device: d, reload }: { invitation: P2pIn
           <Input className="inv-number" value={number} onChange={(e) => setNumber(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={8} dir="ltr" />
         </Field>
         <div className="inv-do">
-          <Button type="submit" variant="primary" busy={busy}>{t('Let it in')}</Button>
+          <Button type="submit" variant={digits.length === 6 ? 'primary' : undefined} busy={busy}>{t('Let it in')}</Button>
           <Button disabled={busy} onClick={() => void turnAway()} aria-describedby={`inv-who-${d.id}`}>{t('Turn away')}</Button>
         </div>
       </div>
@@ -111,7 +111,11 @@ export function InvitationList({ list }: { list: Invitations }) {
   const me = useMe()
   const [shown, setShown] = useState(PAGE)
   const [ending, setEnding] = useState<P2pInvitation | null>(null)
-  if (list.failed && !list.value) return <LoadFailed what={t('Invitations')} why={why(list.failed)} retry={list.reload} />
+  if (list.failed && !list.value) return (
+    <Section title={t('Invitations')}>
+      <Row label={t('The list didn’t load. Your devices still work.')} desc={why(list.failed)}><Button size="sm" onClick={list.reload}>{t('Try again')}</Button></Row>
+    </Section>
+  )
   if (!list.value) return <Spinner />
   const all = list.value.invitations
   if (!all.length) return null
@@ -164,10 +168,12 @@ const HOURS = [1, 24, 72, 168, 720]
 const hoursWord = (h: number) => h < 24 ? tn('One hour', '{count} hours', h) : tn('One day', '{count} days', h / 24)
 
 /** Makes a file, and hands it over with its password. */
-export function FileDialog({ as, asName, close }: { as: string; asName: string; close: () => void }) {
+export function FileDialog({ as: first, people, close }: { as: string; people: { value: string; label: string }[]; close: () => void }) {
   const { http } = useSession()
   const me = useMe()
+  const [as, setAs] = useState(first)
   const boss = needsPassword(me.role, as)
+  const asName = as ? people.find((p) => p.value === as)?.label ?? '' : me.displayName || me.name
   const [name, setName] = useState('')
   const [hours, setHours] = useState(24)
   const [uses, setUses] = useState(1)
@@ -206,9 +212,12 @@ export function FileDialog({ as, asName, close }: { as: string; asName: string; 
     }
   }
   return (
-    <Dialog title={t('Make an invitation file')} onClose={close} description={t('Send it to someone, or put it on a USB stick. Their app opens it and connects to this server, signed in as {name}.', { name: asName })}>
+    <Dialog title={t('Make an invitation file')} onClose={close} description={t('Send it to someone, or put it on a USB stick. Their app opens it and connects to this server.')}>
       <form ref={form} className="ui-dialog-form" noValidate onSubmit={(e) => void submit(e)}>
-        <Field label={t('Who is it for?')} hint={t('Only you see this, in the list of invitations.')}>
+        <Field label={t('Whoever opens it is signed in as')} hint={!as && !boss && uses > 1 ? t('Every one of these devices gets in as you, and sees what you see.') : undefined}>
+          {people.length > 1 ? <Select value={as} onChange={(e) => setAs(e.target.value)} options={people} /> : <Input value={people[0]?.label ?? ''} readOnly />}
+        </Field>
+        <Field label={t('Name for this invitation')} hint={t('Only you see this, in the list of invitations.')}>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.P2pInvitationFileNew.name.maxLength} autoComplete="off" autoFocus />
         </Field>
         <div className="inv-two">
@@ -261,8 +270,8 @@ function HandOver({ file, own, locked, close }: { file: P2pInvitationFile; own: 
   }
   return (
     <Dialog title={t('The file is ready')} onClose={() => void leave()} actions={<>
-      <Button variant={saved ? 'primary' : 'ghost'} onClick={() => void leave()}>{t('Done')}</Button>
-      <Button variant={saved ? undefined : 'primary'} autoFocus onClick={save}>{saved ? t('Save it again') : t('Save the file')}</Button>
+      {saved && <Button onClick={save}>{t('Save it again')}</Button>}
+      {saved ? <Button variant="primary" onClick={() => void leave()}>{t('Done')}</Button> : <Button variant="primary" autoFocus onClick={save}>{t('Save the file')}</Button>}
     </>}>
       <div className="away-code">
         <p><b dir="auto">{file.fileName}</b><br />{t('Works until {time}', { time: time(file.until) })}</p>

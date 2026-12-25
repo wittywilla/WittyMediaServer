@@ -290,7 +290,7 @@ fn sanitize_ways_in(c: &Connection, protected: bool, said: &mut Said) -> Result<
         }
     }
     if !protected {
-        for table in ["p2p_identity", "p2p_devices"] {
+        for table in ["p2p_relay_servers", "p2p_relay_codes", "p2p_identity", "p2p_devices"] {
             if has(table) {
                 c.execute_batch(&format!("DELETE FROM {table}"))?;
             }

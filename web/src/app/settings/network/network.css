@@ -14,7 +14,7 @@
 .inv-secret .net-copy.block .btn { justify-self: start; }
 .inv-secret .net-copy.block code { font-size: var(--text-lg); line-height: 1.6; }
 .away-log small { color: var(--fg-2); }
-.away-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-3); margin: 0; padding-block: var(--sp-2) var(--sp-4); }
+.away-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: var(--sp-3); margin: 0; padding-block: var(--sp-2) var(--sp-4); }
 .away-figures dt { color: var(--fg-2); font-size: var(--text-sm); }
 .away-figures dd { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .net-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
@@ -69,7 +69,70 @@ html.tv-mode .inv-waiting { grid-template-columns: minmax(0, 1fr) auto; }
 .away-own .set-row .btn, .away-other .btn { border: 1px solid var(--border); }
 .away-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
 .away-links a { display: inline-flex; align-items: center; min-block-size: 1.75rem; }
+@media (max-width: 40rem) { .away-links a { min-block-size: 2.75rem; } }
 .away-message { display: block; color: var(--fg); }
 .away-spent { margin-block: var(--sp-3); }
 .away-spent .app-actions { justify-content: flex-start; }
 .away-spent p { margin-block: var(--sp-1) var(--sp-3); }
+/* Two columns of cards where the page has the room; the settings beside these pages keep their width. */
+@media (min-width: 1360px) { .app-settings:has(.away-cols) { max-width: 1600px; grid-template-columns: var(--set-nav-w) minmax(0, 1240px); } }
+@media (min-width: 1360px) { .away-cols:not(:has(> div:empty)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); align-items: start; } }
+.away-hints { display: grid; gap: var(--sp-1); }
+.away-hints p { margin: 0 auto; font-size: var(--text-sm); }
+.away-more > summary { list-style: none; justify-content: space-between; gap: var(--sp-4); }
+.away-more > summary::-webkit-details-marker { display: none; }
+.away-more > summary::after { content: ''; flex: none; inline-size: 0.55rem; block-size: 0.55rem; margin-inline-end: var(--sp-1); border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
+.away-more[open] > summary::after { rotate: 225deg; }
+.away-tries { padding-block: var(--sp-4); border-block-start: 1px solid var(--border); }
+.away-tries h3 { margin: 0; font-size: var(--text-md); }
+.away-tries p { margin: var(--sp-1) 0 0; }
+.net-choice { min-block-size: 3.5rem; }
+.net-choice:hover { background: var(--bg-3); }
+@media (min-width: 601px) { .away-cols .set-card-head > :first-child { flex-basis: 12rem; } }
+.away-cols .set-card-head p { text-wrap: pretty; }
+.away-cols .set-row-ctl > .btn, .away-cols .set-card-actions .btn, .away-cols .app-pad > .btn, .away-cols form .btn, .away-more .btn, .away-state-do .btn, .away-empty .btn, .inv-do .btn, .away-pick .btn { border: 1px solid color-mix(in srgb, var(--fg) 42%, transparent); }
+.away-cols .btn.primary, .away-state-do .btn.primary, .inv-do .btn.primary { border-color: transparent; }
+.net-choice, .net-choices .net-choice { border-color: color-mix(in srgb, var(--fg) 42%, transparent); }
+.ui-dialog .away-pick .muted, .net-choice .muted, .away-code .muted, .ui-dialog .away-pick + .muted { color: var(--fg-2); font-size: var(--text-sm); }
+.away-pick { display: grid; gap: var(--sp-3); }
+.away-pick p { margin: 0; }
+/* On a phone one button stays beside its words, where the thumb is. */
+@media (max-width: 600px) {
+  :is(.away-cols, .away-pick) .set-row:has(> .set-row-ctl > .btn:only-child) { flex-direction: row; flex-wrap: nowrap; align-items: center; }
+  :is(.away-cols, .away-pick) .set-row:has(> .set-row-ctl > .btn:only-child) > .set-row-text { flex: 1; min-inline-size: 0; }
+}
+/* The buttons of these long dialogs stay in sight; the words scroll behind them. */
+.ui-dialog:has(.away-pick, .away-turn, .inv-two) .actions { position: sticky; inset-block-end: calc(-1 * var(--sp-6)); z-index: var(--z-sticky); margin: 0 calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6)); padding: var(--sp-3) var(--sp-6) var(--sp-6); background: inherit; }
+.ui-dialog:has(.away-pick, .away-turn, .inv-two) > .ui-dialog-form, .ui-dialog:has(.away-pick, .away-turn, .inv-two) form { background: inherit; }
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) p,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .btn,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .net-choice b,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .net-list b,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .su-tick b { font-size: 1.5rem; line-height: 1.45; }
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .muted,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) small,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .set-row-desc,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .su-tick-text,
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) .field-hint { font-size: 1.25rem; line-height: 1.45; }
+html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) h2 { font-size: 1.9rem; }
+.away-starts { inline-size: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: var(--sp-3); margin-block-start: var(--sp-3); }
+.away-starts .net-choice { padding: var(--sp-4) var(--sp-5); }
+.away-starts .net-choice b { font-size: var(--text-md); }
+.net-choice.main { background: var(--accent); border-color: transparent; color: var(--accent-fg, #fff); }
+.net-choice.main .muted { color: inherit; }
+.net-choice.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+.away-journey { list-style: none; inline-size: 100%; margin: var(--sp-4) 0 0; padding: var(--sp-5) 0 0; border-block-start: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
+.away-journey li { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--sp-1); }
+.away-journey li > span { display: grid; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; margin-block-end: var(--sp-2); border-radius: var(--r-full); background: var(--bg-3); color: var(--accent-text, var(--fg)); }
+.away-journey li + li::before { content: ''; position: absolute; inset-block-start: 1.75rem; inset-inline: calc(-50% + 2.4rem) calc(50% + 2.4rem); border-block-start: 2px dashed color-mix(in srgb, var(--fg) 42%, transparent); }
+.away-journey small { color: var(--fg-2); max-inline-size: 26ch; line-height: 1.45; font-size: var(--text-sm); }
+@media (max-width: 40rem) {
+  .away-journey { grid-template-columns: 1fr; }
+  .away-journey li { grid-template-columns: auto 1fr; justify-items: start; column-gap: var(--sp-4); text-align: start; }
+  .away-journey li > span { grid-row: span 2; margin: 0; }
+  .away-journey li + li::before { inset: calc(-1 * var(--sp-4)) auto auto 1.75rem; block-size: var(--sp-4); border: 0; border-inline-start: 2px dashed color-mix(in srgb, var(--fg) 42%, transparent); }
+}
+html.tv-mode .away-journey small, html.tv-mode .away-starts .muted { font-size: 1.25rem; }
+.ui-dialog .away-turn .muted { color: var(--fg-2); }
+@media (min-width: 60rem) { .away-starts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+html.tv-mode .ui-dialog:has(.away-turn) { inline-size: min(92vw, 60rem); max-inline-size: none; }

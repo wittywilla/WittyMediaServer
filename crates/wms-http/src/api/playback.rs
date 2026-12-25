@@ -1255,7 +1255,13 @@ impl PlaybackApi for App {
             session.segment(n).await
         };
         let path = tokio::select! {
-            path = wait => path.map_err(hls_problem)?,
+            path = wait => path.map_err(|error| {
+                // What the player was told instead of its piece. A failure says more where it is turned into an answer.
+                if !matches!(error, HlsError::Failed { .. }) {
+                    tracing::info!(target: "transcode", session = %session.log_session(), segment = %segment, err = %error, "a piece was not given");
+                }
+                hls_problem(error)
+            })?,
             () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
         };
         let mut response =
@@ -1911,6 +1917,8 @@ impl App {
             // makes one alone.
             let ladder =
                 chosen.stream.ladder.as_ref().filter(|l| l.rungs.len() > 1 && !spec.growing && !rules.low_power);
+            // The playback's id is its address: what the stream logs goes under the title instead.
+            spec.log_session = Some(format!("item-{}", item.id));
             let mut specs: Vec<Spec> = Vec::new();
             let mut start = 0;
             if let Some(l) = ladder {
@@ -1961,12 +1969,17 @@ impl App {
             // A stream that grows as the file is read is left alone when another is started.
             // So is a song: the next one, which may be the same again, is made ready while this one plays.
             let replaceable = !audio_only && !specs.iter().any(|s| s.growing);
-            for step in specs {
-                if let Err(e) = engine.sessions.ensure(step).await {
-                    for made in &ids {
-                        engine.sessions.stop(made).await;
+            for (k, step) in specs.into_iter().enumerate() {
+                match engine.sessions.ensure(step).await {
+                    // The step played first is made from where it will be played, before the player asks.
+                    Ok(made) if k == start => made.warm_at(chosen.position_ms as f64 / 1000.0).await,
+                    Ok(_) => {}
+                    Err(e) => {
+                        for made in &ids {
+                            engine.sessions.stop(made).await;
+                        }
+                        return Err(hls_problem(e));
                     }
-                    return Err(hls_problem(e));
                 }
             }
             let stopper: Stopper = {

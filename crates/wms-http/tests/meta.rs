@@ -78,9 +78,8 @@ async fn started() -> (Server, Client<Wire>) {
 }
 
 /// From now on the services are asked: titles scanned before this are not matched.
-async fn keyed(owner: &Client<Wire>) {
-    let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
-    owner.change_settings(&set).await.unwrap();
+async fn keyed(server: &Server) {
+    server.keep_key().await;
 }
 
 fn field<'a>(editor: &'a TitleEditor, name: &str) -> &'a TitleField {
@@ -96,7 +95,7 @@ async fn a_match_is_chosen_undone_and_taken_away() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     // Only an administrator, and only the right kind of target.
     let kid = {
         let made = owner
@@ -163,7 +162,7 @@ async fn fields_are_edited_locked_reverted_and_left_alone() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, kite) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     owner
         .match_title("item", &lantern, &MatchChoice { source: "tmdb".into(), id: "11".into(), fields: None })
         .await
@@ -212,7 +211,7 @@ async fn many_titles_change_together_and_come_back_together() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, kite) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let titles = vec![
         BulkTitle { target: "item".into(), id: lantern.clone() },
         BulkTitle { target: "item".into(), id: kite.clone() },
@@ -269,7 +268,7 @@ async fn a_removed_title_is_hidden_until_it_is_restored() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (library, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let gone = owner.remove_title("item", &lantern).await.unwrap();
     assert_eq!(gone.library_id, library);
     assert!(gone.path.ends_with("Paper Lantern (2011).mkv"));
@@ -307,7 +306,7 @@ async fn a_title_moves_to_another_library_of_its_kind() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (first, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let editor = owner.get_title_editor("item", &lantern).await.unwrap();
     assert!(!editor.move_info.can && editor.move_info.why.is_some(), "nowhere to go yet");
     assert_eq!(code(owner.move_title("item", &lantern, &MoveInput { library: first.clone() }).await), "invalid");
@@ -345,7 +344,7 @@ async fn pictures_are_uploaded_staged_chosen_and_made() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     // Uploading keeps the picture, written again, as the title's own.
     let bytes = bytes::Bytes::from(png());
     let up = owner.upload_title_art("item", &lantern, "banner", "image/png", bytes.clone()).await.unwrap();
@@ -414,7 +413,7 @@ async fn the_sources_are_searched_previewed_and_suggested() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let found = owner
         .search_title_matches("item", &lantern, &MatchSearch { query: "lantern".into(), year: None })
         .await
@@ -573,7 +572,8 @@ fn add_episode(show_dir: &std::path::Path, n: u32) {
 
 async fn scan(owner: &Client<Wire>, library: &str) {
     owner.start_scan(library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
-    for _ in 0..200 {
+    // A busy machine reads a real video slowly.
+    for _ in 0..1200 {
         let status = owner.get_scan(library).await.unwrap();
         if !status.scanning && status.result.is_some() {
             return;
@@ -614,7 +614,7 @@ async fn the_artwork_choices_hold_what_the_wittyinfo_file_has() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let mut held = witty_format::Package::new(&witty_format::WITTYINFO);
     held.put_picture("poster", coloured([200, 10, 10]), false).unwrap();
     held.put_picture("poster", coloured([10, 10, 200]), true).unwrap();
@@ -738,7 +738,7 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
     let owner = server.sign_in("owner").await;
     let root = tempfile::tempdir().unwrap();
     let (library, show) = show_library(&owner, root.path()).await;
-    keyed(&owner).await;
+    keyed(&server).await;
     owner
         .match_title(
             "show",
@@ -778,7 +778,7 @@ async fn the_match_queue_lists_what_needs_a_look_and_a_search_fills_in_suggestio
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (library, lantern, _) = films(&server, &owner, root.path(), "Films").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let ask = |search: Option<&str>, state: Option<&str>| GetMatchQueueQuery {
         library: Some(library.clone()),
         search: search.map(Into::into),

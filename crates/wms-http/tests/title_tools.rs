@@ -34,11 +34,13 @@ async fn world() -> World {
         .write(|tx| {
             tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
             let mut ids = Vec::new();
-            for (title, age) in [("Lantern", 0), ("Kite", 0), ("Grown", 18)] {
+            // Each with the rating its age comes from, which saving a title reads again.
+            for (title, rating, age) in [("Lantern", "G", 0), ("Kite", "G", 0), ("Grown", "NC-17", 18)] {
                 tx.execute(
-                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, added_at, updated_at)
-                     VALUES (1, 'movie', ?1, ?1, lower(?1), ?2, 0, 0)",
-                    wms_db::rusqlite::params![title, age],
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, content_rating, min_age, added_at,
+                       updated_at)
+                     VALUES (1, 'movie', ?1, ?1, lower(?1), ?2, ?3, 0, 0)",
+                    wms_db::rusqlite::params![title, rating, age],
                 )?;
                 ids.push(tx.last_insert_rowid().to_string());
             }
@@ -113,8 +115,8 @@ async fn an_administrator_edits_the_cast_and_everyone_who_may_see_the_title_read
         ],
     };
     for viewer in [&adult, &kid] {
-        assert_eq!(code(viewer.set_title_credits(&w.film, &list).await), "not_allowed");
-        assert_eq!(code(viewer.reset_title_credits(&w.film).await), "not_allowed");
+        assert_eq!(code(viewer.set_title_credits(&w.film, &list).await), "forbidden");
+        assert_eq!(code(viewer.reset_title_credits(&w.film).await), "forbidden");
     }
     let saved = w.owner.set_title_credits(&w.film, &list).await.unwrap();
     assert!(saved.edited);

@@ -447,8 +447,8 @@ async fn tv_summary_lines_show_only_what_the_asker_may_see() {
         let (server, token, id) = (&server, token.to_owned(), id.to_owned());
         async move {
             // From the home network, or passed on from outside it.
-            let from: (&str, &str) = if home { ("host", "media-box.lan") } else { ("x-forwarded-for", "192.0.2.1") };
-            let headers = [("authorization", token.as_str()), from];
+            let from: &[(&str, &str)] = if home { &[("host", "media-box.lan")] } else { &support::AWAY };
+            let headers = [&[("authorization", token.as_str())][..], from].concat();
             let (status, _, body) = server.send("GET", &format!("/api/v2/tv-summaries/{id}"), &headers).await;
             assert_eq!(status, StatusCode::OK, "{id}: {body}");
             serde_json::from_str::<Value>(&body).unwrap()

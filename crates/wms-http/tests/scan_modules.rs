@@ -248,13 +248,13 @@ async fn ways(server: &Server, name: &str, library: &str, game: &str) -> Vec<(&'
     let play = server
         .raw("POST", &format!("/api/v2/items/{game}/playback"), Some(token), Some(("application/json", &play)))
         .await;
-    let (_, _, rows) = server.raw("GET", &format!("/api/v2/libraries/{library}/for-you"), Some(token), None).await;
+    let held = ListItemsQuery { library: Some(library.to_owned()), ..Default::default() };
     vec![
         ("listed", count(client.list_items(&ListItemsQuery::default()).await.unwrap())),
         ("listed by the module's word", count(client.list_items(&by_word).await.unwrap())),
         ("added last", count(client.list_items(&newest).await.unwrap())),
         ("searched for", count(client.search_items(&search).await.unwrap())),
-        ("in its library's rows", u16::from(rows.contains("Harbour Run"))),
+        ("listed in its library", count(client.list_items(&held).await.unwrap())),
         ("by its id", get(format!("/api/v2/items/{game}")).await),
         ("its picture", get(format!("/api/v2/pictures/{game}-poster")).await),
         ("its file", get(format!("/api/v2/items/{game}/file")).await),
@@ -308,7 +308,7 @@ async fn a_profile_with_games_off_reaches_no_game_while_the_module_is_on_off_or_
         ("listed by the module's word", 1),
         ("added last", 1),
         ("searched for", 1),
-        ("in its library's rows", 1),
+        ("listed in its library", 1),
         ("by its id", 200),
         ("its picture", 200),
         ("its file", 200),

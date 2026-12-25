@@ -162,6 +162,13 @@ impl Server {
             .unwrap();
     }
 
+    /// Gives the server a film database key without what saving it through the settings does: asking at once about
+    /// every film and show that has no poster. For a test about titles that are not matched yet.
+    pub async fn keep_key(&self) {
+        let change = wms_core::SettingsChange { tmdb_key: Some("a-test-key".into()), ..Default::default() };
+        self.core.change_settings(change).await.unwrap();
+    }
+
     pub async fn start() -> Server {
         Server::start_with(false).await
     }
@@ -175,6 +182,13 @@ impl Server {
     pub async fn start_media() -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
         Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
+    }
+
+    /// As `start_media`, with statistics: what is being watched is read from them.
+    #[allow(dead_code, reason = "not every test program asks who watches")]
+    pub async fn start_media_diag() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), diag: true, ..Opts::default() }).await)
     }
 
     /// As `start_media`, with every module's process running `command`, and the modules converting with it too.
@@ -518,6 +532,8 @@ impl Server {
                 })
             });
             service.set_router_finder(none);
+            // Nor does what it says depend on a VPN this machine is on.
+            service.set_vpn_finder(std::sync::Arc::new(Vec::new));
             app = app.remote(service.clone());
             remote = Some(service);
             let together =
@@ -850,7 +866,8 @@ pub fn logging() -> &'static Logging {
         let dir = tempfile::tempdir().unwrap();
         let (log, layer) = wms_log::build(dir.path(), "info", false).unwrap();
         let logger = log.logger();
-        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer)).unwrap();
+        // A test program that listens to the log itself has set its own already; it reads nothing from this one.
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer));
         Logging { logger, dir: dir.path().to_path_buf(), _log: log, _dir: dir }
     })
 }

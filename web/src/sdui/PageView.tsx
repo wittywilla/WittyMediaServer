@@ -14,7 +14,7 @@ import { IconInfo } from '../icons'
 import { type Device } from './device'
 import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
 import { LookContext, uprightCards } from './uprightCards'
-import { buildPage, buttonsOf, cardGap, moreOf, sectionGap, withoutLaunch } from './model'
+import { buildPage, buttonsOf, cardGap, firstOf, moreOf, sectionGap, withoutLaunch } from './model'
 import { Ctx, GreetingButtons, PressContext, px, stop, type PageCtx, type PressCtx } from './render/context'
 import { ActionButtons, scopeStyle, Sections } from './render/components'
 import { isLoose, looseStop, nextLine, standIn, stopBeside } from './loose'
@@ -198,6 +198,11 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     const el = box.current
     if (!el || inert) return
     const map = focusMap(doc.root, (id, sent) => cols.current[id] || sent)
+    // A show's episodes are entered on the next one to watch, until focus has been among them.
+    const next = buttonsOf(firstOf(doc.root, 'DetailHeader')?.props?.actions).find((b) => b.primary && b.action.type === 'play')?.action.item
+    const card = next ? firstOf(doc.root, 'SeasonList')?.children?.find((c) => (c.props as { playId?: string } | undefined)?.playId === next) : undefined
+    const list = card && map.stops[map.stopOf[card.id]]
+    if (list && !list.members.includes(left.current[list.id])) left.current[list.id] = card.id
     const onFocus = (e: FocusEvent) => {
       const at = (e.target as HTMLElement).closest?.('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
       if (at && map.stopOf[at] !== undefined) left.current[map.stops[map.stopOf[at]].id] = at
@@ -438,7 +443,7 @@ function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: 
   const drawnNow = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
   // A long grid leaves out the cards far from the window (render/longGrid.ts): one that is gone to is put back first.
   const byId = (id: string) => { const el = drawnNow(id); if (el) return el; bringCard(id); return drawnNow(id) }
-  const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && el.tabIndex >= 0 && el.getClientRects().length > 0)
+  const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && (el.tabIndex >= 0 || el.matches('.sdui-season')) && el.getClientRects().length > 0)
   const into = (id: string | null): boolean | undefined => {
     if (!id) return undefined
     const el = byId(id)
@@ -459,6 +464,14 @@ function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: 
     const to = list[i + (dir === 'right' ? 1 : -1)]
     if (to) { focus(to); return true }
     return dir === 'right' || !menuBeside(page) ? true : undefined
+  }
+  // Seasons drawn as numbers stand on several lines: up and down go to the nearest number on the next one, then on.
+  const numbers = dir === 'up' || dir === 'down' ? cur.closest<HTMLElement>('.many > * > .sdui-season-tabs') : null
+  if (numbers) {
+    const at = cur.getBoundingClientRect(), x = at.left + at.width / 2
+    const way = Array.from(numbers.children).filter((el) => { const r = el.getBoundingClientRect(); return dir === 'down' ? r.top >= at.bottom - 2 : r.bottom <= at.top + 2 })
+    const far = (el: Element) => { const r = el.getBoundingClientRect(); return Math.abs(r.top - at.top) * 100 + Math.abs(r.left + r.width / 2 - x) }
+    if (way.length) { focus(way.reduce((a, b) => (far(b) < far(a) ? b : a)) as HTMLElement); return true }
   }
   // Inside a stop: its own buttons or fields, in the order given.
   const stop = cur.closest<HTMLElement>('[data-sdui-stop]')
@@ -485,6 +498,9 @@ function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: 
     // Its own lines first: a title's buttons, then More, then its genres.
     const line = nextLine(cur, parts(stop).filter((x) => !x.matches('[data-sdui-slide]')), dir)
     if (line) { focus(line); return true }
+    // From a show's header the seasons come before their episodes, on the chosen one.
+    const chosen = dir === 'down' ? page.querySelector<HTMLElement>('.many .sdui-season.active') : null
+    if (chosen && stop.closest('.sdui-detail')) { focus(chosen); return true }
     return into(nextFocus(map, id, dir, left))
   }
   // A row's heading (its See all, a show's seasons): beside the row, above its cards.
@@ -536,7 +552,7 @@ function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: 
   if (dir === 'up' && map.stopOf[to] !== map.stopOf[id] && !(target && section?.contains(target))) {
     const own = section?.querySelector<HTMLElement>(':scope > [data-sdui-head]')
     const pressable = own ? parts(own) : []
-    if (pressable.length) { focus(pressable.find((x) => x.matches('.active, [aria-selected=true], [aria-checked=true], [aria-pressed=true]')) || pressable[0]); return true }
+    if (pressable.length) { focus(pressable.find((x) => x.matches('.sdui-season.active')) || pressable.find((x) => x.matches('.active, [aria-selected=true], [aria-checked=true], [aria-pressed=true]')) || pressable[0]); return true }
   }
   return into(to)
 }

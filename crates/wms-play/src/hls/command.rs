@@ -270,6 +270,10 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
     a.all(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", INIT_NAME]);
     if spec.growing {
         a.all(["-hls_playlist_type", "event"]);
+    } else {
+        // Each piece says its own place in the title, and the init segment holds no offset: a run started part way makes
+        // pieces and an init segment that go with those of any other run.
+        a.all(["-hls_segment_options", "movflags=+frag_discont"]);
     }
     a.all(["-hls_list_size", "0", "-hls_flags", "temp_file+independent_segments", "-start_number"]);
     a.s(from_seg.to_string());
@@ -501,7 +505,7 @@ mod tests {
             "-c:v libx264 -preset veryfast -crf 21 -profile:v high -level 4.1 -pix_fmt yuv420p -x264-params scenecut=0:open_gop=0",
             "-force_key_frames expr:gte(t,n_forced*4) -g 120 -sc_threshold 0",
             "-c:a aac -ac 2 -b:a 192k -af aresample=async=1:min_hard_comp=0.01:first_pts=0",
-            "-sn -output_ts_offset 0.000 -f hls -hls_time 4.000 -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_list_size 0",
+            "-sn -output_ts_offset 0.000 -f hls -hls_time 4.000 -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont -hls_list_size 0",
             "-hls_flags temp_file+independent_segments -start_number 0 -hls_segment_filename /t/v-a-r1/seg%05d.m4s /t/v-a-r1/ffmpeg-0.m3u8",
             "scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1,format=yuv420p",
         ] {

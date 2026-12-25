@@ -79,7 +79,7 @@ import './player.css'
 // Only for who opens the words.
 const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
-type Hls = { levels?: unknown[]; currentLevel: number; loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; startLoad: () => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails | string; fatal?: boolean }) => void) => void }
+type Hls = { levels?: unknown[]; currentLevel: number; loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void; startLoad: (at?: number) => void; liveSyncPosition?: number | null; on: (event: string, f: (event: string, data: { details?: ListDetails | string; fatal?: boolean }) => void) => void }
 // Whether this platform lets a page set the volume: iOS doesn't (the device's own buttons do), and reads back 1.
 let volumeSettable: boolean | undefined
 const canSetVolume = () => {
@@ -375,7 +375,11 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
       const Lib = isHls(p) && (!native || (!!session.current && !deviceSwitch('autoQuality'))) ? (await loadHls()).default : null
       streamed.follow(null)
       if (Lib && (!native || Lib.isSupported())) {
-        const h = new Lib() as unknown as Hls
+        // The first piece asked for is the one at the place to start. Left to itself, hls.js asks for the title's first
+        // piece and only then moves, and a server that converts makes that one for nothing before it starts over here. A
+        // remux grows from the place and counts from 0 there.
+        const from = itemId && p.method !== 'remux' && p.positionMs > 0 ? p.positionMs / 1000 : -1
+        const h = new Lib({ startPosition: from }) as unknown as Hls
         const channel = session.current?.stream.live === true
         const address = channel ? namedTracks(p.url) : p.url
         if (session.current) streamed.follow(h as unknown as TrackSource)
@@ -392,7 +396,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           first = false
           // A module's list counts from its own start; a live one begins at the live point by itself.
           if (session.current) { if (p.positionMs > 0 && session.current.stream.live !== true) v.currentTime = p.positionMs / 1000 }
-          else if (growing) base.current = p.positionMs / 1000
+          else if (growing) { base.current = p.positionMs / 1000; if (from > 0) h.startLoad(0) }
           else if (p.positionMs > 0) v.currentTime = p.positionMs / 1000
         })
         h.on('hlsError', (_e, data) => {
@@ -403,7 +407,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           // The server is still making the first piece from here: wait and ask again, which is no failure.
           else if (itemId && data.fatal) void getPlaybackWork(http, p.id).then(({ pace }) => {
             if (hls.current !== h) return
-            if (pace.preparing) retry.current = window.setTimeout(() => h.startLoad(), 2000)
+            if (pace.preparing) retry.current = window.setTimeout(() => h.startLoad(v.buffered.length ? -1 : from), 2000)
             else lost.current()
           }, () => { if (hls.current === h) lost.current() })
         })

@@ -145,6 +145,13 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
 }
 
 impl Library {
+    /// How long an evening with it takes: a film's length, or a show's first episode's.
+    pub async fn sofa_length(&self, item: i64) -> Option<i64> {
+        let sql = format!("SELECT {LENGTH} FROM items i WHERE i.id = ?");
+        let found = self.db.read(move |c| Ok::<_, Error>(c.query_row(&sql, [item], |r| r.get::<_, Option<i64>>(0))?));
+        found.await.ok().flatten()
+    }
+
     /// Titles for these people to watch together, the best first. Nothing for nobody.
     pub async fn sofa_picks(&self, people: Vec<Viewer>, wish: SofaWish) -> Result<Vec<i64>, Error> {
         if people.is_empty() {

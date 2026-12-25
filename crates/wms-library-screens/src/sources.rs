@@ -1075,6 +1075,7 @@ impl LibrarySources {
             let Some(song) = songs.iter().find(|s| s.id.to_string() == item.id) else { continue };
             item.images.remove("poster");
             item.images.remove("square");
+            item.poster_titled = false;
             if let Some(picture) = song.picture_of {
                 let url = format!("/api/v2/pictures/{picture}-poster");
                 item.images.insert("poster".into(), url.clone());

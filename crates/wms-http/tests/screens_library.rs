@@ -602,6 +602,28 @@ async fn a_childs_limits_hide_what_they_may_not_see() {
     let _ = &w.library;
 }
 
+/// A poster the server painted the title into says so, so that a card doesn't write it again below.
+#[tokio::test]
+async fn a_painted_poster_says_that_the_title_is_in_it() {
+    let w = world().await;
+    let (painted, found) = (w.ids.lantern, w.ids.kite);
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("DELETE FROM item_pictures WHERE item_id IN (?1, ?2)", [painted, found])?;
+            let sql = "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', ?2, ?3)";
+            tx.execute(sql, wms_db::rusqlite::params![painted, "made", "cache:made-ab.jpg"])?;
+            tx.execute(sql, wms_db::rusqlite::params![found, "beside", "/z.jpg"])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let films = ask_source(&w, &w.ask, json!({"type": "recentlyAdded", "library": "1"})).await;
+    let titled = |id: i64| films.items.iter().find(|i| i.id == id.to_string()).unwrap().poster_titled;
+    assert!(titled(painted));
+    assert!(!titled(found));
+}
+
 /// A list's page offers Play only when the list holds something this person may play.
 #[tokio::test]
 async fn a_list_plays_only_for_who_may_play_something_in_it() {

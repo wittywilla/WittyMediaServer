@@ -409,7 +409,8 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
   const page = usePage()
   const [menu, setMenu] = useState<{ x: number; y: number; entries: { key: string; label: string; action: Action }[] } | null>(null)
   const day = 86_400
-  const name = new Intl.DateTimeFormat(page.device.locale || undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  // Short enough for the tools' column: nine days never hold two with the same weekday and date.
+  const name = new Intl.DateTimeFormat(page.device.locale || undefined, { weekday: 'short', day: 'numeric' })
   const dayOf = (at: number) => new Date(at * 1000).toDateString()
   const days = Array.from({ length: 9 }, (_, i) => i - 1).map((k) => ({ value: String(k), label: k === 0 ? t('Today') : name.format(new Date((now + k * day) * 1000)) }))
   const shown = days.find((d) => dayOf(now + Number(d.value) * day) === dayOf(w.start))?.value ?? ''
@@ -691,6 +692,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
       <div className="sdui-guide-about">
         {compact && channel}
         <b dir="auto">{p.title}</b>
+        {/* A phone's words have no grid cell beside them to say how far along it is. */}
+        {compact && slot_?.progress !== undefined && slot_.start && slot_.end && <span className="progress" aria-hidden="true"><i style={{ width: Math.min(100, Math.max(0, ((Date.now() / 1000 - slot_.start) / (slot_.end - slot_.start)) * 100)) + '%' }} /></span>}
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
         {about && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{about}</p>}
         {(facts || then) && <p className="sdui-guide-small sdui-guide-facts">{facts && <span dir="auto">{facts}</span>}{then && <span dir="auto">{then}</span>}</p>}

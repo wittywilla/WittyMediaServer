@@ -1283,6 +1283,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "link"])?, None::<&()>).await
     }
 
+    /// The titles that have other copies joined to them, and the titles that look like two copies of one movie.
+    pub async fn get_versions(&self) -> Result<VersionsOverview, Error> {
+        self.send(Method::GET, path(&["admin", "versions"])?, None::<&()>).await
+    }
+
+    /// Join titles as copies of one. The first stays as the main one, which lists show.
+    pub async fn join_versions(&self, body: &VersionsJoin) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["admin", "versions"])?, Some(body)).await
+    }
+
     /// Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
     pub async fn set_watched(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["items", item_id, "watched"])?, None::<&()>).await

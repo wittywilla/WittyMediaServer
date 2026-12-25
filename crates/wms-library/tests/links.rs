@@ -269,3 +269,138 @@ async fn extras_are_told_with_their_title_and_only_to_whom_may_see_both() {
     w.library.detach(trailer).await.unwrap();
     assert_eq!(alone(Some(aged(12))).await, 1);
 }
+
+/// An account held to titles for this age.
+fn aged(admin: &Viewer, age: u8) -> Viewer {
+    let mut viewer = admin.clone();
+    viewer.limits = wms_core::Limits { ages: Some(wms_core::AgeLimit { age, unrated: true }), ..Default::default() };
+    viewer
+}
+
+async fn rate(db: &Db, id: i64, age: i64) {
+    db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET min_age = ?2 WHERE id = ?1", [id, age])?)
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn whoever_may_not_see_one_copy_gets_none_of_them() {
+    // The blocked one is the main title, one copy, or the other copy.
+    for blocked in 0..3 {
+        let w = world().await;
+        let [a, b, _, trailer, c] = add(&w.db).await;
+        w.library.make_versions(&[a, b, c]).await.unwrap();
+        w.library.attach(trailer, a, Link::Extra, "trailer", "").await.unwrap();
+        let all = [a, b, c, trailer];
+        let child = aged(&w.admin, 12);
+        for id in all {
+            assert!(w.library.item(&child, id).await.is_ok(), "before: {id}");
+        }
+        rate(&w.db, [a, b, c][blocked], 18).await;
+        for id in all {
+            assert!(matches!(w.library.item(&child, id).await, Err(wms_library::Error::NotFound)), "{blocked} {id}");
+            assert!(w.library.media_files(&child, id).await.is_err(), "{blocked} {id}");
+            assert!(w.library.progress(&child, id).await.is_err(), "{blocked} {id}");
+            let save = wms_library::ProgressInput { position_ms: 1, watched: None, made_at: None };
+            assert!(w.library.save_progress(&child, id, save).await.is_err(), "{blocked} {id}");
+        }
+        let found = w.library.items(&child, Query { search: Some("Lantern".into()), ..Query::default() }).await;
+        assert!(found.unwrap().items.iter().all(|i| !all.contains(&i.id)), "{blocked}");
+        let listed = w.library.items(&child, Query { library: Some(1), ..Query::default() }).await.unwrap();
+        assert!(listed.items.iter().all(|i| !all.contains(&i.id)), "{blocked}");
+        assert!(w.library.attached_to(&child, a, None).await.unwrap().is_empty(), "{blocked}");
+        // Parted, only the blocked file is kept from them.
+        for id in [b, c] {
+            w.library.detach(id).await.unwrap();
+        }
+        for (n, id) in [a, b, c].into_iter().enumerate() {
+            assert_eq!(w.library.item(&child, id).await.is_ok(), n != blocked, "{blocked} {id}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_copies_of_a_title_share_one_place_and_one_watched_mark() {
+    let w = world().await;
+    let [a, b, ..] = add(&w.db).await;
+    let save = |id, position_ms, watched| {
+        let library = w.library.clone();
+        let viewer = w.admin.clone();
+        async move { library.save_progress(&viewer, id, wms_library::ProgressInput { position_ms, watched, made_at: None }).await }
+    };
+    let at = |id| {
+        let library = w.library.clone();
+        let viewer = w.admin.clone();
+        async move { library.progress(&viewer, id).await.unwrap().map(|p| (p.position_ms, p.watched)) }
+    };
+    let rows = || async {
+        w.db.read(|c| {
+            let mut q = c.prepare("SELECT item_id FROM progress ORDER BY item_id")?;
+            let found = q.query_map([], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+            Ok::<_, wms_library::Error>(found)
+        })
+        .await
+        .unwrap()
+    };
+    // What was kept on a copy before it was joined comes with it.
+    save(b, 600_000, None).await.unwrap();
+    w.library.attach(b, a, Link::Version, "", "").await.unwrap();
+    assert_eq!(rows().await, [a]);
+    assert_eq!((at(a).await, at(b).await), (Some((600_000, false)), Some((600_000, false))));
+    // From either, on the one row.
+    save(b, 900_000, None).await.unwrap();
+    assert_eq!(at(a).await, Some((900_000, false)));
+    save(a, 1_200_000, None).await.unwrap();
+    assert_eq!(at(b).await, Some((1_200_000, false)));
+    save(b, 0, Some(true)).await.unwrap();
+    assert_eq!(at(a).await, Some((0, true)));
+    assert_eq!(rows().await, [a]);
+    // Something that writes under the copy itself, as an import or a module does.
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute(
+            "INSERT INTO progress (account_id, item_id, position_ms, watched, play_count, updated_at)
+             SELECT account_id, ?1, 300000, 0, 0, updated_at + 100 FROM progress WHERE item_id = ?2",
+            [b, a],
+        )?)
+    })
+    .await
+    .unwrap();
+    assert_eq!((rows().await, at(a).await), (vec![a], Some((300_000, false))));
+    let account = w.admin.account.id;
+    w.library.set_watched(account, b, None, Some(true)).await.unwrap();
+    assert_eq!(rows().await, [a]);
+    assert_eq!(w.library.watched(vec![b], vec![account]).await.unwrap()[0][0].position_ms, 300_000);
+    // Parted, the place stays with the main title.
+    w.library.detach(b).await.unwrap();
+    assert!(at(a).await.is_some() && at(b).await.is_none());
+}
+
+#[tokio::test]
+async fn likely_copies_are_proposed_and_never_joined_by_themselves() {
+    let w = world().await;
+    let [a, b, elsewhere, _, kite] = add(&w.db).await;
+    w.db.write(move |tx| {
+        for id in [a, b, elsewhere] {
+            tx.execute("UPDATE items SET title = 'Lantern', year = 2020 WHERE id = ?1", [id])?;
+        }
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    let ids = |groups: &[Vec<wms_library::VersionCopy>]| -> Vec<Vec<i64>> {
+        groups.iter().map(|g| g.iter().map(|c| c.id).collect()).collect()
+    };
+    let found = w.library.versions_overview(&w.admin).await.unwrap();
+    // The tallest first; the one in another library is another matter.
+    assert_eq!((ids(&found.likely), ids(&found.joined)), (vec![vec![b, a]], vec![]));
+    assert!(w.library.attached_as(&w.admin, a).await.unwrap().is_none());
+    w.library.make_versions(&[b, a]).await.unwrap();
+    let found = w.library.versions_overview(&w.admin).await.unwrap();
+    assert_eq!((ids(&found.likely), ids(&found.joined)), (vec![], vec![vec![b, a]]));
+    let _ = kite;
+    let mut other = w.admin.clone();
+    other.account.role = wms_core::Role::Adult;
+    assert!(matches!(w.library.versions_overview(&other).await, Err(wms_library::Error::NotFound)));
+}

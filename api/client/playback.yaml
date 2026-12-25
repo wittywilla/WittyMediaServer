@@ -525,6 +525,8 @@ components:
       properties:
         device: { $ref: '#/components/schemas/PlaybackDevice' }
         positionMs: { type: integer, format: int64, minimum: 0, description: 'Where to start. Left out, where this account got to.' }
+        version: { type: string, description: 'Which copy to play, when the title has more than one: the title''s own id or a copy''s. Left out, the server chooses the one that suits the device. Asking for a copy by its own id in the address plays that one.' }
+        screenHeight: { type: integer, format: int32, minimum: 1, description: 'The short side of the screen in real pixels, to choose among copies. It changes nothing about how the chosen one is sent.' }
         maxBitrateKbps: { type: integer, format: int32, minimum: 64, description: The most the connection can carry. Left out means no limit. }
         audioTrack: { type: integer, format: int32, minimum: 0, description: The index of the sound track wanted. }
         subtitleTrack: { type: integer, format: int32, minimum: -1, description: 'The index of the subtitles wanted. -1 means none. Left out, the language preferences decide.' }
@@ -670,6 +672,7 @@ components:
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/PlaybackKind' }
+        version: { type: string, description: 'For a title with more than one copy: the copy that plays. Save progress under this id, and ask for it again to stay on it.' }
         hasVideo: { type: boolean, description: 'False for sound alone, such as a song: show a visualiser, or the cover.' }
         method: { $ref: '#/components/schemas/PlaybackMethod' }
         next: { $ref: '#/components/schemas/NextUp' }

@@ -73,7 +73,7 @@ import { useReload } from '../forms'
 import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 import { modulePlayPath } from '../listen/modulePlay'
-import { streamPath } from '../player/media'
+import { streamPath, playPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconMic, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconSubs, IconWand } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
@@ -523,6 +523,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
     if (step.do === 'play') {
       const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
+      // One file of a title with several, picked by hand: the player, told which.
+      if (step.version) { playerSoon(http, kind); nav(playPath(step.item, { resume: step.resume, version: step.version })); return }
       // A mix: the song and others like it, as one queue. When that can't be made, the song itself still plays.
       if (step.radio) {
         void getSongRadio(http, step.item).then((mix) => onQueue(http, (q) => startQueue(http, { items: mix.items.map((song) => song.id) }, q))).then(() => playQueued(nav), () => play(step.item, step.resume, kind))

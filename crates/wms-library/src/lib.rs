@@ -77,6 +77,7 @@ mod title_cast;
 mod title_reactions;
 mod told;
 mod upload;
+mod versions;
 mod videos;
 mod watch;
 mod wishes;
@@ -180,6 +181,7 @@ pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
+pub use versions::{VersionCopy, VersionsOverview};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wishes::{NewWish, Wish, Wished};
@@ -365,6 +367,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0050_karaoke_ahead.sql"),
     include_str!("../migrations/0051_photo_people.sql"),
     include_str!("../migrations/0052_names_in_order.sql"),
+    include_str!("../migrations/0053_versions.sql"),
 ];
 
 /// Seconds since 1970.

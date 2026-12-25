@@ -10996,6 +10996,7 @@ export interface ExportWittyinfoQuery {
 export interface ImportWittyinfoQuery {
   /** With a show: this season of it. */
   season?: number
+  preview?: boolean
 }
 
 /** What `useWittyinfoAnyway` can be asked. */

@@ -36797,6 +36797,9 @@ pub struct ImportWittyinfoQuery {
     /// With a show: this season of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season: Option<i32>,
+    /// `preview`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
 }
 
 impl Validate for ImportWittyinfoQuery {

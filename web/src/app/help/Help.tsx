@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { LanguageGlobe } from '../language/corner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { allGuides, GROUPS, guideBySlug, loadGuide, slugOf, type Guide } from '../../help/guides'
@@ -57,6 +58,7 @@ export function PublicHelp() {
   useHeadingFocus(pathname)
   return (
     <div className="help-public">
+      <LanguageGlobe />
       <header className="help-public-head"><Link to="/" className="back-link">{t('Back to the sign-in page')}</Link></header>
       <main id="main" tabIndex={-1}>
         {/* Its own routes: this page stands outside the app's, and the guide's name comes from the address. */}

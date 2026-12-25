@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Setup's first screen: centred, with Continue always in reach at the foot. */
+.lang-first {
+  display: flex; flex-direction: column; justify-content: center; gap: var(--sp-5); box-sizing: border-box; min-block-size: 100vh; min-block-size: 100dvh;
+  inline-size: min(68rem, 100%); margin-inline: auto; padding: max(var(--sp-5), env(safe-area-inset-top, 0px)) var(--gutter, var(--sp-4)) 0;
+}
+.lang-first header { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; }
+.lang-first-globe { color: var(--accent-text, var(--accent)); }
+.lang-first h1 { margin: 0; font-size: var(--text-2xl, 1.75rem); line-height: 1.3; inline-size: 100%; }
+.lang-turning { display: grid; }
+/* One goes before the next comes: two on top of each other can't be read. */
+.lang-turning > span { grid-area: 1 / 1; align-self: center; text-align: center; opacity: 0; transition: opacity .35s ease; }
+.lang-turning > span.on { opacity: 1; transition-delay: .35s; }
+.lang-first-go { position: sticky; inset-block-end: 0; display: flex; justify-content: center; padding-block: var(--sp-3) max(var(--sp-4), env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 75%, transparent); }
+.lang-first-go .btn { inline-size: min(100%, 22rem); justify-content: center; }
+.lang-first .lang-choice, .lang-first .lang-search input { scroll-margin-block-end: 6rem; }
+@media (prefers-reduced-motion: reduce) { .lang-turning > span { transition: none; } }
+html.tv-mode .lang-first { inline-size: calc(var(--tvu) * 1760); max-inline-size: 100%; gap: calc(var(--tvu) * 14); padding-block-start: calc(var(--tvu) * 36); }
+html.tv-mode .lang-first header { flex-direction: row; justify-content: center; }
+html.tv-mode .lang-first header h1 { inline-size: auto; min-inline-size: 50%; }
+html.tv-mode .lang-first .lang-chooser { gap: calc(var(--tvu) * 14); }
+html.tv-mode .lang-first-go { padding-block: calc(var(--tvu) * 14) calc(var(--tvu) * 24); }
+html.tv-mode .lang-first h1 { font-size: var(--tvm-headline); }
+html.tv-mode .lang-first .lang-choice { scroll-margin-block-end: calc(var(--tvu) * 160); }

@@ -7,7 +7,6 @@
 .su-does li { display: grid; justify-items: center; align-content: start; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); text-wrap: pretty; }
 .su-does svg { inline-size: 1.75rem; block-size: 1.75rem; color: var(--accent-text); }
 .oobe-welcome > .app-start { flex-wrap: wrap; gap: var(--sp-3); }
-.oobe-welcome > .app-start-lang { margin-block-start: 0; max-inline-size: 100%; }
 .oobe-welcome { grid-template-columns: minmax(0, 1fr); }
 .oobe-welcome > p { margin: 0; }
 @media (max-width: 599px) {

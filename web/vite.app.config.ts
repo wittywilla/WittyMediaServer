@@ -12,6 +12,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { forHelp } from '../scripts/changelog.mjs'
 import { sourceHash as voiceHash } from '../scripts/voice-wasm.mjs'
+import { languages } from './scripts/vite-languages.mjs'
 import { walk } from './scripts/app-files.mjs'
 import { keysIn } from './src/i18n/extract.ts'
 
@@ -146,7 +147,7 @@ export function words(entries: string[] = ['src/app/main.tsx']): Plugin {
 
 // What the app takes to open and play what is kept on this device with no network (src/app/kept/shell.ts): the page's own
 // scripts and styles, those of what is drawn then, and each language's words. Written as kept-files.json.
-export function keptFiles(roots: string[] = ['src/app/main.tsx', 'src/app/kept/Unreachable.tsx', 'src/app/offlinePage.ts']): Plugin {
+export function keptFiles(roots: string[] = ['src/app/main.tsx', 'src/app/kept/Unreachable.tsx', 'src/app/offlinePage.ts', 'src/app/language/Globe.tsx', 'src/app/language/Picker.tsx']): Plugin {
   return {
     name: 'kept-files',
     apply: 'build',
@@ -196,7 +197,7 @@ export default defineConfig(({ command }) => ({
   // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
   // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
   // element. A change to main.tsx loads the page again. The build has no refresh.
-  plugins: [pinned(), words(), changelog(), keptFiles(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
+  plugins: [pinned(), words(), languages(), changelog(), keptFiles(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
   build: {
     outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     // React and the router are files of their own: no one script is too big (bundle-budget.json), and they stay in the

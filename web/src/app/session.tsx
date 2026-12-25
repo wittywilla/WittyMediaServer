@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deleteSession, getMe, getMySecurity, getServer, keepInBrowser, type Account, type ServerInfo, type SignedIn } from './api/client.generated'
 import { connect, Failed, onHeld, type Held, type Http } from './api/http'
-import { language, setLanguage, startingLanguage } from '../i18n'
+import { chosenLanguage, language, setLanguage, startingLanguage } from '../i18n'
 import { askForPassword } from './Confirm'
 import { stopEvents } from './events'
 import { forgetKeptFor } from './kept/flag'
@@ -42,12 +42,17 @@ function kept<T>(was: T | undefined, now: T): T { return was && JSON.stringify(w
 
 const ANSWER_MS = 20_000
 
+type State = { server: ServerInfo; me: Account | null; held: Held | null }
+// What was last heard. A new language draws the whole app again (main.tsx): it starts from this, not from a blank page.
+let heard: State | null = null
+
 /** Asks the server who it is and who this is, then draws the app. `waiting` is drawn until then, or when it can't be. */
 export function SessionProvider({ children, waiting }: { children: ReactNode; waiting: (failed: unknown, retry: () => void) => ReactNode }) {
-  const [state, setState] = useState<{ server: ServerInfo; me: Account | null; held: Held | null } | null>(null)
+  const [state, setState] = useState<State | null>(heard)
+  useEffect(() => { heard = state }, [state])
   const [failed, setFailed] = useState<unknown>(null)
   // Whether someone was signed in: being told otherwise is news only then.
-  const signedIn = useRef(false)
+  const signedIn = useRef(!!heard?.me)
   const http = useMemo(() => connect({
     language,
     signedOut: () => {
@@ -85,9 +90,8 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
       if (me) held = (await getMySecurity(http)).setupNeeded ? 'setup' : 'away'
     }
     signedIn.current = !!me
-    // The language the server is set to is everyone's, before signing in too; with none chosen, each browser has its own.
-    // With none chosen on the server, the one chosen on this device stays (the browser's until then).
-    await setLanguage(server.uiLanguage || startingLanguage())
+    // What someone chose on this device comes first; else the server's usual language, else the device's own.
+    await setLanguage(chosenLanguage() || server.uiLanguage || startingLanguage())
     // What is the same stays the same object: everything that is read for this account or server would be read again.
     setState((was) => {
       const now = { server: kept(was?.server, server), me: kept(was?.me, me), held }

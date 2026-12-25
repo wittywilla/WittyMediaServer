@@ -17,13 +17,23 @@ export const UI_LANGUAGES: string[] = LANGUAGES.flatMap(([c]) => (c === 'pt' ? [
 export function uiLanguageFor(code: string | undefined | null): string {
   if (!code) return ''
   const [lang, region] = code.replace('_', '-').split('-')
-  const base = (lang || '').toLowerCase()
+  // Browsers name Norwegian by its written forms, and some older ones Hebrew by its old code.
+  const written = (lang || '').toLowerCase()
+  const base = written === 'nb' || written === 'nn' ? 'no' : written === 'iw' ? 'he' : written
   if (base === 'pt') return region && region.toUpperCase() !== 'BR' ? 'pt-PT' : 'pt-BR'
   return UI_LANGUAGES.includes(base) ? base : ''
 }
 
 // The two-letter code of a pages' language, for disc menus and sound tracks ("pt-PT" is "pt").
 export const trackLanguage = (ui: string) => ui.split('-')[0]
+
+/** The languages this device asks for, best first, of those the app's pages are offered in. */
+export function deviceLanguages(): string[] {
+  try {
+    const all = navigator.languages?.length ? navigator.languages : [navigator.language]
+    return [...new Set(all.map(uiLanguageFor).filter(Boolean))]
+  } catch { return [] }
+}
 
 export function browserLanguage(): string {
   try {

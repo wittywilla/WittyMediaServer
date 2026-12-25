@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { LanguageGlobe } from './language/corner'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
@@ -41,6 +42,7 @@ export default function Switch() {
   if (profiles) {
     return (
       <div className="app-switch who-card">
+        <div className="app-switch-lang"><LanguageGlobe inline /></div>
         <Choose title={t('Switch account')} profiles={profiles} current={me.id} send={send} done={done} />
       </div>
     )
@@ -48,6 +50,7 @@ export default function Switch() {
   if (named) {
     return (
       <div className="app-switch">
+        <div className="app-switch-lang"><LanguageGlobe inline /></div>
         <Choose title={t('Switch account')} profiles={[]} start={named} send={send} done={done} cancel={() => setNamed(null)} />
       </div>
     )
@@ -59,6 +62,7 @@ export default function Switch() {
   }
   return (
     <div className="app-switch">
+        <div className="app-switch-lang"><LanguageGlobe inline /></div>
       <h1>{t('Switch account')}</h1>
       <form ref={form} className="sa-form" noValidate onSubmit={next}>
         <Field label={t('Name to sign in with')} required error={nameProblem}>

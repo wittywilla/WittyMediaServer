@@ -87,7 +87,7 @@ export function General() {
             <Button size="sm" onClick={() => setNaming(true)}>{t('Change')}</Button>
             {naming && (nameInstead ? nameInstead(() => setNaming(false)) : <NameDialog saved={saved} close={() => setNaming(false)} />)}
           </Row>
-          <Row label={t('Language')} desc={t('For everyone, on every device, and the sign-in page. Titles stay as your files and sources give them.')}>
+          <Row label={t('Language')} desc={t('What devices show, the sign-in page too, until someone chooses their own there. Titles stay as your files and sources give them.')}>
             <Select aria-label={t('Language')} value={draft.uiLanguage} onChange={(e) => setDraft({ ...draft, uiLanguage: e.target.value })}
               options={[{ value: '', label: t('Each device’s own') }, ...UI_LANGUAGES.map((code) => ({ value: code, label: languageLabel(code, ownName(code)) }))]} />
           </Row>

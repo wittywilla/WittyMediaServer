@@ -3,6 +3,7 @@
 // The Legal page: terms of use, who is responsible for what, and what leaves this server. The words are the server's own
 // (crates/wms-diag/data/legal.json, which the other apps read from it). In Settings for anyone signed in, and at /legal
 // for anyone at all.
+import { LanguageGlobe } from './language/corner'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import legal from '../../../crates/wms-diag/data/legal.json'
@@ -105,6 +106,7 @@ export function PublicLegal() {
   useHeadingFocus('legal')
   return (
     <div className="legal-public">
+      <LanguageGlobe />
       <header className="legal-public-head">
         <Link to="/" className="back-link">{t('Back to the sign-in page')}</Link>
         <div className="brand"><BrandMark server={server} /><Brand server={server} /></div>

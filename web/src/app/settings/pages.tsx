@@ -3,6 +3,7 @@
 // The pages Settings has of its own, by the last part of their address: one line each. Which of them the menu lists, in
 // which group, under which words and icon, is the SDK's settings menu (sdui/settingsMenu.ts), the same in every app.
 import { lazy, type ComponentType } from 'react'
+import LANGS from 'virtual:languages'
 import { t } from '../../i18n'
 import type { Account } from '../api/client.generated'
 import { LegalSettings } from '../Legal'
@@ -42,7 +43,7 @@ const drawn = (id: string): ComponentType => function Drawn() { return <ScreenPa
 export const PAGES: Page[] = [
   // Yours
   { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in change password log in') },
-  { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe' },
+  { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe', words: () => Object.values(LANGS).map((l) => l.word).join(' ') },
   { slug: 'tv-mode', title: () => t('TV mode'), shown: all, page: TvModePage, group: 'device', icon: 'Tv', words: () => t('remote control big screen across the room') },
   { slug: 'quality', title: () => t('Video quality'), shown: all, page: Quality, words: () => t('streaming data bitrate resolution') },
   { slug: 'sharing', title: () => t('Share links'), shown: adult, page: named(() => import('./Sharing'), 'Sharing') },

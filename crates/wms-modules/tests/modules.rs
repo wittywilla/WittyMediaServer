@@ -805,7 +805,7 @@ async fn a_disc_title_plays_its_range_in_one_session() {
         second_audio: Some(SecondAudio::default()),
         ..part.clone()
     };
-    assert_eq!(code(tv.transcode(&second).await), "WM4061");
+    assert_eq!(code(tv.transcode(&second).await), "WM3002", "a second sound is named by its id");
     let still = TranscodeRequest { warm: Some(true), still: Some(true), length: None, ..part.clone() };
     assert_eq!(code(tv.transcode(&still).await), "WM3002");
 
@@ -943,7 +943,7 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     let sound = TranscodeRequest { profile: TranscodeRequestProfile::AudioHls, ..ask.clone() };
     let s = tv.transcode(&sound).await.unwrap();
     let p = tv.change_transcode(s.session.as_deref().unwrap(), &limits(Some(700), None)).await.unwrap_err();
-    assert_eq!((p.status, p.code.as_str()), (422, "WM3002"));
+    assert_eq!((p.status, p.code.as_str()), (400, "WM3002"));
 
     // An item of the library, a plain file.
     let s = tv.transcode(&TranscodeRequest { item: Some("film-1".into()), ..Default::default() }).await.unwrap();
@@ -1255,8 +1255,10 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     film_jpeg.still = None;
     assert_eq!(code(ada.transcode(&film_jpeg).await), "WM3002", "a picture is only with still");
 
-    // A disc stretch the module described plays with a live window too.
-    let size = std::fs::metadata(dir.path().join("media/film.mkv")).unwrap().len();
+    // A disc stretch the module described plays with a live window too. A disc is read as what it is said to be.
+    let file = dir.path().join("media/film.mkv");
+    picture(&tools, &file, 6, &["-f", "vob"]);
+    let size = std::fs::metadata(&file).unwrap().len();
     let media = serde_json::from_value(json!({"container": "mpeg", "files": ["film.mkv"],
         "extents": [[0, 0, size]], "durationSec": 6.0}))
     .unwrap();
@@ -1269,6 +1271,7 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     let id = ada.transcode(&film(ask)).await.unwrap().session.unwrap();
     listed(&m, &id, who, "r0-0.m4s").await;
     ada.end_transcode(&id).await.unwrap();
+    picture(&tools, &file, 6, &[]);
 
     // A film's limits change while it plays: the same session, and the next pieces are made to them.
     let id = ada.transcode(&film(Default::default())).await.unwrap().session.unwrap();

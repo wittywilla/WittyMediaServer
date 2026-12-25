@@ -7778,7 +7778,7 @@ dependencies = [
  "libp2p",
  "libp2p-autonat",
  "libp2p-stream",
- "rand 0.10.5",
+ "prost",
  "serde",
  "serde_json",
  "sha2",

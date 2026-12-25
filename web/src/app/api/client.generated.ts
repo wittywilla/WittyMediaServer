@@ -55,6 +55,8 @@ export interface LegalNotices {
 export interface LegalText {
   /** When the words last changed, as a day. */
   updated: string
+  /** A line to show above the page, in the reader's language: that its words are in English for now. Absent once they aren't. */
+  note?: string
   sections: LegalSection[]
   /** Outside services and what each one receives. */
   services: LegalService[]

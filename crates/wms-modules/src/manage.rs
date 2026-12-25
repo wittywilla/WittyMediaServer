@@ -1069,27 +1069,34 @@ impl Modules {
                     return Err(Error::Risky(left.cloned().collect()));
                 }
                 let good = good.and_then(|o| module.versions.iter().find(|v| v.version == o.version));
-                // Nothing can be had without asking: the newest says why.
+                // Nothing can be had without asking: the newest that could run here says why, or the newest of all.
                 let theirs = all.iter().filter(|o| takes(follows, o.channel));
-                good.ok_or_else(|| match theirs.max_by(|a, b| version::compare(&a.version, &b.version)) {
-                    Some(Offered { refused: Some(r), .. }) => {
-                        Error::Invalid(format!("There's no version of {} for this server. {}", module.name, r.words()))
-                    }
-                    Some(o) => {
-                        let left = o.warnings.iter().filter(|w| !accept.contains(&w.risk));
-                        let left: Vec<_> = left.cloned().collect();
-                        let data = o.data.zip(format).and_then(|(shape, has)| shape.refuses(has));
-                        match data {
-                            Some(why) => Error::Invalid(Wait::data(&o.version, why).words),
-                            None => Error::Risky(left),
+                good.ok_or_else(|| {
+                    match theirs.max_by(|a, b| {
+                        let could = |o: &Offered| o.refused.is_none();
+                        could(a).cmp(&could(b)).then_with(|| version::compare(&a.version, &b.version))
+                    }) {
+                        Some(Offered { refused: Some(r), .. }) => Error::Invalid(format!(
+                            "There's no version of {} for this server. {}",
+                            module.name,
+                            r.words()
+                        )),
+                        Some(o) => {
+                            let left = o.warnings.iter().filter(|w| !accept.contains(&w.risk));
+                            let left: Vec<_> = left.cloned().collect();
+                            let data = o.data.zip(format).and_then(|(shape, has)| shape.refuses(has));
+                            match data {
+                                Some(why) => Error::Invalid(Wait::data(&o.version, why).words),
+                                None => Error::Risky(left),
+                            }
                         }
+                        None if all.is_empty() => Error::Invalid(format!("{} has no versions yet.", module.name)),
+                        None => Error::Invalid(format!(
+                            "{} has nothing on the {} channel yet. Choose another channel for it.",
+                            module.name,
+                            follows.as_str()
+                        )),
                     }
-                    None if all.is_empty() => Error::Invalid(format!("{} has no versions yet.", module.name)),
-                    None => Error::Invalid(format!(
-                        "{} has nothing on the {} channel yet. Choose another channel for it.",
-                        module.name,
-                        follows.as_str()
-                    )),
                 })?
             }
         };
@@ -1336,6 +1343,13 @@ impl Modules {
                 note(tx, &row, "waiting", Some(&version), &by, Some("It asks for more than was agreed to."))
             });
             write.await?;
+            let (now, waits) = (&before.version, &m.version);
+            tracing::info!(
+                module = id,
+                now,
+                waits,
+                "an update asks for more than was agreed to, and waits for an administrator"
+            );
             self.tidy(&id).await?;
             return self.get(&id).await;
         }
@@ -1835,6 +1849,11 @@ impl Modules {
         write.await?;
         self.run_version(id, &to, Some(was.version.clone())).await?;
         self.start_or_back(&was, &to).await
+    }
+
+    /// The version of a module that waits for an administrator to agree to what it asks for.
+    pub async fn waiting(&self, id: &str) -> Result<Option<String>, Error> {
+        Ok(self.kept(id).await?.and_then(|k| k.pending))
     }
 
     /// Lets a waiting update go. It's offered again when the module is updated.

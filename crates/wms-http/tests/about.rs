@@ -165,5 +165,9 @@ async fn the_legal_words_come_in_the_callers_language() {
     assert_ne!(short["ack"], english.ack.as_str());
     assert!(short["notices"].to_string().contains("Medien auf diesem Server"), "{short}");
     let page = ask("/api/v2/legal").await;
-    assert_ne!(page["sections"][0]["title"], server.away().get_legal().await.unwrap().sections[0].title.as_str());
+    // The page itself is in English until it is translated as a whole, and says so in the reader's language.
+    let english = server.away().get_legal().await.unwrap();
+    assert_eq!(page["note"], "Diese Seite gibt es vorerst nur auf Englisch.");
+    assert_eq!(page["sections"][0]["body"][0], english.sections[0].body[0].as_str());
+    assert_eq!(english.note, None, "an English reader needs no telling");
 }

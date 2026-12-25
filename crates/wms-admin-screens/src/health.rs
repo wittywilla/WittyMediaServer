@@ -136,6 +136,9 @@ struct Service {
 #[derive(Deserialize)]
 struct Legal {
     updated: String,
+    /// That it is in English for now, for whoever reads another language.
+    #[serde(default)]
+    note: Option<String>,
     sections: Vec<LegalSection>,
     services: Vec<Service>,
 }
@@ -167,6 +170,7 @@ pub(crate) async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens
         Err(fault) => return vec![notice("legal-failed", "warning", "The Legal page can't be shown", fault.words())],
     };
     let mut s = owner_card(backend, ask, "legal-owner").await;
+    s.extend(l.note.as_ref().map(|n| text("legal-language", "body", n)));
     s.push(text(
         "legal-about",
         "body",

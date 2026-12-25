@@ -126,6 +126,9 @@ impl Validate for LegalNotices {
 pub struct LegalText {
     /// When the words last changed, as a day.
     pub updated: String,
+    /// A line to show above the page, in the reader's language: that its words are in English for now. Absent once they aren't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// `sections`
     pub sections: Vec<LegalSection>,
     /// Outside services and what each one receives.

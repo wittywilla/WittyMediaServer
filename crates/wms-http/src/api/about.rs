@@ -26,6 +26,13 @@ fn acknowledgement(kept: core::Acknowledged) -> LegalAcknowledgement {
     }
 }
 
+/// The line above the Legal page for whoever reads another language, while a paragraph of it is still in English.
+pub(super) fn in_english(words: &wms_words::Words) -> Option<String> {
+    let mut all = legal::full().sections.iter().flat_map(|s| &s.body);
+    let english = !words.is_english() && all.any(|p| words.say(p) == wms_words::plain(p));
+    english.then(|| wms_words::plain(&words.say(legal::IN_ENGLISH)).into_owned())
+}
+
 impl AboutApi for App {
     async fn get_legal_notices(&self, caller: Caller) -> Outcome<LegalNotices> {
         let words = caller.words(&self.core);
@@ -66,6 +73,7 @@ impl AboutApi for App {
         });
         Ok(LegalText {
             updated: full.updated.clone(),
+            note: in_english(&words),
             sections: sections.collect(),
             services: services.collect(),
             page: "/legal".into(),

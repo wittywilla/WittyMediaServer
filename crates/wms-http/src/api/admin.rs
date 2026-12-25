@@ -309,7 +309,11 @@ impl App {
             Read::Libraries => value(self.list_libraries(c).await),
             Read::P2pInfo => value(self.get_p2p(c, GetP2pQuery::default()).await),
             Read::Agents => value(self.list_metadata_agents(c).await),
-            Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),
+            Read::Legal => {
+                let mut page = serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e))?;
+                page["note"] = json!(super::about::in_english(&c.words(&self.core)));
+                Ok(page)
+            }
             Read::OwnerNotice => Ok(json!(self.owner_notice().await?)),
             Read::Notices => serde_json::to_value(wms_diag::legal::short()).map_err(|e| Problem::internal(&e)),
             Read::Looks => value(self.list_looks(c).await),

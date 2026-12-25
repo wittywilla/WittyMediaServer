@@ -43,6 +43,9 @@ impl LibrarySources {
                 ..Browse::default()
             },
         );
+        if self.looked_up(ask, &query).await? {
+            return Ok(ws::SourceResult::default());
+        }
         let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
         let ids: Vec<i64> = found.items.iter().map(|i| i.id).collect();
         let platforms = self.library.platforms_of(&ids).await.map_err(failed)?;

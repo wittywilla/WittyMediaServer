@@ -36,6 +36,7 @@ paths:
         - { name: seed, in: query, schema: { type: integer, format: int32, minimum: 0 }, description: 'What a shuffle follows: the same seed gives the same order, so each page goes on from the last.' }
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 120 when left out. }
         - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+        - { name: startsAt, in: query, schema: { type: string, minLength: 1, maxLength: 1 }, description: 'One letter, a to z, or # for what doesn''t start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer''s offset says where it began.' }
       responses:
         '200':
           description: One page.
@@ -147,6 +148,7 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Item' } }
         total: { type: integer, format: int64 }
+        offset: { type: integer, format: int64, description: 'Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset.' }
     BrowseValue:
       type: object
       required: [value, label, count]

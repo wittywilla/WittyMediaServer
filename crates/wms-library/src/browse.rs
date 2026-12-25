@@ -167,6 +167,26 @@ pub struct Browse {
     pub limit: usize,
 }
 
+/// Where a list in order of name can be started: at one letter, or at what doesn't start with a letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Letter {
+    /// What starts with this small letter, a to z.
+    Of(u8),
+    /// What starts with none of them, which a list writes as `#`.
+    Other,
+}
+
+impl Letter {
+    /// Reads one letter, a to z in either case, or `#`.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.as_bytes() {
+            [b'#'] => Some(Self::Other),
+            [c] if c.is_ascii_alphabetic() => Some(Self::Of(c.to_ascii_lowercase())),
+            _ => None,
+        }
+    }
+}
+
 /// What a browse found.
 #[derive(Debug, Clone, Default)]
 pub struct Found {
@@ -577,10 +597,17 @@ fn listened(account: &str) -> String {
     )
 }
 
+/// The name a list in order of name is sorted by.
+const BY_NAME: &str = "i.sort_title COLLATE NOCASE";
+
 fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
     let turned = |natural_desc: bool| if natural_desc != b.descending { "DESC" } else { "ASC" };
     let (key, natural_desc) = match b.sort {
-        BrowseSort::Title => ("i.sort_title", false),
+        // By name as a reader sorts it, capitals or not. The id settles titles of one name.
+        BrowseSort::Title => {
+            let dir = turned(false);
+            return format!("{BY_NAME} {dir}, i.id {dir}");
+        }
         BrowseSort::Added => ("i.added_at", true),
         BrowseSort::Taken => (
             "coalesce((SELECT substr(f.taken_at, 1, 19) FROM photo_facts f WHERE f.item_id = i.id),
@@ -675,6 +702,45 @@ pub(crate) fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Foun
         .query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), items::item)?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Found { items: found, total: usize::try_from(total).unwrap_or(0) })
+}
+
+/// How far into a list in order of name a letter begins: where the first title of that letter stands, or else where the
+/// next one after it does, or the end. One count along the index of names, under the same conditions as the list.
+pub(crate) fn starts_at(c: &Connection, viewer: &Viewer, b: &Browse, letter: Letter) -> Result<usize, Error> {
+    if b.sort != BrowseSort::Title {
+        return Err(Error::Invalid {
+            field: "startsAt".into(),
+            message: "You can jump to a letter only when the list is in order of name.".into(),
+        });
+    }
+    let (base, args) = clauses(viewer, b, c)?;
+    let count = |beyond: &str, bound: char| -> Result<usize, Error> {
+        let mut args = args.clone();
+        args.push(Value::Text(bound.into()));
+        let sql = format!("SELECT count(*) FROM {FROM} WHERE {base} AND {BY_NAME} {beyond} ?{}", args.len());
+        let found: i64 = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
+        Ok(usize::try_from(found).unwrap_or(0))
+    };
+    // How many stand before the letter: those of earlier names, or turned around those of later ones. What isn't a
+    // letter stands on both sides of them, digits and marks before `a` and other alphabets after `z`, which `{` follows.
+    match (letter, b.descending) {
+        (Letter::Of(l), false) => count("<", char::from(l)),
+        (Letter::Of(l), true) => count(">=", char::from(l + 1)),
+        (Letter::Other, false) => {
+            if count("<", 'a')? > 0 {
+                Ok(0)
+            } else {
+                count("<", '{')
+            }
+        }
+        (Letter::Other, true) => {
+            if count(">=", '{')? > 0 {
+                Ok(0)
+            } else {
+                count(">=", 'a')
+            }
+        }
+    }
 }
 
 /// How many episodes each show, season or album holds and how many of those the viewer hasn't finished.
@@ -936,6 +1002,12 @@ impl Library {
     pub async fn browse(&self, viewer: &Viewer, query: Browse) -> Result<Found, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| browse(c, &viewer, &query)).await
+    }
+
+    /// Where a letter begins in what [`Self::browse`] finds: the offset to ask for. Only in order of name.
+    pub async fn starts_at(&self, viewer: &Viewer, query: Browse, letter: Letter) -> Result<usize, Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| starts_at(c, &viewer, &query, letter)).await
     }
 
     /// A show's seasons, with how many episodes each holds and how many the viewer hasn't finished.

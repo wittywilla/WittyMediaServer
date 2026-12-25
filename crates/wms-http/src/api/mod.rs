@@ -237,6 +237,13 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
     }
 }
 
+/// What `startsAt` answers when it is neither a letter nor `#`.
+pub(crate) fn not_a_letter() -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        .detail("`startsAt` is one letter, a to z, or #.")
+        .field("/startsAt")
+}
+
 /// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
 fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
     serde_json::from_value(serde_json::to_value(a).ok()?).ok()

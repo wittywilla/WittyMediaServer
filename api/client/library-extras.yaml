@@ -357,7 +357,7 @@ paths:
       description: 'The details a person added by hand to a film, an episode, a show or a season: skip times, chapters, pictures, subtitles and what replaces the title''s own details.'
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film, an episode or a song, whose file is a .wittyaudio), show or album.' }
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
       responses:

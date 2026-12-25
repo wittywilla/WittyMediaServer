@@ -70,6 +70,7 @@ fn song(s: &Server) -> Song {
         },
         online_allowed: true,
         voice: None,
+        companion: None,
     }
 }
 

@@ -7,8 +7,8 @@
 //!   encoding; [`tags`] reads the lyrics a song carries inside it, and [`beside`] the file next to it.
 //! * [`online`] asks LRCLIB, the owner's mirror of it and Musixmatch, only when the owner has turned that on.
 //! * [`listen`] times lyrics by listening to the song.
-//! * [`service`] puts them in order (a correction, the file beside the song, the song's own tags, online) and keeps
-//!   corrections, lookups, offsets and learned timing in the database.
+//! * [`service`] puts them in order (a correction, the song's `.wittyaudio`, the file beside the song, the song's own
+//!   tags, online) and keeps corrections, lookups, offsets and learned timing in the database.
 //!
 //! Files and answers from the internet are not trusted: every reader has limits on what it reads.
 
@@ -25,7 +25,7 @@ pub mod tags;
 pub mod text;
 
 pub use lrc::{Doc, Line, Word};
-pub use service::{Answer, Lyrics, Song, Source, Timing};
+pub use service::{Answer, Companion, Lyrics, Song, Source, Timing};
 pub use settings::Settings;
 pub use store::area;
 

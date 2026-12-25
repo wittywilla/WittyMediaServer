@@ -5,6 +5,7 @@
 
 use http::StatusCode;
 use witty_client_api::types as api;
+use witty_format::audio;
 use wms_api::{Outcome, Problem, server::LyricsApi};
 use wms_library as lib;
 use wms_lyrics::{self as ly, online::Provider, service::Asked};
@@ -49,6 +50,22 @@ impl App {
         })
     }
 
+    /// The words in a song's `.wittyaudio` (beside it, or the copy the server keeps), when it was made for this
+    /// recording. A file that can't be read is passed over.
+    async fn companion_lyrics(&self, song: i64) -> Option<ly::Companion> {
+        let loaded = match self.library.info_load(lib::InfoTarget::Item(song)).await {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                tracing::warn!(item = song, %error, "a song's .wittyaudio couldn't be looked at");
+                return None;
+            }
+        };
+        if !self.library.info_fit(&loaded).await?.usable {
+            return None;
+        }
+        companion_of(loaded.archive.as_ref()?)
+    }
+
     /// The song behind an item the caller may see. A music video tied to a song they may hear shares that song's
     /// lyrics, so what is fetched or corrected from either is there for both.
     async fn lyrics_target(&self, caller: &Caller, item: &str) -> Result<Target, Problem> {
@@ -91,10 +108,42 @@ impl App {
                 },
                 online_allowed,
                 voice: None,
+                companion: None,
             },
             asked: Asked { account: viewer.account.id, item: id, default_ms },
         })
     }
+}
+
+/// The words of a `.wittyaudio`, as lyrics. Background lines are left out: players show one line at a time. Unless
+/// every line has its time, they are plain words, so that none goes unshown.
+fn companion_of(file: &witty_format::Package) -> Option<ly::Companion> {
+    let words =
+        audio::lyrics(&file.doc, |name| file.files.get(name).cloned()).into_iter().find(|l| l.kind == "words")?;
+    let instrumental = file.doc.entries("/lyrics").iter().any(|(_, o)| {
+        o.get("id").and_then(|v| v.as_str()) == Some(words.id.as_str())
+            && !["lines", "file", "plain"].iter().any(|k| o.contains_key(*k))
+    });
+    let ms = |sec: f64| (sec * 1000.0).round() as i64;
+    let mut sung: Vec<_> = words.lines.iter().filter(|l| !l.background && !l.text.trim().is_empty()).collect();
+    let mut doc = ly::Doc::default();
+    if !sung.is_empty() && sung.iter().all(|l| l.start.is_some()) {
+        sung.sort_by(|a, b| a.start.unwrap_or(0.0).total_cmp(&b.start.unwrap_or(0.0)));
+        for (i, l) in sung.iter().enumerate() {
+            let next = sung.get(i + 1).and_then(|n| n.start);
+            doc.lines.push(ly::Line {
+                at_ms: ms(l.start.unwrap_or(0.0)),
+                end_ms: l.end.or(next).map(ms),
+                text: l.text.clone(),
+                words: l.syllables.iter().map(|s| ly::Word { at_ms: ms(s.start), text: s.text.clone() }).collect(),
+            });
+        }
+    }
+    doc.plain = sung.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n").trim().to_owned();
+    if doc.plain.is_empty() {
+        doc.plain = words.plain.unwrap_or_default().trim().to_owned();
+    }
+    (instrumental || !doc.is_empty()).then_some(ly::Companion { doc, instrumental })
 }
 
 fn line(l: ly::Line) -> api::LyricsLine {
@@ -123,6 +172,7 @@ impl LyricsApi for App {
     async fn get_lyrics(&self, caller: Caller, item_id: String, query: api::GetLyricsQuery) -> Outcome<api::Lyrics> {
         let lyrics = self.lyrics_service()?;
         let mut t = self.lyrics_target(&caller, &item_id).await?;
+        t.song.companion = self.companion_lyrics(t.song.id).await;
         // What listening works from, when the singer is already on their own.
         if let Some(path) = t.song.path.clone() {
             t.song.voice = self.separated_voice(t.song.id, path).await;

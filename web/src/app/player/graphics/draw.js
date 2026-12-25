@@ -122,6 +122,7 @@ export function drawGraphic(stage, graphic, { sec = 10, reduced = false, caption
       img.onerror = () => { el.style.display = 'none' }
       Object.assign(img.style, { width: '100%', height: '100%', objectFit: l.fit || 'contain', borderRadius: 'inherit', display: 'block' })
       el.append(img)
+      if (l.dark) img.style.filter = 'brightness(0)'
     } else if (l.type === 'progress') {
       el.style.background = l.fill || 'rgba(255,255,255,.35)'
       el.style.overflow = 'hidden'

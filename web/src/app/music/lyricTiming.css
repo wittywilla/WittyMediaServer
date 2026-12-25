@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Copyright (C) 2026 WittyWilla and contributors */
+.modal.lt { display: flex; flex-direction: column; gap: var(--sp-3); }
+.modal.lt > * { flex: none; min-inline-size: 0; }
+.lt-steps { align-self: center; margin-inline: auto; }
+.lt-row-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); }
+.lt-audio { inline-size: 100%; }
+.lt-audio[hidden] { display: none; }
+.lt-note, .lt-saved { margin: 0; color: var(--fg-2); text-align: center; overflow-wrap: anywhere; }
+.lt-saved:empty { display: none; }
+.lt-tap { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lt-current, .lt-next { margin: 0 0 var(--sp-2); text-align: center; overflow-wrap: anywhere; font-size: var(--text-xl); }
+.lt-current { color: var(--fg-2); }
+.lt-next { font-weight: 700; }
+.lt-label { display: block; font-size: var(--text-md); font-weight: 400; color: var(--fg-3); }
+.lt-big { inline-size: 100%; min-block-size: 6rem; justify-content: center; font-size: var(--text-xl); white-space: normal; touch-action: manipulation; }
+.lt-from summary { cursor: pointer; text-align: center; }
+.lt-from ol { margin: var(--sp-2) 0 0; padding: 0; list-style: none; max-block-size: 30vh; overflow: auto; }
+.lt-from .btn { inline-size: 100%; justify-content: flex-start; white-space: normal; text-align: start; block-size: auto; }
+.lt-time { font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.lt-lines { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.lt-lines li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.lt-lines li.lt-now, .lt-word.lt-now { background: var(--accent-soft); border-color: var(--accent); }
+.lt-text { inline-size: 100%; }
+.lt-lines .lt-row-tools { justify-content: flex-start; }
+.lt-timebox { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.lt-timebox .input { inline-size: 7rem; font-variant-numeric: tabular-nums; }
+.lt-words { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin: 0; font-size: var(--text-xl); }
+.lt-word { display: flex; flex-direction: column; align-items: center; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); max-inline-size: 100%; overflow-wrap: anywhere; }
+.lt-word .lt-time { font-size: var(--text-md); }

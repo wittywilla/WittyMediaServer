@@ -63,6 +63,8 @@ export type SongTools = {
   playOn?: (id: string, title: string) => void
   /** Only where this profile may keep lists of its own. */
   addTo?: (id: string) => void
+  /** Only for administrators: the editor for a song's words and their times. */
+  lyrics?: (id: string, title: string) => void
   /** A whole album, artist or playlist, after what plays now. */
   playNext?: (id: string) => void
   /** What the app has open over the list, such as the choice of playlist. */

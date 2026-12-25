@@ -86,10 +86,10 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, 
     if (!el || !player || docked) return
     const set = () => player.style.setProperty('--remote-space', `${Math.round(el.getBoundingClientRect().height)}px`)
     set()
-    player.classList.add('remote-up')
+    player.dataset.remoteUp = ''
     const ro = new ResizeObserver(set)
     ro.observe(el)
-    return () => { ro.disconnect(); player.classList.remove('remote-up'); player.style.removeProperty('--remote-space') }
+    return () => { ro.disconnect(); delete player.dataset.remoteUp; player.style.removeProperty('--remote-space') }
   }, [docked])
   const name = form === 'video' ? remoteLabel(form) : form.startsWith('dvd') ? 'DVD' : 'Blu-ray'
   const sheet = (

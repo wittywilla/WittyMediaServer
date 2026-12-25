@@ -25,7 +25,7 @@
 .dp-layer .hit:focus-visible { outline: 3px solid var(--on); outline-offset: -3px; }
 .dp-bdj { position: absolute; pointer-events: none; }
 .dp-note { position: absolute; z-index: 7; left: 50%; top: calc(max(var(--sp-3), env(safe-area-inset-top)) + var(--sp-8) + var(--sp-8)); translate: -50% 0; width: max-content; max-width: min(520px, calc(100% - 32px)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line-strong); font-size: var(--text-sm); text-align: center; pointer-events: none; }
-.dp-sub-layer { position: absolute; z-index: 1; pointer-events: none; transition: translate .2s ease; }
+.dp-sub-layer { position: absolute; z-index: 1; pointer-events: none; transition: translate var(--dur-2) var(--ease-standard); }
 .dp:not(.controls-hidden) .dp-sub-layer { translate: 0 calc(-1 * var(--lift, 0px)); }
 .dp-sub-layer img { position: absolute; }
 .dp-stereo { position: absolute; z-index: 0; pointer-events: none; }
@@ -48,7 +48,7 @@
 .dp-ibtn.on { background: var(--dp-c4); }
 
 /* Top and bottom bars; they fade out with the controls */
-.dp-top, .dp-bottom { position: absolute; left: 0; right: 0; z-index: 6; transition: opacity .3s; }
+.dp-top, .dp-bottom { position: absolute; left: 0; right: 0; z-index: 6; transition: opacity var(--dur-3) var(--ease-standard); }
 .dp.controls-hidden .dp-top, .dp.controls-hidden .dp-bottom { opacity: 0; pointer-events: none; }
 .dp-top { top: 0; display: flex; align-items: center; gap: var(--sp-3); padding: max(12px, env(safe-area-inset-top)) 14px 24px; background: linear-gradient(rgb(var(--bg-rgb) / .85), transparent); }
 .dp-top .grow { flex: 1; min-width: 0; }
@@ -147,8 +147,8 @@
 /* In the video player the sheet and the strip sit as they do in the disc player. */
 .ap .dp-remote.remote-sheet { z-index: calc(var(--z-sticky) + 4); }
 .ap .dp-remote.remote-strip { display: contents; }
-.dp.remote-up .dp-stage { bottom: var(--remote-space, 0); }
-.dp.remote-up .dp-top { z-index: calc(var(--z-sticky) + 3); }
+.dp[data-remote-up] .dp-stage { bottom: var(--remote-space, 0); }
+.dp[data-remote-up] .dp-top { z-index: calc(var(--z-sticky) + 3); }
 .sheet-head { display: flex; align-items: center; gap: 8px; }
 .sheet-head .remote-brand { flex: 1; min-width: 0; font-size: var(--text-2xs); letter-spacing: .9px; text-transform: uppercase; color: var(--fg-3); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-pages { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r-sm); overflow: hidden; }
@@ -252,7 +252,7 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 .insert-disc .front { position: absolute; left: 4cqw; right: 4cqw; top: 40cqw; height: 15cqw; z-index: 1; border-radius: 0 0 1.6cqw 1.6cqw;
   background: linear-gradient(180deg, #23262e, #16181d); box-shadow: 0 3cqw 6cqw rgba(0,0,0,.7); }
 .insert-disc .slot { position: absolute; left: 22%; right: 22%; top: 0; height: 1.1cqw; background: #050608; border-radius: 0 0 0.6cqw 0.6cqw; }
-.insert-disc .led { position: absolute; left: 6%; top: 46%; width: 1.4cqw; height: 1.4cqw; border-radius: 50%; background: #2f5; box-shadow: 0 0 1.6cqw #2f5; animation: ins-led .25s steps(2) 2s 4; }
+.insert-disc .led { position: absolute; left: 6%; top: 46%; width: 1.4cqw; height: 1.4cqw; border-radius: 50%; background: #2f5; box-shadow: 0 0 1.6cqw #2f5; animation: ins-led .5s steps(2) 2s 2; }
 .insert-disc .front-label { position: absolute; left: 10%; top: 38%; font: 800 2.6cqw/1 system-ui, sans-serif; letter-spacing: .6cqw; color: #8a8f9c; }
 .insert-disc .front-display { position: absolute; right: 7%; top: 32%; padding: 0.6cqw 1.6cqw; border-radius: 0.6cqw; background: #0b1410; color: #39ff88; font: 700 2.2cqw/1 ui-monospace, Consolas, monospace; letter-spacing: .4cqw; text-shadow: 0 0 1cqw #39ff88aa; }
 /* Tray: comes out of the slot towards the viewer (downwards on screen),
@@ -328,4 +328,15 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
   .dp-ibtn, .dp-remote .rk, .dp-remote-bar .rb, .dp-bigplay button { border: 1px solid ButtonText; }
   .dp-ibtn.on, .dp-tile.active, .dp-layer .hit.fallback.selected, .dp-layer .hit:focus-visible { outline: 3px solid Highlight; }
   .dp-top, .dp-bottom, .dp-mini-bar { background: Canvas; }
+}
+
+/* A short screen held sideways has no height to share: the remote stands at the end side and scrolls by itself. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .dp-remote.remote-sheet:not(.docked) { inset-block: 0; inset-inline: auto 0; inline-size: min(46%, 21rem); max-height: none; align-content: start; border-block-start: 0; border-inline-start: 1px solid var(--line-strong); }
+  .dp-remote.remote-sheet:not(.docked) .sheet-keys { grid-template-columns: 1fr; grid-template-areas: "menus" "dpad" "tracks" "transport"; }
+  .dp-remote.remote-sheet:not(.docked) .sheet-digits { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .dp[data-remote-up] .dp-stage, .dp[data-remote-up] :is(.dp-top, .dp-bottom) { bottom: 0; inset-inline: 0 min(46%, 21rem); }
+  .dp[data-remote-up] .dp-bottom { top: auto; }
+  .dp[data-remote-up] .dp-top { bottom: auto; }
+  .ap.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls) { inset-block-end: 0; inset-inline-end: auto; inline-size: calc(100% - min(46%, 21rem)); block-size: 100%; }
 }

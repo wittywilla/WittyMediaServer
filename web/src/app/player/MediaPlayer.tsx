@@ -35,7 +35,7 @@ import ChannelGraphics from './graphics/ChannelGraphics'
 import { TimedBookmarks } from './TimedBookmarks'
 import { isBackKey } from '../../ui/spatial'
 import { listIsOpen } from '../../tv'
-import { IconDevices } from '../../icons'
+import { IconDevices, IconReturn } from '../../icons'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
 import { inBook } from '../audio/book'
 import { requestPlay } from '../music/request'
@@ -934,7 +934,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const said = useWhatSaid({ playing, playback, shownSub, setShownSub, now: time.now, here: () => here() / 1000, seek: seekPlace,
     restart: (positionMs, chosen) => void start(positionMs, chosen) })
   const saidHere = !!itemId && !party && !sound && !live && said.available
-  const saidButton = saidHere ? <button type="button" className="pb-chip" onClick={said.ask}>{t('What did they say?')}</button> : null
+  const saidButton = saidHere ? <button type="button" className="pb-chip ap-said" title={t('What did they say?')} onClick={said.ask}><IconReturn /><span>{t('What did they say?')}</span></button> : null
   // Steered from another device, and handed over to one.
   const length = () => { const m = v(); return m && m.readyState > 0 ? lengthOf(m) : 0 }
   const tracksNow = () => ({
@@ -1122,7 +1122,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
             <h1 className="ap-title">{title}</h1>
             {party?.buttons}
-            {saidHere && <button type="button" className="ap-pill" onClick={said.ask}>{t('What did they say?')}</button>}
+            {saidHere && <button type="button" className="ap-pill ap-said" title={t('What did they say?')} onClick={said.ask}><IconReturn /><span>{t('What did they say?')}</span></button>}
             {canSing && <button ref={lyricsButton} type="button" className="ap-pill" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button>}
             {itemId && remote.allowed && <button type="button" className="ap-pill" aria-label={t('Play on another device')}
               onClick={() => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) })}><IconDevices /></button>}

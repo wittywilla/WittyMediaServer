@@ -626,7 +626,7 @@ async fn a_links_page_tells_a_messenger_what_it_is_only_while_it_stands() {
     let file = files.path().join("harbour.jpg");
     std::fs::write(&file, photo()).unwrap();
     let odd = add(&server, "photo", "<Kites> & \"string\"", 0, &file, None).await;
-    let owner = server.sign_in("owner").await;
+    let owner = server.owner().await;
     let make = || async { owner.create_share(&new_share(ShareKind::Item, &[odd])).await.unwrap() };
 
     let good = make().await;

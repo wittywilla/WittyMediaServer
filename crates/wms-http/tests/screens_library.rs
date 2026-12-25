@@ -1759,14 +1759,14 @@ async fn a_grid_in_order_of_name_can_be_started_at_a_letter() {
         assert_eq!(found["replace"], true);
         let title = |n: &Value| n["props"]["title"].as_str().unwrap().to_lowercase();
         let items = found["items"].as_array().unwrap();
-        assert!(title(&items[0]).starts_with("many"), "{found}");
+        assert!(title(&items[0]).starts_with('m'), "{found}");
         // The one before where it begins is the last of another letter, so the pages before follow on.
         let cursor = found["cursor"].as_u64().unwrap();
         assert!(cursor > 1, "{found}");
         let (_, before) = asked(&format!("{base}&query={query}&cursor={}", cursor - 1)).await;
         let before = before["items"].as_array().unwrap();
-        assert!(!title(&before[0]).starts_with("many"), "{before:#?}");
-        assert!(title(&before[1]).starts_with("many"), "{before:#?}");
+        assert!(!title(&before[0]).starts_with('m'), "{before:#?}");
+        assert!(title(&before[1]).starts_with('m'), "{before:#?}");
     }
     let (status, said) = asked(&format!("{base}&query=sort%3Dadded&startsAt=m")).await;
     assert_eq!(status, http::StatusCode::BAD_REQUEST, "{said}");

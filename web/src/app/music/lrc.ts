@@ -11,6 +11,3 @@ export function stamp(ms: number): string {
 }
 
 export const lrcOf = (lines: readonly { atMs: number; text: string }[]) => lines.map((l) => stamp(l.atMs) + l.text).join('\n')
-
-/** The words of each line, without times or tags, blank lines left out. */
-export const bareLines = (text: string) => text.split('\n').map((l) => l.replace(/^(\s*\[[^\]]*\])+/, '').trim()).filter(Boolean)

@@ -6,7 +6,7 @@ The companion of a song, an album, an artist, an audiobook, a podcast or a radio
 
 **used** means the server or a player acts on it today; **kept** means it is only stored.
 
-**What is used today, honestly.** Little: how loud a song or album is, where a song starts, its volume, and the check of length and fingerprint. Lyrics, tags and covers are not read from the file yet: lyrics come from an `.lrc`, the tags or online. The converter only writes them in. So they are "kept" here, and lyrics are the first thing to change.
+**What is used today, honestly.** Little: how loud a song or album is, where a song starts, its volume, and the check of length and fingerprint, and a song's lyrics: the words sung, their line and word times, and "no words". They come before an `.lrc`, the tags and online. Voices, sides, background lines, translations and pronunciations are kept and not shown yet. Tags and covers are not read from the file yet.
 
 ## Where it lies
 
@@ -74,7 +74,7 @@ A song's file beats the album's, which beats the tags. An audiobook in several f
 | `chapters` | Chapters or scenes. They replace the media's own chapters. | kept |
 | `playback` | How it plays best. | used |
 | `related` | Works that go with it. | kept |
-| `lyrics` | The words. | kept |
+| `lyrics` | The words. | used |
 | `music` | Beats, chords, sections. | kept |
 | `loudness` | Loudness. | used |
 | `mix` | Joining songs. | kept |

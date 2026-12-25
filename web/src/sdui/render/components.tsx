@@ -1288,6 +1288,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (tools?.liked) entries.push({ key: 'like', label: tools.liked.has(id) ? t('Unlike') : t('Like'), action: { type: 'native', to: 'song.like' } })
     if (tools && music) entries.push({ key: 'station', label: t('Start a station'), action: { type: 'native', to: 'song.station' } })
     if (tools?.addTo && music) entries.push({ key: 'list', label: t('Add to a playlist…'), action: { type: 'native', to: 'song.addTo' } })
+    if (tools?.lyrics && music) entries.push({ key: 'lyrics', label: t('Lyrics'), action: { type: 'native', to: 'song.lyrics' } })
     if (tools?.playOn) entries.push({ key: 'on', label: t('Play on…'), action: { type: 'native', to: 'song.playOn' } })
   }
   const chose = (a: Action | undefined) => {
@@ -1296,6 +1297,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (a.to === 'song.like') tools?.like([id], !tools.liked?.has(id))
     else if (a.to === 'song.station') tools?.station(id)
     else if (a.to === 'song.addTo') tools?.addTo?.(id)
+    else if (a.to === 'song.lyrics') tools?.lyrics?.(id, menu.song.text.title || '')
     else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
     else void page.act(a, menu.song)
   }

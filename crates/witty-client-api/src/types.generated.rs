@@ -16296,7 +16296,7 @@ pub struct Lyrics {
     /// The timing before anyone moves it: for a video, where its song starts.
     #[serde(rename = "startMs")]
     pub start_ms: i64,
-    /// override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.
+    /// override, wittyaudio, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.
     pub source: String,
     /// The online service to credit.
     #[serde(rename = "creditName")]

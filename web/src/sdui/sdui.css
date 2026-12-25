@@ -938,11 +938,12 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
   .sdui-title-end > .screen-title-tools:has(> :nth-child(2)) { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-2); }
   .sdui-title-end > .screen-title-tools > .btn:nth-last-child(n + 2), .sdui-title-end > .screen-title-tools > .btn + .btn { padding-inline: var(--sp-3); }
 }
-/* Three suggestions over a form fill the page's column, as the form does. */
-@media (min-width: 1000px) {
-  .sdui.sdui:has(> .sdui-form) > .hub:has(.row > :nth-child(3):last-child) :is(.row, .sdui-item, .card) { --card-w: calc((60rem - 2 * var(--sdui-card-gap)) / 3) !important; /* the page writes its width inline */ }
-  html.tv-mode .sdui.sdui:has(> .sdui-form) > .hub:has(.row > :nth-child(3):last-child) :is(.row, .sdui-item, .card) { --card-w: calc((72rem - 2 * var(--sdui-card-gap)) / 3) !important; /* as above */ }
-}
+/* What shall we watch?: everything in the middle, the three suggestions side by side and one above another on a phone. */
+.sdui [data-sdui-section^="sofa-"].row-dir { justify-content: center; }
+.sdui [data-sdui-section="sofa-picks"] { align-items: flex-start; }
+.sdui [data-sdui-section="sofa-picks"] > * { flex: 0 1 17rem; min-inline-size: 12rem; align-items: center; }
+.sdui.sdui [data-sdui-section="sofa-picks"] .card { --card-w: 100% !important; /* the page writes its width inline */ inline-size: 100%; text-align: center; }
+html.tv-mode .sdui [data-sdui-section="sofa-picks"] > * { flex-basis: calc(var(--tvu) * 420); }
 .app.app.app #sdui-in-the-title .sdui-list { grid-template-columns: minmax(0, 1fr); }
 html.tv-mode .sdui-title-row { row-gap: calc(var(--tvu) * 20); }
 

@@ -72,6 +72,15 @@ export function carryOver(fresh: Document, drawn: Document | null): Document {
   return root === fresh.root ? fresh : { ...fresh, root }
 }
 
+// seasonsFirst: a title's page with its episodes right after its header.
+export function seasonsFirst(root: Node): Node {
+  const kids = root.children || []
+  const from = kids.findIndex((c) => c.type === 'SeasonList'), head = kids.findIndex((c) => c.type === 'DetailHeader')
+  if (head < 0 || from <= head + 1) return root
+  const rest = kids.filter((_, i) => i !== from)
+  return { ...root, children: [...rest.slice(0, head + 1), kids[from], ...rest.slice(head + 1)] } as Node
+}
+
 // ---------------------------------------------------------------- drawing a document
 
 /** The kinds of page whose title stands in sight on a television, its tools beside it. */
@@ -93,6 +102,8 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     const way = (c: Node) => sent.page.kind === 'library' && c.type === 'Button' && c.id.startsWith('way-') && !!c.action
     const found = root.children?.filter(way) ?? []
     if (found.length) root = { ...root, children: root.children!.filter((c) => !way(c)) } as Node
+    // On a television a show's episodes come right after Play, before its facts and cast: read, drawn and gone to so.
+    if (sent.page.kind === 'detail' && sent.layout?.formFactor === 'tv') root = seasonsFirst(root)
     return { doc: root === sent.root ? sent : { ...sent, root }, ways: found }
   }, [sent])
   const model = useMemo(() => buildPage(doc), [doc])
@@ -290,9 +301,9 @@ function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
   return Array.from(section.querySelectorAll<HTMLElement>('[data-credits-line]')).map((l) => Array.from(l.querySelectorAll<HTMLElement>('[data-credits-part]')).map((p) => p.dataset.creditsPart || ''))
 }
 
-// What a television draws as a column beside the page's own (Make room's picked titles). A press sideways past the end
-// of a row or of the tabs goes into it, and back to where that was; up and down stay in it.
-const BESIDE = ':scope > [data-sdui-section="room-bar"]'
+// What a television draws as a column beside the page's own (Make room's picked titles, a show's facts). A press sideways
+// past the end of a row, of the tabs or of a title's buttons goes into it, and back to where that was; up and down stay in it.
+const BESIDE = ':scope > [data-sdui-section="room-bar"], :scope.kind-detail:has(> .sdui-seasons) > .sdui-table[data-look="facts"]'
 const cameFrom = new WeakMap<HTMLElement, HTMLElement>()
 function moveBeside(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void): boolean | undefined {
   const side = page.classList.contains('ff-tv') ? page.querySelector<HTMLElement>(BESIDE) : null
@@ -311,7 +322,7 @@ function moveBeside(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: H
     return true
   }
   if (dir !== toSide) return undefined
-  const line = cur.closest('.sdui-list > li, [data-sdui-head]')
+  const line = cur.closest('.sdui-list > li, [data-sdui-head], .sdui-detail .actions, .sdui-detail .screen-way')
   if (!line) return undefined
   const here = buttons(line)
   const next = here[here.indexOf(cur) + 1]
@@ -323,6 +334,50 @@ function moveBeside(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: H
   return true
 }
 
+// A television's search: the year, the kinds and "Clear recent searches" are one line over the results (tv-mode.css), with
+// the keyboard on their starting side. Sideways goes along the line and between it, the results and the keyboard.
+function moveInSearch(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void): boolean | undefined {
+  if (!page.matches('.ff-tv.kind-search')) return undefined
+  const pressable = (within: string) => Array.from(page.querySelectorAll<HTMLElement>(within)).flatMap((x) => (x.matches('button') ? [x] : Array.from(x.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select:not([disabled])'))))
+    .filter((x) => x.tabIndex >= 0 && !x.hasAttribute('data-nav-skip') && x.getClientRects().length > 0)
+  const go = (el: HTMLElement | undefined) => { if (el) focus(el); return el ? true : undefined }
+  const rtl = getComputedStyle(page).direction === 'rtl'
+  const box = (el: HTMLElement) => el.getBoundingClientRect()
+  // As the style sheet places them; the kinds scroll within their own part, so where each is now says nothing.
+  const line = [':scope > .sdui-filters', ':scope > .sdui-tabs > [data-sdui-head]', ':scope > .btn[data-node="forget"]'].flatMap(pressable)
+  const results = () => pressable(':scope > .sdui-tabs > :not([data-sdui-head])')
+  const chosen = () => line.find((x) => x.matches('.active, [aria-selected=true]')) ?? line[0]
+  const at = line.indexOf(cur)
+  const onward = (dir === 'right') !== rtl
+  if (at >= 0) {
+    if (dir === 'down') return go(results()[0])
+    if (dir === 'up') return undefined
+    const to = line[at + (onward ? 1 : -1)]
+    if (to || onward) { if (to) focus(to); return true }
+    return go(page.querySelector<HTMLElement>('[data-sdui-keys] button') ?? undefined)
+  }
+  if (dir === 'up' && cur.closest('.search-top')) return go(chosen())
+  // Up and down the keyboard: the key on the next line nearest above or under this one.
+  if ((dir === 'up' || dir === 'down') && cur.closest('[data-sdui-keys]')) {
+    const own = box(cur), x = own.left + own.width / 2
+    const way = pressable(':scope > .sdui-tv-search').filter((k) => (dir === 'down' ? box(k).top >= own.bottom - 2 : box(k).bottom <= own.top + 2))
+    if (!way.length) return dir === 'down' ? true : undefined
+    const next = dir === 'down' ? Math.min(...way.map((k) => box(k).top)) : Math.max(...way.map((k) => box(k).top))
+    const off = (k: HTMLElement) => Math.max(0, box(k).left - x, x - box(k).right)
+    return go(way.filter((k) => Math.abs(box(k).top - next) < 4).reduce((best, k) => (off(k) < off(best) ? k : best)))
+  }
+  // From the end of the keyboard's lines: to what stands level with them, or nearest to that.
+  if (onward && (dir === 'left' || dir === 'right') && cur.closest('[data-sdui-keys]')) {
+    const own = box(cur), y = own.top + own.height / 2
+    const further = pressable('[data-sdui-keys]').some((x) => { const b = box(x); return b.top < y && b.bottom > y && (rtl ? b.right <= own.left : b.left >= own.right) })
+    if (further) return undefined
+    const off = (x: HTMLElement) => { const b = box(x); return Math.max(0, b.top - y, y - b.bottom) }
+    const near = [...line, ...results()].filter((x) => box(x).bottom > 0 && box(x).top < window.innerHeight).reduce<HTMLElement | undefined>((best, x) => (!best || off(x) < off(best) ? x : best), undefined)
+    return go(near && line.includes(near) ? chosen() : near)
+  }
+  return undefined
+}
+
 type Move = (page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>) => boolean | undefined
 // The document's order first; then what the page draws outside that order (loose.ts), if it lies on the way.
 const movePage: Move = (page, cur, dir, focus, map, left) => {
@@ -332,6 +387,8 @@ const movePage: Move = (page, cur, dir, focus, map, left) => {
   if (other) { focus(other); return true }
   const aside = moveBeside(page, cur, dir, focus)
   if (aside !== undefined) return aside
+  const found = moveInSearch(page, cur, dir, focus)
+  if (found !== undefined) return found
   if (dir !== 'up' && dir !== 'down') return moveInOrder(page, cur, dir, focus, map, left)
   let goal: HTMLElement | null = null
   let done: boolean | undefined
@@ -428,7 +485,9 @@ function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: 
   }
   const id = cur.closest('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
   if (!id || map.stopOf[id] === undefined) return undefined
-  const to = nextFocus(map, id, dir, left)
+  let to = nextFocus(map, id, dir, left)
+  // A stop the page doesn't draw as one (a fact's name) is passed over, not the end of the page.
+  if (dir === 'up' || dir === 'down') for (let n = map.stops.length; to && n > 0 && !byId(to); n--) to = nextFocus(map, to, dir, left)
   const here = map.stops[map.stopOf[id]]
   if (here.kind === 'time') {
     if (dir === 'up' || dir === 'down') left[here.id + '@'] = String(timeAt(here, id, left))

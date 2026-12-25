@@ -768,7 +768,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
    the hints in that bar already. */
 html.tv-mode .app-framed::before, html.tv-mode .app-framed:not(:has(.sdui-dock))::after { content: ''; position: fixed; inset-inline: 0; z-index: calc(var(--z-topbar) - 1); pointer-events: none; }
 html.tv-mode .app-framed::before { inset-block-start: 0; block-size: calc(var(--frame-top, 0px) + var(--sp-4)); background: linear-gradient(180deg, var(--bg) calc(100% - var(--sp-4)), transparent); }
-html.tv-mode .app-framed:not(:has(.sdui-dock))::after { inset-block-end: 0; block-size: calc(var(--frame-bottom, 0px) + var(--sp-4)); background: linear-gradient(0deg, var(--bg) calc(100% - var(--sp-4)), transparent); }
+html.tv-mode .app-framed:not(:has(.sdui-dock))::after { inset-block-end: 0; inset-inline-start: var(--frame-left, 0px); block-size: calc(var(--frame-bottom, 0px) + var(--sp-4)); background: linear-gradient(0deg, var(--bg) calc(100% - var(--sp-4)), transparent); }
 /* A row's last card can always be scrolled clear of the edge, and a grid never runs past its column: the page's column
    is the limit (min-width: 0 all the way down), whatever the look's menu takes. */
 .sdui .row { scroll-padding-inline: var(--gutter); }

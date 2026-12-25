@@ -232,11 +232,12 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
       el.toggleAttribute('data-tight', room < 240)
       el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
       const top = el.querySelector<HTMLElement>('.sdui-guide-preview'), all = el.querySelector<HTMLElement>('.sdui-guide-all')
-      // Few channels: the rows grow first, up to twice their height, and the picture has what is left after that.
+      // Few channels: the rows grow first, up to twice their height, and the picture has what is left after that. Not where
+      // the picture stands beside them (data-split), which a television's never does.
       el.style.setProperty('--guide-spare', '0px')
       el.style.removeProperty('--guide-grow')
       el.removeAttribute('data-tall-rows')
-      if (sheet && all && all.offsetHeight && !el.hasAttribute('aria-busy') && !el.hasAttribute('data-split')) {
+      if (sheet && all && all.offsetHeight && !el.hasAttribute('aria-busy') && !(el.hasAttribute('data-split') && !document.documentElement.classList.contains('tv-mode'))) {
         const extra = el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top - all.offsetHeight - 16
         const grow = Math.min(2, Math.max(1, 1 + extra / all.offsetHeight))
         if (grow > 1.02) el.style.setProperty('--guide-grow', String(Math.floor(grow * 100) / 100))

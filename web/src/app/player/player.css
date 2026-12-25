@@ -6,6 +6,19 @@
    every theme, as the old player is (player.css). */
 
 .ap { position: fixed; z-index: var(--z-fullscreen); color: var(--on-image); --hover: color-mix(in srgb, var(--on-image) 10%, transparent); color-scheme: dark; }
+/* One player in every look: the plain face, the plain corners and dark surfaces for its menus, whatever the page around it
+   wears. Only the accent is the theme's. (Docked, it is part of the page and has the page's colours.) */
+.ap-full {
+  --bg: #0f1115; --bg-2: #171a21; --bg-3: #1f232c; --bg-4: #2a2f3a; --fg: #e8eaf0; --fg-2: #a9afbd; --fg-3: #848b99; --bg-rgb: 15 17 21; /* design-ok: the player's own dark, the same in every theme */
+  --border: color-mix(in srgb, var(--fg) 10%, transparent); --border-strong: color-mix(in srgb, var(--fg) 20%, transparent); --control-line: color-mix(in srgb, var(--fg) 50%, var(--bg-2)); --pressed: color-mix(in srgb, var(--fg) 12%, transparent);
+  --on-image: #fff; --scrim: rgb(0 0 0 / .68); --overlay: rgb(0 0 0 / .6); --shadow: 0 10px 30px rgb(0 0 0 / .45); --e-3: var(--shadow); --danger: #ff5c6c; --ok: #3ad29f; --warn: #e0a030; /* design-ok: over a picture, in every theme */
+  --accent-text: color-mix(in srgb, var(--accent) 45%, var(--fg)); --focus: var(--accent-text);
+  --r-xs: 4px; --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 20px;
+  --font: var(--font-plain); font-family: var(--font); letter-spacing: normal; text-shadow: none;
+}
+/* Its few ordinary buttons too: no gloss, bevel, glow or thick frame of a look's. */
+html[data-experience] .app .ap-full .btn.btn:not(.primary, .ghost, .danger) { border: 1px solid transparent; border-radius: var(--r-md); background: var(--bg-3); color: var(--fg); box-shadow: none; text-shadow: none; }
+html[data-experience] .app .ap-full .btn.btn:not(.primary, .ghost, .danger):hover { background: var(--bg-4); }
 .ap-full { inset: 0; background: #000; } /* design-ok: a picture's letterbox is black in every theme */
 .ap-full:focus { outline: none; } /* the picture: the controls show where focus is */
 .ap-video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; } /* design-ok: letterbox */

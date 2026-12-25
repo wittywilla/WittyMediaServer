@@ -2,7 +2,7 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The video player's controls on a computer (bar/VideoChrome.tsx), as the Go version drew them: a top line with the
    title, the timeline over the full width, and one row in three parts under it. Everything sits over the picture, so it
-   takes the on-image colour and a scrim in every look; the menus are solid surfaces in the look's own colours. Tokens
+   takes the on-image colour and a scrim in every look; the menus are solid dark surfaces, the same in every look (player.css). Tokens
    only, logical properties, sizes in rem so 200% text holds. */
 .pb { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; color: var(--on-image); transition: opacity var(--dur-2); --pb-line: color-mix(in srgb, var(--on-image) 24%, transparent); --pb-chip: color-mix(in srgb, var(--picture-bg) 52%, transparent); }
 .pb-picker { --pb-line: color-mix(in srgb, var(--on-image) 24%, transparent); --pb-chip: color-mix(in srgb, var(--picture-bg) 52%, transparent); }
@@ -94,7 +94,7 @@
 .pb-tip-chap { max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--on-image) 72%, transparent); }
 
 /* ---- the small menus: solid, over the right-hand buttons, the film undimmed beside them */
-.pb-pop { position: absolute; inset-block-end: calc(100% - var(--sp-8) + var(--sp-2)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right)); z-index: 3; display: grid; gap: 2px; min-inline-size: 13rem; max-inline-size: calc(100% - 2 * var(--sp-4)); max-block-size: calc(100vh - 11rem); overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-2); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); box-shadow: var(--e-3); color-scheme: normal; }
+.pb-pop { position: absolute; inset-block-end: calc(100% - var(--sp-8) + var(--sp-2)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right)); z-index: 3; display: grid; gap: 2px; min-inline-size: 13rem; max-inline-size: calc(100% - 2 * var(--sp-4)); max-block-size: calc(100vh - 11rem); overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-2); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); box-shadow: var(--e-3); }
 .pb-pop-h { margin: 0; padding: var(--sp-1) var(--sp-2); font-size: var(--text-2xs); font-weight: 600; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
 .pb-item { display: flex; align-items: center; gap: var(--sp-2); inline-size: 100%; min-block-size: 2.75rem; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg); font: inherit; font-size: var(--text-md); text-align: start; cursor: pointer; }
 .pb-item:hover:not([disabled]), .pb-item:focus-visible { background: var(--bg-4); }
@@ -125,7 +125,7 @@
 .pb-q-small { margin: var(--sp-1) var(--sp-3); color: var(--fg-2); font-size: var(--text-xs); }
 
 /* Scenes: a panel over the bar's width, pictures in a row that scrolls. */
-.pb-scenes { position: absolute; inset-block-end: calc(100% - var(--sp-8) + var(--sp-2)); inset-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); z-index: 3; display: grid; gap: var(--sp-2); max-block-size: calc(100vh - 11rem); padding: var(--sp-3); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); box-shadow: var(--e-3); color-scheme: normal; }
+.pb-scenes { position: absolute; inset-block-end: calc(100% - var(--sp-8) + var(--sp-2)); inset-inline: calc(var(--sp-4) + env(safe-area-inset-left)) calc(var(--sp-4) + env(safe-area-inset-right)); z-index: 3; display: grid; gap: var(--sp-2); max-block-size: calc(100vh - 11rem); padding: var(--sp-3); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); box-shadow: var(--e-3); }
 .pb-scenes-head { display: flex; align-items: center; gap: var(--sp-2); }
 .pb-scenes-head h2 { margin: 0; font-size: var(--text-md); }
 .pb-scenes-head .pb-ibtn { margin-inline-start: auto; color: var(--fg); }

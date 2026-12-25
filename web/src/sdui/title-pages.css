@@ -115,3 +115,17 @@ html.tv-mode .sdui-season-head .sdui-season-one .muted { font-size: var(--tvm-ca
 .sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card > .poster { display: none; }
 .sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card > :is(.title, .sub) { margin: 0; white-space: nowrap; }
 .sdui-shelf[data-sdui-section$="scenes"]:has(.card .art-ph):not(:has(.card img)) .card[aria-disabled="true"] { border-color: transparent; padding-inline: 0 var(--sp-4); min-block-size: 0; }
+
+/* An ultrawide screen: a show's seasons, and an album's songs, with what is like it (a row of pictures, or a list) in a column of its own beside them,
+   under a show's Details. Only the first such row: any after it are under both, over the whole width. */
+@media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.kind-detail:has(> .sdui-detail:is([data-kind="show"], [data-kind="album"])) { --side: clamp(26rem, 30cqi, 44rem); display: grid; grid-template-columns: minmax(0, 1fr) var(--side); column-gap: var(--sp-10); align-content: start; }
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.kind-detail:has(> .sdui-detail:is([data-kind="show"], [data-kind="album"])) > * { grid-column: 1 / -1; min-inline-size: 0; }
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.kind-detail:has(> .sdui-detail[data-kind="show"]):has(> .sdui-table) > .sdui-detail > .detail { padding-inline-end: calc(var(--side) + var(--sp-10)); }
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.kind-detail:has(> .sdui-detail[data-kind="show"]) > .sdui-table { grid-column: 2; }
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.kind-detail:has(> .sdui-detail:is([data-kind="show"], [data-kind="album"])) > :is(.sdui-seasons, .sdui-tracks):has(~ :is(.sdui-shelf, .sdui-list-section):not(:is(.sdui-shelf, .sdui-list-section) ~ *)) { grid-column: 1; grid-row: 2; }
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.kind-detail:has(> .sdui-detail:is([data-kind="show"], [data-kind="album"])) > :is(.sdui-seasons, .sdui-tracks) ~ :is(.sdui-shelf, .sdui-list-section):not(:is(.sdui-shelf, .sdui-list-section) ~ *) { grid-column: 2; grid-row: 2; align-self: start; }
+  /* The row becomes lines of cards: all of them in sight, with nothing to scroll. */
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.sdui.kind-detail > :is(.sdui-seasons, .sdui-tracks) ~ .sdui-shelf:not(.sdui-shelf ~ .sdui-shelf) .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); overflow: visible; margin-inline: 0; padding-inline: 0; row-gap: var(--sp-5); }
+  html:not(.tv-mode) .sdui.sdui.sdui.sdui.sdui.kind-detail > :is(.sdui-seasons, .sdui-tracks) ~ .sdui-shelf:not(.sdui-shelf ~ .sdui-shelf) .row .sdui-item > .card { inline-size: 100%; }
+}

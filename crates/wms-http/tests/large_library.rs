@@ -333,7 +333,7 @@ fn history(tx: &Transaction<'_>, accounts: [i64; 2]) {
 /// A line of the process's memory figures, in MB.
 fn memory(line: &str) -> i64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let kb = status.lines().find_map(|l| l.strip_prefix(line)).and_then(|l| l.split_whitespace().nth(1));
+    let kb = status.lines().find_map(|l| l.strip_prefix(line)).and_then(|l| l.split_whitespace().next());
     kb.and_then(|k| k.parse::<i64>().ok()).unwrap_or(0) / 1024
 }
 
@@ -510,7 +510,7 @@ async fn a_large_library() {
             asker.by_cursor(&format!("songs {sort}"), &format!("/api/v2/music/songs?sort={sort}")).await;
         }
         asker.by_cursor("albums", "/api/v2/music/albums?sort=title").await;
-        asker.by_cursor("artists", "/api/v2/music/artists?sort=title").await;
+        asker.by_cursor("artists", "/api/v2/music/artists?limit=100").await;
         asker.timed("season episodes", "GET", &format!("/api/v2/items?parent={season}"), None).await;
         asker.page("show", "show", json!({"show": show.to_string()})).await;
         asker.page("film", "detail", json!({"item": film.to_string()})).await;

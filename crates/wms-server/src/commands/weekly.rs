@@ -22,7 +22,7 @@ const WEEK: i64 = 7 * 24 * 60 * 60;
 const KEPT: &str = "weekly-letter";
 
 /// Whether letters are due: it is Friday evening, and none went out today.
-fn due(now: &jiff::Zoned, last: &str) -> bool {
+fn due(now: &jiff::ZonedDateTime, last: &str) -> bool {
     now.weekday() == Weekday::Friday && now.hour() >= FROM_HOUR && last != now.date().to_string()
 }
 
@@ -33,7 +33,7 @@ pub async fn watch(core: Core, library: Library, notify: Service, data: PathBuf)
     let kept = data.join(KEPT);
     loop {
         every.tick().await;
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let last = tokio::fs::read_to_string(&kept).await.unwrap_or_default();
         if !due(&now, last.trim()) {
             continue;
@@ -123,7 +123,8 @@ mod tests {
 
     #[test]
     fn letters_go_out_once_on_friday_evening() {
-        let at = |t: &str| t.parse::<jiff::civil::DateTime>().expect("a time").to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        let at =
+            |t: &str| t.parse::<jiff::civil::DateTime>().expect("a time").to_zoned_datetime(jiff::tz::TimeZone::UTC);
         let at = |t: &str| at(t).expect("a time that exists");
         assert!(due(&at("2026-12-25T17:00:00"), "2026-12-18"));
         assert!(!due(&at("2026-12-25T16:59:00"), "2026-12-18"));

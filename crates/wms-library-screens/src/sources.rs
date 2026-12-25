@@ -548,7 +548,7 @@ impl LibrarySources {
             };
             return self.browsed(ask, query, &req).await;
         }
-        let today = jiff::Zoned::now().date();
+        let today = jiff::ZonedDateTime::now().date();
         let found = self.library.photos_then(&ask.viewer, library, today).await.map_err(failed)?;
         let (items, years): (Vec<_>, Vec<i64>) = found.into_iter().unzip();
         let mut shown = self.shown(ask).items(items).await.map_err(failed)?;

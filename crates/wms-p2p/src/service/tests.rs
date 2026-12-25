@@ -558,7 +558,7 @@ async fn a_code_typed_in_waits_for_its_device() {
     assert!(matches!(nonsense, Err(Error::Invalid { field, .. }) if field == "/code"));
     let offer = rig.service.offer_code(maker(ann, session, ann), "k7qm 2xhd").await.unwrap();
     assert_eq!(offer.expires_in_secs, 900);
-    let keys = codes::keys("K7QM2XHD").unwrap();
+    let keys = codes::keys("K7QM2XHD", codes::hour(super::now())).unwrap();
     let sent = rig.helper.last_settings().unwrap();
     assert_eq!(sent.joins.len(), 1);
     assert_eq!((sent.joins[0].find.as_str(), sent.joins[0].proof.as_str()), (keys.find.as_str(), keys.proof.as_str()));
@@ -604,7 +604,7 @@ async fn a_code_shown_with_its_proof_puts_the_device_on_the_list() {
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     turn_on(&rig).await;
     rig.service.offer_code(maker(ann, session, ann), "K7QM-2XHD").await.unwrap();
-    let keys = codes::keys("K7QM2XHD").unwrap();
+    let keys = codes::keys("K7QM2XHD", codes::hour(super::now())).unwrap();
     let device = a_device();
     let event = EnrolEvent {
         kind: "code".into(),
@@ -969,6 +969,7 @@ fn a_file(by: i64, session: i64) -> FileWish {
         uses: 1,
         asks: true,
         lock: Lock::None,
+        tv: false,
     }
 }
 
@@ -1016,6 +1017,12 @@ async fn a_file_that_nobody_watches_over_is_locked_with_words() {
     let long =
         make(FileWish { hours: 720, uses: 20, asks: false, lock: Lock::Made, ..a_file(ann, session) }).await.unwrap();
     assert_eq!(long.password.as_ref().unwrap().split(' ').count(), 6);
+    // For a TV beside the phone: open and at once, for five minutes, whatever else was asked for.
+    let tv = make(FileWish { tv: true, hours: 720, uses: 20, ..a_file(ann, session) }).await.unwrap();
+    assert!(tv.password.is_none() && tv.until <= super::now() + 300);
+    let device = a_device();
+    assert!(show(&rig, invite_event(&device, &secret_of(&tv))).await.ok);
+    assert!(!show(&rig, invite_event(&a_device(), &secret_of(&tv))).await.ok);
     let off = SettingsChange { invite_files: Some(false), ..SettingsChange::default() };
     rig.service.change_settings(off, "Home").await.unwrap();
     assert!(matches!(make(a_file(ann, session)).await, Err(Error::Conflict(_))));

@@ -85,16 +85,28 @@ impl std::fmt::Debug for Keys {
 }
 
 /// Turns a clean code into its keys. It costs 32 MiB and some tens of milliseconds, the same for every guess anyone
-/// makes, so run it where blocking is fine.
-pub fn keys(clean: &str) -> Option<Keys> {
+/// makes, so run it where blocking is fine. The hour is in it (see [`hour`]), so a table of all codes would be good
+/// for an hour only.
+pub fn keys(clean: &str, hour: i64) -> Option<Keys> {
     let params = Params::new(32 << 10, 2, 1, Some(64)).ok()?;
     let mut out = [0_u8; 64];
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(clean.as_bytes(), b"wittymedia-join-v1", &mut out)
+        .hash_password_into(clean.as_bytes(), format!("wittymedia-join-v2 {hour}").as_bytes(), &mut out)
         .ok()?;
     let keys = Keys { find: hex(&out[..32]), proof: hex(&out[32..]) };
     out.zeroize();
     Some(keys)
+}
+
+/// The hour this moment (in Unix seconds) is in. The server takes the one in which the code was typed.
+pub fn hour(at: i64) -> i64 {
+    at.div_euclid(3600)
+}
+
+/// The hours a server may have taken for a code shown since `shown`, when it is `at` now: a clock may be ten minutes
+/// off.
+pub fn hours(shown: i64, at: i64) -> std::ops::RangeInclusive<i64> {
+    hour(shown - 600)..=hour(at + 600)
 }
 
 /// Bytes as lowercase hex.
@@ -151,9 +163,9 @@ mod tests {
 
     #[test]
     fn a_code_makes_two_keys_and_one_code_makes_the_same_ones() {
-        let a = keys("K7QM2XHD").expect("keys");
-        assert_eq!(Some(&a), keys("K7QM2XHD").as_ref());
-        let b = keys("K7QM2XHE").expect("keys");
+        let a = keys("K7QM2XHD", 7).expect("keys");
+        assert_eq!(Some(&a), keys("K7QM2XHD", 7).as_ref());
+        let b = keys("K7QM2XHE", 7).expect("keys");
         assert_ne!(a.find, b.find);
         assert_ne!(a.find, a.proof);
         assert_eq!((a.find.len(), a.proof.len()), (64, 64));

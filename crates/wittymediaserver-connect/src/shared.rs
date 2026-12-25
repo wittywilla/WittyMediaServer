@@ -407,17 +407,21 @@ impl Shared {
         tokio::time::timeout(wait, settled).await.unwrap_or(false)
     }
 
-    /// The IDs a registration lists: the devices, the open invites' keys and the waiting codes' keys.
-    pub fn registration_list(&self) -> Vec<String> {
+    /// What a registration lists: the devices, and the keys of open invitations and waiting codes.
+    pub fn registration_list(&self) -> (Vec<String>, Vec<String>) {
         let at = now();
         self.live(|l| {
-            let mut ids: Vec<String> = l.devices.iter().cloned().collect();
-            ids.extend(l.enrol_ids.iter().cloned());
-            ids.extend(l.joins.iter().filter(|j| j.expires_at > at).map(|j| j.enrol_id.clone()));
-            ids.sort();
-            ids.dedup();
-            ids.truncate(l.limits.relay_devices as usize);
-            ids
+            let waiting = l.joins.iter().filter(|j| j.expires_at > at).map(|j| j.enrol_id.clone());
+            let mut invites: Vec<String> = waiting.chain(l.enrol_ids.iter().cloned()).collect();
+            invites.sort();
+            invites.dedup();
+            // The relay takes so many in all. Devices come first, but some room is always left for a new one.
+            let room = l.limits.relay_devices as usize;
+            let mut devices: Vec<String> = l.devices.iter().cloned().collect();
+            devices.sort();
+            devices.truncate(room.saturating_sub(invites.len().min(room / 4)));
+            invites.truncate(room - devices.len());
+            (devices, invites)
         })
     }
 }

@@ -24,6 +24,7 @@ use libp2p::{
     dcutr, identify,
     identity::Keypair,
     kad::{self, store::MemoryStore},
+    mdns,
     multiaddr::Protocol,
     noise, ping, relay,
     swarm::{
@@ -73,6 +74,9 @@ pub struct NodeConfig {
     pub bootstrap: Vec<Multiaddr>,
     /// The relay this node is for whoever its desk lets in. It offers itself while [`Handle::be_relay`] says so.
     pub relay: Option<circuit::Behaviour>,
+    /// Shows this node to others on the same network, and finds those that do the same (mDNS). Only while a TV shows a
+    /// code, or somebody sets one up.
+    pub nearby: bool,
     /// A server's node: it finds out whether other computers can reach it (AutoNAT), and answers others who ask the
     /// same.
     pub server: bool,
@@ -89,6 +93,7 @@ impl NodeConfig {
             local: false,
             bootstrap: Vec::new(),
             relay: None,
+            nearby: false,
             server: false,
         }
     }
@@ -127,6 +132,8 @@ pub struct StatusInner {
     pub learnt: HashMap<PeerId, Vec<Multiaddr>>,
     /// Where each WittyRelay says it can be reached, on every network it has.
     pub relay_addrs: HashMap<PeerId, Vec<Multiaddr>>,
+    /// Who shows itself on this network, and where.
+    pub nearby: HashMap<PeerId, Vec<Multiaddr>>,
     /// This node's own ID.
     pub me: Option<PeerId>,
 }
@@ -343,6 +350,7 @@ struct Behaviour {
     lend: Toggle<circuit::Behaviour>,
     autonat: Toggle<autonat::client::Behaviour>,
     autonat_server: Toggle<autonat::server::Behaviour>,
+    mdns: Toggle<mdns::tokio::Behaviour>,
 }
 
 /// What the rest of the program asks of the node.
@@ -505,6 +513,11 @@ impl Node {
             )
         });
         let autonat_server = config.server.then(autonat::server::Behaviour::default);
+        // A system that forbids it still has the QR code, which says where the TV is.
+        let mdns = config.nearby.then(|| {
+            let cfg = mdns::Config { query_interval: Duration::from_secs(20), ..mdns::Config::default() };
+            mdns::tokio::Behaviour::new(cfg, peer_id).ok()
+        });
         // Relays also answer as TLS on port 443, for networks that let nothing else out.
         let tls = wittyrelay::tls::transport(&config.keypair)?;
         // TCP and QUIC, as libp2p puts them together itself.
@@ -540,6 +553,7 @@ impl Node {
                 lend: config.relay.into(),
                 autonat: autonat.into(),
                 autonat_server: autonat_server.into(),
+                mdns: mdns.flatten().into(),
             })
             .unwrap_or_else(|never| match never {})
             .with_swarm_config(|c| {
@@ -1045,6 +1059,25 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
             }
             me.snapshot(swarm);
         }
+        BehaviourEvent::Mdns(mdns::Event::Discovered(found)) => me.status.write(|s| {
+            for (peer, addr) in found {
+                // A network full of strangers' names fills nothing.
+                if s.nearby.len() < 256 || s.nearby.contains_key(&peer) {
+                    let addrs = s.nearby.entry(peer).or_default();
+                    if addrs.len() < 16 && !addrs.contains(&addr) {
+                        addrs.push(addr);
+                    }
+                }
+            }
+        }),
+        BehaviourEvent::Mdns(mdns::Event::Expired(gone)) => me.status.write(|s| {
+            for (peer, addr) in gone {
+                if let Some(addrs) = s.nearby.get_mut(&peer) {
+                    addrs.retain(|a| *a != addr);
+                }
+            }
+            s.nearby.retain(|_, addrs| !addrs.is_empty());
+        }),
         BehaviourEvent::Upnp(event) => {
             let on = |on: bool, error: &str| Mapping {
                 on,

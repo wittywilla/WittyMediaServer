@@ -57,13 +57,6 @@ html.tv-mode .app[data-experience="classicCable"] :is(.sdui-greet, .sdui.kind-ho
 html.tv-mode .app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="classicCable"] .sdui :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
 
-/* ---- the player: its keys are the guide's square keys in capitals, its line a square bar (round pills were Lumen's) ---- */
-.app[data-experience="classicCable"] :is(.ap-pill, .ap-tab, .ap-choice) { border-radius: 0; }
-.app[data-experience="classicCable"] :is(.ap-pill, .ap-tab) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
-.app[data-experience="classicCable"] .ap-pill:not(.ap-accent) { background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--border-strong); }
-.app[data-experience="classicCable"] .ap-pill:not(.ap-accent):hover { background: var(--bg-4); }
-.app[data-experience="classicCable"] .ap-seek::-webkit-slider-runnable-track { border-radius: 0; }
-.app[data-experience="classicCable"] .ap-seek::-moz-range-track, .app[data-experience="classicCable"] .ap-seek::-moz-range-progress { border-radius: 0; }
 /* "Nothing here" and "couldn't be loaded": the sign stands in a square cell and the words are a band's capitals. */
 .app[data-experience="classicCable"] .empty-ic { border-radius: 0; background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--accent-text); }
 .app[data-experience="classicCable"] .empty .empty-title { text-transform: uppercase; letter-spacing: var(--tracking-label); }

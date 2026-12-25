@@ -62,11 +62,6 @@ html.tv-mode .app[data-experience="classicSatellite"] .sdui .hub-head :is(h2, h3
 .app[data-experience="classicSatellite"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 18%, transparent), 0 0 0 2px var(--focus); }
 .app[data-experience="classicSatellite"] .sdui :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .title { color: var(--accent-text); }
 
-/* ---- the player: its keys are the receiver's bevelled keys (round pills were Lumen's) ---- */
-.app[data-experience="classicSatellite"] :is(.ap-pill, .ap-tab) { border-radius: var(--r-md); }
-.app[data-experience="classicSatellite"] .ap-pill:not(.ap-accent) { background: var(--sat-bar); color: var(--fg); box-shadow: var(--sat-lit), var(--sat-edge); }
-.app[data-experience="classicSatellite"] .ap-pill:not(.ap-accent):hover { background: var(--bg-4); }
-.app[data-experience="classicSatellite"] .ap-pill.ap-accent { box-shadow: var(--sat-lit); }
 /* "Nothing here" and "couldn't be loaded": the sign is a bevelled key with the orange in it. */
 .app[data-experience="classicSatellite"] .empty-ic { border-radius: var(--r-md); background: var(--sat-bar); box-shadow: var(--sat-lit), var(--sat-edge); color: var(--accent-text); }
 /* A title's own keys: the orange Play is a key as the others are, not a round pill. */

@@ -198,7 +198,7 @@ async fn a_special_is_seen_no_further_than_its_title_and_goes_with_it() {
     let id = w.add(w.movie, &file, "trailer", How::Leave).await.unwrap();
     let mut child = w.admin.clone();
     child.limits =
-        wms_core::Limits { ages: Some(wms_core::AgeLimit { age: 12, unrated: false }), ..Default::default() };
+        wms_core::Limits { ages: Some(wms_core::AgeLimit { age: 12, unrated: true }), ..Default::default() };
     assert_eq!(w.listed(&child, w.movie).await.len(), 1);
     let movie = w.movie;
     w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET min_age = 16 WHERE id = ?1", [movie])?))

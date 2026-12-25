@@ -171,7 +171,7 @@
       "items": {
         "$ref": "#/$defs/save"
       },
-      "maxItems": 32,
+      "maxItems": 128,
       "description": "Saves of the game itself.",
       "x-status": "kept"
     },
@@ -1142,9 +1142,10 @@
           "$ref": "#/$defs/word",
           "x-known": [
             "battery",
-            "memory-card"
+            "memory-card",
+            "state"
           ],
-          "description": "The game's own memory. Never a save state.",
+          "description": "The game's own memory, or `state`: a save state, only in a person's own copy.",
           "x-status": "kept"
         },
         "file": {
@@ -1162,6 +1163,30 @@
         "label": {
           "$ref": "#/$defs/text",
           "description": "What it holds.",
+          "x-status": "kept"
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "With kind state: its slot; 0 is where the person stopped.",
+          "x-status": "kept"
+        },
+        "core": {
+          "$ref": "#/$defs/text",
+          "description": "With kind state: the core that made it, the only one that can read it.",
+          "x-status": "kept"
+        },
+        "at": {
+          "$ref": "#/$defs/moment",
+          "description": "When it was saved.",
+          "x-status": "kept"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^images/([A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}/){0,2}[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$",
+          "description": "The member with a picture of the moment.",
           "x-status": "kept"
         }
       },

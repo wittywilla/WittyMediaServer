@@ -216,7 +216,7 @@ impl<R: Read + Seek> Archive<R> {
     /// Reads and checks the list and every member's header. Nothing is unpacked.
     pub fn open(mut reader: R) -> Result<Archive<R>, Error> {
         let len = reader.seek(SeekFrom::End(0)).map_err(|e| broken(e.to_string()))?;
-        if len > MAX_FILE {
+        if len > MAX_FILE + MAX_SAVES {
             return Err(Error::one("", format!("the file is larger than {}", mb(MAX_FILE))));
         }
         let (count, list_at, list_len) = end_of(&mut reader, len)?;
@@ -224,7 +224,7 @@ impl<R: Read + Seek> Archive<R> {
         let mut entries = Vec::with_capacity(count);
         let mut spans = Vec::with_capacity(count);
         let mut seen = BTreeSet::new();
-        let (mut total, mut others, mut saves) = (0u64, 0u64, 0u64);
+        let (mut total, mut others, mut saves, mut saves_packed) = (0u64, 0u64, 0u64, 0u64);
         let mut manifest_first = false;
         let mut at = 0usize;
         for _ in 0..count {
@@ -308,7 +308,10 @@ impl<R: Read + Seek> Archive<R> {
             total += size;
             match kind {
                 Kind::Other => others += size,
-                Kind::Save => saves += size,
+                Kind::Save => {
+                    saves += size;
+                    saves_packed += packed;
+                }
                 _ => {}
             }
             entries.push(Entry { name, deflated: method == 8, crc, packed, size, data });
@@ -319,6 +322,9 @@ impl<R: Read + Seek> Archive<R> {
         spans.sort_unstable();
         if spans.windows(2).any(|w| w[0].1 > w[1].0) {
             return Err(broken("its members overlap"));
+        }
+        if len.saturating_sub(saves_packed) > MAX_FILE {
+            return Err(Error::one("", format!("the file is larger than {}", mb(MAX_FILE))));
         }
         if total > MAX_UNPACKED {
             return Err(Error::one("", format!("the archive unpacks to more than {}", mb(MAX_UNPACKED))));
@@ -396,6 +402,8 @@ pub fn write<'a>(
     let mut out = Vec::new();
     let mut list = Vec::new();
     let mut count = 0usize;
+    // Saves have their own limit and do not count toward the file's.
+    let mut saves = 0u64;
     let all = std::iter::once((MANIFEST, manifest)).chain(members);
     for (name, data) in all {
         count += 1;
@@ -414,7 +422,10 @@ pub fn write<'a>(
             Some(enc.finish().map_err(failed)?)
         };
         let body = packed.as_deref().unwrap_or(data);
-        if out.len() as u64 + body.len() as u64 > MAX_FILE {
+        if kind_of(name) == Kind::Save {
+            saves += body.len() as u64;
+        }
+        if saves > MAX_SAVES || (out.len() as u64 + body.len() as u64).saturating_sub(saves) > MAX_FILE {
             return Err(Error::one("", format!("the file would be larger than {}", mb(MAX_FILE))));
         }
         // What the two headers share: version, flags, method, time, sum, sizes and the name's length.
@@ -451,7 +462,7 @@ pub fn write<'a>(
     out.extend_from_slice(&len.to_le_bytes());
     out.extend_from_slice(&at.to_le_bytes());
     out.extend_from_slice(&[0, 0]);
-    if out.len() as u64 > MAX_FILE {
+    if (out.len() as u64).saturating_sub(saves) > MAX_FILE {
         return Err(Error::one("", format!("the file would be larger than {}", mb(MAX_FILE))));
     }
     Ok(out)

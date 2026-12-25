@@ -33,7 +33,7 @@ function over(st: Time) {
   switch (st.reason) {
     case 'bedtime': return { title: t('Time for bed'), text: t('It’s past bedtime for this profile.') }
     case 'early': return { title: t('It’s a bit early'), text: t('It’s too early for this profile to watch.') }
-    default: return { title: t('That’s all for today'), text: t('Today’s screen time is used up.') }
+    default: return { title: t('That’s all for today'), text: t('No more watching today.') }
   }
 }
 
@@ -95,8 +95,8 @@ export function ScreenTime() {
     const done = () => { setEpisodes(false); setAsking(false) }
     if (asking) return <AskParent pin={limits.parentsPinSet} back={() => setAsking(false)} close={done} given={read} />
     return (
-      <Dialog title={t('That’s all for today')} size="sm" alert description={t('That’s all the episodes for today. Good night.')} onClose={done}
-        actions={<><Button variant="ghost" onClick={() => { done(); void go('/switch') }}>{t('Switch account')}</Button><Button onClick={() => setAsking(true)}>{t('Ask a parent')}</Button><Button variant="primary" autoFocus onClick={done}>{t('OK')}</Button></>}>
+      <Dialog title={t('That’s all for today')} size="sm" alert description={t('That’s all the episodes for today. See you tomorrow.')} onClose={done}
+        actions={<><Button variant="ghost" onClick={() => { done(); void go('/switch') }}>{t('Someone else')}</Button><Button onClick={() => setAsking(true)}>{t('Ask a grown-up')}</Button><Button variant="primary" autoFocus onClick={done}>{t('OK')}</Button></>}>
         {null}
       </Dialog>
     )
@@ -107,7 +107,7 @@ export function ScreenTime() {
     if (asking) return <AskParent pin={limits.parentsPinSet} back={() => setAsking(false)} close={done} given={read} />
     return (
       <Dialog title={words.title} size="sm" alert description={[words.text, next(st)].filter(Boolean).join(' ')} onClose={done}
-        actions={<><Button variant="ghost" onClick={() => { done(); void go('/switch') }}>{t('Switch account')}</Button><Button onClick={() => setAsking(true)}>{t('Ask a parent')}</Button><Button variant="primary" autoFocus onClick={done}>{t('OK')}</Button></>}>
+        actions={<><Button variant="ghost" onClick={() => { done(); void go('/switch') }}>{t('Someone else')}</Button><Button onClick={() => setAsking(true)}>{t('Ask a grown-up')}</Button><Button variant="primary" autoFocus onClick={done}>{t('OK')}</Button></>}>
         {null}
       </Dialog>
     )
@@ -131,7 +131,7 @@ function AskParent({ pin, back, close, given }: { pin: boolean; back: () => void
     void f.send(CONSENT_FIELDS, async () => { await askForExtraTime(http, { minutes: Number(minutes), ...consent.body() }); consent.forget(); close(); given() }, consent.refused)
   }
   return (
-    <Dialog title={t('Ask a parent')} size="sm" description={t('A parent can give this profile more time today.')} onClose={close}>
+    <Dialog title={t('Ask a grown-up')} size="sm" description={t('A parent can give this profile more time today.')} onClose={close}>
       <form ref={f.form} className="ui-dialog-form" noValidate autoComplete="off" onSubmit={submit}>
         <Field label={t('How much more')}>
           <Select value={minutes} onChange={(e) => setMinutes(e.target.value)} options={[{ value: '15', label: t('15 minutes') }, { value: '30', label: t('30 minutes') }, { value: '60', label: t('1 hour') }]} />

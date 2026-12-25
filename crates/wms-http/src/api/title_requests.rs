@@ -180,7 +180,7 @@ impl App {
         // Whose it is comes before anything about the title.
         let (_, now) = self.core.titles_asked(viewer, account).await.map_err(problem)?;
         let wrong = |field: &str, words: &str| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").wrong(field, words)
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "Check what you entered").wrong(field, words)
         };
         let mut title = None;
         let answer = match answer {

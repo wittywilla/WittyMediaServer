@@ -249,7 +249,7 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
 
 /// What `startsAt` answers when it is neither a letter nor `#`.
 pub(crate) fn not_a_letter() -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That didn't work. Reload the page and try again.")
         .detail("`startsAt` is one letter, a to z, or #.")
         .field("/startsAt")
 }

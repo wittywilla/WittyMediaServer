@@ -4448,6 +4448,325 @@ impl Validate for BookmarkName {
     }
 }
 
+/// `Bring`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bring {
+    /// What waits to be taken in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<BringPreview>,
+    /// What was brought over, the latest first.
+    pub runs: Vec<BringRun>,
+}
+
+impl Validate for Bring {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.preview {
+            v.validate(&format!("{at}/preview"))?;
+        }
+        let v = &self.runs;
+        {
+            let at = &format!("{at}/runs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `BringFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BringFile {
+    /// The ticket, for lookAtBring.
+    pub file: String,
+}
+
+impl Validate for BringFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `BringLook`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BringLook {
+    /// `files`
+    pub files: Vec<String>,
+}
+
+impl Validate for BringLook {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.files;
+        check::count(v.len(), Some(1), Some(4), &format!("{at}/files"))?;
+        {
+            let at = &format!("{at}/files");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(100), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What kind of file it was: a server's database with sections, a server's database of items, a player's database, a list (CSV or JSON), or the NFO files beside the media.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BringSource {
+    /// `sections`
+    #[serde(rename = "sections")]
+    Sections,
+    /// `items`
+    #[serde(rename = "items")]
+    Items,
+    /// `player`
+    #[serde(rename = "player")]
+    Player,
+    /// `list`
+    #[serde(rename = "list")]
+    List,
+    /// `sidecars`
+    #[serde(rename = "sidecars")]
+    Sidecars,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl BringSource {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sections => "sections",
+            Self::Items => "items",
+            Self::Player => "player",
+            Self::List => "list",
+            Self::Sidecars => "sidecars",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for BringSource {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of sections, items, player, list, sidecars")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `BringPreview`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BringPreview {
+    /// Which reading this is, for takeBring.
+    pub reading: String,
+    /// `source`
+    pub source: BringSource,
+    /// `people`
+    pub people: Vec<BringPerson>,
+    /// Collections that are everybody's.
+    #[serde(rename = "sharedLists")]
+    pub shared_lists: i32,
+    /// Titles that are here, by name. At most 500.
+    pub found: Vec<String>,
+    /// `foundCount`
+    #[serde(rename = "foundCount")]
+    pub found_count: i32,
+    /// Titles that aren't here, or could be more than one title here. At most 500.
+    pub missing: Vec<String>,
+    /// `missingCount`
+    #[serde(rename = "missingCount")]
+    pub missing_count: i32,
+    /// The people's names are in a second file that wasn't sent.
+    #[serde(rename = "namesMissing")]
+    pub names_missing: bool,
+}
+
+impl Validate for BringPreview {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.source;
+        v.validate(&format!("{at}/source"))?;
+
+        let v = &self.people;
+        {
+            let at = &format!("{at}/people");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `BringPerson`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BringPerson {
+    /// Their place in the file, for takeBring.
+    pub person: i32,
+    /// Their name there, when the file says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Titles watched to the end.
+    pub watched: i32,
+    /// Titles they are part way through.
+    pub started: i32,
+    /// Titles rated high or low, or liked.
+    pub rated: i32,
+    /// Titles rated in the middle, which are neither liked nor disliked here and stay behind.
+    pub between: i32,
+    /// `lists`
+    pub lists: i32,
+}
+
+impl Validate for BringPerson {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `BringTake`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BringTake {
+    /// `reading`
+    pub reading: String,
+    /// Whose things go to whom. Somebody who isn't named is left out.
+    pub people: Vec<BringTo>,
+    /// `watched`
+    pub watched: bool,
+    /// `positions`
+    pub positions: bool,
+    /// `ratings`
+    pub ratings: bool,
+    /// `lists`
+    pub lists: bool,
+}
+
+impl Validate for BringTake {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.reading;
+        check::length(v, Some(1), Some(100), &format!("{at}/reading"))?;
+
+        let v = &self.people;
+        check::count(v.len(), None, Some(500), &format!("{at}/people"))?;
+        {
+            let at = &format!("{at}/people");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// One of account and make.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BringTo {
+    /// `person`
+    pub person: i32,
+    /// An account there is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// An account to make, with a password of its own: none comes from the file. Not an administrator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub make: Option<NewAccount>,
+}
+
+impl Validate for BringTo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.person;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/person"))?;
+
+        if let Some(v) = &self.account {
+            check::length(v, None, Some(20), &format!("{at}/account"))?;
+        }
+        if let Some(v) = &self.make {
+            v.validate(&format!("{at}/make"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `BringCounts`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BringCounts {
+    /// `watched`
+    pub watched: i32,
+    /// `positions`
+    pub positions: i32,
+    /// `ratings`
+    pub ratings: i32,
+    /// Lists that were made.
+    pub lists: i32,
+    /// Titles put into lists.
+    pub listed: i32,
+    /// Accounts that were made.
+    pub accounts: i32,
+    /// What was here already or was newer here, and stayed.
+    pub kept: i32,
+    /// Lists there was no room for.
+    #[serde(rename = "listsLeft")]
+    pub lists_left: i32,
+}
+
+impl Validate for BringCounts {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `BringRun`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BringRun {
+    /// `id`
+    pub id: String,
+    /// `at`
+    pub at: String,
+    /// `source`
+    pub source: BringSource,
+    /// `counts`
+    pub counts: BringCounts,
+    /// `undoneAt`
+    #[serde(rename = "undoneAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone_at: Option<String>,
+}
+
+impl Validate for BringRun {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.source;
+        v.validate(&format!("{at}/source"))?;
+
+        let v = &self.counts;
+        v.validate(&format!("{at}/counts"))?;
+
+        Ok(())
+    }
+}
+
+/// `BringUndone`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BringUndone {
+    /// Things put back or removed.
+    pub removed: i32,
+    /// Things that stayed, because somebody changed or used them since.
+    pub kept: i32,
+    /// Accounts that were made for the import and nobody used.
+    #[serde(rename = "accountsRemoved")]
+    pub accounts_removed: i32,
+}
+
+impl Validate for BringUndone {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BrowseTitles {
@@ -11536,6 +11855,54 @@ impl Validate for LibraryGrouping {
             Self::Unknown => Err(Invalid::new(at, "must be one of combine, separate")),
             _ => Ok(()),
         }
+    }
+}
+
+/// `FolderCheckInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FolderCheckInput {
+    /// `folders`
+    pub folders: Vec<String>,
+}
+
+impl Validate for FolderCheckInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.folders;
+        check::count(v.len(), Some(1), Some(100), &format!("{at}/folders"))?;
+        {
+            let at = &format!("{at}/folders");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(4096), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `FolderCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FolderCheck {
+    /// Whether files of another program were found.
+    pub others: bool,
+    /// NFO files another program wrote, as far as was looked.
+    #[serde(rename = "nfoFiles")]
+    pub nfo_files: i32,
+    /// Posters and other artwork beside them, as far as was looked.
+    pub pictures: i32,
+    /// One of them, by its path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub example: Option<String>,
+    /// Whether saveMetadata was ever chosen on this server.
+    pub decided: bool,
+    /// What saveMetadata is now.
+    pub saving: bool,
+}
+
+impl Validate for FolderCheck {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
     }
 }
 

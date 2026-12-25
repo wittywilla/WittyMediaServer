@@ -23,6 +23,8 @@ mod album_extras;
 mod artwork_check;
 pub(crate) mod backup;
 mod bookmarks;
+mod bring;
+pub(crate) use bring::Bringing;
 mod browse;
 mod canvas;
 mod canvas_ready;

@@ -585,6 +585,36 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "bookmarks", bookmark_id])?, None::<&()>).await
     }
 
+    /// What was read and waits to be taken in, looked up among the titles here anew, and what was brought over before.
+    pub async fn get_bring(&self) -> Result<Bring, Error> {
+        self.send(Method::GET, path(&["bring"])?, None::<&()>).await
+    }
+
+    /// Forget what was read. Nothing of it stays.
+    pub async fn forget_bring(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["bring"])?, None::<&()>).await
+    }
+
+    /// Send one file of the other server. The answer is a ticket for lookAtBring.
+    pub async fn send_bring_file(&self, content_type: &str, body: bytes::Bytes) -> Result<BringFile, Error> {
+        self.upload(Method::POST, path(&["bring", "files"])?, content_type, body).await
+    }
+
+    /// Read the files sent, and say what is in them. Nothing is changed.
+    pub async fn look_at_bring(&self, body: &BringLook) -> Result<BringPreview, Error> {
+        self.send(Method::POST, path(&["bring", "look"])?, Some(body)).await
+    }
+
+    /// Take in what was read, all of it or nothing.
+    pub async fn take_bring(&self, body: &BringTake) -> Result<BringCounts, Error> {
+        self.send(Method::POST, path(&["bring", "take"])?, Some(body)).await
+    }
+
+    /// Take an import back. What somebody changed since stays.
+    pub async fn undo_bring(&self, run_id: &str) -> Result<BringUndone, Error> {
+        self.send(Method::POST, path(&["bring", "runs", run_id, "undo"])?, None::<&()>).await
+    }
+
     /// Films, shows and videos by any of the filters getBrowseFilters lists.
     pub async fn browse_titles(&self, query: &BrowseTitlesQuery) -> Result<BrowsePage, Error> {
         self.send(Method::GET, with_query(path(&["browse"])?, query)?, None::<&()>).await
@@ -1380,6 +1410,16 @@ impl<T: Transport> Client<T> {
     /// Add folders of one kind. They join the library of that kind there is already, or become a library of their own, as the libraryGrouping setting or this request says.
     pub async fn add_library_folders(&self, body: &LibraryFoldersInput) -> Result<Library, Error> {
         self.send(Method::POST, path(&["libraries", "folders"])?, Some(body)).await
+    }
+
+    /// Look into folders, before they are added, for information files and pictures another program put there.
+    pub async fn check_library_folders(&self, body: &FolderCheckInput) -> Result<FolderCheck, Error> {
+        self.send(Method::POST, path(&["libraries", "folders", "check"])?, Some(body)).await
+    }
+
+    /// Have nothing written into folders that are about to be added. The library they go into is read-only before its first scan.
+    pub async fn keep_off_folders(&self, body: &FolderCheckInput) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["libraries", "folders", "keep-off"])?, Some(body)).await
     }
 
     /// One library.

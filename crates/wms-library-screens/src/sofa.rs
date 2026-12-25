@@ -205,6 +205,17 @@ impl Pages for SofaPages {
     }
 }
 
+/// A time of day as the person's clock says it, as the guide's: twelve hours where clocks have twelve.
+fn clock_of(locale: &str, hour: i8, minute: i8) -> String {
+    const TWELVE: [&str; 9] = ["en", "en-US", "en-CA", "en-AU", "en-NZ", "en-PH", "en-IN", "hi", "hi-IN"];
+    if locale.is_empty() || TWELVE.iter().any(|l| locale.eq_ignore_ascii_case(l)) {
+        let h = if hour % 12 == 0 { 12 } else { hour % 12 };
+        format!("{h}:{minute:02} {}", if hour < 12 { "AM" } else { "PM" })
+    } else {
+        format!("{hour:02}:{minute:02}")
+    }
+}
+
 /// A line of words in the middle of the page.
 fn middle(id: &str, text: &str, role: &str) -> ws::Section {
     section(id, "Text", json!({"text": text, "role": role, "align": "center", "format": "plain"}))
@@ -242,7 +253,7 @@ impl LibrarySources {
     /// One suggestion: its picture, why it is here, and what to do with it.
     async fn sofa_card(&self, ask: &Ask, looking: &Looking, id: i64) -> Option<ws::Section> {
         let found = self.library.item(&ask.viewer, id).await.ok()?;
-        let minutes = found.runtime_ms.map_or(0, |ms| (ms / 60_000).max(1));
+        let minutes = self.library.sofa_length(id).await.map_or(0, |ms| (ms / 60_000).max(1));
         let votes = self.library.house_state(&ask.viewer, id).await.ok().filter(|h| h.listed).map(|h| h.votes);
         let shown = self.shown(ask).items(vec![found]).await.ok()?.into_iter().next()?;
         let reason = match votes {
@@ -258,7 +269,7 @@ impl LibrarySources {
         if minutes > 0 {
             let end = (jiff::Timestamp::now() + jiff::SignedDuration::from_mins(minutes))
                 .to_zoned_datetime(wms_settings::clock::zone());
-            let end = format!("{:02}:{:02}", end.hour(), end.minute());
+            let end = clock_of(&ask.locale, end.hour(), end.minute());
             length = format!("{length} \u{b7} ends {end}");
         }
         let mut column = section(&format!("sofa-pick-{id}"), "Stack", json!({"direction": "column", "gap": "s"}));

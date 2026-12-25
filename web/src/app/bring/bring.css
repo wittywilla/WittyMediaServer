@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Copyright (C) 2026 WittyWilla and contributors */
+.bring-steps { margin: 0; padding-inline-start: 1.4em; display: grid; gap: .5rem; }
+.bring-steps code { overflow-wrap: anywhere; }
+.bring-places { margin: .4rem 0 0; padding-inline-start: 1.1em; }
+.bring-go { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.bring-titles { max-height: 16rem; overflow: auto; margin: .5rem 0 0; padding-inline-start: 1.4em; }
+.bring-ticks { display: grid; gap: .5rem; }

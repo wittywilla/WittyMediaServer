@@ -85,7 +85,7 @@ impl Library {
         let (total, looked) = (list.len(), self.db.read(move |c| found(c, &asking, &list)));
         let (mut ids, mut came) = (Vec::with_capacity(total), TakenIn::default());
         for (at, here) in looked.await?.into_iter().enumerate() {
-            match here.first() {
+            match here.1.first() {
                 Some(id) => {
                     came.found += 1;
                     if !ids.contains(id) {

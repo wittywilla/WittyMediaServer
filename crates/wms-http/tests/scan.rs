@@ -752,6 +752,8 @@ async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
     std::fs::create_dir_all(&dir).unwrap();
     let nfo = dir.join("Paper Lantern (2011).nfo");
     std::fs::write(&nfo, "<movie><title>The Paper Lantern</title><plot>A lamp.</plot></movie>").unwrap();
+    // Beside another program's file, nothing is saved unless somebody chose it.
+    owner.change_settings(&SettingsChange { save_metadata: Some(true), ..Default::default() }).await.unwrap();
     let library = films(&server, &owner, &dir).await;
 
     let of_library = GetConvertCountsQuery { libraries: Some(library.clone()) };

@@ -17,6 +17,7 @@ getrandom.workspace = true
 jiff.workspace = true
 quick-xml.workspace = true
 kamadak-exif.workspace = true
+csv.workspace = true
 crc32fast.workspace = true
 md-5.workspace = true
 regex-lite.workspace = true

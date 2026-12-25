@@ -19,6 +19,7 @@ import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { Folders, LibraryForm } from '../libraries'
 import { kindName } from '../roles'
+import { askBeside } from '../beside'
 import { addLibrary } from '../scans'
 import { useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
@@ -104,10 +105,12 @@ export function Libraries() {
           <LibraryForm library={editing ?? undefined} join={libraries && { libraries, grouping }} onCancel={() => setEditing(undefined)}
             onSave={async (input, how) => {
               if (editing) {
+                await askBeside(http, input.folders.filter((f) => !editing.folders?.includes(f)))
                 const saved = await updateLibrary(http, editing.id, input)
                 // Another folder is read at once; one taken away goes with the next scan too.
                 if (String(saved.folders) !== String(editing.folders)) await startScan(http, saved.id, {}).catch((e) => toast(why(e), { tone: 'danger' }))
               } else if (how === 'combine' && input.folders.length) {
+                await askBeside(http, input.folders)
                 const into = await addLibraryFolders(http, { ...input, grouping: how })
                 await startScan(http, into.id, {}).catch((e) => toast(why(e), { tone: 'danger' }))
               } else await addLibrary(http, input)

@@ -88,7 +88,7 @@ export function useBackCloses(open: boolean, close: () => void, mark: string) {
 
 // ---------------------------------------------------------------- asking
 
-type Ask = { title: string; body?: ReactNode; confirm?: string; cancel?: string; danger?: boolean; resolve: (yes: boolean) => void }
+type Ask = { title: string; body?: ReactNode; confirm?: string; cancel?: string; danger?: boolean; /** The answer to lead with is no. */ prefer?: 'cancel'; resolve: (yes: boolean) => void }
 let openAsk: ((a: Ask) => void) | null = null
 
 // ask: "are you sure?" in the app's own dialog. Resolves true or false.
@@ -112,8 +112,8 @@ export function AskHost() {
   return (
     <Dialog alert size="sm" title={cur.title} onClose={() => answer(false)} description={cur.body}
       actions={<>
-        <Button variant="ghost" autoFocus onClick={() => answer(false)}>{cur.cancel || t('Cancel')}</Button>
-        <Button variant={cur.danger ? 'danger' : 'primary'} onClick={() => answer(true)}>{cur.confirm || t('OK')}</Button>
+        <Button variant={cur.prefer === 'cancel' ? 'primary' : 'ghost'} autoFocus onClick={() => answer(false)}>{cur.cancel || t('Cancel')}</Button>
+        <Button variant={cur.danger ? 'danger' : cur.prefer === 'cancel' ? 'default' : 'primary'} onClick={() => answer(true)}>{cur.confirm || t('OK')}</Button>
       </>} />
   )
 }

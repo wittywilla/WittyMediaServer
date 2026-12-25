@@ -261,7 +261,7 @@ These are separate from the metadata folder. They live next to your films and sh
 
 ### What the server writes: saveMetadata
 
-The setting is **Save information and artwork next to your media**, under **Settings → Metadata agents**. Its name in the API is `saveMetadata`. It's on by default.
+The setting is **Save information and artwork next to your media**, under **Settings → Metadata agents**. Its name in the API is `saveMetadata`. The server asks before the first scan ([Files in your media folders](BRING-YOUR-THINGS.md#files-in-your-media-folders)).
 
 With it on, the server writes the files listed in [What is saved next to your media](METADATA.md#what-is-saved-next-to-your-media): NFO files, `poster.jpg`, `fanart.jpg` and so on. With it off, nothing is written next to your media, your details stay in the server's database, and the metadata folder still works as usual. Turn it off if your media is read-only or you'd rather the server stayed out of those folders.
 

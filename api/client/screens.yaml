@@ -241,7 +241,7 @@ paths:
         already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures
         gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the
         chapter's thumbnailMs, made the first time it is asked for and kept. scene-N (12-scene-95) is a frame of the video at that second, or at its end when it is shorter. season-N (7-season-2) is a season's poster, or the show's when the season has none. A show with no picture shows a frame of its first episode, and a title with no backdrop its poster. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
-        sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title
+        sandboxed), with an ETag to ask again by. What follows a dot in the id (12-poster.5f0c21ab) says which picture was meant, so a title given another picture has another id; the one it has now is sent whatever is there. 404 is a title
         the person may not see, or one with no such picture.
       x-witty-auth: user
       x-witty-raw: true

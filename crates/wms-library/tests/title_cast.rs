@@ -43,6 +43,7 @@ async fn world() -> World {
     let core = Core::new(db.clone()).await.unwrap();
     let made = core.create_first_account("Owner", PASSWORD.into(), "test".into(), None, HERE).await.unwrap();
     let owner = core.viewer(&made.token).await.unwrap().unwrap();
+    core.finish_first_run("0.10.0").await.unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let media = dir.path().join("media");
     std::fs::create_dir_all(&media).unwrap();

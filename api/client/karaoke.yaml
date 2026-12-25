@@ -248,9 +248,9 @@ components:
       description: 'One way of taking the voice out of a song. Apps draw every entry of a list of these, in order, with its name; they never expect a fixed set.'
       required: [id, name, available, reason]
       properties:
-        id: { type: string, description: 'quick, quick-strong, own or ai today.' }
+        id: { type: string, description: 'quick, quick-strong or own today. Only ways that can be used are listed.' }
         name: { type: string }
-        available: { type: boolean, description: 'False is shown greyed out and can''t be chosen.' }
+        available: { type: boolean, description: 'Always true for the ways listed.' }
         reason: { type: string, description: 'Why it can''t; empty when it can.' }
     KaraokeStatus:
       type: object

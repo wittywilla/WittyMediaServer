@@ -186,6 +186,7 @@ components:
       properties:
         entryId: { type: string, description: This place in the queue. The same title can be in it twice. }
         itemId: { type: string }
+        albumId: { type: string, description: 'The album a song is on, or the book a chapter is of. Absent when there is none.' }
         title: { type: string }
         subtitle: { type: string, description: 'The artist of a song, or the show and number of an episode.' }
         picture: { type: string, description: 'An id for getPicture, as in an item''s pictures.' }

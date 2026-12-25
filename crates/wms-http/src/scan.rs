@@ -694,6 +694,10 @@ impl ScanHooks for Describing {
         let online = wms_library::Online::new(Arc::clone(&self.0.fetch), self.0.images.clone());
         let albums = self.0.library.clone();
         tokio::spawn(async move {
+            // What is on this server first: beside the songs, then inside them.
+            if let Err(error) = albums.find_album_covers(library).await {
+                tracing::warn!(library, %error, "album covers couldn't be looked for");
+            }
             if let Err(error) = albums.look_up_albums(library, &online).await {
                 tracing::warn!(library, %error, "albums couldn't be looked up");
             }

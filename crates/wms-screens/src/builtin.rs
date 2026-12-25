@@ -207,6 +207,8 @@ pub(crate) const WORDS: &[&str] = &[
     OTHER_VERSIONS,
     PLAY_ALL,
     SHUFFLE_ALL,
+    NEWEST_ALBUM,
+    NEWEST_FIRST,
     BOOKS,
     AUTHORS,
     CONTINUE_LISTENING,
@@ -218,6 +220,8 @@ pub(crate) const WORDS: &[&str] = &[
     BY_PLAYS,
 ];
 
+const NEWEST_ALBUM: &str = "Newest album";
+const NEWEST_FIRST: &str = "Play newest first";
 const NEWEST_VIDEOS: &str = "Newest music videos";
 
 /// The data sources the server's own additions to the built-in pages name, declared as a module's screens file would.
@@ -253,6 +257,8 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("photos", "Photos by the day they were taken", "photo", "photo", &["library", "part"]),
             source("photoPeople", "People named in photos", "view", "circle", &["library"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
+            source("continueListening", CONTINUE_LISTENING, "album", "square", &["library", "limit"]),
+            source("musicHero", NEWEST_ALBUM, "album", "album", &["library", "limit"]),
             source("musicBuiltInLists", BUILT_IN_LISTS, "collection", "tile", &["library"]),
             source("newPlaylistName", NEW_PLAYLIST, "view", "tile", &[]),
             source(
@@ -733,10 +739,17 @@ fn music_rows(page: &mut ws::Page) {
     videos["sort"] = "added".into();
     videos["desc"] = true.into();
     videos["limit"] = 20.into();
+    let mut begun = own("continueListening");
+    begun["limit"] = 20.into();
+    let mut hero = own("musicHero");
+    hero["limit"] = 1.into();
+    let spotlight = json!({"title": NEWEST_ALBUM, "style": "banner", "actions": ["play", "details"],
+        "autoAdvanceSec": 0, "maxItems": 1});
     let mut rows = vec![
         row("quick", QUICK, "tile", own("musicQuick")),
-        // Songs and audiobooks part way through, each with how far it got.
-        row("continue", CONTINUE_LISTENING, "square", json!({"type": "continueWatching", "media": "listen"})),
+        // Albums, audiobooks and long tracks part way through, each with how far it got.
+        row("continue", CONTINUE_LISTENING, "square", begun),
+        section("spotlight", "Hero", spotlight, hero),
         row("made-for-you", MADE_FOR_YOU, "square", own("musicMixes")),
         row("mixes", MIXES, "square", own("musicGenreMixes")),
         row("newest", NEW_MUSIC, "album", newest),
@@ -817,6 +830,26 @@ pub(crate) fn arrange_home(page: &mut ws::Page, personal: Option<&ws::Personal>)
         }
     }
     all
+}
+
+/// Puts buttons on a music library's Home tab that play everything in it: mixed up, or the newest first. Added after the
+/// rows are arranged, for they aren't a row, and only where there is something to play.
+pub(crate) fn plays_everything(page: &mut ws::Page) {
+    let views = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs");
+    let Some(home) = views.and_then(|v| v.children.iter_mut().find(|t| t.id == "home")) else { return };
+    let button = |id: &str, label: &str, icon: &str, variant: &str, params: Value| {
+        let props = json!({"label": label, "icon": icon, "variant": variant, "op": "queue.play", "item": "$library",
+            "params": params});
+        section(id, "Button", props, Value::Null)
+    };
+    let both = ws::Section {
+        children: vec![
+            button("home-shuffle", SHUFFLE_ALL, "shuffle", "primary", json!({"shuffle": true})),
+            button("home-newest", NEWEST_FIRST, "play", "secondary", json!({"view": "newest"})),
+        ],
+        ..section("play-everything", "Stack", json!({"direction": "row", "gap": "s", "wrap": true}), Value::Null)
+    };
+    home.children.insert(0, both);
 }
 
 /// Calls the row of artists just "Artists": they are not yet anybody's own.
@@ -1062,7 +1095,11 @@ fn audiobook_tabs(page: &mut ws::Page) {
         section(id, "Shelf", json!({"title": title, "cardStyle": "square", "empty": "hide"}), source)
     };
     let mut home = vec![
-        shelf("listening", CONTINUE_LISTENING, json!({"type": "continueWatching", "media": "listen"})),
+        shelf(
+            "listening",
+            CONTINUE_LISTENING,
+            json!({"type": format!("{}.continueListening", crate::SERVER), "library": "$library", "limit": 20}),
+        ),
         shelf("new-books", NEW_BOOKS, json!({"type": "albums", "library": "$library", "sort": "added", "limit": 30})),
     ];
     says_when_empty(&mut home[1], EMPTY_BOOKS, FILL_AND_SCAN);

@@ -90,7 +90,7 @@ fn plain_names(raw: &str) -> Vec<String> {
     vec![if raw.trim() == lower { capitals(&lower) } else { raw.trim().to_owned() }]
 }
 
-fn capitals(words: &str) -> String {
+pub(crate) fn capitals(words: &str) -> String {
     let word = |w: &str| {
         let mut chars = w.chars();
         chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()

@@ -110,6 +110,8 @@ pub struct QueueEntry {
     pub entry_id: i64,
     /// The title.
     pub item_id: i64,
+    /// The album a song is on, or the book a chapter is of.
+    pub album_id: Option<i64>,
     /// Its name.
     pub title: String,
     /// The artist of a song, or the show and number of an episode.
@@ -513,6 +515,7 @@ fn info_columns(viewer: &Viewer) -> String {
 #[derive(Debug, Clone)]
 struct Info {
     item: i64,
+    album: Option<i64>,
     title: String,
     kind: ItemKind,
     runtime_ms: i64,
@@ -598,6 +601,7 @@ fn info(r: &Row<'_>, at: usize, secret: Spoilers) -> wms_db::rusqlite::Result<In
     let picture = own_picture.or_else(|| parent.and_then(|p| pick(p, &held_roles, &["poster", "cover"])));
     Ok(Info {
         item,
+        album: parent.filter(|_| parent_kind.as_deref() == Some("album")),
         title,
         kind,
         runtime_ms: r.get::<_, Option<i64>>(at + 3)?.unwrap_or(0),
@@ -644,6 +648,7 @@ fn visible_entries(c: &Connection, viewer: &Viewer, session: i64) -> Result<Vec<
     Ok(rows
         .into_iter()
         .map(|(entry_id, played, i)| QueueEntry {
+            album_id: i.album,
             entry_id,
             item_id: i.item,
             has_video: i.has_video(),

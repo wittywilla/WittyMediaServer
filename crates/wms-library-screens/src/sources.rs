@@ -72,6 +72,8 @@ pub(crate) const TYPES: &[&str] = &[
     "statistics",
     "server.musicPlaylists",
     "server.musicBuiltInLists",
+    "server.continueListening",
+    "server.musicHero",
     "server.newPlaylistName",
     "server.musicVideos",
     "server.musicQuick",
@@ -360,6 +362,8 @@ impl LibrarySources {
             "server.musicRediscover" | "server.musicMoreBy" => Box::pin(self.music_row(ask, req, kind.clone())),
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
+            "server.continueListening" => Box::pin(self.continue_listening(ask, req)),
+            "server.musicHero" => Box::pin(self.music_hero(ask, req)),
             "server.musicBuiltInLists" => Box::pin(self.built_in_lists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
             "server.commercials" => Box::pin(self.commercials(ask, req)),
@@ -1071,6 +1075,8 @@ impl LibrarySources {
         let ids = songs.iter().map(|s| s.id).collect();
         let found = self.library.items_by_ids(&ask.viewer, ids).await.map_err(failed)?;
         let mut shown = self.shown(ask).items(found).await.map_err(failed)?;
+        // Pressing a song plays the row from it on.
+        let row: Vec<String> = shown.iter().filter(|i| !i.play_id.is_empty()).map(|i| i.play_id.clone()).collect();
         for item in &mut shown {
             let Some(song) = songs.iter().find(|s| s.id.to_string() == item.id) else { continue };
             item.images.remove("poster");
@@ -1089,7 +1095,8 @@ impl LibrarySources {
             }
             // Over their screen time, nothing plays: pressing opens the song.
             if !item.play_id.is_empty() {
-                let play = ws::Action::play(item.play_id.clone());
+                let at = row.iter().position(|id| *id == item.play_id).unwrap_or(0);
+                let play = ws::Action::play(item.play_id.clone()).with("queue", row.clone()).with("start", at as u64);
                 item.action = Some(play.clone());
                 item.actions.insert(
                     0,
@@ -1112,6 +1119,64 @@ impl LibrarySources {
             item.actions.extend(crate::music::to_artist(song.library_id, by));
         }
         Ok(cut(shown, &req))
+    }
+
+    /// What was begun and not finished in a library: albums, audiobooks and long tracks, the latest first, each with its
+    /// artist, how far it is and a Resume. A music library's takes in the audiobooks too.
+    async fn continue_listening(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, kind)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let mut libraries = vec![library];
+        if kind == wms_core::LibraryKind::Music {
+            let books = wms_core::LibraryKind::Audiobooks;
+            libraries
+                .extend(self.shown(ask).library_kinds().await.into_iter().filter(|(_, k)| *k == books).map(|l| l.0));
+        }
+        let limit = u32::try_from(number(&req.source, "limit").unwrap_or(20).clamp(1, 50)).unwrap_or(20);
+        let begun = self.library.begun_listening(&ask.viewer, libraries, limit).await.map_err(failed)?;
+        let ids = begun.iter().map(|b| b.item).collect();
+        let found = self.library.items_by_ids(&ask.viewer, ids).await.map_err(failed)?;
+        let mut shown = self.shown(ask).items(found).await.map_err(failed)?;
+        let no_play = self.shown(ask).no_play().await;
+        for item in &mut shown {
+            let Some(at) = begun.iter().find(|b| b.item.to_string() == item.id) else { continue };
+            item.progress = at.percent;
+            let percent = format!("{}%", (at.percent * 100.0).floor());
+            item.subtitle = if item.artist.is_empty() { percent } else { format!("{} \u{b7} {percent}", item.artist) };
+            if no_play {
+                continue;
+            }
+            let resume = ws::Action::play(at.track.to_string()).with("resume", true);
+            item.play_id = at.track.to_string();
+            item.resume_sec = at.position_ms as f64 / 1000.0;
+            item.can = vec!["play".into()];
+            item.action = Some(resume.clone());
+            let button = |id: &str, label: &str, action: ws::Action| ws::ItemAction {
+                id: id.into(),
+                label: label.into(),
+                action: Some(action),
+                ..ws::ItemAction::default()
+            };
+            item.actions.insert(0, button("resume", "Resume", resume));
+            if at.item != at.track {
+                item.actions.push(button("album", "Go to album", ws::Action::navigate(item.route.clone())));
+            }
+        }
+        Ok(cut(shown, &req))
+    }
+
+    /// The newest album of a music library, with its Play.
+    async fn music_hero(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let query =
+            AlbumQuery { library: Some(library), sort: AlbumSort::Added, limit: Some(1), ..AlbumQuery::default() };
+        let newest = self.library.albums(&ask.viewer, query).await.map_err(failed)?;
+        let Some(album) = newest.rows.first() else { return Ok(ws::SourceResult::default()) };
+        let found = self.library.item(&ask.viewer, album.id).await.map_err(failed)?;
+        Ok(cut(vec![self.album(ask, found).await?], &req))
     }
 
     /// The lists a music library has of its own accord: what this person liked, plays most and played lately. One with

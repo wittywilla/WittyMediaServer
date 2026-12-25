@@ -2290,6 +2290,150 @@ impl Validate for Limits {
     }
 }
 
+/// `AskedTitles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AskedTitles {
+    /// `requests`
+    pub requests: Vec<AskedTitle>,
+}
+
+impl Validate for AskedTitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.requests;
+        {
+            let at = &format!("{at}/requests");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `AskedTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AskedTitle {
+    /// `request`
+    pub request: TitleRequest,
+    /// `given`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given: Option<AskedMatch>,
+    /// While it waits: the titles here it may mean, the likeliest first. Empty when nothing here is called that.
+    pub matches: Vec<AskedMatch>,
+}
+
+impl Validate for AskedTitle {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.request;
+        v.validate(&format!("{at}/request"))?;
+
+        if let Some(v) = &self.given {
+            v.validate(&format!("{at}/given"))?;
+        }
+        let v = &self.matches;
+        {
+            let at = &format!("{at}/matches");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `AskedMatch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AskedMatch {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `kind`
+    pub kind: ItemKind,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// Its age rating, as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<String>,
+    /// Whether it can only be given for today: a show, with all its episodes.
+    #[serde(rename = "onlyToday")]
+    pub only_today: bool,
+}
+
+impl Validate for AskedMatch {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// no: not now, or no longer. once: for one viewing, to be started within a day. today: until midnight, for three hours at least.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TitleAnswerKind {
+    /// `no`
+    #[serde(rename = "no")]
+    No,
+    /// `once`
+    #[serde(rename = "once")]
+    Once,
+    /// `today`
+    #[serde(rename = "today")]
+    Today,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl TitleAnswerKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::No => "no",
+            Self::Once => "once",
+            Self::Today => "today",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for TitleAnswerKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of no, once, today")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `TitleRequestAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleRequestAnswer {
+    /// `answer`
+    pub answer: TitleAnswerKind,
+    /// Which title is given. Needed for once and today.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+}
+
+impl Validate for TitleRequestAnswer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.answer;
+        v.validate(&format!("{at}/answer"))?;
+
+        if let Some(v) = &self.item_id {
+            check::length(v, None, Some(40), &format!("{at}/itemId"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `ModuleSwitches`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleSwitches {
@@ -16874,6 +17018,9 @@ pub struct MyLimits {
     #[serde(rename = "timeAsked")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_asked: Option<TimeAsked>,
+    /// Whether titles are kept from this profile that it can ask a parent for, with requestTitle.
+    #[serde(rename = "mayAskForTitles")]
+    pub may_ask_for_titles: bool,
     /// `stream`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<MyStreamCap>,
@@ -16911,6 +17058,129 @@ impl Validate for MyLimits {
         if let Some(v) = &self.stream {
             v.validate(&format!("{at}/stream"))?;
         }
+        Ok(())
+    }
+}
+
+/// `TitleAsk`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleAsk {
+    /// What the title is called, as the person writes it or as their screen shows it. At most 100 letters are allowed.
+    pub words: String,
+    /// The title the app means, when it knows one, such as what a watch party plays. It helps the parent find it. Whether it exists is never said.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+}
+
+impl Validate for TitleAsk {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.words;
+        check::length(v, Some(1), Some(200), &format!("{at}/words"))?;
+
+        if let Some(v) = &self.item_id {
+            check::length(v, None, Some(40), &format!("{at}/itemId"))?;
+        }
+        Ok(())
+    }
+}
+
+/// waiting: nobody has answered. yes: it can be opened now. no: not now. ended: nobody answered in time, or what was given is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TitleRequestState {
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `yes`
+    #[serde(rename = "yes")]
+    Yes,
+    /// `no`
+    #[serde(rename = "no")]
+    No,
+    /// `ended`
+    #[serde(rename = "ended")]
+    Ended,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl TitleRequestState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Ended => "ended",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for TitleRequestState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of waiting, yes, no, ended")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A request for one title.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TitleRequest {
+    /// `id`
+    pub id: String,
+    /// What was asked for.
+    pub words: String,
+    /// `askedAt`
+    #[serde(rename = "askedAt")]
+    pub asked_at: String,
+    /// Until when it waits for an answer.
+    #[serde(rename = "endsAt")]
+    pub ends_at: String,
+    /// `state`
+    pub state: TitleRequestState,
+    /// The title a parent gave, while state is yes.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// Whether that is for one viewing, to be started within a day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub once: Option<bool>,
+    /// Until when it can be opened, while state is yes. For one viewing it moves once, when it is started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+
+impl Validate for TitleRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `TitleRequests`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TitleRequests {
+    /// `requests`
+    pub requests: Vec<TitleRequest>,
+}
+
+impl Validate for TitleRequests {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.requests;
+        {
+            let at = &format!("{at}/requests");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -21129,7 +21399,7 @@ impl Validate for NotificationShow {
     }
 }
 
-/// open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification.
+/// open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. answer: answerNotification with the action's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationActionKind {
     /// `open`
@@ -21147,6 +21417,9 @@ pub enum NotificationActionKind {
     /// `dismiss`
     #[serde(rename = "dismiss")]
     Dismiss,
+    /// `answer`
+    #[serde(rename = "answer")]
+    Answer,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -21161,6 +21434,7 @@ impl NotificationActionKind {
             Self::Later => "later",
             Self::Accept => "accept",
             Self::Dismiss => "dismiss",
+            Self::Answer => "answer",
             Self::Unknown => "unknown",
         }
     }
@@ -21169,7 +21443,7 @@ impl NotificationActionKind {
 impl Validate for NotificationActionKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of open, play, later, accept, dismiss")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of open, play, later, accept, dismiss, answer")),
             _ => Ok(()),
         }
     }
@@ -21188,12 +21462,32 @@ pub struct NotificationAction {
     /// The title to start, for play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    /// What to send with answerNotification, for answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
 }
 
 impl Validate for NotificationAction {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.kind;
         v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationAnswer {
+    /// The answer of the action that was pressed.
+    pub answer: String,
+}
+
+impl Validate for NotificationAnswer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.answer;
+        check::length(v, Some(1), Some(20), &format!("{at}/answer"))?;
 
         Ok(())
     }

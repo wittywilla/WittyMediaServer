@@ -192,7 +192,9 @@ pub(crate) async fn items(
         _ => {
             let all: AskedTitles = get(backend, &ask.viewer, Read::TitlesAsked(account.to_owned())).await?;
             let one = all.requests.iter().find(|a| a.request.id == request);
-            Ok(one.map(|a| a.matches.iter().map(|m| match_row(m, account, request, true)).collect()).unwrap_or_default())
+            Ok(one
+                .map(|a| a.matches.iter().map(|m| match_row(m, account, request, true)).collect())
+                .unwrap_or_default())
         }
     }
 }

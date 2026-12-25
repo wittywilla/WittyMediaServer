@@ -674,6 +674,37 @@ export interface Limits {
   keptOnDevice?: boolean
 }
 
+export interface AskedTitles {
+  requests: AskedTitle[]
+}
+
+export interface AskedTitle {
+  request: TitleRequest
+  given?: AskedMatch
+  /** While it waits: the titles here it may mean, the likeliest first. Empty when nothing here is called that. */
+  matches: AskedMatch[]
+}
+
+export interface AskedMatch {
+  id: string
+  title: string
+  kind: ItemKind
+  year?: number
+  /** Its age rating, as written. */
+  rating?: string
+  /** Whether it can only be given for today: a show, with all its episodes. */
+  onlyToday: boolean
+}
+
+/** no: not now, or no longer. once: for one viewing, to be started within a day. today: until midnight, for three hours at least. */
+export type TitleAnswerKind = 'no' | 'once' | 'today' | (string & {})
+
+export interface TitleRequestAnswer {
+  answer: TitleAnswerKind
+  /** Which title is given. Needed for once and today. */
+  itemId?: string
+}
+
 export interface ModuleSwitches {
   /** The installed modules that have switches, on or off. */
   modules: ModuleSwitchGroup[]
@@ -4563,10 +4594,43 @@ export interface MyLimits {
   features: MyFeatures
   screenTime: ScreenTime
   timeAsked?: TimeAsked
+  /** Whether titles are kept from this profile that it can ask a parent for, with requestTitle. */
+  mayAskForTitles: boolean
   stream?: MyStreamCap
   parentsPinSet: boolean
   /** Whether leaving this profile on a device takes the parents' PIN. */
   pinToLeave: boolean
+}
+
+export interface TitleAsk {
+  /** What the title is called, as the person writes it or as their screen shows it. At most 100 letters are allowed. */
+  words: string
+  /** The title the app means, when it knows one, such as what a watch party plays. It helps the parent find it. Whether it exists is never said. */
+  itemId?: string
+}
+
+/** waiting: nobody has answered. yes: it can be opened now. no: not now. ended: nobody answered in time, or what was given is over. */
+export type TitleRequestState = 'waiting' | 'yes' | 'no' | 'ended' | (string & {})
+
+/** A request for one title. */
+export interface TitleRequest {
+  id: string
+  /** What was asked for. */
+  words: string
+  askedAt: string
+  /** Until when it waits for an answer. */
+  endsAt: string
+  state: TitleRequestState
+  /** The title a parent gave, while state is yes. */
+  itemId?: string
+  /** Whether that is for one viewing, to be started within a day. */
+  once?: boolean
+  /** Until when it can be opened, while state is yes. For one viewing it moves once, when it is started. */
+  until?: string
+}
+
+export interface TitleRequests {
+  requests: TitleRequest[]
 }
 
 /** A request for more screen time today. */
@@ -5654,8 +5718,8 @@ export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads
 /** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
 export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
 
-/** open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. */
-export type NotificationActionKind = 'open' | 'play' | 'later' | 'accept' | 'dismiss' | (string & {})
+/** open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. answer: answerNotification with the action's answer. */
+export type NotificationActionKind = 'open' | 'play' | 'later' | 'accept' | 'dismiss' | 'answer' | (string & {})
 
 export interface NotificationAction {
   kind: NotificationActionKind
@@ -5665,6 +5729,13 @@ export interface NotificationAction {
   link?: string
   /** The title to start, for play. */
   item?: string
+  /** What to send with answerNotification, for answer. */
+  answer?: string
+}
+
+export interface NotificationAnswer {
+  /** The answer of the action that was pressed. */
+  answer: string
 }
 
 export interface Notification {
@@ -9653,6 +9724,9 @@ export const LIMITS = {
     off: { maxItems: 20 },
     lastDay: { minLength: 10, maxLength: 10 },
   },
+  TitleRequestAnswer: {
+    itemId: { maxLength: 40 },
+  },
   ModuleSwitchesChange: {
     switches: { minItems: 1, maxItems: 500 },
   },
@@ -10013,6 +10087,10 @@ export const LIMITS = {
   LeaveProfile: {
     parentsPin: { minLength: 4, maxLength: 12 },
   },
+  TitleAsk: {
+    words: { minLength: 1, maxLength: 200 },
+    itemId: { maxLength: 40 },
+  },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
     parentsPin: { minLength: 4, maxLength: 12 },
@@ -10132,6 +10210,9 @@ export const LIMITS = {
     ids: { minItems: 1, maxItems: 500 },
     set: { maxItems: 20 },
     revert: { maxItems: 20 },
+  },
+  NotificationAnswer: {
+    answer: { minLength: 1, maxLength: 20 },
   },
   Notification: {
     actions: { maxItems: 3 },
@@ -11987,6 +12068,12 @@ export const getTimeRequest = (http: Http, accountId: string, options?: Options)
 /** Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer. */
 export const refuseExtraTime = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
 
+/** The titles an account asked for in the last day, the newest first, for whoever looks after it. */
+export const getTitleRequests = (http: Http, accountId: string, options?: Options): Promise<AskedTitles> => http.json('GET', `/accounts/${segment(accountId)}/title-requests`, undefined, options)
+
+/** Say yes, for this once or for today, or no to a title an account asked for. */
+export const answerTitleRequest = (http: Http, accountId: string, requestId: string, body: TitleRequestAnswer, options?: Options): Promise<TitleRequest> => http.json('POST', `/accounts/${segment(accountId)}/title-requests/${segment(requestId)}/answer`, body, options)
+
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
 
@@ -13211,6 +13298,12 @@ export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Op
 /** Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device. */
 export const requestExtraTime = (http: Http, body: ExtraTime, options?: Options): Promise<TimeAsked> => http.json('POST', '/me/screen-time/request', body, options)
 
+/** The titles you asked a parent for in the last day, and what came of it, the newest first. */
+export const getMyTitleRequests = (http: Http, options?: Options): Promise<TitleRequests> => http.json('GET', '/me/title-requests', undefined, options)
+
+/** Ask a parent for one title. Whoever looks after this profile is told, and answers on their own device. */
+export const requestTitle = (http: Http, body: TitleAsk, options?: Options): Promise<TitleRequest> => http.json('POST', '/me/title-requests', body, options)
+
 /** Your streaming quality choices, and what applies where you are now. */
 export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)
 
@@ -13508,6 +13601,9 @@ export const testNotificationDevice = (http: Http, options?: Options): Promise<v
 
 /** Put a notification away on all your devices, and bring it back as new after a while. */
 export const remindNotificationLater = (http: Http, notificationId: string, body: NotificationLater, options?: Options): Promise<NotificationCount> => http.json('POST', `/me/notifications/${segment(notificationId)}/later`, body, options)
+
+/** Answer what a notification asks, with one press. For an action of the kind answer. */
+export const answerNotification = (http: Http, notificationId: string, body: NotificationAnswer, options?: Options): Promise<NotificationCount> => http.json('POST', `/me/notifications/${segment(notificationId)}/answer`, body, options)
 
 /** Remove one of your notifications. */
 export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)

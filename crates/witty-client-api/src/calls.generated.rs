@@ -269,6 +269,22 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
     }
 
+    /// The titles an account asked for in the last day, the newest first, for whoever looks after it.
+    pub async fn get_title_requests(&self, account_id: &str) -> Result<AskedTitles, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "title-requests"])?, None::<&()>).await
+    }
+
+    /// Say yes, for this once or for today, or no to a title an account asked for.
+    pub async fn answer_title_request(
+        &self,
+        account_id: &str,
+        request_id: &str,
+        body: &TitleRequestAnswer,
+    ) -> Result<TitleRequest, Error> {
+        self.send(Method::POST, path(&["accounts", account_id, "title-requests", request_id, "answer"])?, Some(body))
+            .await
+    }
+
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
     pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
         self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await
@@ -2137,6 +2153,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
     }
 
+    /// The titles you asked a parent for in the last day, and what came of it, the newest first.
+    pub async fn get_my_title_requests(&self) -> Result<TitleRequests, Error> {
+        self.send(Method::GET, path(&["me", "title-requests"])?, None::<&()>).await
+    }
+
+    /// Ask a parent for one title. Whoever looks after this profile is told, and answers on their own device.
+    pub async fn request_title(&self, body: &TitleAsk) -> Result<TitleRequest, Error> {
+        self.send(Method::POST, path(&["me", "title-requests"])?, Some(body)).await
+    }
+
     /// Your streaming quality choices, and what applies where you are now.
     pub async fn get_my_streaming(&self) -> Result<MyStreaming, Error> {
         self.send(Method::GET, path(&["me", "streaming"])?, None::<&()>).await
@@ -2629,6 +2655,15 @@ impl<T: Transport> Client<T> {
         body: &NotificationLater,
     ) -> Result<NotificationCount, Error> {
         self.send(Method::POST, path(&["me", "notifications", notification_id, "later"])?, Some(body)).await
+    }
+
+    /// Answer what a notification asks, with one press. For an action of the kind answer.
+    pub async fn answer_notification(
+        &self,
+        notification_id: &str,
+        body: &NotificationAnswer,
+    ) -> Result<NotificationCount, Error> {
+        self.send(Method::POST, path(&["me", "notifications", notification_id, "answer"])?, Some(body)).await
     }
 
     /// Remove one of your notifications.

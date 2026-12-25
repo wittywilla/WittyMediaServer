@@ -576,10 +576,6 @@ pub(crate) async fn items(
     let v = &ask.viewer;
     let admin = v.is_admin();
     match kind {
-        "server.profileAsked" | "server.profileAskedFind" | "server.profileAskedFound" => {
-            looked_after(backend, ask, account).await?;
-            crate::title_asked::items(backend, ask, kind, account, words).await?.into()
-        }
         "server.profileList" => {
             let list: AccountList = get(backend, v, Read::Accounts).await?;
             let me = v.account.id.to_string();
@@ -706,6 +702,9 @@ pub(crate) async fn items(
     let role = word(&a.role);
     let young = role == "kids" || role == "guest";
     Ok(match kind {
+        "server.profileAsked" | "server.profileAskedFind" | "server.profileAskedFound" => {
+            crate::title_asked::items(backend, ask, kind, &a.id, words).await?.into()
+        }
         "server.profileName" => {
             let mut display = field("displayName", a.display_name.as_deref().unwrap_or(""), "text", &isolate(&a.name));
             display.max_length = 60;

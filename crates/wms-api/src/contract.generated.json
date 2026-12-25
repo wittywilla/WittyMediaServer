@@ -1566,6 +1566,95 @@
         }
       }
     },
+    "/accounts/{accountId}/title-requests": {
+      "get": {
+        "operationId": "getTitleRequests",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The titles an account asked for in the last day, the newest first, for whoever looks after it.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requests, with the titles each may mean.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskedTitles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/title-requests/{requestId}/answer": {
+      "post": {
+        "operationId": "answerTitleRequest",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Say yes, for this once or for today, or no to a title an account asked for.",
+        "description": "The first answer stands: 409 after that, and once the request has ended. A no after a yes takes back what was given, and ends what plays by it.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleRequestAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request as it stands now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/activity": {
       "get": {
         "operationId": "getActivity",
@@ -14398,7 +14487,7 @@
           "me"
         ],
         "summary": "Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.",
-        "description": "Nothing is given by asking. The request and its answer are in timeAsked of getMyLimits. 409 without time rules, when nobody else here can answer, and for half an hour after a no.",
+        "description": "Nothing is given by asking. The request and its answer are in timeAsked of getMyLimits. 409 without time rules, when nobody else here can answer, and for half an hour after a no. 429 after five questions in an hour, requestTitle counted with them. A request nobody answers ends after two hours.",
         "x-witty-auth": "user",
         "requestBody": {
           "required": true,
@@ -14417,6 +14506,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TimeAsked"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/title-requests": {
+      "get": {
+        "operationId": "getMyTitleRequests",
+        "tags": [
+          "me"
+        ],
+        "summary": "The titles you asked a parent for in the last day, and what came of it, the newest first.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequests"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "requestTitle",
+        "tags": [
+          "me"
+        ],
+        "summary": "Ask a parent for one title. Whoever looks after this profile is told, and answers on their own device.",
+        "description": "Nothing is given by asking, and the answer is the same whether there is such a title or not. A request ends by itself after two hours. 409 for a profile no titles are kept from, when nobody else here can answer, and for half an hour after a no to the same words. 429 after five questions in an hour, requestExtraTime counted with them.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
                 }
               }
             }
@@ -17962,6 +18110,52 @@
         "responses": {
           "200": {
             "description": "Put away.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/{notificationId}/answer": {
+      "post": {
+        "operationId": "answerNotification",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Answer what a notification asks, with one press. For an action of the kind answer.",
+        "description": "409 when it was answered already, by someone else or on another device, or has ended. The notification goes away on every device of everyone who was asked.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29524,6 +29718,100 @@
           "keptOnDevice": {
             "type": "boolean",
             "description": "Leaving the account on a device it's signed in on takes the parents' PIN, once one is set."
+          }
+        }
+      },
+      "AskedTitles": {
+        "type": "object",
+        "required": [
+          "requests"
+        ],
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskedTitle"
+            }
+          }
+        }
+      },
+      "AskedTitle": {
+        "type": "object",
+        "required": [
+          "request",
+          "matches"
+        ],
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/TitleRequest"
+          },
+          "given": {
+            "$ref": "#/components/schemas/AskedMatch"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskedMatch"
+            },
+            "description": "While it waits: the titles here it may mean, the likeliest first. Empty when nothing here is called that."
+          }
+        }
+      },
+      "AskedMatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "onlyToday"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rating": {
+            "type": "string",
+            "description": "Its age rating, as written."
+          },
+          "onlyToday": {
+            "type": "boolean",
+            "description": "Whether it can only be given for today: a show, with all its episodes."
+          }
+        }
+      },
+      "TitleAnswerKind": {
+        "type": "string",
+        "description": "no: not now, or no longer. once: for one viewing, to be started within a day. today: until midnight, for three hours at least.",
+        "enum": [
+          "no",
+          "once",
+          "today"
+        ]
+      },
+      "TitleRequestAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/TitleAnswerKind"
+          },
+          "itemId": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Which title is given. Needed for once and today."
           }
         }
       },
@@ -41835,6 +42123,7 @@
           "role",
           "features",
           "screenTime",
+          "mayAskForTitles",
           "parentsPinSet",
           "pinToLeave"
         ],
@@ -41864,6 +42153,10 @@
           "timeAsked": {
             "$ref": "#/components/schemas/TimeAsked"
           },
+          "mayAskForTitles": {
+            "type": "boolean",
+            "description": "Whether titles are kept from this profile that it can ask a parent for, with requestTitle."
+          },
           "stream": {
             "$ref": "#/components/schemas/MyStreamCap"
           },
@@ -41873,6 +42166,95 @@
           "pinToLeave": {
             "type": "boolean",
             "description": "Whether leaving this profile on a device takes the parents' PIN."
+          }
+        }
+      },
+      "TitleAsk": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "words"
+        ],
+        "properties": {
+          "words": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What the title is called, as the person writes it or as their screen shows it. At most 100 letters are allowed."
+          },
+          "itemId": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The title the app means, when it knows one, such as what a watch party plays. It helps the parent find it. Whether it exists is never said."
+          }
+        }
+      },
+      "TitleRequestState": {
+        "type": "string",
+        "description": "waiting: nobody has answered. yes: it can be opened now. no: not now. ended: nobody answered in time, or what was given is over.",
+        "enum": [
+          "waiting",
+          "yes",
+          "no",
+          "ended"
+        ]
+      },
+      "TitleRequest": {
+        "type": "object",
+        "description": "A request for one title.",
+        "required": [
+          "id",
+          "words",
+          "askedAt",
+          "endsAt",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string",
+            "description": "What was asked for."
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when it waits for an answer."
+          },
+          "state": {
+            "$ref": "#/components/schemas/TitleRequestState"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "The title a parent gave, while state is yes."
+          },
+          "once": {
+            "type": "boolean",
+            "description": "Whether that is for one viewing, to be started within a day."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when it can be opened, while state is yes. For one viewing it moves once, when it is started."
+          }
+        }
+      },
+      "TitleRequests": {
+        "type": "object",
+        "required": [
+          "requests"
+        ],
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleRequest"
+            }
           }
         }
       },
@@ -45388,13 +45770,14 @@
       },
       "NotificationActionKind": {
         "type": "string",
-        "description": "open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification.",
+        "description": "open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. answer: answerNotification with the action's answer.",
         "enum": [
           "open",
           "play",
           "later",
           "accept",
-          "dismiss"
+          "dismiss",
+          "answer"
         ]
       },
       "NotificationAction": {
@@ -45418,6 +45801,25 @@
           "item": {
             "type": "string",
             "description": "The title to start, for play."
+          },
+          "answer": {
+            "type": "string",
+            "description": "What to send with answerNotification, for answer."
+          }
+        }
+      },
+      "NotificationAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "description": "The answer of the action that was pressed."
           }
         }
       },

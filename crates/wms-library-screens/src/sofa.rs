@@ -256,12 +256,13 @@ impl LibrarySources {
             "card",
             "Card",
             json!({"title": shown.title, "subtitle": why.join(" \u{b7} "), "itemId": shown.id, "kind": shown.kind,
-                "shape": "poster", "image": shown.image}),
+                "shape": "poster", "image": shown.images.get("poster").map(|url| json!({"url": url, "kind": "poster"})),
+                "to": format!("/item/{id}")}),
         );
         card.props.retain(|_, v| !v.is_null());
-        card.action = Some(ws::Action::navigate(format!("/item/{id}")));
-        let mut play = section("play", "Button", json!({"label": "Play", "icon": "play", "variant": "primary"}));
-        play.action = Some(ws::Action::play(id.to_string()));
+        let play = json!({"label": "Play", "icon": "play", "variant": "primary", "op": "sofa.play",
+            "params": {"item": id.to_string()}});
+        let play = section("play", "Button", play);
         let mut skip = looking.skip.clone();
         skip.push(id);
         let skip = skip.split_off(skip.len().saturating_sub(30));
@@ -418,6 +419,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             source("server.sofaSeen", "Who watched a title with you", &["item"]),
         ],
         commands: vec![
+            command("sofa.play", "Play a suggestion", "Plays the title (item)."),
             command("sofa.chance", "Let chance decide", "Opens one title for the people chosen."),
             command("sofa.seen", "We watched it together", "Marks a title watched for the people chosen (item)."),
         ],

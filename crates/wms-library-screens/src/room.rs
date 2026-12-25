@@ -114,10 +114,15 @@ impl RoomPages {
             let there = json!({"label": format!("{label} \u{b7} {sum}"), "icon": "folder", "to": "/page/room%2Fheld", "variant": "secondary"});
             actions.push(section("held", "Button", there));
         }
+        let copies = !self.0.library.room(&ask.viewer, RoomView::Twice).await.ok()?.is_empty();
         let tabs = VIEWS
             .iter()
             .map(|(view, _, label, empty)| ws::Section {
-                children: vec![list(&format!("room-{view}-list"), "server.roomTitles", json!({"view": view}), empty)],
+                children: (*view == "twice" && copies)
+                    .then(|| words("room-twice-about", "Open a copy to see it beside the other one."))
+                    .into_iter()
+                    .chain([list(&format!("room-{view}-list"), "server.roomTitles", json!({"view": view}), empty)])
+                    .collect(),
                 ..section(view, "Tab", json!({"label": label}))
             })
             .collect();
@@ -172,12 +177,8 @@ impl LibrarySources {
             if *view == RoomView::Twice {
                 for ((row, copy), other) in rows.iter_mut().zip(&found).zip(compare::partners(&found)) {
                     let Some(other) = other else { continue };
-                    row.actions.push(ws::ItemAction {
-                        id: "compare".into(),
-                        label: "Compare".into(),
-                        action: Some(ws::Action::navigate(compare::link(copy.id, other))),
-                        ..ws::ItemAction::default()
-                    });
+                    // The row opens the copies side by side; the title's own page is a button there.
+                    row.action = Some(ws::Action::navigate(compare::link(copy.id, other)));
                 }
             }
             Ok(crate::sources::cut(rows, &req))

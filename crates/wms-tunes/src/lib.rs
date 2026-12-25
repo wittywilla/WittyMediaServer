@@ -14,12 +14,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod adlib;
+#[cfg(feature = "sid")]
 mod sid;
 
 use std::io::{self, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Frames a second in the rendered sound.
 pub const SAMPLE_RATE: u32 = 44_100;
@@ -27,6 +28,8 @@ pub const SAMPLE_RATE: u32 = 44_100;
 pub const MAX_SECONDS: u32 = 60 * 60;
 /// The largest file read. A SID tune fits the computer's 64 KiB; OPL tunes are a few hundred KiB at most.
 pub const MAX_FILE_BYTES: u64 = 1 << 20;
+/// The longest making one file's sound may take. A tune that needs longer is given up.
+const RENDER_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 /// Why a file can't be played.
 #[derive(Debug, thiserror::Error)]
@@ -93,6 +96,7 @@ pub struct Tune {
 
 #[derive(Debug)]
 enum Kind {
+    #[cfg(feature = "sid")]
     Sid(Box<sid::Sid>),
     Adlib(adlib::Adlib),
 }
@@ -102,7 +106,7 @@ enum Kind {
 pub fn family(path: &Path) -> Option<Family> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     match ext.as_str() {
-        "sid" | "psid" | "rsid" => Some(Family::Sid),
+        "sid" | "psid" | "rsid" if cfg!(feature = "sid") => Some(Family::Sid),
         "dro" | "imf" | "wlf" | "hsc" | "cmf" | "rad" => Some(Family::Adlib),
         _ => None,
     }
@@ -135,6 +139,9 @@ impl Tune {
         }
         // A fault in a reader is a damaged file, never a fallen server.
         guarded(|| match family {
+            #[cfg(not(feature = "sid"))]
+            Family::Sid => Err(Error::NotATune),
+            #[cfg(feature = "sid")]
             Family::Sid => {
                 let (sid, info) = sid::Sid::parse(&bytes)?;
                 Ok(Tune { info, kind: Kind::Sid(Box::new(sid)) })
@@ -156,6 +163,7 @@ impl Tune {
     #[must_use]
     pub fn family(&self) -> Family {
         match self.kind {
+            #[cfg(feature = "sid")]
             Kind::Sid(_) => Family::Sid,
             Kind::Adlib(_) => Family::Adlib,
         }
@@ -165,6 +173,7 @@ impl Tune {
     #[must_use]
     pub fn channels(&self) -> u16 {
         match self.kind {
+            #[cfg(feature = "sid")]
             Kind::Sid(_) => 1,
             Kind::Adlib(_) => 2,
         }
@@ -172,14 +181,35 @@ impl Tune {
 
     /// Writes the tune as a WAV file of 16-bit samples. It stops at the first write that fails.
     pub fn write_wav(&self, mut to: impl Write) -> Result<(), Error> {
+        let mut to = Deadline { to: &mut to, until: Instant::now() + RENDER_LIMIT };
         guarded(|| {
             match &self.kind {
+                #[cfg(feature = "sid")]
                 Kind::Sid(sid) => sid.write_wav(&mut to)?,
                 Kind::Adlib(adlib) => adlib.write_wav(&mut to)?,
             }
             to.flush()?;
             Ok(())
         })
+    }
+}
+
+/// A writer that refuses once its time is up, which ends the player writing to it.
+struct Deadline<W> {
+    to: W,
+    until: Instant,
+}
+
+impl<W: Write> Write for Deadline<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if Instant::now() >= self.until {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "this tune takes too long to play"));
+        }
+        self.to.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.to.flush()
     }
 }
 

@@ -234,3 +234,9 @@ fn names_say_which_chip() {
     assert_eq!(family(Path::new("a.wlf")), Some(Family::Adlib));
     assert_eq!(family(Path::new("a.vgm")), None);
 }
+
+#[test]
+fn making_the_sound_stops_when_its_time_is_up() {
+    let mut out = Deadline { to: Vec::new(), until: Instant::now() };
+    assert_eq!(out.write(&[1]).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+}

@@ -255,6 +255,7 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
 .sdui-seasons .episode.sdui-ph .thumb { position: relative; }
 .sdui-seasons .episode.sdui-ph .thumb .skel { position: absolute; inset: 0; height: 100%; }
 .sdui-tracks { max-width: 960px; }
+.sdui.ff-tv .sdui-tracks, html.tv-mode .sdui .sdui-tracks { max-width: none; } /* across the screen, under a header that is */
 /* A release on more than one disc: its heading over the disc's first song ("Disc 2"). */
 .sdui-tracks .track-list li.new-disc { flex-wrap: wrap; }
 .sdui-tracks .track-list li.new-disc::before { content: attr(data-disc); flex: 1 0 100%; margin: var(--sp-4) 0 var(--sp-1); padding: 0 var(--sp-2); font-size: var(--text-sm); font-weight: 700; color: var(--fg-2); text-transform: uppercase; letter-spacing: var(--tracking-label); }

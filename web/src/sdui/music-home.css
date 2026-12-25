@@ -47,16 +47,26 @@
 .sdui .sdui-mh-card:not(:hover, :focus-within) button.sdui-mh-play { pointer-events: none; }
 .sdui :is(.sdui-mh-made-for-you, .sdui-mh-mixes) .sdui-mh-card .title { font-weight: 700; }
 .sdui .sdui-mh-card .sub { white-space: normal; }
+.sdui .sdui-mh-card:has(.sdui-mh-mix) .sub { margin-block-start: var(--sp-2); }
 
-/* A mix as a color with its name: six colors in turn, so none is like the one beside it. White on each is over 4.5:1. */
-.sdui .sdui-mh-mix { --tint: 285; position: absolute; inset: 0; display: grid; align-content: start; padding: 10%; container-type: size; background: linear-gradient(145deg, oklch(.5 .14 var(--tint)), oklch(.32 .1 var(--tint))); color: var(--on-image); } /* design-ok: the mixes' own colors, the same in every theme */
+/* A mix: a cover under its name on a color of the mix's own. Six colors in turn, so none is like the one beside it; white on
+   each is over 4.5:1. With no cover, the color alone. The name is at the top: the play mark has the bottom. */
+.sdui .sdui-mh-mix { --tint: 285; position: absolute; inset: 0; display: grid; align-content: start; container-type: size; background: linear-gradient(145deg, oklch(.5 .14 var(--tint)), oklch(.32 .1 var(--tint))); color: var(--on-image); } /* design-ok: the mixes' own colors, the same in every theme */
 .sdui .sdui-mh-mix[data-tint="1"] { --tint: 160; }
 .sdui .sdui-mh-mix[data-tint="2"] { --tint: 30; }
 .sdui .sdui-mh-mix[data-tint="3"] { --tint: 235; }
 .sdui .sdui-mh-mix[data-tint="4"] { --tint: 95; }
 .sdui .sdui-mh-mix[data-tint="5"] { --tint: 345; }
+.sdui .card .poster .sdui-mh-mix img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.sdui .sdui-mh-mix > span { position: relative; padding: 10%; }
+.sdui .sdui-mh-mix[data-cover] > span { padding: 6cqi 8cqi; background: oklch(.4 .12 var(--tint)); } /* design-ok: the mix's own color */
 .sdui .sdui-mh-mix bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 17cqi; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; } /* design-ok: sized to its square */
-@media (forced-colors: active) { .sdui .sdui-mh-mix { border: 1px solid CanvasText; } }
+.sdui .sdui-mh-mix[data-cover] bdi { -webkit-line-clamp: 2; font-size: 11cqi; line-height: 1.2; } /* design-ok: sized to its square */
+@media (forced-colors: active) { .sdui .sdui-mh-mix { border: 1px solid CanvasText; } .sdui .sdui-mh-mix > span { background: Canvas; } }
+
+/* A music video with no wide still: its picture whole, over a blurred copy that fills the frame. */
+.sdui .card .poster img.sdui-mv-fill { position: absolute; inset: 0; filter: blur(18px) brightness(.6); transform: scale(1.2); } /* design-ok: a picture's own backing */
+.sdui .card .poster img.sdui-mv-whole { position: absolute; inset: 0; object-fit: contain; }
 
 /* Artists: round, their initials in the middle where there is no picture. */
 .sdui .sdui-mh-your-artists .art-ph { justify-content: center; align-items: center; padding: 0 !important; }

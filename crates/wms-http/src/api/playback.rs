@@ -1096,8 +1096,8 @@ impl PlaybackApi for App {
         if file.path.is_dir() {
             return Ok(yes(false).into());
         }
-        // A MIDI song is handed out as the sound made of it, as startPlayback sends it.
-        if wms_midi::is_midi_name(&file.path) {
+        // A MIDI song or a tune is handed out as the sound made of it, as startPlayback sends it.
+        if crate::midi::is_made(&file.path) {
             return Ok(yes(true).into());
         }
         let song = item.kind == lib::ItemKind::Track;
@@ -1702,12 +1702,12 @@ impl App {
             let info = match self.info_of(file).await {
                 Ok(info) => Some(info),
                 // Nobody knows what is in it, and its name says nothing a player goes by.
-                Err(e) if mime == UNKNOWN_SOUND && !wms_midi::is_midi_name(&file.path) => return Err(e),
+                Err(e) if mime == UNKNOWN_SOUND && !crate::midi::is_made(&file.path) => return Err(e),
                 Err(_) => None,
             };
-            // A MIDI song is played into a WAV file first. Any other goes out as it is only to a device that says it
-            // plays that; for the rest its sound is converted, as a film's is.
-            let midi = wms_midi::is_midi_name(&file.path);
+            // A MIDI song or a tune is played into a WAV file first. Any other goes out as it is only to a device
+            // that says it plays that; for the rest its sound is converted, as a film's is.
+            let midi = crate::midi::is_made(&file.path);
             if midi || self.goes_as_it_is(info.as_ref(), &body)? {
                 let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
                 let (file_sent, mime) =

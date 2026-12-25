@@ -35,6 +35,12 @@ allow = ["MPL-2.0"]
 crate = "webpki-roots"
 allow = ["CDLA-Permissive-2.0"]
 
+# The SID chips: reSID's Rust port. Its files say GPL version 3 (Cargo says "or later"), which section 13 of both
+# licences lets a program be joined with under the AGPL; it is allowed for that crate only.
+[[licenses.exceptions]]
+crate = "resid-rs"
+allow = ["GPL-3.0-or-later"]
+
 [bans]
 wildcards = "deny"
 allow-wildcard-paths = true

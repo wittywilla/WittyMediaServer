@@ -1,0 +1,18 @@
+[package]
+name = "wms-tunes"
+description = "SID and AdLib tunes read and played with emulated chips: no ROMs, no other program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mos6510.workspace = true
+opal_nrp.workspace = true
+resid-rs.workspace = true
+thiserror.workspace = true

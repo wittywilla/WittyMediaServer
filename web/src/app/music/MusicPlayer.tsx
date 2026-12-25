@@ -441,6 +441,10 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ]),
   ]
   const fullMore: MenuEntry[] = [
+    // A song in several parts, as a SID file with several tunes is: each can be jumped to.
+    ...(song && engine.chapters.length > 1 ? [{ kind: 'heading' as const, key: 'parts', label: t('Chapters') },
+      ...engine.chapters.map((c, i) => ({ key: 'part-' + i, label: c.title ?? String(i + 1), checked: time.now * 1000 >= c.startMs && time.now * 1000 < c.endMs, onSelect: () => engine.seek(c.startMs / 1000) })),
+      { kind: 'separator' as const, key: 'p' }] : []),
     { kind: 'heading', key: 'sleep', label: t('Sleep timer') },
     ...sleeps.map(([v, label]) => ({ key: 'sleep-' + v, label, checked: asleep === v, onSelect: () => engine.setSleep(v) })),
     ...(!song ? [{ kind: 'heading' as const, key: 'speed', label: t('Speed') },

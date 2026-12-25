@@ -66,9 +66,8 @@ impl App {
         if new {
             stream.show(self.stream_facts(&caller, viewer, item.id, item.runtime_ms).await);
         }
-        // A MIDI song is played into a WAV file first.
-        let path =
-            if wms_midi::is_midi_name(&file.path) { self.midi_wav(&file.path).await? } else { file.path.clone() };
+        // A MIDI song or a tune is played into a WAV file first.
+        let path = if crate::midi::is_made(&file.path) { self.midi_wav(&file.path).await? } else { file.path.clone() };
         let may_see = viewer.limits.can(wms_core::Feature::SeePlaces);
         let (path, mime, written) = self.plays_for(may_see, path.clone(), sound_type(&path)).await?;
         ranged::serve_written(
@@ -92,13 +91,15 @@ impl App {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "midi_not_ready", "MIDI songs can't be played yet")
         })?;
         midi.wav(song).await.map_err(|e| match e {
-            wms_midi::Error::Io(e) if e.kind() == std::io::ErrorKind::NotFound => Problem::not_found(),
-            wms_midi::Error::Io(e) => {
-                tracing::warn!(cat = "play", error = %e, "a MIDI song couldn't be played into a file");
+            crate::midi::Error::Io(e) if e.kind() == std::io::ErrorKind::NotFound => Problem::not_found(),
+            crate::midi::Error::Io(e) => {
+                tracing::warn!(cat = "play", error = %e, "a song couldn't be played into a file");
                 Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "midi_failed", "The song couldn't be made ready")
             }
-            other => Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_midi", "This song can't be played")
-                .detail(format!("{other}.")),
+            crate::midi::Error::Bad(why) => {
+                Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_midi", "This song can't be played")
+                    .detail(format!("{why}."))
+            }
         })
     }
 

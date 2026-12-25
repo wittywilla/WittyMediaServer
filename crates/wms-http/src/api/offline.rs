@@ -133,6 +133,11 @@ impl App {
     }
 }
 
+/// The bit rate of the sound made of a MIDI song or a tune: a SID tune has one channel, the others two.
+fn made_kbps(path: &str) -> u32 {
+    if wms_tunes::family(std::path::Path::new(path)) == Some(wms_tunes::Family::Sid) { 706 } else { 1411 }
+}
+
 impl OfflineApi for App {
     async fn get_offline_sizes(&self, caller: Caller, item_id: String) -> Outcome<OfflineSizes> {
         let (_, mut file) = self.offline_file(&caller, &item_id).await?;
@@ -141,13 +146,17 @@ impl OfflineApi for App {
         {
             file.info = Some(info);
         }
-        let midi = wms_midi::is_midi_name(std::path::Path::new(&file.path));
+        let midi = crate::midi::is_made(std::path::Path::new(&file.path));
         let (width, height, kbps) = facts(&file);
         let mut sizes = vec![OfflineSize {
             quality: "original".into(),
             label: "Original".into(),
-            // A MIDI song is kept as sound: 16-bit stereo at 44.1 kHz.
-            bytes: if midi { bytes_of(1411, file.runtime_sec) } else { i64::try_from(file.size).unwrap_or(i64::MAX) },
+            // A MIDI song or a tune is kept as sound: 16-bit at 44.1 kHz.
+            bytes: if midi {
+                bytes_of(made_kbps(&file.path), file.runtime_sec)
+            } else {
+                i64::try_from(file.size).unwrap_or(i64::MAX)
+            },
             max_bitrate_kbps: None,
             ready: true,
         }];
@@ -195,7 +204,7 @@ impl OfflineApi for App {
     async fn keep_offline(&self, caller: Caller, item_id: String, body: KeepOffline) -> Outcome<OfflineCopy> {
         let (id, mut file) = self.offline_file(&caller, &item_id).await?;
         let viewer = caller.viewer()?;
-        let midi = wms_midi::is_midi_name(std::path::Path::new(&file.path));
+        let midi = crate::midi::is_made(std::path::Path::new(&file.path));
         if body.quality == "original" {
             let url = url_of(id, "original");
             let size = if midi {
@@ -280,7 +289,7 @@ impl OfflineApi for App {
         };
         let may_see = caller.viewer()?.limits.can(Feature::SeePlaces);
         let mut written = None;
-        let path = if quality == "original" && wms_midi::is_midi_name(std::path::Path::new(&file.path)) {
+        let path = if quality == "original" && crate::midi::is_made(std::path::Path::new(&file.path)) {
             mime = "audio/wav";
             self.midi_wav(std::path::Path::new(&file.path)).await?
         } else if quality == "original" && file.kind == wms_library::ItemKind::Photo {

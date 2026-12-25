@@ -9212,6 +9212,37 @@ export interface SpecialChange {
   title?: string
 }
 
+export interface SpecialHit {
+  /** internet-archive or wikimedia-commons. */
+  source: string
+  /** The source's own name for it. */
+  ref: string
+  /** The file in it that would be taken. */
+  file?: string
+  title: string
+  extraType: string
+  /** Its own page at the source. */
+  pageUrl: string
+  hasPicture: boolean
+  runtimeMs?: number
+  sizeBytes?: number
+  /** public-domain, cc-by, cc-by-sa, cc-by-nd, cc-by-nc, cc-by-nc-sa, cc-by-nc-nd, none (none stated) or other (not recognized). */
+  license: string
+  licenseUrl?: string
+  /** Whether it may ever be downloaded. When false it is a link only. */
+  downloadable: boolean
+  /** Title and year both say it is this one. Otherwise maybe. */
+  sure: boolean
+}
+
+export interface SpecialFinds {
+  /** The words that were sent. */
+  searched: string
+  hits: SpecialHit[]
+  /** The sources that did not answer. */
+  failed: string[]
+}
+
 export interface StationStart {
   songId: string
   /** How many songs in all. 50 when left out. */
@@ -12436,6 +12467,12 @@ export interface ListSpecialFilesQuery {
   path?: string
 }
 
+/** What `getSpecialFindPicture` can be asked. */
+export interface GetSpecialFindPictureQuery {
+  source: string
+  ref: string
+}
+
 /** What `uploadSpecial` can be asked. */
 export interface UploadSpecialQuery {
   /** What the file is called, with its ending. */
@@ -15089,6 +15126,19 @@ export const listSpecials = (http: Http, itemId: string, options?: Options): Pro
 
 /** Add files of the server, or titles of the library, as special features of a title. */
 export const addSpecials = (http: Http, itemId: string, body: SpecialAdditions, options?: Options): Promise<SpecialsAdded> => http.json('POST', `/items/${segment(itemId)}/specials`, body, options)
+
+/** Search the sources that are turned on for special features of a title. Nothing is downloaded. */
+export const findSpecials = (http: Http, itemId: string, options?: Options): Promise<SpecialFinds> => http.json('POST', `/items/${segment(itemId)}/specials/find`, undefined, options)
+
+/**
+ * The picture of something a search found, fetched by the server, so a browser never talks to the source.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSpecialFindPicturePath = (query: GetSpecialFindPictureQuery): string => `/specials/find/picture${search(query)}`
+
+/** The picture of something a search found, fetched by the server, so a browser never talks to the source. */
+export const getSpecialFindPicture = (http: Http, query: GetSpecialFindPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getSpecialFindPicturePath(query), undefined, options)
 
 /** What files and folders of the server look to be, to be corrected before they are added. */
 export const guessSpecials = (http: Http, itemId: string, body: SpecialPaths, options?: Options): Promise<SpecialGuesses> => http.json('POST', `/items/${segment(itemId)}/specials/guess`, body, options)

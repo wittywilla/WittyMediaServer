@@ -88,8 +88,9 @@ export function useHeadingFocus(key: string, first = false, place: (() => boolea
     let had: HTMLElement | null = null
     const look = () => {
       if (document.querySelector(DIALOGS)) return
-      // A field of the page that has the cursor keeps it: a password asked for, or a search being typed.
-      if (document.activeElement?.matches('#main input, #main textarea, #main select')) return
+      // A field of the page that has the cursor keeps it: a password asked for, or a search being typed. So does a person
+      // on "Who's watching?": one OK on a remote signs them in.
+      if (document.activeElement?.matches('#main input, #main textarea, #main select, #main .who-tile')) return
       if (place && performance.now() - began < 2500) {
         if (!place()) timer = window.setTimeout(look, 50)
         return

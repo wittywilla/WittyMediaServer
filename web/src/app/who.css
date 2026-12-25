@@ -1,11 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
-/* "Who's watching?": the switch between its views, and what each view changes. Grid is the tiles as they are.
+/* "Who's watching?": the gear that chooses how it is drawn, and what each choice changes. Grid is the tiles as they are.
    html:root puts these above the card's and the TV's own tile rules, whichever stylesheet loads last. */
-.who-views { align-self: center; margin-inline: auto; flex: none; }
-.who-views button { min-height: 44px; min-width: 44px; }
-.app-switch .who-views { margin-block-end: var(--sp-4); }
-html.tv-mode .who-views button { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-secondary); }
+.who-card { position: relative; }
+.who-card .view-gear { position: absolute; inset-block-start: var(--sp-2); inset-inline-end: var(--sp-2); }
+/* A long server name stops short of the gear. */
+.who-card .sa-brand { padding-inline: 2.25rem; }
+/* Where the globe stands in the page (Switch account), the gear is beside it in the corner. */
+.app-switch.who-card .view-gear { inset-block-start: var(--sp-6); inset-inline-end: 0; }
+.app-switch.who-card:has(.view-gear) .app-switch-lang { padding-inline-end: 3.25rem; box-sizing: border-box; }
+/* On a TV the card reaches the page's corner, where the globe is: the gear is under it. */
+html.tv-mode .sa-card.who-card .view-gear { inset-block-start: 4.5rem; inset-inline-end: calc(var(--tvu) * 16); }
 
 /* A name is shown whole: it wraps and is never cut. */
 html:root .who-card .who-grid .who-name,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode, useEffect, useState } from 'react'
+import { LanguageGlobe } from '../language/corner'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import { legibleParts, markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
 import { BrandText } from '../../components/BrandText'
@@ -43,6 +44,7 @@ export function Brand({ server, name = server?.name ?? '', asChosen }: { server?
 export function StandaloneCard({ children, server, wide, label, className, foot }: { children: ReactNode; server?: NameShown; wide?: boolean; label?: string; className?: string; foot?: ReactNode }) {
   return (
     <main className="sa-page" id="main" tabIndex={-1}>
+      <LanguageGlobe />
       <section className={'sa-card' + (wide ? ' wide' : '') + (className ? ' ' + className : '')} data-standalone-card aria-label={label}>
         <div className="sa-brand"><BrandMark server={server} /><Brand server={server} /></div>
         {children}
@@ -159,5 +161,5 @@ export function Bar({ value, label }: { value?: number; label: string }) {
 
 /** An address with nothing at it, drawn inside the frame. */
 export function NotFound() {
-  return <><h1 className="sr-only">{t('Page not found')}</h1><EmptyState title={t('There’s no page here')} text={t('The address may have changed, or it may be mistyped.')} action={<LinkButton variant="primary" to="/">{t('Go to Home')}</LinkButton>} /></>
+  return <><h1 className="sr-only">{t('Page not found')}</h1><EmptyState title={t('There’s no page here')} text={t('The address may have changed, or it may be mistyped.')} action={<><LinkButton variant="primary" to="/">{t('Go to Home')}</LinkButton> <LanguageGlobe inline /></>} /></>
 }

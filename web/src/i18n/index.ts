@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useSyncExternalStore } from 'react'
-import { UI_LANGUAGES, uiLanguageFor } from '../languages'
+import { deviceLanguages, UI_LANGUAGES, uiLanguageFor } from '../languages'
 import { fill, formatNumber, found, heard, isolate, isRtl, jumps, lookup, say, templateMatcher, together, type Catalogue, type Vars } from './core'
 import completeness from './completeness.json'
 
@@ -183,18 +183,27 @@ function applyDocument(code: string) {
 }
 
 const KEY = 'wms.uiLanguage'
+const CHOSEN = 'wms.uiLanguageChosen'
 
-/** The language to start in before the server has said: the last one this browser used, else the browser's own. */
+const keptAt = (key: string): string => {
+  try { const code = uiLanguageFor(localStorage.getItem(key)); return known(code) ? code : '' } catch { return '' /* storage off */ }
+}
+
+/** The language someone picked on this device, or ''. It counts before the server's usual one. */
+export const chosenLanguage = (): string => keptAt(CHOSEN)
+
+/** A person's own pick: switches to it, and remembers it as theirs on this device. */
+export async function chooseLanguage(code: string): Promise<void> {
+  const before = chosenLanguage()
+  // Said first: the redraw that follows asks what was chosen.
+  try { localStorage.setItem(CHOSEN, code) } catch { /* storage off */ }
+  await setLanguage(code)
+  if (current !== code) try { localStorage.setItem(CHOSEN, before) } catch { /* storage off */ }
+}
+
+/** The language to start in before the server has said: the one chosen here, the last one used, else the device's own. */
 export function startingLanguage(): string {
-  try {
-    const kept = uiLanguageFor(localStorage.getItem(KEY))
-    if (kept && known(kept)) return kept
-  } catch { /* storage off */ }
-  try {
-    const code = uiLanguageFor(navigator.language)
-    if (known(code)) return code
-  } catch { /* no usable browser language */ }
-  return 'en'
+  return chosenLanguage() || keptAt(KEY) || deviceLanguages()[0] || 'en'
 }
 
 /** The app's language, redrawing the component when it changes. */

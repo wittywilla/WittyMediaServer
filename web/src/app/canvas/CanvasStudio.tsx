@@ -28,6 +28,9 @@ import { GEN_MAX_SEC, GEN_MIN_SEC, MAX_CLIP, MAX_UPLOAD, parseClock, type Range 
 import { noteCanvasChanged, useCanvas } from './useCanvas'
 import './canvas.css'
 
+/** What the simple way offers: the seconds a moving cover is. */
+const SIMPLE_MIN = 3, SIMPLE_MAX = 8
+
 type Picked = { kind: 'current' } | { kind: 'self' } | { kind: 'server'; item: Item } | { kind: 'device'; file: File; url: string; duration: number }
 
 const SOURCES: Record<string, string> = {
@@ -115,6 +118,8 @@ function One({ title }: { title: Item }) {
   const [range, setRange] = useState<Range>({ start: 0, end: 6 })
   const [fade, setFade] = useState(true)
   const [busy, setBusy] = useState(false)
+  // The first way is: choose a clip, drag over the seconds wanted, done. All the rest is behind Advanced.
+  const [advanced, setAdvanced] = useState(false)
   const [task, setTask] = useTask(http, (now) => {
     if (now.state === 'done') { toast(t('The canvas is ready.'), { tone: 'ok' }); setPicked(null) }
     noteCanvasChanged(title.id)
@@ -167,22 +172,23 @@ function One({ title }: { title: Item }) {
       {info && !picked && <>
         {info.refused && <p role="status">{t(REFUSED[info.refused] ?? '')}</p>}
         {info.available ? <Current id={title.id} info={info} stamp={c.stamp}>
-          {info.canMake && <Button size="sm" disabled={running} onClick={() => choose({ kind: 'current' })}>{t('Set its loop')}</Button>}
-          {!!info.loopEndMs && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void whole()}>{t('Loop all of it')}</Button>}
+          {advanced && info.canMake && <Button size="sm" disabled={running} onClick={() => choose({ kind: 'current' })}>{t('Set its loop')}</Button>}
+          {advanced && !!info.loopEndMs && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void whole()}>{t('Loop all of it')}</Button>}
           {own && <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>{t('Remove')}</Button>}
         </Current> : <p>{t('No canvas yet.')}</p>}
         {!info.canMake && <p>{t('This server can’t cut a canvas: its FFmpeg has no H.264 encoder.')}</p>}
-        <Sources title={title} canMake={!!info.canMake} disabled={running || busy} pick={choose} uploaded={() => noteCanvasChanged(title.id)} />
+        <Sources title={title} simple={!advanced && !!info.canMake} canMake={!!info.canMake} disabled={running || busy} pick={choose} uploaded={() => noteCanvasChanged(title.id)} />
+        {!!info.canMake && <Button size="sm" variant="ghost" aria-expanded={advanced} onClick={() => setAdvanced((a) => !a)}>{t('Advanced')}</Button>}
       </>}
       {picked && info && <section aria-label={t('Choose the loop')}>
         <h3>{picked.kind === 'current' ? t('The part that loops') : picked.kind === 'device' ? picked.file.name : picked.kind === 'server' ? picked.item.title : t('This title’s own video')}</h3>
         {tooShort ? <p role="alert">{t('That video is too short to loop.')}</p> : len > 0 ? <>
-          <LoopEditor duration={len} value={range} onChange={setRange} min={picked.kind === 'current' ? 0.5 : GEN_MIN_SEC} max={picked.kind === 'current' ? len : Math.min(GEN_MAX_SEC, len)}
+          <LoopEditor duration={len} value={range} onChange={setRange} min={picked.kind === 'current' ? 0.5 : advanced ? GEN_MIN_SEC : Math.min(SIMPLE_MIN, len)} max={picked.kind === 'current' ? len : Math.min(advanced ? GEN_MAX_SEC : SIMPLE_MAX, len)}
             url={picked.kind === 'device' ? picked.url : picked.kind === 'current' ? canvasSrc(title.id, c.stamp) : seen}
             frames={picked.kind === 'self' ? title.id : picked.kind === 'server' ? picked.item.id : undefined} />
-          {(picked.kind === 'self' || picked.kind === 'server') && <Times key={picked.kind} range={range} set={setRange} duration={len} />}
+          {(advanced || !seen) && (picked.kind === 'self' || picked.kind === 'server') && <Times key={picked.kind} range={range} set={setRange} duration={len} />}
         </> : <p role="status">{t('How long this video is isn’t known.')}</p>}
-        {picked.kind !== 'current' && <label className="cv-check"><input type="checkbox" checked={fade} onChange={(e) => setFade(e.target.checked)} /> {t('Blend the end into the start, so the loop has no jump')}</label>}
+        {advanced && picked.kind !== 'current' && <label className="cv-check"><input type="checkbox" checked={fade} onChange={(e) => setFade(e.target.checked)} /> {t('Blend the end into the start, so the loop has no jump')}</label>}
         {picked.kind === 'device' && <p>{t('The clip is sent to the server, the part between the handles is cut from it, and the clip is deleted.')}</p>}
         {sent !== undefined && <div className="cv-task" role="status"><span>{t('Sending the clip…')} {t('{n}%', { n: sent })}</span><Bar value={sent} label={t('Sending the clip…')} /></div>}
         <div className="cv-row">
@@ -234,7 +240,7 @@ function Times({ range, set, duration }: { range: Range; set: (r: Range) => void
   )
 }
 
-function Sources({ title, canMake, disabled, pick, uploaded }: { title: Item; canMake: boolean; disabled: boolean; pick: (p: Picked) => void; uploaded: () => void }) {
+function Sources({ title, simple, canMake, disabled, pick, uploaded }: { title: Item; simple: boolean; canMake: boolean; disabled: boolean; pick: (p: Picked) => void; uploaded: () => void }) {
   const { http } = useSession()
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
@@ -283,10 +289,11 @@ function Sources({ title, canMake, disabled, pick, uploaded }: { title: Item; ca
     <>
       {canMake && <section className="cv-drop" aria-label={t('From a video on this device')} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!disabled) file(e.dataTransfer.files[0]) }}>
         <h3>{t('From a video on this device')}</h3>
-        <label>{t('Drop or choose a video (MP4, MOV or WebM, up to 512 MB)')}<input type="file" accept="video/mp4,video/quicktime,video/webm" disabled={disabled} onChange={(e) => { file(e.target.files?.[0]); e.target.value = '' }} /></label>
+        <div className="cv-choose"><span>{t('Drop or choose a video (MP4, MOV or WebM, up to 512 MB)')}</span><Button disabled={disabled} onClick={(e) => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>{t('Choose a video')}</Button><input type="file" hidden aria-label={t('Drop or choose a video (MP4, MOV or WebM, up to 512 MB)')} accept="video/mp4,video/quicktime,video/webm" disabled={disabled} onChange={(e) => { file(e.target.files?.[0]); e.target.value = '' }} /></div>
       </section>}
+      {simple && suggested.slice(0, 1).map((v) => <Button key={v.id} disabled={disabled} onClick={() => pick({ kind: 'server', item: v })}>{t('Use its music video')}</Button>)}
       {canMake && title.kind !== 'track' && <Button disabled={disabled} onClick={() => pick({ kind: 'self' })}>{t('Cut from this title’s own video')}</Button>}
-      {canMake && <section aria-label={t('From a video on the server')}>
+      {canMake && !simple && <section aria-label={t('From a video on the server')}>
         <h3>{t('From a video on the server')}</h3>
         {!!suggested.length && <><h4>{t('This song’s music videos')}</h4>
           <ul className="cv-list">{suggested.map((v) => <li key={v.id}><Button variant="ghost" disabled={disabled} onClick={() => pick({ kind: 'server', item: v })}><bdi>{v.title}</bdi></Button></li>)}</ul></>}
@@ -297,11 +304,11 @@ function Sources({ title, canMake, disabled, pick, uploaded }: { title: Item; ca
         {found && (found.length ? <ul className="cv-list">{found.map((v) => <li key={v.id}><Button variant="ghost" disabled={disabled} onClick={() => pick({ kind: 'server', item: v })}><bdi>{v.title}</bdi></Button></li>)}</ul>
           : <p role="status">{t('Nothing was found.')}</p>)}
       </section>}
-      <section aria-label={t('A canvas of your own')}>
+      {!simple && <section aria-label={t('A canvas of your own')}>
         <h3>{t('A canvas of your own')}</h3>
-        <label>{t('An MP4 or WebM of at most 30 MB and 60 seconds, used as it is')}<input type="file" accept="video/mp4,video/webm" disabled={disabled || sending} onChange={(e) => { void own(e.target.files?.[0]); e.target.value = '' }} /></label>
+        <div className="cv-choose"><span>{t('An MP4 or WebM of at most 30 MB and 60 seconds, used as it is')}</span><Button disabled={disabled || sending} onClick={(e) => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>{t('Choose a video')}</Button><input type="file" hidden aria-label={t('An MP4 or WebM of at most 30 MB and 60 seconds, used as it is')} accept="video/mp4,video/webm" disabled={disabled || sending} onChange={(e) => { void own(e.target.files?.[0]); e.target.value = '' }} /></div>
         {sending && <p role="status">{t('Sending the clip…')}</p>}
-      </section>
+      </section>}
       {error && <p className="error" role="alert">{error}</p>}
     </>
   )
@@ -311,7 +318,7 @@ function Sources({ title, canMake, disabled, pick, uploaded }: { title: Item; ca
 export function CanvasManager({ itemId, close }: { itemId: string; close: () => void }) {
   const small = useMedia('(max-width: 700px), (pointer: coarse)')
   return (
-    <Dialog title={small ? t('A Canvas video') : t('Canvas studio')} onClose={close} size="wide">
+    <Dialog title={t('Add a moving cover')} onClose={close} size="wide">
       <TvPart id="music.canvas-studio">{small ? <p>{t('Use a computer to make or change a canvas.')}</p> : <CanvasStudio itemId={itemId} />}</TvPart>
     </Dialog>
   )
@@ -325,8 +332,10 @@ export function CanvasStudioPage() {
   if (me.role !== 'admin') return <p role="alert">{t('Only an administrator can change a canvas.')}</p>
   return (
     <>
-      <PageHead title={t('Canvas studio')} />
-      <TvPart id="music.canvas-studio">{small ? <p>{t('Use a computer to make or change a canvas.')}</p> : <CanvasStudio key={item} itemId={item} />}</TvPart>
+      <div className="cv-page">
+        <PageHead title={t('Canvas studio')} />
+        <TvPart id="music.canvas-studio">{small ? <p>{t('Use a computer to make or change a canvas.')}</p> : <CanvasStudio key={item} itemId={item} />}</TvPart>
+      </div>
     </>
   )
 }

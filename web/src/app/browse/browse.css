@@ -144,7 +144,7 @@ html.tv-mode:has(.mu-bar) .br-feed .br-short { block-size: clamp(16rem, calc(100
 .br-feed > [role="status"] { grid-column: 1 / -1; margin: 0; text-align: center; }
 .br-steps { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; }
 .br-act { display: grid; justify-items: center; gap: var(--sp-1); min-inline-size: 3.5rem; padding: 0; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: var(--text-xs); text-align: center; text-decoration: none; cursor: pointer; }
-.br-act i { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--bg-2); color: var(--fg); transition: background var(--dur-1); }
+.br-act i { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--bg-2); color: var(--fg); transition: background var(--dur-2); }
 .br-act svg { inline-size: 1.375rem; block-size: 1.375rem; fill: currentColor; }
 .br-act:hover:not(:disabled) i { background: var(--bg-3); }
 .br-act[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }

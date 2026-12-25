@@ -58,6 +58,18 @@ const read = (s: () => Storage, key: string) => { try { return s().getItem(key) 
 const write = (s: () => Storage, key: string, value: string) => { try { if (value) s().setItem(key, value); else s().removeItem(key) } catch { /* kept for this visit only */ } }
 const tab = () => sessionStorage, browser = () => localStorage
 
+// What a remote types goes into the text box that has the focus, as if typed here. Never a password's: what signs a
+// person in is typed by them.
+const TYPED = 'input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], textarea'
+function typeInto(text: string): boolean {
+  const box = document.activeElement
+  if (!(box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) || !box.matches(TYPED) || box.readOnly || box.disabled) return false
+  // The element's own setter, so that React hears the change.
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), 'value')!.set!.call(box, text)
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
+}
+
 const deviceKind = () => {
   const root = document.documentElement
   return root.classList.contains('tv-mode') ? 'tv' : 'web'
@@ -81,11 +93,12 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     screen: () => screenWord(window.location.pathname),
     home: () => go.current('/'),
     press: (key) => press(key),
+    type: typeInto,
     keep: { get: () => read(tab, ID), set: (id) => write(tab, ID, id) },
     hidden: () => document.visibilityState === 'hidden',
     words: {
       nothing: t('Nothing is playing there.'), cant: t('This device can’t do that.'), end: t('That is the last one.'),
-      start: t('That is the first one.'), late: t('It didn’t open in time.'),
+      start: t('That is the first one.'), late: t('It didn’t open in time.'), noBox: t('No text box is selected there.'),
     },
   }))
   const [target, setTargetNow] = useState(() => read(browser, OFF) !== '0')

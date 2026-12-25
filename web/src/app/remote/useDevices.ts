@@ -31,9 +31,12 @@ export function useDevices(allowed: boolean): Devices {
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     let wait = 1_500
+    let now = new AbortController()
     const connect = async () => {
+      timer = undefined
+      const mine = now = new AbortController()
       try {
-        const answer = await streamRemoteEvents(http, { signal: stop.signal, headers: { Accept: 'text/event-stream' } })
+        const answer = await streamRemoteEvents(http, { signal: AbortSignal.any([stop.signal, mine.signal]), headers: { Accept: 'text/event-stream' } })
         const read = eventReader((event, data) => {
           if (event === 'snapshot') { wait = 1_500; setFailed(null); ahead.current = (data as { serverTimeMs: number }).serverTimeMs - Date.now() }
           setDevices((was) => withEvent(was, event, data))
@@ -41,7 +44,10 @@ export function useDevices(allowed: boolean): Devices {
         const body = answer.body!.getReader()
         const text = new TextDecoder()
         for (let part = await body.read(); !part.done; part = await body.read()) read(text.decode(part.value, { stream: true }))
+        // It ended without an error: the server went, and what is shown may be old until it answers again.
+        if (!stop.signal.aborted && !mine.signal.aborted) setFailed(new Error('ended'))
       } catch (e) {
+        if (mine.signal.aborted && !stop.signal.aborted) return
         if (!stop.signal.aborted && e instanceof Failed && e.status === 403) { setRefused(true); setDevices(null); setFailed(null); return }
         if (!stop.signal.aborted) setFailed(e)
       }
@@ -49,8 +55,17 @@ export function useDevices(allowed: boolean): Devices {
       timer = setTimeout(() => void connect(), wait)
       wait = Math.min(wait * 2, 15_000)
     }
+    // A phone that was locked or out of reach holds a dead stream: coming back, it asks afresh at once.
+    let left = 0
+    const again = () => { clearTimeout(timer); now.abort(); wait = 1_500; void connect() }
+    const seen = () => {
+      if (document.visibilityState === 'hidden') left = Date.now()
+      else if (timer !== undefined || (left && Date.now() - left > 5_000)) { left = 0; again() }
+    }
+    document.addEventListener('visibilitychange', seen)
+    window.addEventListener('online', again)
     void connect()
-    return () => { stop.abort(); clearTimeout(timer) }
+    return () => { stop.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', seen); window.removeEventListener('online', again) }
   }, [http, allowed])
   const serverNow = useCallback(() => Date.now() + ahead.current, [])
   return { devices, failed, refused, serverNow }

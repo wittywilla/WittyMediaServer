@@ -148,10 +148,9 @@
   --z-toast: 100;   /* toasts and tooltips */
 
   /* ---- motion ---- */
-  --dur-1: 90ms;   /* pressing */
   --dur-2: 150ms;  /* hover, focus */
   --dur-3: 240ms;  /* something appears */
-  --dur-4: 420ms;  /* a backdrop changes */
+  --dur-backdrop: 600ms;  /* a spotlight or a backdrop crossfades */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-standard: cubic-bezier(.4, 0, .2, 1);
   --tilt-max: 7;      /* how far a poster leans under the pointer, degrees */
@@ -378,7 +377,7 @@ input[type=range] { accent-color: var(--accent); }
 /* ---------------------------------------------------------------- buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--control-h); padding: 0 var(--sp-4); border-radius: var(--r-md); border: 1px solid transparent;
-  background: var(--bg-3); color: var(--fg); font-size: var(--text-md); font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; transition: background var(--dur-2), border-color var(--dur-2), color var(--dur-2), transform var(--dur-1);
+  background: var(--bg-3); color: var(--fg); font-size: var(--text-md); font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; transition: background var(--dur-2), border-color var(--dur-2), color var(--dur-2), transform var(--dur-2);
 }
 .btn:hover { background: var(--bg-4); }
 .btn:active:not([disabled]) { transform: scale(.975); }
@@ -437,7 +436,7 @@ input[type=range] { accent-color: var(--accent); }
 
 @supports not (animation-timeline: scroll()) { :is(.hero, .detail-hero) { --hero-top: var(--hero-top-in); } }
 .hero { position: relative; height: 62vh; min-height: 400px; max-height: 660px; margin: calc(-1 * var(--page-top)) var(--hero-bleed) var(--section-gap); overflow: hidden; }
-.hero .bg { position: absolute; inset: 0; background-size: cover; background-position: center 20%; transition: opacity var(--dur-4) var(--ease-standard); }
+.hero .bg { position: absolute; inset: 0; background-size: cover; background-position: center 20%; transition: opacity var(--dur-backdrop) var(--ease-standard); }
 /* The picture and its shade fade out together: one soft edge across the whole width. A mask is painted once, not every frame. */
 .hero :is(.bg, .shade) { -webkit-mask-image: var(--hero-fade); mask-image: var(--hero-fade); }
 /* The see-through top bar lightens (or darkens) the picture under it for its words; that veil carries on a little way down
@@ -765,7 +764,7 @@ textarea.input { padding: 10px var(--sp-3); line-height: var(--leading-body); re
 /* auto-hide rules live in player.css */
 .player .ctl { display: flex; align-items: center; gap: var(--sp-1); }
 .player .ctl .time { font-variant-numeric: tabular-nums; color: var(--fg); font-size: var(--text-sm); font-weight: 500; min-width: 110px; margin-left: var(--sp-2); white-space: nowrap; }
-.ibtn { background: transparent; border: 0; color: #fff; width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background var(--dur-2), transform var(--dur-1); }
+.ibtn { background: transparent; border: 0; color: #fff; width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background var(--dur-2), transform var(--dur-2); }
 .ibtn:hover { background: rgba(255,255,255,.14); }
 .ibtn:active { transform: scale(.94); }
 .ibtn svg { width: 1.5rem; height: 1.5rem; fill: currentColor; }

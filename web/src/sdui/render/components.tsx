@@ -165,6 +165,24 @@ const MUSIC_HOME = ['quick', 'made-for-you', 'mixes', 'newest', 'rediscover', 'm
 const QUICK_TILES = 8
 const MusicHomeContext = createContext('')
 
+// The mixes of a row that are drawn as a color with their name, by card id, each with its place in the row: every mix of a
+// genre, and any other whose cover an earlier one in the row shows already (or that has none).
+const NO_TILES: ReadonlyMap<string, number> = new Map()
+const MixTilesContext = createContext(NO_TILES)
+function mixTiles(home: string, cards: CardDrawn[]): ReadonlyMap<string, number> {
+  if (home !== 'mixes' && home !== 'made-for-you') return NO_TILES
+  const seen = new Set<string>()
+  const tiles = new Map<string, number>()
+  cards.forEach((c, i) => {
+    const src = picture(c.node.props?.image)
+    if (home === 'mixes' || !src || seen.has(src)) tiles.set(c.id, i)
+    else seen.add(src)
+  })
+  return tiles
+}
+/** A genre as its files write it ("jazz"), with a capital first letter. */
+const capital = (name: string) => name.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase())
+
 // The round play mark of a cover or tile. Where pressing the card plays already (a song, a mix) it is only the mark;
 // where the card opens something (an album) it is a button of its own, beside the link and never inside it.
 function CoverPlay({ view, plays }: { view: CardDrawn; plays: boolean }) {
@@ -203,6 +221,9 @@ function HomeCard({ view }: { view: CardDrawn }) {
   const p = view.node.props || {}
   const { text, lines } = view
   const mix = p.kind === 'mix'
+  const tile = useContext(MixTilesContext).get(view.id)
+  const genre = useContext(MusicHomeContext) === 'mixes'
+  const name = genre ? capital(p.title || '') : p.title || ''
   // A mix has no address: what pressing it does may come only as its first action.
   // A mix made for the day has a page of its songs; its play mark plays them.
   const daily = /^daily-(\d+)$/.exec(p.itemId || '')?.[1]
@@ -211,15 +232,16 @@ function HomeCard({ view }: { view: CardDrawn }) {
   const pressed = opens ? { ...view, node: { ...view.node, action: { type: 'navigate', to: opens } as Action } } : view.node.action ? view : { ...view, node: { ...view.node, action: p.actions?.[0]?.action } }
   const plays = pressed.node.action?.type === 'play' && !opens
   // Who is in a mix: what the server says, else the artist it is named after and those like them.
-  const line = text.subtitle || (mix ? p.subtitle || t('{name} and similar artists', { name: p.title || '' }) : '')
+  const line = text.subtitle || (mix ? p.subtitle || t('{name} and similar artists', { name }) : '')
   return (
     <div className="sdui-mh-card">
-      <Pressable view={pressed} className="card square" title={p.title || undefined} label={mix ? [p.title, line].filter(Boolean).join(', ') : undefined}>
+      <Pressable view={pressed} className="card square" title={name || undefined} label={mix ? [name, line].filter(Boolean).join(', ') : undefined}>
         <div className="poster">
-          <Picture image={p.image} kind={p.kind} icon={p.icon} title={p.title} />
+          {tile === undefined ? <Picture image={p.image} kind={p.kind} icon={p.icon} title={p.title} />
+            : <span className="sdui-mh-mix" data-tint={tile % 6} aria-hidden="true"><bdi>{name}</bdi></span>}
           {view.progress !== undefined && <div className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
         </div>
-        {text.title && <div className="title sdui-clamp" data-part="title" style={clamp(mix ? 1 : lines.title)}>{text.title}</div>}
+        {text.title && <div className="title sdui-clamp" data-part="title" style={clamp(mix ? 1 : lines.title)}>{genre ? capital(text.title) : text.title}</div>}
         {line && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(mix ? 2 : lines.subtitle)}>{line}</div>}
       </Pressable>
       <div className="sdui-mh-over"><CoverPlay view={opens ? view : pressed} plays={plays} /></div>
@@ -462,6 +484,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
     if (to) { e.preventDefault(); e.stopPropagation(); to.focus(); to.scrollIntoView?.({ block: 'nearest' }) }
   }
   const home = page.doc.page.id.startsWith('library-music') && MUSIC_HOME.includes(view.node.id) ? view.node.id : ''
+  const tiles = useMemo(() => mixTiles(home, cards), [home, cards])
   if (home === 'quick') {
     return (
       <section className="hub sdui-shelf sdui-mh sdui-mh-quick" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
@@ -480,6 +503,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   }
   return (
     <MusicHomeContext.Provider value={home}>
+    <MixTilesContext.Provider value={tiles}>
     <section className={'hub sdui-shelf' + (home ? ' sdui-mh sdui-mh-' + home : '') + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (detail && !grow && shown.length === 1 && !view.hasMore ? ' one-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       {/* A genre's shelf that already shows every title of it has nothing more behind "See all". */}
       <Heading view={view} id={id} all={p.seeAllCard || (fits && !view.hasMore && !!p.total && p.total <= cards.length && all?.route.includes('genre=')) ? undefined : all} />
@@ -499,6 +523,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
       )}
       {detail && focused && !waiting && !failed && <ShelfDetail view={focused} parent={view} />}
     </section>
+    </MixTilesContext.Provider>
     </MusicHomeContext.Provider>
   )
 }

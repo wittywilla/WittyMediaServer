@@ -307,8 +307,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       engine.setSpeed(allowed[Math.max(0, Math.min(allowed.length - 1, at + (e.key === '>' ? 1 : -1)))])
     } else if (!view.docked && (e.key === 'Enter' || e.key.startsWith('Arrow')) && (el === root.current || el === document.body)) {
       done()
+      // The play buttons stand from left to right in every language, and so do the keys.
       if (e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'ArrowDown') root.current?.querySelector<HTMLElement>('.mu-main .mu-play')?.focus()
-      else if (e.key === (document.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')) engine.next()
+      else if (e.key === 'ArrowRight') engine.next()
       else engine.previous()
     }
   }
@@ -524,9 +525,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
             </button>
             {liked}
           </div>
-          <span className="mu-bar-line" aria-hidden="true" style={{ '--done': (time.duration > 0 ? (time.now / time.duration) * 100 : 0) + '%' } as CSSProperties} />
+          <span className="mu-bar-line" dir="ltr" aria-hidden="true" style={{ '--done': (time.duration > 0 ? (time.now / time.duration) * 100 : 0) + '%' } as CSSProperties} />
           <div className="mu-bar-mid">
-            <div className="mu-row">
+            <div className="mu-row" dir="ltr">
               {shuffle}
               {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} className="mu-bar-x" onClick={() => engine.seekBy(-SKIP_S)}><IconRew /></IconButton>}
               {transport}
@@ -573,7 +574,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
                 {seekBar}
                 {/* One row where there is room: what plays, then the quiet choices about it. */}
                 <div className="mu-deck">
-                  <div className="mu-play-row">
+                  <div className="mu-play-row" dir="ltr">
                     {shuffle}
                     {entry && !song && <IconButton label={t('Back {n} seconds', { n: SKIP_S })} onClick={() => engine.seekBy(-SKIP_S)}><IconBack15 /></IconButton>}
                     {transport}

@@ -69,12 +69,10 @@
 .lk-layout[data-look="classic"] .lk-mini { inline-size: 52%; block-size: 52%; inset-block: 10% auto; }
 .lk-layout[data-look="side"] .lk-mini { inline-size: 44%; block-size: 44%; inset-inline: 7% auto; }
 .lk-layout[data-look="side"] .lk-extra { inline-size: 36%; inset-block: 0; inset-inline: auto 7%; }
-.lk-layout[data-look="big"] .lk-mini { inline-size: 100%; block-size: 100%; border-radius: 0; box-shadow: none; }
-.lk-layout[data-look="big"] .lk-behind { display: block; inset-block: auto 0; block-size: 46%; background: linear-gradient(transparent, var(--bg)); }
+.lk-layout[data-look="big"] .lk-mini { inline-size: 68%; block-size: 68%; inset-block: 5% auto; }
+.lk-layout[data-look="big"] .lk-extra { block-size: 16%; inset-block: auto 4%; }
 .lk-layout[data-look="minimal"] .lk-mini { inline-size: 24%; block-size: 24%; inset-block: 14% auto; }
 .lk-layout[data-look="minimal"] .lk-extra { inline-size: 76%; block-size: 38%; }
-/* The big cover's shade and words lie over it. */
-.lk-layout[data-look="big"] :is(.lk-behind, .lk-extra) { z-index: 1; }
 /* Stack: the next covers behind this one. */
 .lk-art[data-look*="stack"] .lk-disc { display: block; inline-size: 58%; block-size: 58%; border-radius: var(--r-xs); background: var(--bg-4); border: 1px solid var(--border-strong); transform: translate(14%, -12%) rotate(8deg); }
 .lk-art[data-look*="stack"] .lk-cover { inline-size: 58%; block-size: 58%; transform: translate(-8%, 8%); }
@@ -106,5 +104,5 @@
 .lk-lines { inline-size: 64%; block-size: 26%; background: linear-gradient(var(--fg), var(--fg)) 50% 0 / 100% 22% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 50% / 70% 16% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 100% / 86% 16% no-repeat; }
 .lk-viztext[data-look="top"] .lk-lines { inset-block: 10% auto; }
 .lk-viztext[data-look="bottom"] .lk-lines { inset-block: auto 10%; }
-html.tv-mode .lk-tiles { grid-template-columns: repeat(auto-fill, minmax(calc(var(--tvu) * 132), 1fr)); }
-html.tv-mode .lk-name { font-size: var(--tvm-caption); }
+html.tv-mode .lk-tiles { grid-template-columns: repeat(auto-fill, minmax(calc(var(--tvu) * 156), 1fr)); }
+html.tv-mode .lk-name { font-size: var(--tvm-body); }

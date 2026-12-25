@@ -342,8 +342,8 @@ const VIDEO: &[&str] = &[
     ".jv", ".kux", ".lvf", ".m1v", ".m2p", ".m2t", ".m2ts", ".m2v", ".m4v", ".mjpeg", ".mjpg", ".mk3d", ".mkv", ".mod",
     ".moflex", ".mov", ".mp4", ".mp4v", ".mpe", ".mpeg", ".mpg", ".mpv", ".mts", ".mv", ".mvi", ".mxf", ".mxg", ".nsv",
     ".nut", ".obu", ".ogm", ".ogv", ".ogx", ".paf", ".qt", ".rcv", ".rl2", ".rm", ".rmvb", ".roq", ".rv", ".sga",
-    ".smk", ".swf", ".thp", ".tod", ".tp", ".trp", ".ts", ".ty", ".usm", ".vc1", ".viv", ".vmd", ".vob", ".vro", ".vvc",
-    ".webm", ".wmv", ".wtv", ".xmv", ".xvid", ".y4m", ".yop",
+    ".smk", ".swf", ".thp", ".tod", ".tp", ".trp", ".ts", ".ty", ".usm", ".vc1", ".viv", ".vmd", ".vob", ".vro",
+    ".vvc", ".webm", ".wmv", ".wtv", ".xmv", ".xvid", ".y4m", ".yop",
 ];
 const AUDIO: &[&str] = &[
     ".669", ".aa", ".aa3", ".aac", ".aax", ".ac3", ".ac4", ".act", ".adp", ".adts", ".adx", ".afc", ".aif", ".aifc",

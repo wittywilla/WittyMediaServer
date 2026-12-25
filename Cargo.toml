@@ -26,17 +26,17 @@ unwrap_used = "warn"
 realfft = "3.5.0"
 witty-voice = { path = "crates/witty-voice" }
 # The module system, from WittyMediaSDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-sandbox = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-doc = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-diag = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
-witty-engine = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
+witty-api = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-sandbox = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-doc = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-diag = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
+witty-engine = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
 # Pages and the menu: the renderer only. Its "scene" feature lays pages out, which only apps need.
-witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458", default-features = false }
-witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
+witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba", default-features = false }
+witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
 witty-client-api = { path = "crates/witty-client-api" }
 witty-format = { path = "crates/witty-format" }
 wms-admin-screens = { path = "crates/wms-admin-screens" }
@@ -79,7 +79,7 @@ wms-sandbox = { path = "crates/wms-sandbox" }
 wms-words = { path = "crates/wms-words" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyMediaSDK", rev = "05b6682dda6ec0a0eed8c1f091339346b1cb3458" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyMediaSDK", rev = "0f6f470e2ce4384408df48b0422cb89e74b264ba" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"

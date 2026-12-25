@@ -535,12 +535,14 @@ impl Library {
     }
 
     /// How many titles the viewer finds in each library, counted as [`Library::items`] lists them: a series once, and
-    /// what is attached to a title not at all. A library with none isn't there.
+    /// what is attached to a title not at all. An administrator is told of commercials that are kept off the menus too. A
+    /// library with none isn't there.
     pub async fn title_counts(&self, viewer: &Viewer) -> Result<std::collections::HashMap<i64, i64>, Error> {
         let (limits_sql, args) = limits(viewer);
+        let shown = if viewer.is_admin() { "1" } else { "i.hidden = 0" };
         let read = self.db.read(move |c| {
             let sql = format!(
-                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND {shown} AND ({limits_sql})
                  AND i.parent_id IS NULL AND i.kind != 'extra' AND i.id NOT IN (SELECT item_id FROM item_links)
                  GROUP BY i.library_id"
             );

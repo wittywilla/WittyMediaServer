@@ -2962,6 +2962,11 @@ async fn commercials_are_listed_to_whoever_looks_after_the_server_and_to_nobody_
     asked["search"] = "fair".into();
     assert_eq!(names(&ask_source(&w, &w.ask, asked).await), ["Lantern Fair"]);
 
+    // The library isn't in the menu until the owner shows it with the rest; then its page is as any other's.
+    assert!(!page_menu(&w, "owner").await.contains("Breaks"));
+    let counted = w.library.title_counts(&w.ask.viewer).await.unwrap();
+    assert_eq!(counted.get(&30), Some(&2));
+
     // Someone else is told why there is nothing, and gets no title, from the page or from its source.
     let auth = w.server.sign_in("owner").await;
     let input =
@@ -2973,4 +2978,18 @@ async fn commercials_are_listed_to_whoever_looks_after_the_server_and_to_nobody_
     assert!(ask_source(&w, &sam, source.clone()).await.items.is_empty());
     let other = json!({"type": "server.commercials", "library": "1"});
     assert!(ask_source(&w, &w.ask, other).await.items.is_empty(), "only a library of commercials");
+    assert_eq!(w.library.title_counts(&sam.viewer).await.unwrap().get(&30), None);
+    w.library.show_commercials(30, true).await.unwrap();
+    assert!(page_menu(&w, "owner").await.contains("Breaks"));
+    assert!(page("Sam").await.contains("Lantern Fair"));
+}
+
+async fn page_menu(w: &World, who: &str) -> String {
+    let token = format!("Bearer {}", w.server.token(who).await.expose());
+    let body = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB"});
+    let auth = [("authorization", token.as_str())];
+    let (status, _, menu) = w.server.json("/api/v2/menu", &auth, &body.to_string()).await;
+    assert!(status.is_success(), "{status} {menu}");
+    menu
 }

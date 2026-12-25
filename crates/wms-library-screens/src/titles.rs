@@ -717,6 +717,20 @@ impl Titles for LibrarySources {
         Box::pin(async move { self.library.file_endings(&ask.viewer, library, of).await.ok() })
     }
 
+    fn off_the_menus<'a>(&'a self, ask: &'a Ask) -> wms_screens::BoxFuture<'a, Vec<i64>> {
+        Box::pin(async move {
+            let mut off = Vec::new();
+            for (id, kind) in self.shown(ask).library_kinds().await {
+                if kind == wms_core::LibraryKind::Commercials
+                    && !self.library.switches(id).await.is_ok_and(|s| s.show_main)
+                {
+                    off.push(id);
+                }
+            }
+            off
+        })
+    }
+
     fn flags<'a>(&'a self, ask: &'a Ask, page: &'a str) -> wms_screens::BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async move {
             let mut flags = Vec::new();

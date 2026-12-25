@@ -703,6 +703,8 @@ impl LibrarySources {
             // A look at it, from its start: it isn't something to go on with, and it has no page worth opening.
             (item.progress, item.resume_sec) = (0.0, 0.0);
             item.route.clear();
+            // The year is in most of their names already.
+            item.subtitle.clear();
         }
         Ok(result)
     }

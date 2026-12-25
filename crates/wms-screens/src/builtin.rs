@@ -348,6 +348,8 @@ pub(crate) fn needs_module(page: &mut ws::Page, admin: bool) {
 pub(crate) fn commercials(page: &mut ws::Page, admin: bool, nothing: bool) {
     page.variants.clear();
     page.sections.clear();
+    // There is nothing on it for a person to arrange.
+    page.personal = Some(ws::PersonalPolicy::default());
     if admin && nothing {
         let button = |id: &str, props: Value| section(id, "Button", props, Value::Null);
         page.sections = vec![

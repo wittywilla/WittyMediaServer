@@ -126,6 +126,10 @@ pub trait Titles: Send + Sync {
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async { Vec::new() })
     }
+    /// The libraries that are kept off the menus: commercials, unless the owner shows them with the rest.
+    fn off_the_menus<'a>(&'a self, _ask: &'a Ask) -> BoxFuture<'a, Vec<i64>> {
+        Box::pin(async { Vec::new() })
+    }
     /// Which of these file endings the titles this person sees in a library have. Nothing when it can't be told.
     fn file_endings<'a>(
         &'a self,
@@ -784,7 +788,12 @@ impl Screens {
             kind: ask::library_kind(l.kind).into(),
             count: 0,
         };
-        let mut menu_libraries: Vec<ws::MenuLibrary> = libraries.iter().map(of).collect();
+        let kept_off = match &self.0.titles {
+            Some(titles) => titles.off_the_menus(&ask).await,
+            None => Vec::new(),
+        };
+        let mut menu_libraries: Vec<ws::MenuLibrary> =
+            libraries.iter().filter(|l| !kept_off.contains(&l.id)).map(of).collect();
         // Someone's own order still counts after this.
         menu_libraries.sort_by_key(|l| !modules::opened_daily(&l.kind));
         modules::live_tv_among_libraries(&mut nav, &ui, &menu_libraries, &placed, &form_factor);

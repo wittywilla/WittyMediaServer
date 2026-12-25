@@ -11,6 +11,7 @@ import { changeRemote, changeSettings, getRemote, getSettings, listAccounts, lis
 import { useLooks } from '../appearance/data'
 import { NameSection } from '../appearance/NameSection'
 import { PolicyCard, RequiredCard } from '../appearance/PolicyCard'
+import { Bring } from '../bring/Bring'
 import { useReload } from '../forms'
 import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
@@ -77,6 +78,11 @@ export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: 
       {actions}
     </section>
   )
+}
+
+/** Bringing things over from another server: the same as in Settings. */
+export function BringStep({ head, actions }: StepProps) {
+  return <section className="su-narrow">{head}<Bring />{actions}</section>
 }
 
 export function NetworkStep({ head, actions }: StepProps) {

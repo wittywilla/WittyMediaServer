@@ -8,7 +8,7 @@ const quick = { advanced: false, askData: false, moduleSteps: [] }
 const ids = (f) => plan(f).map((s) => s.id)
 
 test('quick setup asks little, and a module’s step comes with the media', () => {
-  assert.deepEqual(ids(quick), ['welcome', 'account', 'people', 'modules', 'media', 'look', 'ready'])
+  assert.deepEqual(ids(quick), ['welcome', 'account', 'people', 'modules', 'media', 'bring', 'look', 'ready'])
   assert.deepEqual(ids({ ...quick, moduleSteps: [{ module: 'm', step: 's', label: 'S' }] }).slice(4, 6), ['media', 'module:m:s'])
 })
 

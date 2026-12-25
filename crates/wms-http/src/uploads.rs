@@ -430,25 +430,40 @@ impl App {
         // Too much is refused here when the request says so, and on the body as it arrives when it doesn't.
         let most = usize::try_from(offered.max_bytes).unwrap_or(usize::MAX);
         upload.at_most(most).map_err(|_| too_large(offered.max_mb()))?;
-        let account = viewer.account.id;
+        let name = parts.headers.get(header::CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()).map(name_in);
+        let meta = UploadMeta { content_type: upload.kind.clone(), size: 0, name: name.unwrap_or_default() };
+        let ticket = self.keep_upload(viewer.account.id, &offered.op, length, upload, offered.max_mb(), meta).await?;
+        let json = serde_json::json!({ "upload": ticket });
+        let mut answer = (StatusCode::CREATED, json.to_string()).into_response();
+        answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        Ok(answer)
+    }
+}
+
+impl App {
+    /// Writes an upload to a temporary file as it arrives, and answers the ticket that `op` takes it with. Its limit is
+    /// set already; `most_mb` is what a refusal calls it.
+    pub(crate) async fn keep_upload(
+        &self,
+        account: i64,
+        op: &str,
+        length: Option<u64>,
+        upload: &mut Upload,
+        most_mb: u64,
+        meta: UploadMeta,
+    ) -> Result<String, Problem> {
         let mut file = self.uploads.begin(account, length).map_err(refused)?;
         let failed = |e: std::io::Error| refused(e.into());
         let mut out = tokio::fs::File::from_std(file.file().map_err(failed)?);
-        let big = |p: Problem| if p.status() == 413 { too_large(offered.max_mb()) } else { p };
+        let big = |p: Problem| if p.status() == 413 { too_large(most_mb) } else { p };
         while let Some(piece) = upload.chunk().await.map_err(big)? {
             file.grows(piece.len()).map_err(refused)?;
             out.write_all(&piece).await.map_err(failed)?;
         }
         out.flush().await.map_err(failed)?;
         drop(out);
-        let name = parts.headers.get(header::CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()).map(name_in);
-        let meta = UploadMeta { content_type: upload.kind.clone(), size: 0, name: name.unwrap_or_default() };
-        let ticket = self.uploads.keep(&offered.op, file, meta).map_err(refused)?;
-        let json = serde_json::json!({ "upload": ticket });
-        let mut answer = (StatusCode::CREATED, json.to_string()).into_response();
-        answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        Ok(answer)
+        self.uploads.keep(op, file, meta).map_err(refused)
     }
 }
 

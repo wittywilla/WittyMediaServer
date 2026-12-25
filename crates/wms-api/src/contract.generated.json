@@ -3683,6 +3683,188 @@
         }
       }
     },
+    "/bring": {
+      "get": {
+        "operationId": "getBring",
+        "tags": [
+          "bring"
+        ],
+        "summary": "What was read and waits to be taken in, looked up among the titles here anew, and what was brought over before.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Where it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bring"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetBring",
+        "tags": [
+          "bring"
+        ],
+        "summary": "Forget what was read. Nothing of it stays.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/bring/files": {
+      "post": {
+        "operationId": "sendBringFile",
+        "tags": [
+          "bring"
+        ],
+        "summary": "Send one file of the other server. The answer is a ticket for lookAtBring.",
+        "description": "The body is the file as it is. It is kept in a temporary file until lookAtBring has read it, for an hour at most, and at most four wait at once.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2147483648,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Received.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BringFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/bring/look": {
+      "post": {
+        "operationId": "lookAtBring",
+        "tags": [
+          "bring"
+        ],
+        "summary": "Read the files sent, and say what is in them. Nothing is changed.",
+        "description": "The files are deleted once they are read, whatever comes of it. Passwords, tokens and keys in them are never read. What was read waits in memory for twelve hours, for the person who sent it. 422 when the files can't be used, in words to show.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BringLook"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What is in them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BringPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/bring/take": {
+      "post": {
+        "operationId": "takeBring",
+        "tags": [
+          "bring"
+        ],
+        "summary": "Take in what was read, all of it or nothing.",
+        "description": "Takes a confirmed session (confirm_needed, then confirmMe). What is newer here stays. Sends the event progress to everybody whose things changed.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BringTake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BringCounts"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/bring/runs/{runId}/undo": {
+      "post": {
+        "operationId": "undoBring",
+        "tags": [
+          "bring"
+        ],
+        "summary": "Take an import back. What somebody changed since stays.",
+        "description": "Takes a confirmed session (confirm_needed, then confirmMe).",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BringUndone"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/browse": {
       "get": {
         "operationId": "browseTitles",
@@ -9242,6 +9424,71 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/folders/check": {
+      "post": {
+        "operationId": "checkLibraryFolders",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Look into folders, before they are added, for information files and pictures another program put there.",
+        "description": "Only looks, for a few seconds at most, and writes nothing.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What lies there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderCheck"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/folders/keep-off": {
+      "post": {
+        "operationId": "keepOffFolders",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Have nothing written into folders that are about to be added. The library they go into is read-only before its first scan.",
+        "description": "Remembered for an hour, and only for the next time each folder is added. setLibraryReadOnly changes it later.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Remembered."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -31526,6 +31773,341 @@
           }
         }
       },
+      "Bring": {
+        "type": "object",
+        "required": [
+          "runs"
+        ],
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/BringPreview",
+            "description": "What waits to be taken in."
+          },
+          "runs": {
+            "type": "array",
+            "description": "What was brought over, the latest first.",
+            "items": {
+              "$ref": "#/components/schemas/BringRun"
+            }
+          }
+        }
+      },
+      "BringFile": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The ticket, for lookAtBring."
+          }
+        }
+      },
+      "BringLook": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        }
+      },
+      "BringSource": {
+        "type": "string",
+        "description": "What kind of file it was: a server's database with sections, a server's database of items, a player's database, a list (CSV or JSON), or the NFO files beside the media.",
+        "enum": [
+          "sections",
+          "items",
+          "player",
+          "list",
+          "sidecars"
+        ]
+      },
+      "BringPreview": {
+        "type": "object",
+        "required": [
+          "reading",
+          "source",
+          "people",
+          "sharedLists",
+          "found",
+          "foundCount",
+          "missing",
+          "missingCount",
+          "namesMissing"
+        ],
+        "properties": {
+          "reading": {
+            "type": "string",
+            "description": "Which reading this is, for takeBring."
+          },
+          "source": {
+            "$ref": "#/components/schemas/BringSource"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BringPerson"
+            }
+          },
+          "sharedLists": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Collections that are everybody's."
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles that are here, by name. At most 500."
+          },
+          "foundCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles that aren't here, or could be more than one title here. At most 500."
+          },
+          "missingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "namesMissing": {
+            "type": "boolean",
+            "description": "The people's names are in a second file that wasn't sent."
+          }
+        }
+      },
+      "BringPerson": {
+        "type": "object",
+        "required": [
+          "person",
+          "watched",
+          "started",
+          "rated",
+          "between",
+          "lists"
+        ],
+        "properties": {
+          "person": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Their place in the file, for takeBring."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name there, when the file says."
+          },
+          "watched": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles watched to the end."
+          },
+          "started": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles they are part way through."
+          },
+          "rated": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles rated high or low, or liked."
+          },
+          "between": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles rated in the middle, which are neither liked nor disliked here and stay behind."
+          },
+          "lists": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BringTake": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reading",
+          "people",
+          "watched",
+          "positions",
+          "ratings",
+          "lists"
+        ],
+        "properties": {
+          "reading": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "people": {
+            "type": "array",
+            "maxItems": 500,
+            "description": "Whose things go to whom. Somebody who isn't named is left out.",
+            "items": {
+              "$ref": "#/components/schemas/BringTo"
+            }
+          },
+          "watched": {
+            "type": "boolean"
+          },
+          "positions": {
+            "type": "boolean"
+          },
+          "ratings": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BringTo": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One of account and make.",
+        "required": [
+          "person"
+        ],
+        "properties": {
+          "person": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "account": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "An account there is."
+          },
+          "make": {
+            "$ref": "#/components/schemas/NewAccount",
+            "description": "An account to make, with a password of its own: none comes from the file. Not an administrator."
+          }
+        }
+      },
+      "BringCounts": {
+        "type": "object",
+        "required": [
+          "watched",
+          "positions",
+          "ratings",
+          "lists",
+          "listed",
+          "accounts",
+          "kept",
+          "listsLeft"
+        ],
+        "properties": {
+          "watched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "positions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ratings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lists": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lists that were made."
+          },
+          "listed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles put into lists."
+          },
+          "accounts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Accounts that were made."
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What was here already or was newer here, and stayed."
+          },
+          "listsLeft": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lists there was no room for."
+          }
+        }
+      },
+      "BringRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "source",
+          "counts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/BringSource"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BringCounts"
+          },
+          "undoneAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BringUndone": {
+        "type": "object",
+        "required": [
+          "removed",
+          "kept",
+          "accountsRemoved"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Things put back or removed."
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Things that stayed, because somebody changed or used them since."
+          },
+          "accountsRemoved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Accounts that were made for the import and nobody used."
+          }
+        }
+      },
       "BrowseTitles": {
         "type": "string",
         "description": "video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.",
@@ -37563,6 +38145,63 @@
           "combine",
           "separate"
         ]
+      },
+      "FolderCheckInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folders"
+        ],
+        "properties": {
+          "folders": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        }
+      },
+      "FolderCheck": {
+        "type": "object",
+        "required": [
+          "others",
+          "nfoFiles",
+          "pictures",
+          "decided",
+          "saving"
+        ],
+        "properties": {
+          "others": {
+            "type": "boolean",
+            "description": "Whether files of another program were found."
+          },
+          "nfoFiles": {
+            "type": "integer",
+            "format": "int32",
+            "description": "NFO files another program wrote, as far as was looked."
+          },
+          "pictures": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Posters and other artwork beside them, as far as was looked."
+          },
+          "example": {
+            "type": "string",
+            "description": "One of them, by its path."
+          },
+          "decided": {
+            "type": "boolean",
+            "description": "Whether saveMetadata was ever chosen on this server."
+          },
+          "saving": {
+            "type": "boolean",
+            "description": "What saveMetadata is now."
+          }
+        }
       },
       "LibraryFoldersInput": {
         "type": "object",

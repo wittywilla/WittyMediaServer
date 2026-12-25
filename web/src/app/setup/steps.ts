@@ -31,6 +31,8 @@ const BEFORE: Entry[] = [
   ['media', 'media', 'Media'],
 ]
 const AFTER: Entry[] = [
+  // After the media: what comes over is looked up among the titles here.
+  ['bring', 'media', 'Bring your things over'],
   ['details', 'media', 'Posters and details', 'advanced'],
   ['logos', 'media', 'Logos', 'advanced'],
   ['music', 'media', 'Lyrics and karaoke', 'advanced'],

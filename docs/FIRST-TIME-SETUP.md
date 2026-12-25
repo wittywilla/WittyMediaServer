@@ -94,6 +94,10 @@ Pick a kind of media, then the folder it's in, as many times as you like. Each b
 ![The Customize dialog on Your media](images/setup-07-media-customize.webp)
 *Your media's Customize: details beside your files, and one or separate libraries.*
 
+**May it write there?** Before the first scan, the server asks whether it may write pictures and `.nfo` files into your media folders. If another program already keeps such files there, the answer it leads with is no. See [Files in your media folders](BRING-YOUR-THINGS.md#files-in-your-media-folders).
+
+**Coming from another media server?** The next page, **Bring your things over**, takes over what people watched, where they stopped, their ratings and their lists. Press **Continue** if you have nothing to bring. See [Bringing your things over](BRING-YOUR-THINGS.md).
+
 **Live TV and Games.** If you added WittyTuner or WittyPlay, their own page comes next. Live TV finds tuners on your network and offers a **demo tuner** to try the guide with nothing to buy; no channel lists come with the server, and encrypted channels are never decrypted ([Channels and live TV](CHANNELS.md)). Games: point it at your games folder and leave it ([Games](GAMES.md)).
 
 ![The games page](images/setup-10-games.webp)

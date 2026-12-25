@@ -57,7 +57,7 @@ export const metadataSections: SectionSpec[] = [
     id: 'metadata-saving',
     title: () => t('Saving information'),
     fields: [
-      { id: 'metadata-save', name: 'saveMetadata', kind: 'switch', title: () => t('Save information and artwork next to your media'), desc: () => t('Writes standard NFO files and poster and background pictures that other media servers can read too.') },
+      { id: 'metadata-save', name: 'saveMetadata', kind: 'switch', title: () => t('Save information and artwork next to your media'), desc: () => t('Writes pictures and .nfo files into your media folders. Files already there are kept. Turn this off if another server still uses these folders.') },
       { id: 'metadata-save-witty', name: 'saveWittyinfo', kind: 'switch', title: () => t('Write .wittyinfo and .wittyaudio files next to your media'), desc: () => t('Keeps edits to scenes, skips, songs and albums in a file beside each one, so they go wherever it goes. Needs the setting above.'), disabledIf: (get) => get('metadata-save') !== true },
     ],
   },

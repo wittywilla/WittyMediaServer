@@ -64,7 +64,7 @@ export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'>
               </>
             )}
             {adding || libraries.length === 0
-              ? <LibraryForm saveRef={saveForm} onFilled={setFilled} onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload() }} />
+              ? <LibraryForm saveRef={saveForm} onFilled={setFilled} onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload(); settings.reload() }} />
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}

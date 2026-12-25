@@ -51,6 +51,7 @@ export const settingsHelp: Record<string, string> = {
   diagnoser: 'diagnoser',
   modules: 'module-store',
   backup: 'backup',
+  bring: 'bring-your-things',
   repair: 'repair',
   health: 'repair#library-health',
   reset: 'repair#starting-again-the-reset-page',

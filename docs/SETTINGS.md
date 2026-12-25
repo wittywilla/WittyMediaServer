@@ -68,6 +68,7 @@ Every row opens inside Settings. On a computer or a tablet the menu stays beside
 | Check a disc image or a drive | [WittyDiagnoser](#wittydiagnoser) |
 | Add or update a module | [Modules](#modules) |
 | Make or restore a backup | [Backup](#backup) |
+| Bring what people watched from another media server | [Bringing your things over](BRING-YOUR-THINGS.md) |
 | Tell the server a drive has moved | [Repair](#repair), **Moved a drive?** |
 | Update the server | [About](#about), **Updates** |
 

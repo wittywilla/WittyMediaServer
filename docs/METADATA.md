@@ -80,7 +80,7 @@ More on what's safe to change, and how it's checked, is in [Files beside your me
 
 Your metadata is always in the server's database, and comes along in a [backup](BACKUP.md).
 
-With **Save information and artwork next to your media** on, which is the default, the server also writes these:
+With **Save information and artwork next to your media** on, the server also writes these. Before the first scan it asks whether it may, and where another program's files already lie in your folders, it leads with no ([Files in your media folders](BRING-YOUR-THINGS.md#files-in-your-media-folders)).
 
 | Media | Written |
 |---|---|
@@ -340,7 +340,9 @@ Music can also find lyrics, and artists' biographies and photos, online. Both ar
 
 ## Coming from another media server
 
-- **Software that uses NFO files:** point a library at the same folders. Existing NFOs and artwork are read as they are, including TMDB and TheTVDB ids, so matches are exact. Watched marks in those files (`<watched>`, `<playcount>`, `<lastplayed>`) aren't taken by themselves, since a file doesn't say who watched: each person takes them for their own history under **Your account → Watch history → Read NFO files**. Accounts, ratings by person, collections and where you had got to in a film don't come across.
+What people watched, their ratings and their lists can come along: [Bringing your things over](BRING-YOUR-THINGS.md).
+
+- **Software that uses NFO files:** point a library at the same folders. Existing NFOs and artwork are read as they are, including TMDB and TheTVDB ids, so matches are exact. Watched marks in those files (`<watched>`, `<playcount>`, `<lastplayed>`) aren't taken by themselves, since a file doesn't say who watched: each person takes them for their own history under **Your account → Watch history → Read NFO files**. To take ratings, collections and places along too, an administrator uses [Bringing your things over](BRING-YOUR-THINGS.md).
 - **Servers that keep metadata in their own database:** local artwork (`poster.jpg`, `fanart.jpg`) is still read, and titles match by the usual naming (`Movie (Year)`, `Show/Season 01/Show S01E01`). After a scan with saving on, your folders gain NFOs that other NFO-based tools can read too.
 
 ## For developers

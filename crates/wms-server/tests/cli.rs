@@ -671,7 +671,7 @@ fn a_child_program_ends_when_its_parent_is_killed() {
     use std::process::Stdio;
     // The shell stands for the server: it starts the program the way the server does, through the program's own shim.
     let script =
-        format!("{} --wms-exec-child $$ 0 /bin/sleep 300 & echo $!; wait", env!("CARGO_BIN_EXE_wittymediaserver"));
+        format!("{} --wms-exec-child $$ 0 - /bin/sleep 300 & echo $!; wait", env!("CARGO_BIN_EXE_wittymediaserver"));
     let mut parent = Command::new("/bin/sh")
         .args(["-c", &script])
         .stdin(Stdio::null())

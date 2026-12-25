@@ -134,6 +134,8 @@ Press the artwork or title in the bar, or **Full screen**. **F** then fills the 
 
 **The sleep timer** stops playing in 15, 30, 45, 60 or 90 minutes, or **After this song**.
 
+**Morning music** is under **You**. Choose a time, the days, one of your devices, and what plays: the songs you like, a playlist or an album. It starts by itself, quietly, and grows to the loudness you chose. The app has to be open on that device, or the server open in its browser. Turn it down, pause it or play something else, and it leaves you alone. If it could not start, a notification says why.
+
 | Key | What it does |
 |---|---|
 | Esc | Close the panel, then the player |

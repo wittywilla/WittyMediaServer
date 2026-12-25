@@ -109,6 +109,7 @@ pub(crate) use store::TASK as MODULE_TASK;
 mod stream;
 mod syncplay;
 pub use playback::StartedDisc;
+pub(crate) use remote_control::SignedInPlayers;
 mod tasks;
 mod title_media;
 mod title_tools;

@@ -15,6 +15,7 @@ use witty_client_api::{Client, Error, types::*};
 const PIN: &str = "2468";
 
 /// The code of the problem a call ended in.
+#[track_caller]
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     match result {
         Err(Error::Problem(problem)) => problem.code,
@@ -360,4 +361,66 @@ async fn a_parent_can_take_a_profiles_watch_history_from_it() {
     assert!(child.get_year_in_review(&Default::default()).await.is_err());
     assert!(child.clear_watch_history().await.is_err());
     assert!(owner.get_watch_history(&Default::default()).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_child_asks_for_time_and_only_who_looks_after_it_answers() {
+    let (server, owner, child, kid) = family().await;
+    add(&owner, "parent", Role::Adult).await;
+    let other = add(&owner, "other", Role::Kids).await;
+    let ask = |minutes| ExtraTime { minutes };
+    let free = Limits { time: None, ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &free).await.unwrap();
+    assert_eq!(code(child.request_extra_time(&ask(30)).await), "conflict", "nothing limits it");
+    let time = TimeRules { school_day_minutes: Some(30), weekend_minutes: Some(30), ..TimeRules::default() };
+    let limits = Limits { time: Some(time.clone()), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+
+    let asked = child.request_extra_time(&ask(30)).await.unwrap();
+    assert_eq!((asked.minutes, asked.given), (30, None));
+    let mine = child.get_my_limits().await.unwrap();
+    assert_eq!(mine.time_asked.as_ref().map(|a| a.minutes), Some(30));
+    assert_eq!(mine.screen_time.extra_seconds, 0, "asking gives nothing");
+    // Both who look after it are told, and nobody else.
+    let notes = server.notify.as_ref().unwrap().notes();
+    let id = |a: &str| a.parse::<i64>().unwrap();
+    let parent = server.sign_in("parent").await;
+    let people = owner.list_accounts().await.unwrap().accounts;
+    let of = |name: &str| id(&people.iter().find(|a| a.name == name).unwrap().id);
+    let link = format!("/page/profiles%2F{}%2Ftime", kid.id);
+    for name in ["owner", "parent"] {
+        let told = notes.list(of(name), 0, 10).await.unwrap();
+        assert!(told.iter().any(|n| n.link == link), "{name}: {told:?}");
+    }
+    assert!(notes.list(id(&other.id), 0, 10).await.unwrap().iter().all(|n| n.link != link));
+
+    // No child answers, for itself or for another.
+    let sibling = server.sign_in("other").await;
+    for client in [&child, &sibling] {
+        assert_eq!(code(client.get_time_request(&kid.id).await), "forbidden");
+        assert_eq!(code(client.refuse_extra_time(&kid.id).await), "forbidden");
+        assert_eq!(code(client.give_extra_time(&kid.id, &ask(30)).await), "forbidden");
+    }
+    // An adult who doesn't look after kids doesn't either.
+    let keep = |on| SettingsChange { adults_manage_kids: Some(on), ..Default::default() };
+    owner.change_settings(&keep(false)).await.unwrap();
+    assert_eq!(code(parent.get_time_request(&kid.id).await), "not_found");
+    assert_eq!(code(parent.refuse_extra_time(&kid.id).await), "not_found");
+    owner.change_settings(&keep(true)).await.unwrap();
+
+    // Given: the child has it and is told, and the question is taken back.
+    assert_eq!(parent.get_time_request(&kid.id).await.unwrap().given, None);
+    assert_eq!(parent.give_extra_time(&kid.id, &ask(15)).await.unwrap().extra_seconds, 900);
+    let mine = child.get_my_limits().await.unwrap();
+    assert_eq!((mine.time_asked.unwrap().given, mine.screen_time.extra_seconds), (Some(15), 900));
+    assert!(notes.list(of("owner"), 0, 10).await.unwrap().iter().all(|n| n.link != link));
+    assert_eq!(notes.list(id(&kid.id), 0, 10).await.unwrap().len(), 1);
+    assert_eq!(code(owner.refuse_extra_time(&kid.id).await), "conflict", "it was answered");
+
+    // Refused: nothing is given, and the no stands for a while.
+    child.request_extra_time(&ask(60)).await.unwrap();
+    owner.refuse_extra_time(&kid.id).await.unwrap();
+    let mine = child.get_my_limits().await.unwrap();
+    assert_eq!((mine.time_asked.unwrap().given, mine.screen_time.extra_seconds), (Some(0), 900));
+    assert_eq!(code(child.request_extra_time(&ask(15)).await), "conflict");
 }

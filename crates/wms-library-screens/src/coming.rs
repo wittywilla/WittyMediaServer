@@ -78,6 +78,7 @@ impl Pages for ComingPages {
             Ok(match id.strip_prefix(PREFIX).unwrap_or_default() {
                 "up" => self.up(ask, id, true).await,
                 "every" => self.up(ask, id, false).await,
+                "letter" => Some(self.letter(ask, id).await),
                 "calendar" if ask.viewer.account.role != Role::Guest => self.calendar(ask, id).await,
                 "missing" if admin => self.lacking(ask, id).await,
                 rest if admin => match rest.strip_prefix("missing/").and_then(|n| n.parse::<i64>().ok()) {
@@ -91,6 +92,33 @@ impl Pages for ComingPages {
 }
 
 impl ComingPages {
+    /// The week in one page, where the weekly letter leads: what is new, what the person is part way through, and what
+    /// comes next.
+    async fn letter(&self, ask: &Ask, id: &str) -> ws::Page {
+        let shelf = |id: &str, title: &str, empty: &str, kind: &str, source: serde_json::Value| {
+            let mut props = json!({"title": title, "headingStyle": "plain", "empty": "hide"});
+            if !empty.is_empty() {
+                props["empty"] = "message".into();
+                props["emptyText"] = empty.into();
+            }
+            asks(section(id, "Shelf", props), kind, source)
+        };
+        let mut s = vec![
+            shelf("new", "New this week", "Nothing new came in this week.", "recentlyAdded", json!({"days": 7})),
+            shelf("going", "Go on where you left off", "", "continueWatching", json!({"media": "watch"})),
+        ];
+        let known = self.0.library.coming(&ask.viewer, true).await.unwrap_or_default();
+        for (part, title, from, to) in &PARTS[..3] {
+            if known.iter().any(|c| (*from..=*to).contains(&days_off(c.day))) {
+                s.push(list(part, title, "server.comingUp", json!({"part": part, "followed": true}), ""));
+            }
+        }
+        let choose =
+            json!({"label": "What you're told about", "to": "/settings/notifications", "variant": "secondary"});
+        s.push(button("choose", choose));
+        page(id, "Your week", "calendar", s)
+    }
+
     /// What is missing, and never "nothing" where nothing could be compared.
     async fn lacking(&self, ask: &Ask, id: &str) -> Option<ws::Page> {
         let (shows, matched, checked) = self.0.library.listing_state(&ask.viewer).await.ok()?;

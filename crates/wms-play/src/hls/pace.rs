@@ -139,6 +139,8 @@ pub struct Pace {
     pub keeping_up: bool,
     /// The faster setting is already in use, so only a lower quality would help.
     pub fastest: bool,
+    /// The converter runs, and hasn't made the first piece from where the player is.
+    pub preparing: bool,
 }
 
 /// What the player sees of the pace: the speed against the rate, with the lead that excuses a slow job.

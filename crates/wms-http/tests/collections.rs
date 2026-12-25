@@ -545,6 +545,46 @@ async fn the_for_you_feed_follows_likes_and_keeps_its_order() {
     assert!(owner.list_for_you("1", &ask(5, 5, 0)).await.unwrap().cards.is_empty());
 }
 
+#[tokio::test]
+async fn a_list_keeps_its_order_in_a_file_and_names_nothing_a_reader_may_not_see() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let s = seed(&server).await;
+    let kid = child(&server, &owner).await;
+    let made = owner.create_collection(&manual("The whole story")).await.unwrap();
+    let all = ids(&[s.films[0], s.films[1], s.films[3], s.show, s.episodes[1]]);
+    owner.add_to_collection(&made.id, &titles(&all)).await.unwrap();
+    // The show first, then a film; the others follow as they stood.
+    owner.order_collection(&made.id, &titles(&ids(&[s.show, s.films[1]]))).await.unwrap();
+    let order = ["Paper Show", "Lantern B", "Lantern A", "Lantern D", "Second"];
+    assert_eq!(names(&owner.get_collection(&made.id, &open()).await.unwrap().items), order);
+    owner.add_to_collection(&made.id, &titles(&ids(&[s.films[4]]))).await.unwrap();
+    assert_eq!(
+        names(&owner.get_collection(&made.id, &open()).await.unwrap().items)[5],
+        "Kite E",
+        "what is new is last"
+    );
+    assert_eq!(code(kid.order_collection(&made.id, &titles(&all)).await), "not_found");
+    assert_eq!(code(kid.export_collection(&made.id).await), "not_found");
+
+    let file = owner.export_collection(&made.id).await.unwrap();
+    assert_eq!((file.name.as_str(), file.titles.len()), ("The whole story", 6));
+    assert!(file.titles.iter().all(|t| t.watched.is_none() && t.at.is_none() && t.days.is_none()));
+
+    // Read in by a child, what they may not see is said to be missing, as if it weren't here.
+    let read = kid.import_collection(&file).await.unwrap();
+    assert!(read.read.missing.contains(&"Lantern D".to_owned()), "{:?}", read.read.missing);
+    let list = read.collection.expect("a list");
+    assert!(list.mine);
+    let seen = kid.get_collection(&list.id, &open()).await.unwrap();
+    assert!(!names(&seen.items).contains(&"Lantern D"));
+
+    let nothing =
+        CollectionFile { titles: vec![HistoryTitle { title: "Nowhere".into(), ..file.titles[1].clone() }], ..file };
+    let read = owner.import_collection(&nothing).await.unwrap();
+    assert!(read.collection.is_none() && read.read.found == 0);
+}
+
 /// A page as an app is sent it, in words.
 async fn house_page(server: &Server, name: &str) -> String {
     let token = format!("Bearer {}", server.token(name).await.expose());

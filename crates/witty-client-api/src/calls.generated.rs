@@ -259,6 +259,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// The extra time an account asked for today. 404 when it asked for none.
+    pub async fn get_time_request(&self, account_id: &str) -> Result<TimeAsked, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
+    /// Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer.
+    pub async fn refuse_extra_time(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
+    }
+
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
     pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
         self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await
@@ -661,6 +671,21 @@ impl<T: Transport> Client<T> {
         query: &GetNextInCollectionQuery,
     ) -> Result<NextInCollection, Error> {
         self.send(Method::GET, with_query(path(&["collections", collection_id, "next"])?, query)?, None::<&()>).await
+    }
+
+    /// Make a collection of your own from a file that exportCollection gave, here or on another server.
+    pub async fn import_collection(&self, body: &CollectionFile) -> Result<CollectionRead, Error> {
+        self.send(Method::POST, path(&["collections", "file"])?, Some(body)).await
+    }
+
+    /// A collection as a small file, to keep or give to someone with a server of their own.
+    pub async fn export_collection(&self, collection_id: &str) -> Result<CollectionFile, Error> {
+        self.send(Method::GET, path(&["collections", collection_id, "file"])?, None::<&()>).await
+    }
+
+    /// Put one of your own collections in this order, such as the order a story is told in.
+    pub async fn order_collection(&self, collection_id: &str, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["collections", collection_id, "order"])?, Some(body)).await
     }
 
     /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
@@ -1077,6 +1102,11 @@ impl<T: Transport> Client<T> {
     /// Read in a file that exportMyHistory gave, here or on another server.
     pub async fn import_my_history(&self, body: &HistoryFile) -> Result<HistoryRead, Error> {
         self.send(Method::POST, path(&["me", "history", "file"])?, Some(body)).await
+    }
+
+    /// Mark as watched, for you, the films and episodes whose NFO files say they were watched.
+    pub async fn read_watched_from_nfo(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["me", "history", "nfo"])?, None::<&()>).await
     }
 
     /// What a kids' or guest profile watched and listened to, for whoever looks after it.
@@ -2100,6 +2130,11 @@ impl<T: Transport> Client<T> {
     /// Get more screen time today, on your own device, with a parent's consent.
     pub async fn ask_for_extra_time(&self, body: &ExtraTimeRequest) -> Result<ScreenTime, Error> {
         self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
+    }
+
+    /// Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
+    pub async fn request_extra_time(&self, body: &ExtraTime) -> Result<TimeAsked, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
     }
 
     /// Your streaming quality choices, and what applies where you are now.

@@ -13,4 +13,6 @@
 .tvl-all { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--text-sm, 0.875rem); color: var(--fg-2); }
 html.tv-mode .tvl { inline-size: min(34rem, 45%); font-size: 1.5rem; } /* design-ok: read from across a room */
 /* A phone: a sheet over the guide's lower half. */
-@media (max-width: 700px) { .tvl { inset-block: auto 0; inset-inline: 0; block-size: 62dvh; inline-size: 100%; max-inline-size: 100%; border-inline-start: 0; border-block-start: 1px solid var(--border-strong); } }
+@media (max-width: 700px) { .tvl { inset-block: auto 0; inset-inline: 0; block-size: 55dvh; inline-size: 100%; max-inline-size: 100%; border-inline-start: 0; border-block-start: 1px solid var(--border-strong); } }
+/* The whole guide stays in view beside the panel, so every part of the look tried is seen. */
+@media (min-width: 701px) { .sdui-guide:has(> .tvl) { padding-inline-end: min(22rem, 100%); } html.tv-mode .sdui-guide:has(> .tvl) { padding-inline-end: min(34rem, 45%); } }

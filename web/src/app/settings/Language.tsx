@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState } from 'react'
-import { languageNameHere, t } from '../../i18n'
+import { language, languageNameHere, t } from '../../i18n'
 import { LANGUAGES } from '../../languages'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
@@ -61,6 +61,7 @@ export function Language() {
           <LanguageSelect />
         </Row>
       </Section>
+      {language() !== 'en' && <p className="muted">{t('Translated by machine, help improve it')}</p>}
       {me?.role === 'admin' && <ForEveryone />}
     </>
   )

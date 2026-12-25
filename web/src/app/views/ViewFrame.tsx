@@ -299,7 +299,9 @@ export function ViewFrame({ module, view, params, fill, placed, onOut, onArrow, 
         const server = await getServer(http).then((s) => ({ name: s.name, parts: s.nameParts.map((p) => {
           // A fixed color goes as it is, a gradient by its first; the view draws it instead of its accent.
           const color = p.color.kind === 'static' ? p.color.hex : p.color.kind === 'gradient' ? p.color.stops?.[0] : undefined
-          return { text: p.text, ...(p.color.kind !== 'fg' && { accent: true }), ...(color && { color }) }
+          // The whole gradient too, so a view can draw the name as the app's bar does.
+          const gradient = p.color.kind === 'gradient' && p.color.stops?.length ? { stops: p.color.stops, angle: p.color.angle ?? 90 } : undefined
+          return { text: p.text, ...(p.color.kind !== 'fg' && { accent: true }), ...(color && { color }), ...(gradient && { gradient }) }
         }) }), () => undefined)
         return buildHello({
           module: live.current.module, view: name(),

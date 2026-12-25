@@ -4,7 +4,7 @@
 // Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
 // runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { said, t, tx } from '../../i18n'
@@ -84,6 +84,14 @@ const problemOf = (e: unknown): Problem => ({
 /** Where a page is when that isn't the window's own address: in a layer over another page (Layer.tsx). */
 // Brought into view, a message ends above whatever stands at the foot: the phone's bar, the mini player.
 const ABOVE_FOOT = { scrollMarginBlockEnd: 'calc(var(--frame-bottom, 0px) + var(--tabbar-space) + var(--dock-space) + var(--sp-3))' }
+
+/** An empty library's own way to its folders, drawn beside the server's button in the empty message. */
+function CheckFolders() {
+  const [slot, setSlot] = useState<Element | null>(null)
+  useLayoutEffect(() => { const now = document.querySelector('.sdui-empty-state'); if (now !== slot) setSlot(now) })
+  const link = <LinkButton size="sm" to="/settings/libraries">{t('Check its folders')}</LinkButton>
+  return slot ? createPortal(link, slot) : <div className="screen-bar">{link}</div>
+}
 
 export type Place = {
   pathname: string
@@ -596,7 +604,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
       {!place && page === 'search' && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}
-      {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <div className="screen-bar"><LinkButton to="/settings/libraries">{t('Check its folders')}</LinkButton></div>}
+      {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <CheckFolders />}
       {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}
       {((customise && !inRow) || (home && me?.role === 'admin')) && <div className="screen-bar">
         {!inRow && customise}

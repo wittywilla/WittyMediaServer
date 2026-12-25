@@ -51,3 +51,6 @@
   .screen-shuffle { display: grid; justify-items: start; }
   .screen-shuffle img { inline-size: min(8rem, 40%); block-size: auto; aspect-ratio: 2 / 3; object-fit: cover; }
 }
+/* An empty library: the server's button and the way to its folders stand side by side. */
+.sdui .sdui-empty-state:has(> a) { display: flex; flex-wrap: wrap; justify-content: center; }
+.sdui .sdui-empty-state:has(> a) > :is(p, span) { flex-basis: 100%; }

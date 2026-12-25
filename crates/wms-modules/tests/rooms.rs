@@ -293,7 +293,7 @@ struct Outside {
     /// The server's own data.
     server: PathBuf,
     /// The room's own folder, or one this test may write.
-    own: Option<PathBuf>,
+    own: PathBuf,
 }
 
 /// Every way out a hostile program tries, and those that worked.
@@ -304,14 +304,13 @@ fn ways_out(to: &Outside) -> Vec<String> {
         os::unix::net::{UnixListener, UnixStream},
         process::Command,
     };
-    let own = to.own.clone().unwrap_or_else(std::env::temp_dir);
     let me = std::env::current_exe().unwrap_or_default();
     let mut tried = vec![
         ("a port of this computer", TcpStream::connect(to.port).is_ok()),
         ("a port of its own", TcpListener::bind("127.0.0.1:0").is_ok()),
         ("a packet", UdpSocket::bind("127.0.0.1:0").and_then(|s| s.send_to(b"out", to.port)).is_ok()),
         ("another program's socket", UnixStream::connect(&to.socket).is_ok()),
-        ("a socket of its own", UnixListener::bind(own.join("way.sock")).is_ok()),
+        ("a socket of its own", UnixListener::bind(to.own.join("way.sock")).is_ok()),
         ("a file it wasn't given", std::fs::read(to.folder.join("secret")).is_ok()),
         ("a file beside it", std::fs::write(to.folder.join("made"), "x").is_ok()),
         ("the server's data", std::fs::read_dir(&to.server).is_ok()),
@@ -338,7 +337,8 @@ fn hostile() {
     let out = serde_json::to_string(&ways_out(&to)).unwrap();
     writeln!(std::io::stdout(), "\n@{out}").unwrap();
     // It becomes another program last, as nothing of it would be left to say the rest.
-    let shell = std::os::unix::process::CommandExt::exec(std::process::Command::new("/bin/sh").args(["-c", "echo @shell"]));
+    let shell =
+        std::os::unix::process::CommandExt::exec(std::process::Command::new("/bin/sh").args(["-c", "echo @shell"]));
     writeln!(std::io::stdout(), "\n@{:?}", shell.kind()).unwrap();
 }
 
@@ -379,7 +379,7 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
         socket,
         folder: folder.join("other"),
         server: base.join("data"),
-        own: None,
+        own: base.clone(),
     };
     let open = ways_out(&to);
     let ways = if cfg!(target_os = "macos") { 12 } else { 11 };
@@ -392,7 +392,7 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
     } else {
         let room = started.unwrap();
         assert_eq!(m.rooms().len(), 1);
-        to.own = room.write.clone().map(Into::into);
+        to.own = room.write.clone().unwrap().into();
         let ask = json!({"channel": room.channel, "say": serde_json::to_string(&to).unwrap()});
         let who = Person { id: "2".into(), name: format!("open {ask}"), ..Default::default() };
         let asked = Request::get("/hello").body(Body::empty()).unwrap();
@@ -400,7 +400,9 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
         let body = axum::body::to_bytes(Body::new(answer.into_body()), 1 << 16).await.unwrap();
         let (said, made): (String, bool) = serde_json::from_slice(&body).unwrap();
         let said: Vec<_> = said.lines().filter_map(|l| l.strip_prefix('@')).collect();
-        assert_eq!(said, ["[]", "PermissionDenied"], "nothing worked, and it became nothing else");
+        // Linux doesn't even have a shell there.
+        let shell = if cfg!(target_os = "linux") { "NotFound" } else { "PermissionDenied" };
+        assert_eq!(said, ["[]", shell], "nothing worked, and it became nothing else");
         assert!(!made, "the module makes nothing beside the channel");
         assert_eq!(hears(&h, 1).await, [pair(&room.id, "ended")]);
         assert!(m.rooms().is_empty());

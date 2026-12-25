@@ -73,7 +73,6 @@ pub(crate) const TYPES: &[&str] = &[
     "server.musicPlaylists",
     "server.musicBuiltInLists",
     "server.continueListening",
-    "server.musicHero",
     "server.newPlaylistName",
     "server.musicVideos",
     "server.musicQuick",
@@ -130,6 +129,11 @@ pub(crate) fn cut(all: Vec<ws::Item>, req: &ws::SourceRequest) -> ws::SourceResu
     let more = items.len() > req.limit;
     items.truncate(req.limit);
     ws::SourceResult { items, more, total, ..ws::SourceResult::default() }
+}
+
+/// The artists of a mix, except when the only one is what the mix is called already.
+fn other_names(artists: &[String], title: &str) -> String {
+    if matches!(artists, [only] if only == title) { String::new() } else { artists.join(", ") }
 }
 
 /// The titles someone is part way through, each with a way out of the row.
@@ -363,7 +367,6 @@ impl LibrarySources {
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "server.continueListening" => Box::pin(self.continue_listening(ask, req)),
-            "server.musicHero" => Box::pin(self.music_hero(ask, req)),
             "server.musicBuiltInLists" => Box::pin(self.built_in_lists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
             "server.commercials" => Box::pin(self.commercials(ask, req)),
@@ -1033,8 +1036,8 @@ impl LibrarySources {
             let mut item = ws::Item {
                 id: id.clone(),
                 kind: "mix".into(),
+                subtitle: other_names(&mix.artists, &mix.title),
                 title: mix.title,
-                subtitle: mix.artists.join(", "),
                 ..ws::Item::default()
             };
             if let Some(picture) = mix.picture {
@@ -1164,19 +1167,6 @@ impl LibrarySources {
             }
         }
         Ok(cut(shown, &req))
-    }
-
-    /// The newest album of a music library, with its Play.
-    async fn music_hero(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let Some((library, _)) = self.library_of(ask, &req.source).await else {
-            return Ok(ws::SourceResult::default());
-        };
-        let query =
-            AlbumQuery { library: Some(library), sort: AlbumSort::Added, limit: Some(1), ..AlbumQuery::default() };
-        let newest = self.library.albums(&ask.viewer, query).await.map_err(failed)?;
-        let Some(album) = newest.rows.first() else { return Ok(ws::SourceResult::default()) };
-        let found = self.library.item(&ask.viewer, album.id).await.map_err(failed)?;
-        Ok(cut(vec![self.album(ask, found).await?], &req))
     }
 
     /// The lists a music library has of its own accord: what this person liked, plays most and played lately. One with

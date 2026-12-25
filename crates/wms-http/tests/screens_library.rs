@@ -1066,12 +1066,8 @@ async fn library_pages_are_made_for_their_kind() {
         [
             "views Tabs \"\"",
             "home Tab \"\"",
-            "play-everything Stack \"\"",
-            "home-shuffle Button \"\"",
-            "home-newest Button \"\"",
             "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
             "continue Shelf \"Continue listening\" square: Chapter one",
-            "spotlight Hero \"Newest album\" : Quiet Rooms",
             "newest Shelf \"New in your library\" album: Quiet Rooms",
             "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",
@@ -3086,7 +3082,8 @@ async fn songs_on_home_play_and_lead_to_their_song_and_album() {
     assert_eq!(node(&home, "your-artists").unwrap()["props"]["title"], "Your artists");
     let made = node(&home, "made-for-you").expect("mixes of their own");
     assert_eq!(made["children"][0]["action"], made["children"][0]["props"]["actions"][0]["action"]);
-    assert!(!made["children"][0]["props"]["subtitle"].as_str().unwrap().is_empty(), "{made}");
+    let card = &made["children"][0]["props"];
+    assert_ne!(card["subtitle"], card["title"], "a mix of one artist doesn't say the name twice: {made}");
     // What was just played isn't one to come back to.
     let back = cards(&home, "rediscover");
     assert!(!back.iter().any(|t| t == "Deep Hours" || t == "Quiet Rooms"), "{back:?}");
@@ -3144,7 +3141,7 @@ async fn a_person_hides_and_orders_the_rows_of_the_music_home() {
         .iter()
         .map(|c| c["id"].as_str().unwrap())
         .collect();
-    assert_eq!(rows[..3], ["play-everything", "rediscover", "quick"], "{rows:?}");
+    assert_eq!(rows[..2], ["rediscover", "quick"], "{rows:?}");
     // The list of what can be customised has every row, the hidden one said to be so.
     let listed = home.pointer("/document/personal/sections").or_else(|| home.pointer("/personal/sections"));
     let listed = listed.and_then(Value::as_array).expect("a list");
@@ -3411,13 +3408,11 @@ async fn what_was_begun_and_the_rows_keep_out_what_limits_hide() {
     let little = ask_for(viewer_of(&w.server, "Little").await, &[]);
     let liked = ask_source(&w, &little, json!({"type": "server.musicSongs", "library": "3", "view": "liked"})).await;
     assert_eq!(names(&liked), ["Gear Songs 1"]);
-    for row in ["continue", "most-played", "played-lately", "newest", "spotlight"] {
+    for row in ["continue", "most-played", "played-lately", "newest"] {
         assert!(!node(&home, row).map(Value::to_string).unwrap_or_default().contains("Grown Ups"), "{row}: {home}");
     }
     // A pressed song queues the row, and nothing hidden is in the queue.
     let played = node(&home, "played-lately").expect("played lately");
     let queue = &played["children"][0]["action"]["params"]["queue"];
     assert_eq!(queue.as_array().map(Vec::len), Some(2), "{played}");
-    // What plays the whole library is offered where there is something to play.
-    assert!(node(&home, "play-everything").is_some(), "{home}");
 }

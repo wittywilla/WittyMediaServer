@@ -912,6 +912,84 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_titles_extras_are_told_and_played_only_for_whom_may_see_the_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let db = wms_core::Db::open(&data).unwrap();
+        let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
+        let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", setup(command)).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        let pictures = data.join("module-pictures");
+        let shelves = Arc::new(crate::library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures));
+        m.set_library(shelves.clone()).unwrap();
+        m.set_catalogue(shelves).unwrap();
+        m.set_server(server(core.clone(), db.clone(), library.clone(), "127.0.0.1:9797".parse().unwrap(), None, None))
+            .unwrap();
+        let code = Some(core.setup_code());
+        let ada =
+            core.create_first_account("Ada", "a long password".into(), "tests".into(), code, home()).await.unwrap();
+        let ada = core.viewer(&ada.token).await.unwrap().unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
+        let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
+        let mut limits = core.limits(&ada, kim.id).await.unwrap();
+        limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: true });
+        limits.time = None; // whatever the hour the test runs
+        core.set_limits(&ada, kim.id, limits).await.unwrap();
+
+        // Three titles without a rating of their own but the first: the second is its trailer, the third stays bare.
+        let ids = db.write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            let mut ids = Vec::new();
+            for (title, age) in [("Lantern", Some(16)), ("Lantern, soon", None), ("Kite", None)] {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, min_age, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, lower(?1), 90000, ?2, 0, 0)",
+                    (title, age),
+                )?;
+                let id = tx.last_insert_rowid();
+                let sql = "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)";
+                tx.execute(sql, (id, format!("/media/{title}.mkv")))?;
+                ids.push(id);
+            }
+            Ok::<_, wms_core::Error>(ids)
+        });
+        let [film, trailer, kite] = ids.await.unwrap()[..] else { panic!("three titles") };
+        library.attach(trailer, film, wms_library::Link::Extra, "trailer", "").await.unwrap();
+
+        let asks = ["library.read", "transcode"].map(|a| (a, false));
+        let file = package(dir.path(), &manifest("asks", &asks, json!({})), &[]);
+        m.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
+        let all = asks.iter().map(|(c, _)| (*c).into()).collect();
+        m.set("asks", true, all, &wms_modules::Actor::default()).await.unwrap();
+        let as_kim = Person { id: kim.id.to_string(), name: "Kim".into(), ..Default::default() };
+        let itself = m.host_client("asks", None).unwrap();
+        let as_kim = m.host_client("asks", Some(as_kim)).unwrap();
+
+        let with_detail = GetItemParams { detail: Some(true), ..Default::default() };
+        let extras = itself.get_item(&film.to_string(), &with_detail).await.unwrap().detail.unwrap().extras;
+        assert_eq!(extras.len(), 1);
+        let one = &extras[0];
+        assert_eq!((one.id.clone(), one.runtime, one.min_age), (trailer.to_string(), Some(90.0), Some(16)));
+        assert_eq!(one.kind, wms_modules::host_api::ItemExtraKind::Trailer);
+        let bare = itself.get_item(&kite.to_string(), &with_detail).await.unwrap();
+        assert!(bare.detail.unwrap().extras.is_empty());
+
+        // Kim may see Kite, and neither the film nor its trailer, which has no rating of its own: not to read of, not
+        // to play.
+        as_kim.get_item(&kite.to_string(), &with_detail).await.unwrap();
+        for id in [film, trailer].map(|i| i.to_string()) {
+            assert_eq!(as_kim.get_item(&id, &with_detail).await.map_err(|p: Problem| p.code).unwrap_err(), "WM4001");
+            let play = TranscodeRequest { item: Some(id), ..Default::default() };
+            assert_eq!(as_kim.transcode(&play).await.map_err(|p: Problem| p.code).unwrap_err(), "WM4001");
+        }
+        let play = TranscodeRequest { item: Some(kite.to_string()), ..Default::default() };
+        assert_ne!(as_kim.transcode(&play).await.map_err(|p: Problem| p.code).unwrap_err(), "WM4001");
+        m.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_child_kept_from_a_module_is_never_told_it_holds_an_item_and_a_grown_up_is() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("data");

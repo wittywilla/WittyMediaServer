@@ -229,3 +229,43 @@ async fn attached_lists_linked_titles_and_extras_the_scan_found_and_only_links_d
     assert!(w.library.detach(linked).await.unwrap());
     assert_eq!(w.library.attached_to(&w.admin, film, None).await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn extras_are_told_with_their_title_and_only_to_whom_may_see_both() {
+    let w = world().await;
+    let [film, trailer, ..] = add(&w.db).await;
+    let found =
+        w.db.write(move |tx| {
+            tx.execute("UPDATE items SET min_age = 16 WHERE id = ?1", [film])?;
+            tx.execute("UPDATE items SET min_age = 6 WHERE id = ?1", [trailer])?;
+            tx.execute(
+                "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, extra, added_at, updated_at)
+                 VALUES (1, ?1, 'extra', 'Making it', 'Making it', 'making it', 1, '{\"extraType\":\"odd\"}', 0, 0)",
+                [film],
+            )?;
+            Ok::<_, wms_library::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+    let aged =
+        |age| wms_core::Limits { ages: Some(wms_core::AgeLimit { age, unrated: true }), ..wms_core::Limits::default() };
+    let told = async |limits| w.library.extras_told(vec![film, trailer], limits).await.unwrap();
+    assert!(told(None).await.get(&trailer).is_none());
+    w.library.attach(trailer, film, Link::Extra, "trailer", "").await.unwrap();
+    let words = |all: &std::collections::HashMap<i64, Vec<wms_library::ToldExtra>>| -> Vec<(i64, String, Option<i64>)> {
+        all.get(&film).map(|all| all.iter().map(|e| (e.id, e.kind.clone(), e.min_age)).collect()).unwrap_or_default()
+    };
+    let both = vec![(trailer, "trailer".to_owned(), Some(16)), (found, "other".to_owned(), Some(16))];
+    assert_eq!(words(&told(None).await), both);
+    assert_eq!(words(&told(Some(aged(16))).await), both);
+    assert!(told(Some(aged(12))).await.is_empty());
+
+    // The trailer alone, asked for by its own number, isn't there for them either; on its own it was.
+    let alone = async |limits| {
+        let asked = wms_library::Asked { limits, ids: Some(vec![trailer, found]), limit: 9, ..Default::default() };
+        w.library.told(asked).await.unwrap().len()
+    };
+    assert_eq!((alone(None).await, alone(Some(aged(16))).await, alone(Some(aged(12))).await), (2, 2, 0));
+    w.library.detach(trailer).await.unwrap();
+    assert_eq!(alone(Some(aged(12))).await, 1);
+}

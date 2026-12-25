@@ -468,6 +468,7 @@ async fn start(
     let mornings = (core.clone(), library.clone());
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
+        .read_aloud_in(config.data_dir.join("read-aloud"))
         .backup(backups)
         .ffmpeg(find.clone())
         .diagnoser(diagnoser)

@@ -180,7 +180,7 @@ impl LibrarySources {
         let Some((library, _)) = self.library_of(ask, &req.source).await else {
             return Ok(ws::SourceResult::default());
         };
-        let shelves = self.browsed(ask, library).await.map_err(failed)?.shelves.clone();
+        let shelves = self.page_of(ask, library).await.map_err(failed)?.shelves.clone();
         let (by, found) = match req.source.text_or("kind", "studio") {
             "network" => ("network", shelves.networks),
             "service" => ("service", shelves.services),

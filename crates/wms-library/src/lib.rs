@@ -59,6 +59,7 @@ mod people;
 mod photos;
 mod playing;
 mod progress;
+mod read_aloud;
 mod queue;
 mod repair;
 mod room;
@@ -146,6 +147,7 @@ pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use read_aloud::{ReadAloud, ReadAloudChange, Turn};
 pub use queue::{
     Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
@@ -343,6 +345,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0042_list_order.sql"),
     include_str!("../migrations/0043_morning_music.sql"),
     include_str!("../migrations/0044_large_libraries.sql"),
+    include_str!("../migrations/0045_read_aloud.sql"),
 ];
 
 /// Seconds since 1970.

@@ -98,6 +98,8 @@ pub struct App {
     /// What the server asks of the internet for logos.
     internet: internet::Internet,
     logo_dir: PathBuf,
+    /// Where books read aloud are kept.
+    read_aloud_dir: PathBuf,
     /// Made fresh at every start.
     instance: String,
     network: Network,
@@ -366,6 +368,7 @@ impl App {
             library,
             logos,
             internet,
+            read_aloud_dir: logo_dir.with_file_name("read-aloud"),
             logo_dir,
             instance,
             network,
@@ -556,6 +559,11 @@ impl App {
         self.remote.as_ref().map(|remote| remote.connections().clone())
     }
 
+    /// Keeps books read aloud in `dir`.
+    pub fn read_aloud_in(self, dir: PathBuf) -> App {
+        App { read_aloud_dir: dir, ..self }
+    }
+
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
@@ -613,10 +621,14 @@ impl App {
             tokio::spawn(async move {
                 use tokio::sync::broadcast::error::RecvError;
                 app.sweep_canvases().await;
+                app.sweep_read_alouds().await;
                 app.discover_canvases().await;
                 loop {
                     tokio::select! {
-                        () = removed.notified() => app.sweep_canvases().await,
+                        () = removed.notified() => {
+                            app.sweep_canvases().await;
+                            app.sweep_read_alouds().await;
+                        }
                         event = happens.recv() => match event {
                             Ok(e) if matches!(*e, wms_library::LibraryEvent::ScanFinished { .. }) => {
                                 app.discover_canvases().await;

@@ -478,7 +478,7 @@ impl LibrarySources {
         let Some(kind) = kinds.get(&id) else {
             return Ok(Vec::new());
         };
-        let mut page = self.browsed(ask, id).await.map_err(failed)?;
+        let mut page = self.page_of(ask, id).await.map_err(failed)?;
         if page.facets.is_none() {
             let work = self.library.browsed(&ask.viewer, id, true);
             page = ask.kept.once(format!("filters {id}"), work).await.map_err(failed)?;
@@ -550,7 +550,7 @@ impl LibrarySources {
                 let Some(library) = ask.params.get("library").and_then(|l| l.parse().ok()) else {
                     return Ok(Vec::new());
                 };
-                let found = match self.browsed(ask, library).await {
+                let found = match self.page_of(ask, library).await {
                     Ok(page) => page.shelves.categories.clone(),
                     Err(wms_library::Error::NotFound) => Vec::new(),
                     Err(e) => return Err(failed(e)),
@@ -608,7 +608,7 @@ impl LibrarySources {
     }
 
     /// A library's shelves, and its filters where they come with them, looked up once for the whole page.
-    pub(crate) async fn browsed(
+    pub(crate) async fn page_of(
         &self,
         ask: &Ask,
         library: i64,
@@ -618,7 +618,7 @@ impl LibrarySources {
 
     /// Whether a library has categories, studios, networks or services this person can open something of.
     async fn has_shelves(&self, ask: &Ask, library: i64) -> bool {
-        self.browsed(ask, library).await.is_ok_and(|page| {
+        self.page_of(ask, library).await.is_ok_and(|page| {
             let s = &page.shelves;
             s.categories.iter().any(|c| c.count > 0)
                 || !s.studios.is_empty()

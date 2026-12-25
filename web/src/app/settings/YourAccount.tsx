@@ -10,7 +10,7 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
   answerPairing, cancelDeviceInvite, clearWatchHistory, getWatchHistory, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getMySecurity, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
-  exportMyHistory, importMyHistory, type HistoryFile, type HistoryRead, type Session,
+  exportMyHistory, importMyHistory, readWatchedFromNfo, type HistoryFile, type HistoryRead, type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
 import { mayEditNames, mayEditSelf, passwordMin, pinOf } from '../people/rules'
@@ -512,6 +512,11 @@ function YourHistory() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setSaving(false) }
   }
+  const [nfo, setNfo] = useState(false)
+  const readNfo = async () => {
+    setNfo(true)
+    try { await readWatchedFromNfo(http); setRound((n) => n + 1); toast(t('Watched titles read from the NFO files.'), { tone: 'ok' }) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setNfo(false) }
+  }
   const readIn = async () => {
     const file = await pickFile(['.json', 'application/json'])
     if (!file) return
@@ -528,6 +533,9 @@ function YourHistory() {
       <Row label={t('Take it with you')} desc={t('A file of everything you watched, liked and saved for later. Read it in here or on another server.')}>
         <Button busy={saving} onClick={() => void save()}>{t('Save as a file')}</Button>
         <Button busy={busy} onClick={() => void readIn()}>{t('Read a file in')}</Button>
+      </Row>
+      <Row label={t('Read NFO files')} desc={t('Marks as watched the movies and episodes whose NFO files say they were.')}>
+        <Button busy={nfo} onClick={() => void readNfo()}>{t('Read NFO files')}</Button>
       </Row>
       {read && <div className="app-pad" role="status">
         <p>{tn('{count} title found here.', '{count} titles found here.', read.found)}</p>

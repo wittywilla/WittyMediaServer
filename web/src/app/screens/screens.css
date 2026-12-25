@@ -19,7 +19,9 @@
 .screen-way-label + a { margin-inline-start: calc(-1 * var(--sp-2)); }
 @media (pointer: coarse) { .screen-way nav a { display: inline-flex; align-items: center; min-block-size: 44px; } }
 .screen-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4); }
-.screen-welcome { max-inline-size: 36rem; margin-inline: auto; text-align: center; }
+.screen-welcome { max-inline-size: 56rem; margin-inline: auto; text-align: center; }
+.screen-welcome > h1 { max-inline-size: 34ch; margin-inline: auto; text-wrap: balance; overflow-wrap: break-word; }
+.screen-welcome > :not(h1) { max-inline-size: 36rem; margin-inline: auto; }
 .screen-welcome form { text-align: start; }
 /* With nothing to do but read the words, they stand in the middle of the screen. */
 .screen-welcome:not(:has(form)) { min-block-size: 60vh; display: flex; flex-direction: column; justify-content: center; }

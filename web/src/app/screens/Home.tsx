@@ -40,7 +40,8 @@ export function Welcome({ added }: { added: () => void }) {
   const { http } = useSession()
   const me = useMe()
   const admin = me?.role === 'admin'
-  const who = name(me)
+  // A name is not broken at its hyphens.
+  const who = name(me)?.replace(/-/g, '\u2011')
   return (
     <div className="screen-welcome">
       <h1>{who ? t('Welcome, {name}! Let’s fill your server.', { name: who }) : t('Welcome! Let’s fill your server.')}</h1>

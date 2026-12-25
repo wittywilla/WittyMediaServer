@@ -12,6 +12,7 @@ import type { Http } from '../api/http'
 import { clock } from '../player/media'
 import { why } from '../words'
 import { lrcOf } from './lrc'
+import { names } from './names'
 
 type Way = 'versions' | 'edit'
 
@@ -50,7 +51,7 @@ export function FixLyrics({ http, lyrics, time, saved, close }: { http: Http; ly
         </form>
         {results && (results.length ? <ul className="mu-lists">
           {results.map((r) => <li key={r.provider + r.id}><Button variant="ghost" disabled={busy} onClick={() => void keep({ provider: r.provider, id: r.id })}>
-            <bdi>{r.title}</bdi> · <bdi>{r.artist}</bdi>{r.durationMs ? ' · ' + clock(r.durationMs / 1000) : ''}{r.synced ? ' · ' + t('With times') : ''}
+            {names([r.title, r.artist, !!r.durationMs && clock(r.durationMs / 1000), r.synced && t('With times')])}
           </Button></li>)}
         </ul> : <p role="status">{t('Nothing was found.')}</p>)}
       </>}

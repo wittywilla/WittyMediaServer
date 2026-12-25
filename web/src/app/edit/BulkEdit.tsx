@@ -106,7 +106,7 @@ function Change({ titles, back, close, onChanged }: { titles: BulkTitle[]; back:
       </>}>
       <div className="te-stack">
         {done ? <>
-          <p role="status">{tn('{count} title changed.', '{count} titles changed.', done.done)}</p>
+          <p role="status">{tn('{count} title changed', '{count} titles changed', done.done)}</p>
           {done.failed.length > 0 && <><p role="alert">{tn('{count} couldn’t be changed:', '{count} couldn’t be changed:', done.failed.length)}</p><ul>{done.failed.map((f, i) => <li key={i}><bdi>{f}</bdi></li>)}</ul></>}
         </> : <>
           <Field label={t('Add genres')}><Tokens value={addGenres} onChange={setAddGenres} label={t('Add genres')} /></Field>

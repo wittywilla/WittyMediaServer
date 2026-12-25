@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "Stemmen, musikken og nummeret, toneart og ordenes timing",
-  "guide voice": "guidestemme",
   "mix": "mix",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "Til venstre og Til højre kræver en bredere skærm. Her bliver coveret over sangens navn.",
   "Female vocal": "Kvindestemme",
   "Mid-range vocal": "Mellemstemme",
   "Low vocal": "Dyb stemme",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "Dyb stemme, mellem",
   "Low vocal, low": "Dyb stemme, lav",
   "Your own settings": "Dine egne indstillinger",
-  "Choose the voice closest to the singer’s.": "Vælg den stemme, der ligger tættest på sangerens.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "Dine egne indstillinger, fra Avanceret. Vælg en stemme for at gå tilbage til en forudindstilling.",
-  "Now: {name}": "Nu: {name}",
   "Advanced voice settings": "Avancerede stemmeindstillinger",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Sangerens stemme er taget ud, så disse ændrer kun musikken under den. Få stemmen tilbage for at høre dem.",
-  "Hear the voice": "Hør stemmen",
   "Ways to remove the voice": "Måder at fjerne sangen på",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Når nogen åbner karaoke til en sang, laver serveren en version, hvor sangstemmen er skruet ned. Der skrives intet ved siden af din musik."
 }

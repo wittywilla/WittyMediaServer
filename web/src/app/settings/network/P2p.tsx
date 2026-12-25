@@ -168,9 +168,9 @@ function Connect({ made }: { made: () => void }) {
   )
 }
 
-const pathWord = (p: string) => p === 'local' ? t('at home') : p === 'direct' ? t('directly') : p === 'relayed' ? t('through a relay') : p
 // The whole of how a device is connected now; empty when there is no connection to speak of.
-const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p && p !== 'offline' ? t('Connected {how}', { how: pathWord(p) }) : ''
+const pathLine = (p: string) => p === 'trying' ? t('Trying to connect') : p === 'local' ? t('Connected at home') : p === 'direct' ? t('Connected directly')
+  : p === 'relayed' ? t('Connected through a relay') : p && p !== 'offline' ? t('Connected') : ''
 const PAGE = 20
 
 function Devices({ off }: { off?: boolean }) {

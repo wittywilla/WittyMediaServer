@@ -26,6 +26,7 @@ import type { Channel } from './modules/channelModel.ts'
 import { percent } from './backupModel'
 import { channelName } from './modules/Channels'
 import { CHANNELS } from './modules/list'
+import { linked } from '../../ui/linked'
 
 // The server's own updates: which version runs, whether a newer one is out, and how this copy gets it: by itself, with an
 // installer, or as a new container.
@@ -67,7 +68,7 @@ export function Updates() {
         <Row label={t('Version {version}', { version: status.current })} desc={<span role="status">{
           status.checkError ? t('The last check didn’t work: {why}', { why: status.checkError })
             : latest ? t('Version {version} is available.', { version: latest.version })
-            : status.checkedAt ? t('You have the newest version') : t('Not checked yet.')
+            : status.checkedAt ? t('You have the newest version') : t('Not checked yet')
         }{status.checkedAt && ' · ' + t('Last checked {time}', { time: date(status.checkedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}>
           <Button busy={busy === 'check'} disabled={working} onClick={() => void act('check', () => checkForUpdate(http))}>{t('Check now')}</Button>
         </Row>
@@ -150,7 +151,7 @@ function Installer({ installer, busy, fetch }: { installer: UpdateInstaller; bus
       break
     default:
       shown = <>
-        <p>{t('The installer for this computer is')} {name}. {t('It’s checked against the release’s signed checksums before it’s kept.')}</p>
+        <p>{linked(t('The installer for this computer is {name}.'), { name })} {t('It’s checked against the release’s signed checksums before it’s kept.')}</p>
         <Button variant="primary" busy={busy} onClick={fetch}>{t('Download the installer')}</Button>
       </>
   }

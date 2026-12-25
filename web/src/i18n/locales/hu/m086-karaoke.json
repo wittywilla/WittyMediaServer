@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "Az ének, a zene és a szám, a hangnem és a szöveg időzítése",
-  "guide voice": "vezetőének",
   "mix": "keverés",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "A Balra és a Jobbra szélesebb képernyőt igényel. Itt a borító a dal címe fölött marad.",
   "Female vocal": "Női hang",
   "Mid-range vocal": "Középfekvésű hang",
   "Low vocal": "Mély hang",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "Mély hang, közepes",
   "Low vocal, low": "Mély hang, mély",
   "Your own settings": "Saját beállítások",
-  "Choose the voice closest to the singer’s.": "Válaszd az énekes hangjához legközelebb álló hangot.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "Saját beállítások a Speciálisból. Válassz egy hangot, hogy visszatérj egy előbeállításhoz.",
-  "Now: {name}": "Most: {name}",
   "Advanced voice settings": "Speciális énekbeállítások",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Az énekes hangja ki van véve, így ezek csak az alatta szóló zenét változtatják. Hozd vissza a hangot, hogy halld őket.",
-  "Hear the voice": "Ének visszakapcsolása",
   "Ways to remove the voice": "Az ének eltávolításának módjai",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Ha valaki megnyitja egy dal karaokéját, a szerver lehalkított énekű változatot készít. A zenéd mellé semmi sem íródik."
 }

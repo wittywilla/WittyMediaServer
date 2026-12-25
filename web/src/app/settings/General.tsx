@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { languageLabel, t } from '../../i18n'
+import { languageLabel, t, tk } from '../../i18n'
 import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
@@ -16,6 +15,7 @@ import { Brand, BrandMark, LoadFailed, PageHead, Row, SaveBar, Section, Spinner 
 import { useTvPart } from '../tv/OnAComputer'
 import { NameDialog } from './NameDialog'
 import { why } from '../words'
+import { sentenceLink } from '../../ui/sentenceLink'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
 const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry', 'uiLanguage'] as const
@@ -95,7 +95,7 @@ export function General() {
             <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />
           </Row>
         </Section>
-        <Section title={t('Parents’ PIN')} desc={<>{t('How people sign in is under')} <Link to="/settings/security">{t('Sign-in and security')}</Link>.</>}>
+        <Section title={t('Parents’ PIN')} desc={<>{sentenceLink(tk('How people sign in is under {link}.'), "/settings/security", tk('Sign-in and security'))}</>}>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />
         </Section>
         <Section title={t('Age ratings')}>

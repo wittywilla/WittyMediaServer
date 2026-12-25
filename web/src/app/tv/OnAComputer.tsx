@@ -20,6 +20,7 @@ import { addressFor, partLevel, partOf, screenFor } from './rules'
 import { serverOrigin } from '../api/http.ts'
 import { menuWords } from '../words'
 import './words'
+import { linked } from '../../ui/linked'
 
 const NOTHING = { lines: [], addresses: [] }
 // With no summary to ask for (a part of a page, or a screen that has none) nothing is asked: the server answers 404 for
@@ -105,7 +106,7 @@ function Instead({ title, path, summary, back, children }: { title: string; path
       <p className="tvl-brand"><BrandMark server={server} /><Brand server={server} /></p>
       <h1 id="tvl-title"><IconDevices /> {title}</h1>
       <p className="tvl-note">{television ? t('Change this from a computer or phone.') : note()}</p>
-      {television && <figure>{code}<figcaption>{t('or open')} <Address text={address} /></figcaption></figure>}
+      {television && <figure>{code}<figcaption>{linked(t('or open {address}'), { address: <Address text={address} /> })}</figcaption></figure>}
       <SetNow lines={lines} />
       {buttons}
       {television && <p className="tvl-foot">{note()} {t('What you change there applies on this TV too.')}</p>}

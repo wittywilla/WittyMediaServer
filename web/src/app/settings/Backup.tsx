@@ -19,6 +19,7 @@ import { Bar, LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/pa
 import { why } from '../words'
 import { flip, passwordProblem, percent, sameSchedule } from './backupModel'
 import { LastRestore, Restore } from './Restore'
+import { linked } from '../../ui/linked'
 
 // Backups: making one, the ones kept, where they go, the schedule, and bringing one back (Restore.tsx).
 
@@ -192,7 +193,7 @@ function Folder({ view, saved }: { view: BackupView; saved: (view: BackupView) =
   return (
     <Section title={t('Where backups go')} desc={t('Keep them on a second drive or a network folder, so they survive if this drive fails. The folder has to be there already.')}>
       <form ref={f.form} className="ui-dialog-form app-pad" noValidate onSubmit={submit}>
-        <Field label={t('Folder')} error={f.problems.folder} hint={<>{t('Empty: the data folder’s own,')} <bdi className="app-path">{view.defaultFolder}</bdi></>}>
+        <Field label={t('Folder')} error={f.problems.folder} hint={<>{linked(t('Empty: the data folder’s own, {folder}'), { folder: <bdi className="app-path">{view.defaultFolder}</bdi> })}</>}>
           <Input className="mono" dir="ltr" value={folder} spellCheck={false} autoComplete="off" maxLength={LIMITS.BackupFolder.folder.maxLength} onChange={(e) => setFolder(e.target.value)} />
         </Field>
         {f.failure && <div className="error" role="alert">{f.failure}</div>}

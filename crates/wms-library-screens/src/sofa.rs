@@ -161,13 +161,11 @@ impl Pages for SofaPages {
                 row.props.insert("align".into(), "start".into());
                 s.push(row);
                 let again = Looking { draw: looking.draw % 1_000_000 + 1, ..looking.clone() };
-                let surprise = json!({"label": "Surprise me", "icon": "shuffle", "variant": "secondary",
+                let surprise = json!({"label": "Surprise me", "icon": "shuffle", "variant": "ghost",
                     "op": "sofa.chance", "params": looking.props()});
-                let more = json!({"label": "Three others", "variant": "secondary", "to": again.page()});
-                s.push(side_by_side(
-                    "sofa-more",
-                    vec![section("chance", "Button", surprise), section("others", "Button", more)],
-                ));
+                let more = json!({"label": "Show three others", "variant": "primary", "to": again.page()});
+                s.push(side_by_side("sofa-more", vec![section("others", "Button", more)]));
+                s.push(side_by_side("sofa-surprise", vec![section("chance", "Button", surprise)]));
             }
             // The way to the house's list, and what it is while it is empty.
             let listed = self.0.library.house_list(&ask.viewer).await.map_or(0, |l| l.len());
@@ -178,7 +176,13 @@ impl Pages for SofaPages {
             };
             s.push(middle("sofa-house-words", words, "caption"));
             let go = json!({"label": label, "icon": "users", "variant": "secondary", "to": to});
-            s.push(side_by_side("sofa-house", vec![section("house", "Button", go)]));
+            let home = Looking { home: !looking.home, draw: 0, ..looking.clone() };
+            let words = if looking.home { "Leave home videos out" } else { "Include home videos" };
+            let home = json!({"label": words, "variant": "ghost", "to": home.page()});
+            s.push(side_by_side(
+                "sofa-house",
+                vec![section("house", "Button", go), section("home", "Button", home)],
+            ));
             if others.is_empty() {
                 s.push(middle("sofa-nobody", NOBODY, "caption"));
             }
@@ -203,18 +207,8 @@ impl LibrarySources {
             section(&id, "Button", json!({"label": label, "variant": variant, "to": to.page()}))
         };
         let from = Looking { draw: 0, ..looking.clone() };
-        let kinds = [("", "Anything"), ("film", "A film"), ("show", "A show to start")];
-        let kinds = kinds.iter().map(|(value, label)| {
-            let to = Looking { kind: (*value).to_owned(), ..from.clone() };
-            chip(format!("kind-{value}"), (*label).to_owned(), looking.kind == *value, to)
-        });
-        let mut groups = vec![side_by_side("sofa-kinds", kinds.collect())];
-        let lengths = CHIP_LENGTHS.iter().map(|(minutes, label)| {
-            let to = Looking { minutes: *minutes, ..from.clone() };
-            chip(format!("length-{minutes}"), (*label).to_owned(), looking.minutes == *minutes, to)
-        });
-        groups.push(side_by_side("sofa-lengths", lengths.collect()));
-        let mut who: Vec<ws::Section> = others
+        let mut groups = Vec::new();
+        let faces: Vec<ws::Section> = others
             .iter()
             .map(|v| {
                 let id = v.account.id;
@@ -223,16 +217,32 @@ impl LibrarySources {
                 if !on {
                     people.push(id);
                 }
-                let name = wms_words::isolate(v.account.shown_name());
-                chip(format!("person-{id}"), format!("With {name}"), on, Looking { people, ..from.clone() })
+                let to = Looking { people, ..from.clone() };
+                let mut face = json!({"style": "person", "shape": "circle", "kind": "person",
+                    "title": v.account.shown_name(), "to": to.page()});
+                if on {
+                    face["subtitle"] = "Watching".into();
+                }
+                section(&format!("person-{id}"), "Card", face)
             })
             .collect();
-        let home = Looking { home: !looking.home, ..from.clone() };
-        who.push(chip("home".into(), "Home videos too".into(), looking.home, home));
-        groups.push(side_by_side("sofa-who", who));
-        let mut row = side_by_side("sofa-chips", groups);
-        row.props.insert("gap".into(), "l".into());
-        row
+        if !faces.is_empty() {
+            groups.push(side_by_side("sofa-who", faces));
+        }
+        let lengths = CHIP_LENGTHS.iter().map(|(minutes, label)| {
+            let to = Looking { minutes: *minutes, ..from.clone() };
+            chip(format!("length-{minutes}"), (*label).to_owned(), looking.minutes == *minutes, to)
+        });
+        groups.push(side_by_side("sofa-lengths", lengths.collect()));
+        let kinds = [("", "Anything"), ("film", "A film"), ("show", "A show to start")];
+        let kinds = kinds.iter().map(|(value, label)| {
+            let to = Looking { kind: (*value).to_owned(), ..from.clone() };
+            chip(format!("kind-{value}"), (*label).to_owned(), looking.kind == *value, to)
+        });
+        groups.push(side_by_side("sofa-kinds", kinds.collect()));
+        let mut column = section("sofa-chips", "Stack", json!({"direction": "column", "gap": "m", "align": "center"}));
+        column.children = groups;
+        column
     }
 
     /// One suggestion: its picture, why it is here, and what to do with it.
@@ -241,26 +251,29 @@ impl LibrarySources {
         let minutes = found.runtime_ms.map_or(0, |ms| (ms / 60_000).max(1));
         let votes = self.library.house_state(&ask.viewer, id).await.ok().filter(|h| h.listed).map(|h| h.votes);
         let shown = self.shown(ask).items(vec![found]).await.ok()?.into_iter().next()?;
-        let mut why = Vec::new();
-        if let Some(votes) = votes {
-            why.push(wms_words::counted(
+        let reason = match votes {
+            Some(votes) => wms_words::counted(
                 "On the house's list, {count} vote",
                 "On the house's list, {count} votes",
                 u64::try_from(votes).unwrap_or(0),
-            ));
-        }
+            ),
+            None => "Nobody watching has seen it yet".to_owned(),
+        };
+        let mut length = witty_screens::format_runtime((minutes * 60) as f64);
         if minutes > 0 {
-            why.push(wms_words::counted("{count} minute", "{count} minutes", u64::try_from(minutes).unwrap_or(0)));
+            let end = jiff::Zoned::now().saturating_add(jiff::SignedDuration::from_mins(minutes));
+            let end = format!("{:02}:{:02}", end.hour(), end.minute());
+            length = format!("{length} \u{b7} ends {end}");
         }
         let mut card = section(
             "card",
             "Card",
-            json!({"title": shown.title, "subtitle": why.join(" \u{b7} "), "itemId": shown.id, "kind": shown.kind,
+            json!({"title": shown.title, "subtitle": length, "itemId": shown.id, "kind": shown.kind,
                 "shape": "poster", "image": shown.images.get("poster").map(|url| json!({"url": url, "kind": "poster"})),
                 "to": format!("/item/{id}")}),
         );
         card.props.retain(|_, v| !v.is_null());
-        let play = json!({"label": "Play", "icon": "play", "variant": "primary", "op": "sofa.play",
+        let play = json!({"label": "Play", "icon": "play", "variant": "secondary", "op": "sofa.play",
             "params": {"item": id.to_string()}});
         let play = section("play", "Button", play);
         let mut skip = looking.skip.clone();
@@ -269,8 +282,8 @@ impl LibrarySources {
         let to = Looking { skip, ..looking.clone() };
         let not = json!({"label": "Not today", "variant": "secondary", "to": to.page()});
         let mut column = section(&format!("sofa-pick-{id}"), "Stack", json!({"direction": "column", "gap": "s"}));
-        column.children =
-            vec![card, side_by_side(&format!("sofa-do-{id}"), vec![play, section("not", "Button", not)])];
+        let buttons = side_by_side(&format!("sofa-do-{id}"), vec![play, section("not", "Button", not)]);
+        column.children = vec![card, middle(&format!("sofa-why-{id}"), &reason, "caption"), buttons];
         Some(column)
     }
 }

@@ -261,7 +261,8 @@ impl LibrarySources {
         };
         let mut length = witty_screens::format_runtime((minutes * 60) as f64);
         if minutes > 0 {
-            let end = jiff::Zoned::now().saturating_add(jiff::SignedDuration::from_mins(minutes));
+            let end = (jiff::Timestamp::now() + jiff::SignedDuration::from_mins(minutes))
+                .to_zoned_datetime(wms_settings::clock::zone());
             let end = format!("{:02}:{:02}", end.hour(), end.minute());
             length = format!("{length} \u{b7} ends {end}");
         }

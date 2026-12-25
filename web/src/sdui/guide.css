@@ -53,13 +53,12 @@
 
 /* ---- Short programmes ----
    A cell is as wide as its programme is long, so what is in it follows its width: the marks stack to leave the words
-   room, and in a very narrow cell the name is cut clean (no dots), with no second line or marks. All of it is still in
-   the cell's label. */
+   room, and a cell too narrow for more than a few letters shows none, only its colour (rather than "Ha" or "Co").
+   A name that has room is cut with dots. All of it is still in the cell's label. */
 .sdui-guide .sdui-guide-slot { container-type: inline-size; }
 @container (max-width: 10em) { .sdui-guide-slot .sdui-guide-marks { flex-direction: column; } }
-@container (max-width: 3em) {
-  .sdui-guide-slot .sdui-guide-words > * { text-overflow: clip; }
-  .sdui-guide-slot :is(.sdui-guide-sub, .sdui-guide-marks) { display: none; }
+@container (max-width: 4em) {
+  .sdui-guide-slot :is(.sdui-guide-words, .sdui-guide-marks) { display: none; }
 }
 
 /* ---- The words beside the preview are never cut through a line ----

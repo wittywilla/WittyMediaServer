@@ -319,3 +319,41 @@ html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40
 /* A television, down the guide: no bar over the page, only the safe edge. */
 html.tv-mode[data-guide-full] .app-framed { --frame-top: calc(var(--tvu, 1px) * 27) !important; }
 html.tv-mode[data-guide-full] .app-framed > .sdui-frame, html.tv-mode[data-guide-full] .tv-back { visibility: hidden; }
+
+/* The preview's sound button is its picture alone where the preview is small, so it covers little of it. Its words
+   stay for screen readers. */
+.sdui-guide .sdui-guide-box { container: guide-box / inline-size; }
+@container guide-box (max-width: 240px) {
+  .sdui-guide .sdui-guide-sound { min-inline-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; padding-inline: 0; }
+  .sdui-guide .sdui-guide-sound > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* What is on says so by more than its fill, which in several looks is close to the other cells': its progress is drawn
+   in the cell's own ink (4.5:1 against it) on a track of the same. Teletext's colours already tell it apart. */
+.sdui-guide.sdui-guide:not([data-look=teletext]) .sdui-guide-slot[data-kind=on]:not(:focus) .progress { block-size: 3px; background: color-mix(in srgb, var(--g-live-text) 28%, transparent); }
+.sdui-guide.sdui-guide:not([data-look=teletext]) .sdui-guide-slot[data-kind=on]:not(:focus) .progress i { background: var(--g-live-text); }
+
+/* Beside the picture the words stand in the middle of its height, not at its foot with a gap above. */
+html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:not([data-compact]) .sdui-guide-side { justify-content: center; }
+/* A look's big clock takes a quarter of the top at most, so a title beside it has its two lines. */
+.sdui-guide.sdui-guide .sdui-guide-clock { max-inline-size: 25%; padding-inline: var(--sdui-s, .5rem); }
+.sdui-guide.sdui-guide .sdui-guide-clock b { font-size: min(calc(1.5 * var(--sdui-text-pageTitle, 1.75rem)), 4.5cqi); } /* design-ok: the clock is the look's own large figure */
+.sdui-guide.sdui-guide .sdui-guide-clock span { max-inline-size: 100%; white-space: normal; text-align: center; }
+
+/* A phone with few channels: the room under the rows goes to the words, so the time, how far along it is and two
+   lines of what it is are all seen. */
+.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview[data-compact] .sdui-guide-about { contain: none; block-size: calc(1.5 * (var(--sdui-text-body, .875rem) + 2 * var(--sdui-text-body, .875rem) + 4 * var(--sdui-text-caption, .75rem)) + var(--sdui-s, .5rem)); }
+.sdui-guide [data-compact] .sdui-guide-about .progress { block-size: 3px; margin-block: var(--sdui-xs, .25rem); }
+
+/* The day, when it is named instead of an icon, takes what room the tools' column has. */
+.sdui-guide .sdui-guide-nav > .sdui-guide-day:not([data-today]) { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; }
+.sdui-guide .sdui-guide-day:not([data-today]) > :not(svg) { min-inline-size: 0; max-inline-size: 100%; }
+.sdui-guide [data-compact] .sdui-guide-about .progress { background: color-mix(in srgb, var(--g-text) 24%, transparent); }
+.sdui-guide [data-compact] .sdui-guide-about .progress i { display: block; block-size: 100%; background: var(--g-text); }
+.sdui-guide.sdui-guide .sdui-guide-day:not([data-today]) select { padding-inline: .25rem 1.25rem; }
+
+/* The bar of the remote's keys stands on the look's ground, so its words read in a light look too. */
+.content:has(.sdui-guide[data-look]) .dock.sdui-dock { background: var(--bg-2); border-block-start-color: var(--border-strong); }
+
+/* Beside a big clock the words have a narrow column: the name steps down, so two lines hold a long one. */
+html.tv-mode .sdui-guide.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock) .sdui-guide-about b { font-size: calc(.85 * var(--g-title)); overflow-wrap: anywhere; }

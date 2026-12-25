@@ -284,6 +284,8 @@ fn the_ways_in_are_off_after_a_restore_and_their_key_needs_a_password() {
         let b = Folders::new(dir.path().join(if password.is_some() { "b" } else { "c" }));
         wms_db::build(&b.data, &areas()).expect("areas");
         let inn = wms_backup::inspect(&archive, password, &b, &areas(), &Hooks::default()).expect("inspected");
+        let again = inn.notes.iter().any(|n| n.starts_with("This backup has no password, so the ways in"));
+        assert_eq!(again, password.is_none(), "it says beforehand what has to be connected again: {:?}", inn.notes);
         let parts = inn.parts.iter().map(|p| p.id.clone()).collect();
         inn.stage(&b, &StageOptions { parts, hooks: Hooks::default() }).expect("staged");
         drop(inn);

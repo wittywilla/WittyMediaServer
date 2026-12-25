@@ -1700,7 +1700,7 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
   }
   const { image, badges = [], progress = 0 } = p
   return (
-    <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '')}>
+    <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '') + (p.icon === 'warning' ? ' warns' : '')}>
       {number && <span className="sdui-row-num">{number}</span>}
       {image ? (
         <span className={'sdui-row-art' + (shapeOf(image) ? ' ' + shapeOf(image) : '')}>

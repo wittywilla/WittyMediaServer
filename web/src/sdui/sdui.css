@@ -1086,3 +1086,6 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
 /* A page with one form reads as one column: the search as wide as the form, the parts evenly apart. */
 .sdui.sdui:has(> .sdui-form) { row-gap: var(--sp-6); }
 .sdui.sdui:has(> .sdui-form) .sdui-search { inline-size: 100%; max-inline-size: none; }
+
+/* A row marked with a warning (something that failed) says so in the warning's colour, not only grey. */
+.sdui .sdui-row.warns :is(.sdui-row-ic, .sdui-row-end) { color: var(--warn); }

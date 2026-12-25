@@ -18,3 +18,5 @@ html[data-tv-look="latenight"] :is(body, .app, .main, main) { background: #0c091
 html:is([data-tv-look=teletext], [data-tv-look=newspaper], [data-tv-look=satellite]) :is(main, dialog, .pbn) :is(button, .btn) { border-radius: 0; }
 html:is([data-tv-look=teletext], [data-tv-look=newspaper], [data-tv-look=satellite]) .pbn { border-radius: 0; }
 html:is([data-tv-look=classic], [data-tv-look=satellite], [data-tv-look=teletext], [data-tv-look=newspaper], [data-tv-look=daytime], [data-tv-look=latenight]) .pbn { background: var(--bg-2); color: var(--fg); border-color: var(--border-strong); }
+/* The two light looks need a darker warning than the dark ones. */
+html:is([data-tv-look=newspaper], [data-tv-look=daytime]) :is(main, dialog) { --warn: #7a4a00; } /* design-ok: a theme's own colours */

@@ -3219,6 +3219,41 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["placements", "everyone"])?, query)?, None::<&()>).await
     }
 
+    /// The podcasts a library follows, by name.
+    pub async fn list_podcasts(&self, library_id: &str) -> Result<PodcastList, Error> {
+        self.send(Method::GET, path(&["libraries", library_id, "podcasts"])?, None::<&()>).await
+    }
+
+    /// Follow a podcast by the address of its feed. Its episodes appear in the library at once.
+    pub async fn follow_podcast(&self, library_id: &str, body: &PodcastFollow) -> Result<Podcast, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "podcasts"])?, Some(body)).await
+    }
+
+    /// Set how many of its newest episodes are kept on the server's disk.
+    pub async fn change_podcast(&self, podcast_id: &str, body: &PodcastChange) -> Result<Podcast, Error> {
+        self.send(Method::PUT, path(&["podcasts", podcast_id])?, Some(body)).await
+    }
+
+    /// Stop following a podcast. Its episodes on the server's disk stay in the library, the others go.
+    pub async fn unfollow_podcast(&self, podcast_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["podcasts", podcast_id])?, None::<&()>).await
+    }
+
+    /// Look for new episodes now.
+    pub async fn refresh_podcast(&self, podcast_id: &str) -> Result<Podcast, Error> {
+        self.send(Method::POST, path(&["podcasts", podcast_id, "refresh"])?, None::<&()>).await
+    }
+
+    /// Keep an episode on the server's disk, until it is taken off again. It is fetched in the background.
+    pub async fn keep_episode(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["podcast-episodes", item_id, "file"])?, None::<&()>).await
+    }
+
+    /// Take an episode off the server's disk. It goes on playing from where its maker keeps it.
+    pub async fn drop_episode(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["podcast-episodes", item_id, "file"])?, None::<&()>).await
+    }
+
     /// Check a metadata provider's key before it is saved. The key is not kept.
     pub async fn test_metadata_key(&self, body: &ProviderKey) -> Result<ProviderCheck, Error> {
         self.send(Method::POST, path(&["metadata", "test"])?, Some(body)).await

@@ -7380,6 +7380,39 @@ export interface EveryonePlacements {
   placements: Record<string, unknown>
 }
 
+export interface PodcastList {
+  podcasts: Podcast[]
+}
+
+export interface Podcast {
+  id: string
+  libraryId: string
+  title: string
+  author: string
+  description: string
+  /** The address of its feed. Some are a password in themselves. */
+  url: string
+  /** How many of its newest episodes are kept on the server's disk. */
+  keep: number
+  episodes: number
+  /** How many episodes are on the disk now. */
+  kept: number
+  /** When its feed was last looked at. */
+  checkedAt?: string
+  /** Why the last look didn't work. Not there when it did. */
+  failed?: string
+}
+
+export interface PodcastFollow {
+  url: string
+  /** How many of its newest episodes to keep on the server's disk. None without it. */
+  keep?: number
+}
+
+export interface PodcastChange {
+  keep: number
+}
+
 /** The kind of library an agent is asked for. */
 export type MetadataAgentKind = 'movies' | 'discs' | 'videos' | 'books' | (string & {})
 
@@ -10763,6 +10796,13 @@ export const LIMITS = {
   },
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },
+  },
+  PodcastFollow: {
+    url: { minLength: 1, maxLength: 4000 },
+    keep: { minimum: 0, maximum: 50 },
+  },
+  PodcastChange: {
+    keep: { minimum: 0, maximum: 50 },
   },
   MetadataAgentInput: {
     id: { minLength: 1, maxLength: 40 },
@@ -14364,6 +14404,27 @@ export const changeTheme = (http: Http, themeId: string, body: ThemeChange, opti
 
 /** What is saved for everyone about where a look's regions go. */
 export const getEveryonePlacements = (http: Http, query: GetEveryonePlacementsQuery, options?: Options): Promise<EveryonePlacements> => http.json('GET', `/placements/everyone${search(query)}`, undefined, options)
+
+/** The podcasts a library follows, by name. */
+export const listPodcasts = (http: Http, libraryId: string, options?: Options): Promise<PodcastList> => http.json('GET', `/libraries/${segment(libraryId)}/podcasts`, undefined, options)
+
+/** Follow a podcast by the address of its feed. Its episodes appear in the library at once. */
+export const followPodcast = (http: Http, libraryId: string, body: PodcastFollow, options?: Options): Promise<Podcast> => http.json('POST', `/libraries/${segment(libraryId)}/podcasts`, body, options)
+
+/** Set how many of its newest episodes are kept on the server's disk. */
+export const changePodcast = (http: Http, podcastId: string, body: PodcastChange, options?: Options): Promise<Podcast> => http.json('PUT', `/podcasts/${segment(podcastId)}`, body, options)
+
+/** Stop following a podcast. Its episodes on the server's disk stay in the library, the others go. */
+export const unfollowPodcast = (http: Http, podcastId: string, options?: Options): Promise<void> => http.none('DELETE', `/podcasts/${segment(podcastId)}`, undefined, options)
+
+/** Look for new episodes now. */
+export const refreshPodcast = (http: Http, podcastId: string, options?: Options): Promise<Podcast> => http.json('POST', `/podcasts/${segment(podcastId)}/refresh`, undefined, options)
+
+/** Keep an episode on the server's disk, until it is taken off again. It is fetched in the background. */
+export const keepEpisode = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('PUT', `/podcast-episodes/${segment(itemId)}/file`, undefined, options)
+
+/** Take an episode off the server's disk. It goes on playing from where its maker keeps it. */
+export const dropEpisode = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/podcast-episodes/${segment(itemId)}/file`, undefined, options)
 
 /** Check a metadata provider's key before it is saved. The key is not kept. */
 export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)

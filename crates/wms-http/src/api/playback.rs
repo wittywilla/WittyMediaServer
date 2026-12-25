@@ -1596,6 +1596,7 @@ impl App {
             chapters: Vec::new(),
             max_speed_percent: None,
             source: None,
+            version: None,
             ladder: None,
         }
         .into())

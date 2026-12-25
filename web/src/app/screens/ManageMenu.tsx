@@ -23,7 +23,7 @@ const label = (key: ManageKey, kind: string): string => {
     case 'refresh': return t('Check for new details')
     case 'artwork': return t('Artwork')
     case 'canvas': return t('Canvas')
-    case 'markers': return kind === 'show' ? t('Skip times') : t('Edit scenes and skips')
+    case 'markers': return kind === 'show' ? t('Skip times') : kind === 'video' ? t('Chapters') : t('Edit scenes and skips')
     case 'titlefile': return t('Scenes, subtitles and languages')
     case 'intros': return t('Find intros and credits')
     case 'save': return t('Save to collection or playlist')

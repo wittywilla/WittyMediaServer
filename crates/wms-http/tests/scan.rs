@@ -1517,3 +1517,33 @@ async fn where_a_title_can_be_watched_is_answered_for_what_a_viewer_may_see() {
     assert!(got.here.is_none() && got.reason.is_none() && got.credit.is_some());
     assert_eq!(code(owner.find_watch_offers(&by_number("7x")).await), "invalid");
 }
+
+#[tokio::test]
+async fn an_owner_names_chapters_in_a_home_video() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::File::create(folder.path().join("Garden party.mp4")).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    let input = LibraryInput {
+        name: "Home videos".into(),
+        kind: LibraryKind::Videos,
+        folders: vec![folder.path().to_string_lossy().into_owned()],
+    };
+    let library = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &library).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let video = owner.list_items(&query).await.unwrap().items.remove(0).id;
+    assert_eq!(owner.get_item(&video).await.unwrap().kind, ItemKind::Video);
+
+    let manifest = serde_json::json!({"format": "wittyinfo", "version": 2, "scope": "item",
+        "chapters": [{"id": "c1", "title": "The cake", "start": 65}]});
+    let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
+    let refused = kid.put_wittyinfo("item", &video, &PutWittyinfoQuery::default(), &edit).await;
+    assert_eq!(code(refused), "forbidden");
+    let saved = owner.put_wittyinfo("item", &video, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+    assert_eq!(saved.info.unwrap()["chapters"][0]["title"], "The cake");
+    let played = server.library.wittyinfo_playback(video.parse().unwrap()).await.unwrap();
+    assert_eq!(played.scenes.len(), 1);
+    assert_eq!(played.scenes[0].title, "The cake");
+}

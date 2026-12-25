@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // "Edit scenes and skips" for a film or an episode: the parts to skip, the scenes and the content marks of its
 // .wittyinfo, on a timeline and by typed times, with the video to find them in. Everything else in the file is kept.
-// The sums are timelineModel.ts.
+// For a home video (kind "video") it is "Chapters": the scenes alone, under that name. The sums are timelineModel.ts.
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { t } from '../../i18n'
@@ -79,6 +79,7 @@ type Loaded = { info: WittyInfo; markers: ItemMarkers }
 export function TimelineEditor(props: TitleProps & { title: Title }) {
   const { http } = useSession()
   const { title, close, onChanged } = props
+  const home = title.kind === 'video'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [saved, setSaved] = useState<Work | null>(null)
   const [work, setWork] = useState<Work | null>(null)
@@ -87,7 +88,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [lane, setLane] = useState<Lane>('skips')
+  const [lane, setLane] = useState<Lane>(home ? 'scenes' : 'skips')
   const [selected, setSelected] = useState<number | null>(null)
   const [adding, setAdding] = useState('intro')
   const [zoom, setZoom] = useState('0')
@@ -180,7 +181,8 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
     setMiddle(row.start)
   }
   const addSkip = () => added('skips', newSkip(adding, at, duration))
-  const addScene = () => added('scenes', { key: newKey(), title: t('Scene {n}', { n: (work?.scenes.length ?? 0) + 1 }), start: tenth(at) })
+  const sceneName = (n: number) => (home ? t('Chapter {n}', { n }) : t('Scene {n}', { n }))
+  const addScene = () => added('scenes', { key: newKey(), title: sceneName((work?.scenes.length ?? 0) + 1), start: tenth(at) })
   const addMark = () => {
     const start = tenth(Math.min(at, Math.max(0, duration - 1)))
     added('marks', { key: newKey(), category: 'violence', level: 0, action: '', label: '', start, end: tenth(Math.min(duration, start + 10)) })
@@ -188,12 +190,13 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
   const copyChapters = async () => {
     const chapters = loaded?.info.chapters
     if (!work || !chapters?.length) return
-    if (work.scenes.length && !await ask({ title: t('Replace the scenes?'), body: t('The scenes listed here are replaced by the video’s own chapters.'), confirm: t('Replace them'), cancel: t('Keep them') })) return
-    change({ ...work, scenes: chapters.map((c, i) => ({ key: newKey(), title: c.title || t('Scene {n}', { n: i + 1 }), start: c.start })) })
+    if (work.scenes.length && !await ask({ title: home ? t('Replace the chapters?') : t('Replace the scenes?'), body: home ? t('The chapters listed here are replaced by the video’s own chapters.') : t('The scenes listed here are replaced by the video’s own chapters.'), confirm: t('Replace them'), cancel: t('Keep them') })) return
+    change({ ...work, scenes: chapters.map((c, i) => ({ key: newKey(), title: c.title || sceneName(i + 1), start: c.start })) })
     setSelected(null)
   }
 
-  const wrong = work ? problems(work, duration) : []
+  // What isn't shown here can't be put right here, and isn't written.
+  const wrong = work ? problems(work, duration).filter((p) => !home || p.lane === 'scenes') : []
 
   const save = async () => {
     if (!work || !loaded || !saved || busy) return
@@ -257,7 +260,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !(e.target as Element).closest('input, textarea')) { e.preventDefault(); undo() }
   }
 
-  const heading = t('Edit scenes and skips')
+  const heading = home ? t('Chapters') : t('Edit scenes and skips')
   const draw = () => {
     if (keeper.found && work) return <DraftOffer at={keeper.found.at} goOn={goOn} startOver={keeper.discard} />
     if (!work || !loaded || !saved) return failed ? <LoadFailed what={heading} why={why(failed)} retry={() => void load()} /> : <Spinner />
@@ -282,7 +285,8 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
     ]
     const rows: (SkipRow | SceneRow | MarkRow)[] = byStart<SkipRow | SceneRow | MarkRow>(work[lane])
     const nameOf = (r: SkipRow | SceneRow | MarkRow) => (lane === 'skips' ? skipName(r as SkipRow) : lane === 'scenes' ? (r as SceneRow).title || t('No name') : categoryName((r as MarkRow).category))
-    const problemWords = (p: Problem | undefined) => (!p ? undefined : p.what === 'name' ? t('Give the scene a name.') : p.what === 'past' ? t('This is after the end of the video.') : t('It has to end after it starts.'))
+    const noName = home ? t('Give the chapter a name.') : t('Give the scene a name.')
+    const problemWords = (p: Problem | undefined) => (!p ? undefined : p.what === 'name' ? noName : p.what === 'past' ? t('This is after the end of the video.') : t('It has to end after it starts.'))
 
     const times = (r: SkipRow | SceneRow | MarkRow) => {
       const end = 'end' in r ? r.end : undefined
@@ -338,7 +342,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
         const s = r as SceneRow
         return (
           <div className="tl-form">
-            <Field label={t('Title of the scene')} error={!s.title.trim() ? t('Give the scene a name.') : undefined}>
+            <Field label={home ? t('Name of the chapter') : t('Title of the scene')} error={!s.title.trim() ? noName : undefined}>
               <Input value={s.title} maxLength={500} onChange={(e) => put('scenes', s.key, { title: e.target.value }, `title${s.key}`)} />
             </Field>
             {times(r)}
@@ -399,7 +403,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
           </>}
           <Button size="sm" disabled={!history.past.length} onClick={undo}>{t('Undo')}</Button>
         </div>
-        <TimelineBar lanes={lanes} from={from} to={to} duration={duration} at={at} frame={frame} selected={selected} onSelect={select} onPlace={place} />
+        <TimelineBar lanes={home ? lanes.filter((l) => l.id === 'scenes').map((l) => ({ ...l, label: t('Chapters') })) : lanes} from={from} to={to} duration={duration} at={at} frame={frame} selected={selected} onSelect={select} onPlace={place} />
         <div className="tl-scrub" dir="ltr">
           <input type="range" min={from} max={to} step={0.1} value={Math.min(to, Math.max(from, at))} aria-label={t('Moment in the video')} aria-valuetext={shownTime(at)} onChange={(e) => look(Number(e.target.value))} />
           <div className="tl-ruler"><span>{shownTime(from)}</span><span>{shownTime(to)}</span></div>
@@ -414,8 +418,8 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
           </>}
         </div>
 
-        <Segmented<Lane> label={t('What to edit')} value={lane} onChange={(v) => { setLane(v); setSelected(null) }}
-          options={[{ value: 'skips', label: t('Skips') }, { value: 'scenes', label: t('Scenes') }, { value: 'marks', label: t('Content') }]} />
+        {!home && <Segmented<Lane> label={t('What to edit')} value={lane} onChange={(v) => { setLane(v); setSelected(null) }}
+          options={[{ value: 'skips', label: t('Skips') }, { value: 'scenes', label: t('Scenes') }, { value: 'marks', label: t('Content') }]} />}
 
         <p className="muted">
           {lane === 'skips' ? t('Parts people can skip, such as the intro or the credits.')
@@ -433,7 +437,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
             </li>
           ))}
         </ul>
-        {!rows.length && <p className="muted">{t('Nothing is marked yet. Move to the moment, then add a part.')}</p>}
+        {!rows.length && <p className="muted">{home ? t('No chapters yet. Move to the moment, then add one.') : t('Nothing is marked yet. Move to the moment, then add a part.')}</p>}
 
         {lane === 'skips' && <>
           <div className="te-row">
@@ -470,7 +474,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
         </>}
         {lane === 'scenes' && (
           <div className="te-row">
-            <Button variant="primary" onClick={addScene}>{t('Add a scene at {time}', { time: shownTime(at) })}</Button>
+            <Button variant="primary" onClick={addScene}>{home ? t('Add a chapter at {time}', { time: shownTime(at) }) : t('Add a scene at {time}', { time: shownTime(at) })}</Button>
             {!!info.chapters?.length && <Button onClick={() => void copyChapters()}>{t('Copy the video’s chapters')}</Button>}
           </div>
         )}
@@ -488,7 +492,7 @@ export function TimelineEditor(props: TitleProps & { title: Title }) {
   return (
     <Frame title={heading} description={<bdi>{title.name}</bdi>} size="wide" className="tl" onClose={() => void tryClose()}
       actions={<>
-        {editing && handSet && <Button variant="ghost" disabled={busy} onClick={() => void byFiles()}>{t('Go by the files again')}</Button>}
+        {editing && handSet && !home && <Button variant="ghost" disabled={busy} onClick={() => void byFiles()}>{t('Go by the files again')}</Button>}
         <Button variant="ghost" onClick={() => void tryClose()}>{t('Close')}</Button>
         {editing && <Button variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>{t('Save')}</Button>}
       </>}>

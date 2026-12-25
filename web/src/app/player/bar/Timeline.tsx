@@ -9,6 +9,9 @@ import { clock } from '../media'
 
 export type Mark = { start: number; name: string }
 
+/** Whether there is a moment to jump to: any chapter that does not just mark the start. */
+export const hasChapters = (marks: Mark[]) => marks.some((m) => m.start > 0.5)
+
 export function Timeline({ now, duration, buffered, marks, showMarks = true, disabled = false, label, picture, dragOnly = false, onAim, onSeek }: {
   /** Seconds: where it is, how long it is, how far it has loaded. */
   now: number; duration: number; buffered: number
@@ -60,7 +63,7 @@ export function Timeline({ now, duration, buffered, marks, showMarks = true, dis
   const pct = (s: number) => (duration > 0 ? Math.min(100, Math.max(0, (s / duration) * 100)) : 0)
   const at = aim?.drag ? aim.f * 100 : pct(now)
   const aimed = aim ? aim.f * duration : 0
-  const chapter = aim && marks.length > 1 ? marks.filter((m) => m.start <= aimed + 0.5).pop() : undefined
+  const chapter = aim ? marks.filter((m) => m.start <= aimed + 0.5).pop() : undefined
   return (
     <div ref={box} className={'pb-seek' + (aim?.drag ? ' pb-scrubbing' : '')} role="slider" tabIndex={disabled ? -1 : 0} aria-disabled={disabled || undefined}
       aria-label={label ?? t('Position')} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(now)}
@@ -69,7 +72,7 @@ export function Timeline({ now, duration, buffered, marks, showMarks = true, dis
       <div className="pb-track" />
       <div className="pb-buf" style={{ inlineSize: pct(buffered) + '%' }} />
       <div className="pb-fill" style={{ inlineSize: at + '%' }} />
-      {showMarks && duration > 0 && marks.slice(1).map((m) => <div key={m.start} className="pb-chap" style={{ insetInlineStart: pct(m.start) + '%' }} />)}
+      {showMarks && duration > 0 && marks.filter((m) => m.start > 0.5).map((m) => <div key={m.start} className="pb-chap" style={{ insetInlineStart: pct(m.start) + '%' }} />)}
       <div className="pb-knob" style={{ insetInlineStart: at + '%' }} />
       {aim && duration > 0 && (
         <div className="pb-tip" style={{ insetInlineStart: `clamp(5.5rem, ${aim.f * 100}%, calc(100% - 5.5rem))` }} aria-hidden="true">

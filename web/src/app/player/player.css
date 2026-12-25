@@ -141,6 +141,8 @@
 
 /* A live stream: the mark, and the way back when behind. Its time on the bar is only the window's, so it isn't said. */
 .ap-live :is(.pb-time, .ap-time, .pbm-time) { display: none; }
+.ap-quiet { position: absolute; inset-block-start: 8.5rem; inset-inline: 1rem; margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100% - 2rem); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--r-full); background: var(--scrim); color: var(--on-image); z-index: 2; }
+.ap-quiet-away { visibility: hidden; }
 .ap-live-box { position: absolute; inset-block-start: 5rem; inset-inline-start: 1rem; display: flex; gap: 0.75rem; align-items: center; z-index: 2; }
 .ap-docked .ap-live-box { inset-block-start: 0.4rem; inset-inline-start: 0.4rem; }
 .ap-live-mark { background: #c4121a; color: #fff; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: var(--r-sm); text-transform: uppercase; font-size: 0.8rem; } /* design-ok: the live mark is red on a picture in every theme */

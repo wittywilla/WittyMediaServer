@@ -60,6 +60,7 @@ import { useBuffered } from './bar/useBuffered'
 import { SimpleChrome } from './bar/SimpleChrome'
 import { InfoPanel } from './bar/PlayInfo'
 import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
+import { hasChapters } from './bar/Timeline'
 import { VideoRemote } from './bar/VideoRemote'
 import { creditsStart, SkipButton } from './bar/SkipButton'
 import { AutoSkip } from './bar/SkipNote'
@@ -71,6 +72,7 @@ import { pressed, StillWatching, useStillWatching } from './features/stillWatchi
 import { useSleepTimer } from './features/sleepTimer'
 import { useWhatSaid } from './features/whatSaid'
 import { CableBox, type CableHandle } from './cable/CableBox'
+import { canQuiet, useQuietHours, useQuietSound } from './quietSound'
 import './player.css'
 
 // Only for who opens the words.
@@ -130,6 +132,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
   const playing = itemId ?? stream!.stream
   const atMs = 'item' in source ? source.atMs : undefined
   const video = useRef<HTMLVideoElement | null>(null)
+  const quiet = useQuietSound(video)
   const hls = useRef<Hls | null>(null)
   // Whether what plays is all there: a file as it is, or an HLS list that has ended. A growing list is not, and then
   // the element's own length is not the title's (lengthOf).
@@ -1044,6 +1047,12 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           {module.next && <button type="button" className="ap-pill" onClick={module.next}>{t('Next')}</button>}
         </div>
       )}
+      {quiet.on && !view.docked && !failed && (
+        <div className={'ap-quiet' + (shown || quiet.fresh ? '' : ' ap-quiet-away')}>
+          <span role="status">{t('Quiet hours: loud parts are softer')}</span>
+          <button type="button" className="ap-pill" onClick={() => { quiet.skip(); root.current?.focus({ preventScroll: true }) }}>{t('Turn off for now')}</button>
+        </div>
+      )}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {gaveUp ? <div className="ap-failed"><Unplayable slow={failed === SLOW} docked={view.docked} retry={tryAfresh} back={view.close} quality={choices.length ? () => setChoosing(true) : undefined} /></div>
         : failed && !(channel && !view.docked) ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
@@ -1080,7 +1089,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
           locked={!!party && !party.canControl} lockedNote={t('Only the host controls this watch party.')}
           framePicture={peekFrame.url} onAim={setPeek} onSeek={seekPlace}
           paused={time.paused} onToggle={toggle} onSeekBy={seekBy} muted={muted} volume={volume} onMute={toggleMute} onVolume={changeVolume}
-          onPrev={module?.previous ?? (marks.length > 1 ? prevChapter : undefined)} onNext={module?.next ?? (marks.length > 1 || nextEpisode ? nextChapter : undefined)}
+          onPrev={module?.previous ?? (hasChapters(marks) ? prevChapter : undefined)} onNext={module?.next ?? (hasChapters(marks) || nextEpisode ? nextChapter : undefined)}
           onAudio={audio.length > 1 ? () => setPicker('audio') : undefined} onSubtitles={subtitles.length > 1 ? () => setPicker('subtitle') : undefined}
           quality={quality && !kid ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
           speed={itemId && !kid ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
@@ -1129,8 +1138,8 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
             <button type="button" className="ap-pill" onClick={() => openSheet('audio')} aria-label={t('Audio, subtitles, speed and quality')}>{t('Settings')}</button>
           </div>
           <div className="ap-bottom">
-            {view_.seekBar && view_.chapterMarks && (playback?.chapters.length ?? 0) > 1 && time.duration > 0 && (
-              <div className="ap-marks" aria-hidden="true">{playback!.chapters.slice(1).map((c) => <span key={c.startMs} style={{ insetInlineStart: `${Math.min(100, c.startMs / 10 / time.duration)}%` }} />)}</div>
+            {view_.seekBar && view_.chapterMarks && hasChapters(marks) && time.duration > 0 && (
+              <div className="ap-marks" aria-hidden="true">{marks.filter((m) => m.start > 0.5).map((m) => <span key={m.start} style={{ insetInlineStart: `${Math.min(100, (m.start * 100) / time.duration)}%` }} />)}</div>
             )}
             {peekAt !== null && peekFrame.url && time.duration > 0 && (
               <div aria-hidden="true" style={{ position: 'relative', blockSize: 0 }}>
@@ -1181,7 +1190,7 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         </div>
         )
       )}
-      {remoteUp && (!view.docked || !tv) && !failed && <VideoRemote docked={view.docked} item={item} paused={time.paused} audio={audio.length} subtitles={subtitles.length} chapters={marks.length} canNext={marks.length > 1 || !!nextEpisode}
+      {remoteUp && (!view.docked || !tv) && !failed && <VideoRemote docked={view.docked} item={item} paused={time.paused} audio={audio.length} subtitles={subtitles.length} chapters={marks.length} canNext={hasChapters(marks) || !!nextEpisode}
         toggle={toggle} seekBy={seekBy} prevChapter={prevChapter} nextChapter={nextChapter} toChapter={(n) => { const m = marks[n - 1]; if (m) seekPlace(m.start) }}
         setPicker={(which) => (detailed ? setPicker(which) : openSheet(which === 'audio' ? 'audio' : 'subtitles'))} close={view.close} onClose={() => { setRemoteUp(false); root.current?.focus({ preventScroll: true }) }} style={view_.remoteStyle} />}
       {picker && detailed && !view.docked && (picker === 'audio'
@@ -1349,6 +1358,20 @@ function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streami
   )
 }
 
+// Quiet hours, the same choice as in Settings: for every video on this device.
+function QuietChoices() {
+  const [hours, change] = useQuietHours()
+  return (
+    <>
+      <label className="ap-set"><span>{t('Quiet hours')}</span><input type="checkbox" checked={hours.on} onChange={(e) => change({ on: e.target.checked })} /></label>
+      {hours.on && <>
+        <label className="ap-set"><span>{t('From')}</span><input type="time" className="input" value={hours.from} onChange={(e) => { if (e.target.value) change({ from: e.target.value }) }} /></label>
+        <label className="ap-set"><span>{t('Until')}</span><input type="time" className="input" value={hours.to} onChange={(e) => { if (e.target.value) change({ to: e.target.value }) }} /></label>
+      </>}
+    </>
+  )
+}
+
 // How a video looks while it plays, kept on this device.
 function ViewChoices({ view, change, scope, setScope }: { view: ViewPrefs; change: (p: Partial<ViewPrefs>) => void; scope: Scope; setScope?: (s: Scope) => void }) {
   const pick = (label: string, value: string, options: [string, string][], set: (v: string) => void) => (
@@ -1367,6 +1390,7 @@ function ViewChoices({ view, change, scope, setScope }: { view: ViewPrefs; chang
       {pick(t('Picture'), view.picture, [['fit', t('Fit')], ['fill', t('Fill the screen')]], (v) => change({ picture: v as ViewPrefs['picture'] }))}
       {pick(t('Subtitle size'), String(view.subtitleSize), SUBTITLE_SIZES().map(([v, name]) => [String(v), name]), (v) => change({ subtitleSize: Number(v) }))}
       {pick(t('Subtitle style'), view.subtitleStyle, SUBTITLE_STYLES(), (v) => change({ subtitleStyle: v as ViewPrefs['subtitleStyle'] }))}
+      {canQuiet() && <QuietChoices />}
       {setScope && <>
         {pick(t('Apply to'), scope, [['global', t('All videos')], ['item', t('This video')]], (v) => setScope(v as Scope))}
         {pick(t('3D video'), view.stereo, [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], (v) => change({ stereo: v as ViewPrefs['stereo'] }))}

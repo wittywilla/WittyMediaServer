@@ -53,7 +53,7 @@ import { openBook, playFor } from '../views/catalog'
 import { refusalOf, type Refusal } from '../read/refusal'
 import { Notice } from '../../ui/Notice'
 import Dialogs, { type Opened } from './Dialogs'
-import { Manage } from './ManageMenu'
+import { Manage, useHomeVideo } from './ManageMenu'
 import { aboutPage, bookOf, manageEntries, type About, type ManageKey, type Sharing } from './manage'
 import { ModuleActions } from '../settings/ModuleActions'
 import { actionsFor } from '../settings/actionModel.ts'
@@ -625,7 +625,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
 }
 
 // What Manage holds on a title's page, as entries of the header's "…" menu; the words are ManageMenu.tsx's.
-const MANAGE: Partial<Record<ManageKey, { label: (kind: string) => string; icon: ReactNode }>> = {
+const MANAGE: Partial<Record<ManageKey, { label: (kind: string, home: boolean) => string; icon: ReactNode }>> = {
   save: { label: () => t('Save to collection or playlist'), icon: <IconPlus /> },
   share: { label: () => t('Share'), icon: <IconLink /> },
   extras: { label: () => t('Extras and versions'), icon: <IconStack /> },
@@ -636,8 +636,7 @@ const MANAGE: Partial<Record<ManageKey, { label: (kind: string) => string; icon:
   canvas: { label: () => t('Canvas'), icon: <IconBrush /> },
   markers: { label: (kind) => (kind === 'show' ? t('Skip times') : t('Edit scenes and skips')), icon: <IconHistory /> },
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
-  subtitles: { label: () => t('Subtitles'), icon: <IconSubs /> },
-  translations: { label: () => t('Translations'), icon: <IconSubs /> },
+  titlefile: { label: (_, home) => (home ? t('Chapters, subtitles and languages') : t('Scenes, subtitles and languages')), icon: <IconSubs /> },
 }
 
 /** A film's, a show's or an episode's Manage and module actions, offered to its header's "…" menu
@@ -658,9 +657,10 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const modules = actionsFor(all.value ?? [], useModuleKind(http, { on: 'item', id: about.id, mediaKind: about.kind }, all.value ?? []), me.role)
   const now = useRef({ open, run, modules })
   now.current = { open, run, modules }
-  const which = keys.join(' ') + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
+  const home = useHomeVideo(about)
+  const which = keys.join(' ') + String(home) + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
   useEffect(() => {
-    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(about.kind), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
+    const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(about.kind, home), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
     now.current.modules.forEach((a, n) => list.push({ key: 'module-' + a.module + '.' + a.id, label: a.label, icon: <IconPlug />, onSelect: () => { const at = now.current.modules[n]; if (at) void now.current.run(at, { item: about.id }) } }))
     offerTitleActions('manage', list)
     return () => offerTitleActions('manage', [])

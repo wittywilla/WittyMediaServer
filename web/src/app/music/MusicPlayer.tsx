@@ -58,7 +58,7 @@ const KEYS: [string, string][] = [
   [tk('Esc'), tk('Close a window, or shrink the player')], ['?', tk('This list')],
 ]
 
-const LyricTiming = lazy(() => import('./LyricTiming').then((m) => ({ default: m.LyricTiming })))
+const LyricTiming = lazy(() => import('../edit/TitleFile').then((m) => ({ default: m.SongEditor })))
 const LyricsPanel = lazy(() => import('../player/LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
 const SKIP_S = 15

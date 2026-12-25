@@ -10602,7 +10602,7 @@
           "libraries"
         ],
         "summary": "Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest, version 2).",
-        "description": "One made for another cut is kept, and the answer says so.",
+        "description": "One made for another cut is kept, and the answer says so. With preview, nothing is changed: the answer shows what the uploaded file holds and what is set aside in it.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 67108864,
         "parameters": [
@@ -10633,6 +10633,13 @@
               "maximum": 9999
             },
             "description": "With a show: this season of it."
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {

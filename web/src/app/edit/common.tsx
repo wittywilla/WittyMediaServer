@@ -21,7 +21,8 @@ import './edit.css'
 /** What every dialog about one title is opened with. onChanged: the page behind should read the title again. */
 export type TitleProps = { itemId: string; close: () => void; onChanged?: () => void }
 
-export type Title = { target: Target; id: string; name: string }
+/** libraryKind: what kind of library it is in (movies, shows, videos…). */
+export type Title = { target: Target; id: string; name: string; libraryKind?: string }
 
 /** Which title a dialog is about, as the /meta routes name it: target (item or show) and id. */
 export function useTitleTarget(itemId: string) {
@@ -34,7 +35,7 @@ export function useTitleTarget(itemId: string) {
     setTitle(null); setFailed(null)
     const show = prefixedShow(itemId)
     getItem(http, show ?? itemId).then(
-      (i) => { if (live) setTitle({ target: show || i.kind === 'show' ? 'show' : 'item', id: show ?? itemId, name: i.title }) },
+      (i) => { if (live) setTitle({ target: show || i.kind === 'show' ? 'show' : 'item', id: show ?? itemId, name: i.title, libraryKind: i.libraryKind }) },
       (e) => { if (live) setFailed(e) },
     )
     return () => { live = false }

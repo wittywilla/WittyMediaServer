@@ -1160,6 +1160,9 @@ async fn the_search_page_finds_and_remembers() {
         "{after:#?}"
     );
     assert!(after.iter().any(|l| l.starts_with("forget Button")), "{after:#?}");
+    // Among what a search found there is neither the list nor its button.
+    let found = page(json!({"q": "kite"})).await;
+    assert!(!found.iter().any(|l| l.starts_with("forget") || l.starts_with("recent")), "{found:#?}");
 }
 
 #[tokio::test]
@@ -1724,6 +1727,51 @@ async fn the_next_items_keep_the_filters_of_the_page() {
     }
     let want: Vec<String> = (0..75).rev().map(|n| format!("many {:03}", n * 2)).collect();
     assert_eq!(seen, want);
+}
+
+#[tokio::test]
+async fn a_grid_in_order_of_name_can_be_started_at_a_letter() {
+    let w = world().await;
+    w.server
+        .db
+        .write(|tx| {
+            for n in 0..150 {
+                let name = format!("{} {n:03}", ["apple", "Many", "zebra"][n % 3]);
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, ?1, 0, 0)",
+                    [name],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let me = person(&w, "owner").await;
+    let asked = async |path: &str| -> (http::StatusCode, Value) {
+        let (status, _, said) = w.server.send("GET", path, &[("authorization", me.token.as_str())]).await;
+        (status, serde_json::from_str(&said).unwrap())
+    };
+    let base = "/api/v2/screens/library/sections/all/items?library=1";
+    for query in ["sort%3Dtitle", "sort%3Dtitle%26desc%3D1"] {
+        let (status, found) = asked(&format!("{base}&query={query}&startsAt=m")).await;
+        assert_eq!(status, http::StatusCode::OK, "{found}");
+        assert_eq!(found["replace"], true);
+        let title = |n: &Value| n["props"]["title"].as_str().unwrap().to_lowercase();
+        let items = found["items"].as_array().unwrap();
+        assert!(title(&items[0]).starts_with('m'), "{found}");
+        // The one before where it begins is the last of another letter, so the pages before follow on.
+        let cursor = found["cursor"].as_u64().unwrap();
+        assert!(cursor > 1, "{found}");
+        let (_, before) = asked(&format!("{base}&query={query}&cursor={}", cursor - 1)).await;
+        let before = before["items"].as_array().unwrap();
+        assert!(!title(&before[0]).starts_with('m'), "{before:#?}");
+        assert!(title(&before[1]).starts_with('m'), "{before:#?}");
+    }
+    let (status, said) = asked(&format!("{base}&query=sort%3Dadded&startsAt=m")).await;
+    assert_eq!(status, http::StatusCode::BAD_REQUEST, "{said}");
+    let (status, said) = asked(&format!("{base}&startsAt=%21")).await;
+    assert_eq!(status, http::StatusCode::BAD_REQUEST, "{said}");
 }
 
 /// LAY-119: every part of the person's own year.

@@ -63,6 +63,9 @@ pub enum BrowseSort {
     Platform,
     /// The photo taken last first; one whose camera noted no day by when it was added.
     Taken,
+    /// How well the name answers the search: the words themselves first, then names that begin with them, then those
+    /// with a word that does, then the rest. Without a search, by name.
+    Relevance,
 }
 
 /// Whether a title is a disc. A show is when one of its episodes is.
@@ -167,6 +170,26 @@ pub struct Browse {
     pub offset: usize,
     /// How many to give, 1 to 500.
     pub limit: usize,
+}
+
+/// Where a list in order of name can be started: at one letter, or at what doesn't start with a letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Letter {
+    /// What starts with this small letter, a to z.
+    Of(u8),
+    /// What starts with none of them, which a list writes as `#`.
+    Other,
+}
+
+impl Letter {
+    /// Reads one letter, a to z in either case, or `#`.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.as_bytes() {
+            [b'#'] => Some(Self::Other),
+            [c] if c.is_ascii_alphabetic() => Some(Self::Of(c.to_ascii_lowercase())),
+            _ => None,
+        }
+    }
 }
 
 /// What a browse found.
@@ -320,7 +343,8 @@ fn watched_sql(account: &str) -> String {
     )
 }
 
-fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<Value>), Error> {
+/// The conditions of a browse, with `spelled` in place of the search words when that is given.
+fn clauses(viewer: &Viewer, b: &Browse, c: &Connection, spelled: Option<&str>) -> Result<(String, Vec<Value>), Error> {
     let (limits_sql, limit_args) = items::limits(viewer);
     let mut a = Args(limit_args);
     let mut filters: Vec<String> = vec![
@@ -551,7 +575,7 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
             filters.push(format!("instr(lower(i.title), lower({n})) > 0"));
         }
     } else if let Some(words) = &b.search {
-        let Some(fts) = crate::search::fts_query(words) else {
+        let Some(fts) = spelled.map(str::to_owned).or_else(|| crate::search::fts_query(words)) else {
             filters.push("0".into());
             return Ok((filters.join(" AND "), a.0));
         };
@@ -583,11 +607,61 @@ fn listened(account: &str) -> String {
     )
 }
 
-fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
+/// The name a list in order of name is sorted by.
+const BY_NAME: &str = "i.sort_title COLLATE NOCASE";
+
+/// What a browse finds by: its conditions and their values, how many titles meet them, and the words it was answered
+/// with. A search that finds next to nothing is tried again with its words put right.
+struct FoundBy {
+    conditions: String,
+    args: Vec<Value>,
+    total: usize,
+    words: Option<String>,
+}
+
+fn found_by(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<FoundBy, Error> {
+    let count = |conditions: &str, args: &[Value]| -> Result<usize, Error> {
+        let sql = format!("SELECT count(*) FROM {FROM} WHERE {conditions}");
+        let found: i64 = c.query_row(&sql, params_from_iter(args), |r| r.get(0))?;
+        Ok(usize::try_from(found).unwrap_or(0))
+    };
+    let (conditions, args) = clauses(viewer, b, c, None)?;
+    let total = count(&conditions, &args)?;
+    let typed = b.search.as_deref().filter(|_| !b.off_the_menus);
+    if let Some(typed) = typed.filter(|_| total < crate::search::FEW)
+        && let Some(put_right) = crate::search::respelled(c, typed)?
+    {
+        let (conditions, args) = clauses(viewer, b, c, Some(&put_right.query))?;
+        let total = count(&conditions, &args)?;
+        return Ok(FoundBy { conditions, args, total, words: Some(put_right.words) });
+    }
+    let words = b.search.as_deref().map(|typed| crate::search::words_of(typed).join(" "));
+    Ok(FoundBy { conditions, args, total, words })
+}
+
+fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64, words: Option<&str>) -> String {
     let turned = |natural_desc: bool| if natural_desc != b.descending { "DESC" } else { "ASC" };
     let (key, natural_desc) = match b.sort {
-        BrowseSort::Title => ("i.sort_title", false),
+        // By name as a reader sorts it, capitals or not. The id settles titles of one name.
+        BrowseSort::Title => {
+            let dir = turned(false);
+            return format!("{BY_NAME} {dir}, i.id {dir}");
+        }
         BrowseSort::Added => ("i.added_at", true),
+        BrowseSort::Relevance => {
+            let dir = turned(false);
+            let by_name = format!("{BY_NAME} {dir}, i.id {dir}");
+            let Some(words) = words.filter(|w| !w.is_empty()) else { return by_name };
+            a.push(Value::Text(words.to_owned()));
+            let q = format!("?{}", a.len());
+            // The name as written, and as it sorts: without its article.
+            let (title, sorted) = ("lower(i.title)", "lower(i.sort_title)");
+            return format!(
+                "CASE WHEN {title} = {q} OR {sorted} = {q} THEN 0 \
+                      WHEN instr({title}, {q}) = 1 OR instr({sorted}, {q}) = 1 THEN 1 \
+                      WHEN instr(' ' || {title}, ' ' || {q}) > 0 THEN 2 ELSE 3 END {dir}, {by_name}"
+            );
+        }
         BrowseSort::Taken => (
             "coalesce((SELECT substr(f.taken_at, 1, 19) FROM photo_facts f WHERE f.item_id = i.id),
                strftime('%Y-%m-%dT%H:%M:%S', i.added_at, 'unixepoch'))",
@@ -667,10 +741,8 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
 }
 
 pub(crate) fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Found, Error> {
-    let (base, mut args) = clauses(viewer, b, c)?;
-    let total: i64 =
-        c.query_row(&format!("SELECT count(*) FROM {FROM} WHERE {base}"), params_from_iter(&args), |r| r.get(0))?;
-    let order = order_of(b, &mut args, viewer.account.id);
+    let FoundBy { conditions: base, mut args, total, words } = found_by(c, viewer, b)?;
+    let order = order_of(b, &mut args, viewer.account.id, words.as_deref());
     let limit = b.limit.clamp(1, MAX_BROWSE) as i64;
     args.push(Value::Integer(limit));
     let n = args.len();
@@ -680,7 +752,50 @@ pub(crate) fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Foun
         .prepare(&sql)?
         .query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), items::item)?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Found { items: found, total: usize::try_from(total).unwrap_or(0) })
+    Ok(Found { items: found, total })
+}
+
+/// How far into a list in order of name a letter begins: where the first title of that letter stands, or else where the
+/// next one after it does, or the end. One count along the index of names, under the same conditions as the list.
+pub(crate) fn starts_at(c: &Connection, viewer: &Viewer, b: &Browse, letter: Letter) -> Result<usize, Error> {
+    if b.sort != BrowseSort::Title {
+        return Err(Error::Invalid {
+            field: "startsAt".into(),
+            message: "You can jump to a letter only when the list is in order of name.".into(),
+        });
+    }
+    let (base, args) = match b.search {
+        // A search counts first, to know whether its words were put right.
+        Some(_) => {
+            let found = found_by(c, viewer, b)?;
+            (found.conditions, found.args)
+        }
+        None => clauses(viewer, b, c, None)?,
+    };
+    let count = |beyond: &str, bound: char| -> Result<usize, Error> {
+        let mut args = args.clone();
+        args.push(Value::Text(bound.into()));
+        let sql = format!("SELECT count(*) FROM {FROM} WHERE {base} AND {BY_NAME} {beyond} ?{}", args.len());
+        let found: i64 = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
+        Ok(usize::try_from(found).unwrap_or(0))
+    };
+    // How many stand before the letter: those of earlier names, or turned around those of later ones. What isn't a
+    // letter stands on both sides of them, digits and marks before `a` and other alphabets after `z`, which `{` follows.
+    match (letter, b.descending) {
+        (Letter::Of(l), false) => count("<", char::from(l)),
+        (Letter::Of(l), true) => count(">=", char::from(l + 1)),
+        (Letter::Other, false) => {
+            // With nothing before `a`: the first of what stands after `z`, or else the next names there are, from `a`.
+            if count("<", 'a')? == 0 && count(">=", '{')? > 0 { count("<", '{') } else { Ok(0) }
+        }
+        (Letter::Other, true) => {
+            if count(">=", '{')? > 0 {
+                Ok(0)
+            } else {
+                count(">=", 'a')
+            }
+        }
+    }
 }
 
 /// How many episodes each show, season or album holds and how many of those the viewer hasn't finished.
@@ -942,6 +1057,12 @@ impl Library {
     pub async fn browse(&self, viewer: &Viewer, query: Browse) -> Result<Found, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| browse(c, &viewer, &query)).await
+    }
+
+    /// Where a letter begins in what [`Self::browse`] finds: the offset to ask for. Only in order of name.
+    pub async fn starts_at(&self, viewer: &Viewer, query: Browse, letter: Letter) -> Result<usize, Error> {
+        let viewer = viewer.clone();
+        self.db.read(move |c| starts_at(c, &viewer, &query, letter)).await
     }
 
     /// A show's seasons, with how many episodes each holds and how many the viewer hasn't finished.

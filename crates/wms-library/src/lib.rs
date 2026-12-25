@@ -89,7 +89,7 @@ pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use bookmarks::{Bookmark, Place as BookmarkPlace};
 pub use browse::{
-    Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, OnlyBooks, Person, SeasonRow,
+    Browse, BrowseSort, Counts, Credit, Found, Home, Letter, MAX_BROWSE, Marker, OnDisc, OnlyBooks, Person, SeasonRow,
     credit_group, credit_in_part,
 };
 pub use browse_music::{
@@ -352,6 +352,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0044_large_libraries.sql"),
     include_str!("../migrations/0045_music_names.sql"),
     include_str!("../migrations/0046_read_aloud.sql"),
+    include_str!("../migrations/0047_names_in_order.sql"),
     include_str!("../migrations/0049_daily_mixes.sql"),
     include_str!("../migrations/0050_karaoke_ahead.sql"),
     include_str!("../migrations/0051_photo_people.sql"),

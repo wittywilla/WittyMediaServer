@@ -595,9 +595,22 @@ impl LibrarySources {
         query: Browse,
         req: &ws::SourceRequest,
     ) -> Result<ws::SourceResult, ws::SourceError> {
+        if self.looked_up(ask, &query).await? {
+            return Ok(ws::SourceResult::default());
+        }
         let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
         let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
         Ok(paged(&found, shown, req))
+    }
+
+    /// For a section asked to start at a letter: says how far into this list the letter begins, if the list is in order
+    /// of name and nobody said so yet. The section is then drawn again from there.
+    pub(crate) async fn looked_up(&self, ask: &Ask, query: &Browse) -> Result<bool, ws::SourceError> {
+        let Some(jump) = ask.kept.jump().filter(|j| j.offset().is_none()) else { return Ok(false) };
+        let letter = wms_library::Letter::parse(jump.letter.encode_utf8(&mut [0; 4]));
+        let (Some(letter), BrowseSort::Title) = (letter, query.sort) else { return Ok(false) };
+        jump.found_at(self.library.starts_at(&ask.viewer, query.clone(), letter).await.map_err(failed)?);
+        Ok(true)
     }
 
     /// The sources that are a browse with their own order: newest releases, best scored, a shuffle, what is liked, and
@@ -1155,6 +1168,9 @@ impl LibrarySources {
             limit: want(&req),
             ..Browse::default()
         };
+        if self.looked_up(ask, &query).await? {
+            return Ok(ws::SourceResult::default());
+        }
         let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
         let mut shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
         self.song_actions(ask, &mut shown).await?;
@@ -1597,7 +1613,7 @@ impl LibrarySources {
             &all,
             Browse {
                 search: Some(term.clone()),
-                sort: BrowseSort::Title,
+                sort: BrowseSort::Relevance,
                 offset: req.offset,
                 limit: want(&req),
                 ..Browse::default()

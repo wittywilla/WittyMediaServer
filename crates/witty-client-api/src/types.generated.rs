@@ -4532,7 +4532,7 @@ impl Validate for BrowseDisc {
     }
 }
 
-/// title is by name. added, newest, rating and quality (the size of the picture) put the most first.
+/// title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BrowseOrder {
     /// `title`
@@ -4556,6 +4556,9 @@ pub enum BrowseOrder {
     /// `shuffle`
     #[serde(rename = "shuffle")]
     Shuffle,
+    /// `relevance`
+    #[serde(rename = "relevance")]
+    Relevance,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -4572,6 +4575,7 @@ impl BrowseOrder {
             Self::Rating => "rating",
             Self::Quality => "quality",
             Self::Shuffle => "shuffle",
+            Self::Relevance => "relevance",
             Self::Unknown => "unknown",
         }
     }
@@ -4580,9 +4584,10 @@ impl BrowseOrder {
 impl Validate for BrowseOrder {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of title, added, newest, oldest, rating, quality, shuffle"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of title, added, newest, oldest, rating, quality, shuffle, relevance",
+            )),
             _ => Ok(()),
         }
     }
@@ -4629,6 +4634,9 @@ pub struct BrowsePage {
     pub items: Vec<Item>,
     /// `total`
     pub total: i64,
+    /// Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
 }
 
 impl Validate for BrowsePage {
@@ -10474,6 +10482,10 @@ pub struct Item {
     /// `pictures`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Pictures>,
+    /// true when the server painted the title into the poster, so that the name is not written again below it. Left out otherwise.
+    #[serde(rename = "posterTitled")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_titled: Option<bool>,
     /// The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached: Option<Vec<Attached>>,
@@ -36595,6 +36607,10 @@ pub struct BrowseTitlesQuery {
     /// `offset`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<i32>,
+    /// One letter, a to z, or # for what doesn't start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer's offset says where it began.
+    #[serde(rename = "startsAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<String>,
 }
 
 impl Validate for BrowseTitlesQuery {
@@ -36667,6 +36683,9 @@ impl Validate for BrowseTitlesQuery {
         }
         if let Some(v) = &self.offset {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
+        }
+        if let Some(v) = &self.starts_at {
+            check::length(v, Some(1), Some(1), &format!("{at}/startsAt"))?;
         }
         Ok(())
     }
@@ -39444,6 +39463,10 @@ pub struct GetSectionItemsQuery {
     /// `cursor`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<i32>,
+    /// One letter, a to z, or # for what doesn't start with a letter. Used instead of cursor, in a grid that is in order of name (400 otherwise): the items from the first title of that letter, else of the next one after it, or from the end. The answer then says replace, its cursor is where these items begin (ask with a smaller cursor for those before), and its next is where those after them are.
+    #[serde(rename = "startsAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<String>,
     /// `season`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season: Option<String>,
@@ -39506,6 +39529,9 @@ impl Validate for GetSectionItemsQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.cursor {
             check::range(i64::from(*v), Some(0), Some(100000), &format!("{at}/cursor"))?;
+        }
+        if let Some(v) = &self.starts_at {
+            check::length(v, Some(1), Some(1), &format!("{at}/startsAt"))?;
         }
         if let Some(v) = &self.season {
             check::length(v, None, Some(40), &format!("{at}/season"))?;

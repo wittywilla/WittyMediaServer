@@ -49,6 +49,83 @@ pub(crate) async fn answer(request: Request) -> Response {
     }
 }
 
+/// The secret of a share link's page, `/s/{secret}`.
+pub(crate) fn share_secret(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("/s/")?;
+    let secret = rest.strip_suffix('/').unwrap_or(rest);
+    (!secret.is_empty() && !secret.contains(['/', '.'])).then_some(secret)
+}
+
+/// What a messenger shows of a link sent in it. It reads the page's words only, and runs none of the app.
+pub(crate) struct Preview {
+    /// What the link is of.
+    pub title: String,
+    /// A line about it.
+    pub description: String,
+    /// The whole address of its picture, when it has one.
+    pub image: Option<String>,
+}
+
+/// Text as it may stand in a page, between tags or inside a quoted value.
+fn escaped(text: &str) -> String {
+    text.chars().fold(String::with_capacity(text.len()), |mut out, c| {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+        out
+    })
+}
+
+/// The app's page with the tags of a link put into its head. Without a preview it says only that search engines leave
+/// it alone, which is the same for every such address.
+fn with_preview(page: &str, preview: Option<&Preview>) -> String {
+    let mut tags = String::from(r#"<meta name="robots" content="noindex">"#);
+    if let Some(preview) = preview {
+        let mut property = |name: &str, value: &str| {
+            tags.push_str(&format!(r#"<meta property="{name}" content="{}">"#, escaped(value)));
+        };
+        property("og:title", &preview.title);
+        property("og:description", &preview.description);
+        if let Some(image) = &preview.image {
+            property("og:image", image);
+        }
+        let card = if preview.image.is_some() { "summary_large_image" } else { "summary" };
+        tags.push_str(&format!(r#"<meta name="twitter:card" content="{card}">"#));
+    }
+    let at = page.find("</head>").unwrap_or(0);
+    format!("{}{tags}{}", &page[..at], &page[at..])
+}
+
+/// The app's own page as text, from the folder it is being worked on in or as built into the server.
+pub(crate) async fn page_text(folder: Option<&Path>) -> Option<String> {
+    let (bytes, gzip) = match folder {
+        Some(folder) => built(folder, "index.html").await?,
+        None => wms_web::file("index.html").map(|f| (f.bytes.to_vec(), f.gzip))?,
+    };
+    if !gzip {
+        return String::from_utf8(bytes).ok();
+    }
+    let mut plain = String::new();
+    GzDecoder::new(bytes.as_slice()).read_to_string(&mut plain).ok()?;
+    Some(plain)
+}
+
+/// A share link's page. Never kept, since what a link shows ends when the link does.
+pub(crate) fn share_page(page: &str, preview: Option<&Preview>) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CACHE_CONTROL, "no-store"),
+        (header::CONTENT_SECURITY_POLICY, POLICY),
+        (header::HeaderName::from_static("x-robots-tag"), "noindex"),
+    ];
+    (headers, with_preview(page, preview)).into_response()
+}
+
 /// `/api/kit/{file}`: a script every view may load, such as hls.js. They come with the web app, or from the folder
 /// it is being worked on in.
 pub(crate) async fn kit(folder: Option<Arc<PathBuf>>, Named(name): Named<String>, request: Request) -> Response {

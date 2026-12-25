@@ -4024,6 +4024,16 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "startsAt",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "description": "One letter, a to z, or # for what doesn't start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer's offset says where it began."
           }
         ],
         "responses": {
@@ -23304,6 +23314,17 @@
             }
           },
           {
+            "name": "startsAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "description": "One letter, a to z, or # for what doesn't start with a letter. Used instead of cursor, in a grid that is in order of name (400 otherwise): the items from the first title of that letter, else of the next one after it, or from the end. The answer then says replace, its cursor is where these items begin (ask with a smaller cursor for those before), and its next is where those after them are."
+          },
+          {
             "name": "season",
             "in": "query",
             "required": false,
@@ -31862,7 +31883,7 @@
       },
       "BrowseOrder": {
         "type": "string",
-        "description": "title is by name. added, newest, rating and quality (the size of the picture) put the most first.",
+        "description": "title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest.",
         "enum": [
           "title",
           "added",
@@ -31870,7 +31891,8 @@
           "oldest",
           "rating",
           "quality",
-          "shuffle"
+          "shuffle",
+          "relevance"
         ]
       },
       "BrandKind": {
@@ -31896,6 +31918,11 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset."
           }
         }
       },
@@ -37233,6 +37260,10 @@
           },
           "pictures": {
             "$ref": "#/components/schemas/Pictures"
+          },
+          "posterTitled": {
+            "type": "boolean",
+            "description": "true when the server painted the title into the poster, so that the name is not written again below it. Left out otherwise."
           },
           "attached": {
             "type": "array",

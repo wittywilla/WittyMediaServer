@@ -291,6 +291,32 @@ impl Caller {
     }
 }
 
+/// What a request for a share link's page says, taken from it before anything is waited for.
+struct LinkAsked {
+    secret: String,
+    from: Option<IpAddr>,
+    site: Option<String>,
+    languages: String,
+}
+
+impl LinkAsked {
+    /// None for any other address.
+    fn of(request: &Request) -> Option<LinkAsked> {
+        let secret = pages::share_secret(request.uri().path())?.to_owned();
+        if !matches!(*request.method(), Method::GET | Method::HEAD) {
+            return None;
+        }
+        let secure = request.extensions().get::<Secure>().is_some();
+        let asks = request.headers().get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+        Some(LinkAsked {
+            secret,
+            from: request.extensions().get::<gate::Sender>().map(|sender| sender.0.address),
+            site: api::site(request.headers(), secure),
+            languages: asks.unwrap_or_default().to_owned(),
+        })
+    }
+}
+
 /// Added to the requests that came over the encrypted port.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Secure;
@@ -787,6 +813,16 @@ impl App {
         }
     }
 
+    /// A share link's page, with what a messenger shows of the link. None on a server without the web app.
+    async fn link_page(&self, asked: LinkAsked, folder: Option<std::sync::Arc<PathBuf>>) -> Option<Response> {
+        let page = pages::page_text(folder.as_deref().map(PathBuf::as_path)).await?;
+        let preview = match asked.from {
+            Some(from) => self.share_preview(from, &asked.secret, asked.site.as_deref(), &asked.languages).await,
+            None => None,
+        };
+        Some(pages::share_page(&page, preview.as_ref()))
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         if let Some(diag) = &self.diag {
@@ -800,6 +836,7 @@ impl App {
         let p2p = self.p2p.clone();
         let core = self.core.clone();
         let (reaching, web_folder) = (self.clone(), self.web_folder.clone());
+        let previews_of = self.clone();
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
@@ -817,6 +854,7 @@ impl App {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
         let kit_folder = web_folder.clone();
+        let previews = previews_of;
         let router = Router::new()
             .nest(BASE_PATH, api)
             .route(
@@ -827,7 +865,13 @@ impl App {
             )
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
+                let previews = previews.clone();
                 async move {
+                    if let Some(asked) = LinkAsked::of(&request)
+                        && let Some(page) = previews.link_page(asked, folder.clone()).await
+                    {
+                        return page;
+                    }
                     match folder {
                         Some(folder) => pages::answer_from(folder, request).await,
                         None => pages::answer(request).await,

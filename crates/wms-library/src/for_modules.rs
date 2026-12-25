@@ -107,6 +107,9 @@ pub struct Told {
     pub show: Option<i64>,
 }
 
+/// The most extras told of one title.
+const MOST_EXTRAS: usize = 64;
+
 /// A trailer or another extra of a title, as a module is told of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToldExtra {
@@ -955,7 +958,7 @@ impl Library {
         self.db.read(move |c| list(c, &asked)).await
     }
 
-    /// The extras of these titles, by title: those someone attached, then those found in its folder. Each is told only
+    /// The extras of these titles, by title: trailers first, and of the rest those someone attached before those found in its folder. Each is told only
     /// within `limits`; that the titles themselves may be seen is for whoever asks to know. One without any isn't there.
     pub async fn extras_told(
         &self,
@@ -995,6 +998,10 @@ impl Library {
                 if of.iter().all(|e| e.id != extra.id) {
                     of.push(extra);
                 }
+            }
+            for all in found.values_mut() {
+                all.sort_by_key(|e| e.kind != "trailer");
+                all.truncate(MOST_EXTRAS);
             }
             Ok(found)
         };

@@ -200,6 +200,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_meta", LIBRARY),
     ("item_links", LIBRARY),
     ("item_listings", LIBRARY),
+    // The seasons of a show nobody here collects.
+    ("skipped_seasons", LIBRARY),
     ("match_suggestions", LIBRARY),
     ("library_rules", LIBRARY),
     ("people", LIBRARY),

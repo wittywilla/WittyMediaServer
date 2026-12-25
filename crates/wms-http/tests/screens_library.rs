@@ -3301,6 +3301,19 @@ async fn a_timeline_is_each_persons_own_and_keeps_to_what_they_may_see() {
     assert!(added.contains(&"Paper Lantern".to_owned()), "{added:?}");
     assert!(!added.contains(&"Night Heron".to_owned()), "{added:?}");
     assert!(part(&w.ask, "titles").await.contains(&"Night Heron".to_owned()));
+    // A game has its own row, not the movies'.
+    assert!(part(&w.ask, "games").await.is_empty());
+    let kite = w.ids.kite;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET extra = json_set(coalesce(nullif(extra, ''), '{}'), '$.moduleKind', 'game') WHERE id = ?1", [kite])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(part(&w.ask, "games").await, ["Kite Flyers"]);
+    assert!(!part(&w.ask, "titles").await.contains(&"Kite Flyers".to_owned()));
     // A title kept off the menus is in nobody's.
     let lantern = w.ids.lantern;
     w.server

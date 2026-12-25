@@ -9708,6 +9708,103 @@ impl Validate for HomeAutomationSave {
     }
 }
 
+/// `HouseList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HouseList {
+    /// `entries`
+    pub entries: Vec<HouseEntry>,
+}
+
+impl Validate for HouseList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.entries;
+        {
+            let at = &format!("{at}/entries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `HouseEntry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HouseEntry {
+    /// `item`
+    pub item: Item,
+    /// Who put it there; left out when their account is gone.
+    #[serde(rename = "addedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<String>,
+    /// `votes`
+    pub votes: i64,
+    /// Whether this account voted for it.
+    pub voted: bool,
+    /// Whether this account may take it off.
+    #[serde(rename = "mayRemove")]
+    pub may_remove: bool,
+    /// Whether this account has watched it: for a show, every episode it may see.
+    pub watched: bool,
+}
+
+impl Validate for HouseEntry {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.item;
+        v.validate(&format!("{at}/item"))?;
+
+        Ok(())
+    }
+}
+
+/// `HouseState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HouseState {
+    /// `listed`
+    pub listed: bool,
+    /// `votes`
+    pub votes: i64,
+    /// `voted`
+    pub voted: bool,
+    /// `mayRemove`
+    #[serde(rename = "mayRemove")]
+    pub may_remove: bool,
+}
+
+impl Validate for HouseState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `HouseVote`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HouseVote {
+    /// `on`
+    pub on: bool,
+}
+
+impl Validate for HouseVote {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `HouseCleared`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HouseCleared {
+    /// `removed`
+    pub removed: i64,
+}
+
+impl Validate for HouseCleared {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `Reading`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {

@@ -2780,6 +2780,38 @@ export interface HomeAutomationSave {
   music?: boolean
 }
 
+export interface HouseList {
+  entries: HouseEntry[]
+}
+
+export interface HouseEntry {
+  item: Item
+  /** Who put it there; left out when their account is gone. */
+  addedBy?: string
+  votes: number
+  /** Whether this account voted for it. */
+  voted: boolean
+  /** Whether this account may take it off. */
+  mayRemove: boolean
+  /** Whether this account has watched it: for a show, every episode it may see. */
+  watched: boolean
+}
+
+export interface HouseState {
+  listed: boolean
+  votes: number
+  voted: boolean
+  mayRemove: boolean
+}
+
+export interface HouseVote {
+  on: boolean
+}
+
+export interface HouseCleared {
+  removed: number
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -12397,6 +12429,24 @@ export const forgetHomeAutomation = (http: Http, options?: Options): Promise<voi
 
 /** Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason. */
 export const testHomeAutomation = (http: Http, options?: Options): Promise<void> => http.none('POST', '/home-automation/test', undefined, options)
+
+/** The house's list, the most voted first. */
+export const getHouseList = (http: Http, options?: Options): Promise<HouseList> => http.json('GET', '/house-list', undefined, options)
+
+/** Take off the titles this account has watched, of those it added. An administrator takes off any. Guests can't. */
+export const clearWatchedFromHouseList = (http: Http, options?: Options): Promise<HouseCleared> => http.json('DELETE', '/house-list/watched', undefined, options)
+
+/** Where a title stands on the house's list. */
+export const getHouseListTitle = (http: Http, itemId: string, options?: Options): Promise<HouseState> => http.json('GET', `/house-list/items/${segment(itemId)}`, undefined, options)
+
+/** Put a film or a show on the house's list, with this account's vote. Guests can't. */
+export const addToHouseList = (http: Http, itemId: string, options?: Options): Promise<HouseState> => http.json('PUT', `/house-list/items/${segment(itemId)}`, undefined, options)
+
+/** Take a title off the house's list, for whoever added it or an administrator. */
+export const removeFromHouseList = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/house-list/items/${segment(itemId)}`, undefined, options)
+
+/** Give or take back this account's vote for a title on the list. Guests can't. */
+export const voteOnHouseList = (http: Http, itemId: string, body: HouseVote, options?: Options): Promise<HouseState> => http.json('PUT', `/house-list/items/${segment(itemId)}/vote`, body, options)
 
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)

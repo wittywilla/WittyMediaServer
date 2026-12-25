@@ -131,7 +131,12 @@ impl LibrarySources {
                 row("device", "Device", help, select("device", &device, &pairs(&devices))),
                 row("play", "Music", "", select("play", &play, &pairs(&songs))),
                 row("loud", "How loud it gets", "", slider("loud", kept.loud, 5, 100, 5, "%")),
-                row("grows", "Growing louder for", "0 starts at full loudness.", slider("grows", kept.grows, 0, 60, 5, "min")),
+                row(
+                    "grows",
+                    "Growing louder for",
+                    "0 starts at full loudness.",
+                    slider("grows", kept.grows, 0, 60, 5, "min"),
+                ),
             ];
             Ok(crate::sources::cut(rows, &req))
         })

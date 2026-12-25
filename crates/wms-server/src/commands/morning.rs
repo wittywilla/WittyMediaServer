@@ -9,7 +9,7 @@ use std::time::Duration;
 use wms_core::Core;
 use wms_library::{Library, Morning, may_have_morning};
 use wms_notify::{Kind, Note, Service as Notify};
-use wms_together::{Command, Controller, ControlError, Service, TimeUp};
+use wms_together::{Command, ControlError, Controller, Service, TimeUp};
 use wms_words::isolate;
 
 /// How often the clock is looked at.

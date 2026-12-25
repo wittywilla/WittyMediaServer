@@ -7287,7 +7287,7 @@ export interface RemoteCommand {
   audio?: string
   /** play and subtitle: a track's id, or off. */
   subtitle?: string
-  /** volume: 0 to 1. */
+  /** volume: 0 to 1. play: how loud it begins, for a device that can change its volume. */
   level?: number
   /** mute: on or off. */
   muted?: boolean

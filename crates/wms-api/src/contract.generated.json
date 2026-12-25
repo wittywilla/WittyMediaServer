@@ -49940,7 +49940,7 @@
           },
           "level": {
             "type": "number",
-            "description": "volume: 0 to 1."
+            "description": "volume: 0 to 1. play: how loud it begins, for a device that can change its volume."
           },
           "muted": {
             "type": "boolean",

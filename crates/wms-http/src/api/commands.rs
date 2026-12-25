@@ -682,9 +682,8 @@ impl App {
             None if device == kept.device => kept.device_name.clone(),
             None => return Ok(json!({"errors": {"device": "Choose a device."}})),
         };
-        let whole = |key: &str, usual: i64| {
-            said.params.get(key).and_then(Value::as_f64).map_or(usual, |n| n.round() as i64)
-        };
+        let whole =
+            |key: &str, usual: i64| said.params.get(key).and_then(Value::as_f64).map_or(usual, |n| n.round() as i64);
         let new = wms_library::Morning {
             on: said.params.get("on").and_then(Value::as_bool).unwrap_or(false),
             at,

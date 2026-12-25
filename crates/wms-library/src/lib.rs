@@ -117,7 +117,6 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs, picture_path};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
-pub use morning::{Morning, MorningDays, may_have_morning};
 pub use disc_places::{DiscPlace, MAX_DISC_WORDS};
 pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES, next_title, title_route};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
@@ -138,6 +137,7 @@ pub use matching::{
 };
 pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
+pub use morning::{Morning, MorningDays, may_have_morning};
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};

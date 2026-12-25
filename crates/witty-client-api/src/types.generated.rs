@@ -27178,7 +27178,7 @@ pub struct RemoteCommand {
     /// play and subtitle: a track's id, or off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
-    /// volume: 0 to 1.
+    /// volume: 0 to 1. play: how loud it begins, for a device that can change its volume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<f64>,
     /// mute: on or off.

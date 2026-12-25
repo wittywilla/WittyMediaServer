@@ -95,14 +95,13 @@ fn about(k: notify::Kind) -> &'static str {
 
 /// What can be done from a notification, the main thing first.
 fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
-    let action =
-        |kind, title: &str| NotificationAction {
-            kind,
-            title: words.say(title).into_owned(),
-            link: None,
-            item: None,
-            answer: None,
-        };
+    let action = |kind, title: &str| NotificationAction {
+        kind,
+        title: words.say(title).into_owned(),
+        link: None,
+        item: None,
+        answer: None,
+    };
     let play = || {
         let title = "Play";
         NotificationAction { item: Some(n.item.to_string()), ..action(NotificationActionKind::Play, title) }

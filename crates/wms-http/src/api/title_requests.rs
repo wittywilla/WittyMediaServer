@@ -209,7 +209,11 @@ impl App {
     /// Whether lending would open it: something else may keep the profile from it, such as games being off.
     async fn can_be_lent(&self, account: i64, item: i64, show: bool) -> Result<(), Problem> {
         let (_, mut limits) = self.core.account_for_server(account).await.map_err(problem)?;
-        if show { limits.lent.shows.insert(item) } else { limits.lent.items.insert(item) };
+        if show {
+            limits.lent.shows.insert(item)
+        } else {
+            limits.lent.items.insert(item)
+        };
         if self.library.allowed(&limits, vec![item]).await.map_err(library_problem)?.contains(&true) {
             return Ok(());
         }
@@ -330,7 +334,11 @@ impl App {
         for t in self.core.lendings(viewer.account.id).await.map_err(problem)? {
             let mut only = core::Limits { libraries: Some(Default::default()), ..core::Limits::default() };
             let Some(id) = t.item else { continue };
-            if t.show { only.lent.shows.insert(id) } else { only.lent.items.insert(id) };
+            if t.show {
+                only.lent.shows.insert(id)
+            } else {
+                only.lent.items.insert(id)
+            };
             if self.library.allowed(&only, vec![item]).await.map_err(library_problem)?.contains(&true)
                 && self.core.play_lent(t.id, length).await.map_err(problem)?
             {

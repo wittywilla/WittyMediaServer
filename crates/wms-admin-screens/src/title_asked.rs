@@ -29,7 +29,7 @@ pub fn asked_found_at(account: &str, request: &str, typed: &str) -> String {
 }
 
 /// The title a request is about, with a way to say yes to it.
-fn match_row(m: &AskedMatch, account: &str, request: &str) -> Item {
+fn match_row(m: &AskedMatch, account: &str, request: &str, rated: bool) -> Item {
     let what = match m.kind {
         ItemKind::Show => "Show",
         ItemKind::Episode => "Episode",
@@ -40,7 +40,9 @@ fn match_row(m: &AskedMatch, account: &str, request: &str) -> Item {
     };
     let mut about = vec![what.to_owned()];
     about.extend(m.year.map(|y| y.to_string()));
-    about.push(m.rating.as_deref().map_or_else(|| "No age rating".to_owned(), isolate));
+    if rated {
+        about.push(m.rating.as_deref().map_or_else(|| "No age rating".to_owned(), isolate));
+    }
     let it = item(&format!("title-{}", m.id), &isolate(&m.title), &about.join(" · "));
     let yes = |answer: &str| {
         let params = json!({"account": account, "request": request, "answer": answer, "title": m.id});
@@ -57,7 +59,8 @@ fn match_row(m: &AskedMatch, account: &str, request: &str) -> Item {
 /// The form that looks for another title. The control's name says for which request.
 fn look_for(account: &str, request: &str) -> Section {
     let id = format!("find-{request}");
-    let rows = list(&format!("{id}-rows"), "", "server.profileAskedFind", json!({"account": account, "words": request}), "");
+    let rows =
+        list(&format!("{id}-rows"), "", "server.profileAskedFind", json!({"account": account, "words": request}), "");
     form(&id, "It's another title", "profiles.askedFind", account, "Find", vec![rows])
 }
 
@@ -179,17 +182,17 @@ pub(crate) async fn items(
                     title: t.title.clone(),
                     kind: t.kind,
                     year: t.year,
-                    rating: t.content_rating.clone(),
+                    rating: None,
                     only_today: t.kind == ItemKind::Show,
                 };
-                match_row(&m, account, request)
+                match_row(&m, account, request, false)
             });
             Ok(shown.collect())
         }
         _ => {
             let all: AskedTitles = get(backend, &ask.viewer, Read::TitlesAsked(account.to_owned())).await?;
             let one = all.requests.iter().find(|a| a.request.id == request);
-            Ok(one.map(|a| a.matches.iter().map(|m| match_row(m, account, request)).collect()).unwrap_or_default())
+            Ok(one.map(|a| a.matches.iter().map(|m| match_row(m, account, request, true)).collect()).unwrap_or_default())
         }
     }
 }
@@ -199,7 +202,11 @@ pub(crate) fn ask_for_one() -> Vec<Section> {
     let rows = list("ask-title-rows", "", "server.youAskTitle", json!({}), "");
     vec![
         heading("ask-title-heading", "Ask for a film, show or book"),
-        text("ask-title-about", "body", "Write what it's called. Whoever looks after this profile is told, and answers."),
+        text(
+            "ask-title-about",
+            "body",
+            "Write what it's called. Whoever looks after this profile is told, and answers.",
+        ),
         form("ask-title", "", "you.title.ask", "", "Ask", vec![rows]),
         list("asked-titles", "", "server.youAsked", json!({}), ""),
     ]

@@ -31,7 +31,8 @@ const CLEARED: i64 = -1;
 /// `read_at` of one its profile put off.
 const LATER: i64 = -2;
 /// The columns [`read_note`] reads.
-const NOTE: &str = "id, kind, title, body, link, created_at, read_at, item_id, count, urgent, expires_at, from_session, asks";
+const NOTE: &str =
+    "id, kind, title, body, link, created_at, read_at, item_id, count, urgent, expires_at, from_session, asks";
 
 /// What a notification is about. Each profile chooses which kinds it gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -423,7 +424,8 @@ impl Notifications {
         self.expire(uid).await?;
         self.db
             .read(move |c| -> Result<Option<Note>, Error> {
-                let sql = format!("SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND id = ?2 AND read_at >= 0");
+                let sql =
+                    format!("SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND id = ?2 AND read_at >= 0");
                 Ok(c.query_row(&sql, [uid, id], read_note).optional()?.flatten())
             })
             .await

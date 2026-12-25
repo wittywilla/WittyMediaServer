@@ -641,7 +641,12 @@ impl AccountsApi for App {
         body: TitleRequestAnswer,
     ) -> Outcome<TitleRequest> {
         let item = body.item_id.as_deref().map(number).transpose()?;
-        self.answer_title_of(&caller, number(&account_id)?, number(&request_id)?, &body.answer, item).await
+        let answer = match body.answer {
+            TitleAnswerKind::Once => "once",
+            TitleAnswerKind::Today => "today",
+            TitleAnswerKind::No | TitleAnswerKind::Unknown => "no",
+        };
+        self.answer_title_of(&caller, number(&account_id)?, number(&request_id)?, answer, item).await
     }
 
     async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {

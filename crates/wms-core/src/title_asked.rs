@@ -9,7 +9,9 @@ use std::{sync::Arc, time::Duration};
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Change, Core, Error, Happened, Titles, Viewer, accounts, day_number, screen_time::midnight, time_asked::carers};
+use crate::{
+    Change, Core, Error, Happened, Titles, Viewer, accounts, day_number, screen_time::midnight, time_asked::carers,
+};
 
 /// How long a request waits for an answer.
 const WAITS: i64 = 2 * 3600;
@@ -123,7 +125,11 @@ pub(crate) fn lent(c: &Connection, account: i64, now: i64) -> Result<Titles, Err
     let mut standing = c.prepare_cached(sql)?;
     for row in standing.query_map(params![account, now], |r| Ok((r.get(0)?, r.get(1)?)))? {
         let (item, show): (i64, bool) = row?;
-        if show { titles.shows.insert(item) } else { titles.items.insert(item) };
+        if show {
+            titles.shows.insert(item)
+        } else {
+            titles.items.insert(item)
+        };
     }
     Ok(titles)
 }
@@ -143,7 +149,8 @@ pub(crate) fn count_question(c: &Connection, account: i64, at: i64) -> Result<()
 
 /// The asker's words on one line, without what can't be seen or turns the writing around.
 fn plain_words(words: &str) -> String {
-    let unseen = |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    let unseen =
+        |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
     let words: String = words.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !unseen(*c)).collect();
     words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -239,9 +246,8 @@ impl Core {
         let asking = viewer.clone();
         let now = self.inner.screen.now();
         let at = now.timestamp().as_second();
-        let midnight = midnight(now.date().tomorrow().unwrap_or(now.date()), now.time_zone())
-            .as_second()
-            .max(at + TODAY_AT_LEAST);
+        let midnight =
+            midnight(now.date().tomorrow().unwrap_or(now.date()), now.time_zone()).as_second().max(at + TODAY_AT_LEAST);
         let answered = self.inner.db.write(move |tx| {
             // Nobody answers for themselves.
             if account == asking.account.id {
@@ -268,7 +274,8 @@ impl Core {
                         TitleAnswer::Once(item) => (item, false, true, at + TO_START),
                         TitleAnswer::No => return Err(Error::NotFound),
                     };
-                    let sql = "UPDATE title_asked SET answer = 1, item_id = ?2, is_show = ?3, once = ?4, lent_until = ?5
+                    let sql =
+                        "UPDATE title_asked SET answer = 1, item_id = ?2, is_show = ?3, once = ?4, lent_until = ?5
                                WHERE id = ?1";
                     tx.execute(sql, params![request, item, show, once, until])?;
                 }
@@ -309,9 +316,9 @@ impl Core {
     /// is still lent.
     pub async fn play_lent(&self, request: i64, length: Option<Duration>) -> Result<bool, Error> {
         let at = self.asking_now();
-        let runs = length.filter(|l| !l.is_zero()).map_or(4 * 3600, |l| {
-            i64::try_from(l.as_secs()).unwrap_or(i64::MAX / 4).saturating_mul(3) / 2 + 30 * 60
-        });
+        let runs = length
+            .filter(|l| !l.is_zero())
+            .map_or(4 * 3600, |l| i64::try_from(l.as_secs()).unwrap_or(i64::MAX / 4).saturating_mul(3) / 2 + 30 * 60);
         let begun = self.inner.db.write(move |tx| {
             let sql = "UPDATE title_asked SET begun_at = ?2, lent_until = ?3
                        WHERE id = ?1 AND once = 1 AND begun_at = 0 AND answer = 1 AND lent_until > ?2";
@@ -365,8 +372,17 @@ mod tests {
     #[test]
     fn it_stands_as_long_as_it_says() {
         let mut t = TitleAsked {
-            id: 1, account: 2, words: "a".into(), meant: None, at: 100, ends: 200, answer: None, item: None,
-            show: false, once: false, until: 0,
+            id: 1,
+            account: 2,
+            words: "a".into(),
+            meant: None,
+            at: 100,
+            ends: 200,
+            answer: None,
+            item: None,
+            show: false,
+            once: false,
+            until: 0,
         };
         assert_eq!((t.standing(199), t.standing(200)), (Standing::Waiting, Standing::Ended));
         (t.answer, t.until) = (Some(true), 300);

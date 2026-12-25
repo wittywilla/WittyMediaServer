@@ -1479,12 +1479,18 @@ components:
         year: { type: integer, format: int32 }
         rating: { type: string, description: 'Its age rating, as written.' }
         onlyToday: { type: boolean, description: 'Whether it can only be given for today: a show, with all its episodes.' }
+    TitleAnswerKind:
+      type: string
+      description: >-
+        no: not now, or no longer. once: for one viewing, to be started within a day. today: until midnight, for three
+        hours at least.
+      enum: ['no', once, today]
     TitleRequestAnswer:
       type: object
       additionalProperties: false
       required: [answer]
       properties:
-        answer: { type: string, enum: ['no', once, today] }
+        answer: { $ref: '#/components/schemas/TitleAnswerKind' }
         itemId: { type: string, maxLength: 40, description: 'Which title is given. Needed for once and today.' }
     ModuleSwitches:
       type: object

@@ -458,7 +458,12 @@ fn ask_for(words: &str) -> TitleAsk {
 }
 
 fn say(answer: &str, item: Option<&String>) -> TitleRequestAnswer {
-    TitleRequestAnswer { answer: answer.into(), item_id: item.cloned() }
+    let answer = match answer {
+        "once" => TitleAnswerKind::Once,
+        "today" => TitleAnswerKind::Today,
+        _ => TitleAnswerKind::No,
+    };
+    TitleRequestAnswer { answer, item_id: item.cloned() }
 }
 
 #[tokio::test]
@@ -509,7 +514,10 @@ async fn only_who_looks_after_a_child_answers_for_a_title() {
     let (parent, sibling) = (server.sign_in("parent").await, server.sign_in("other").await);
     for client in [&child, &sibling] {
         assert_eq!(code(client.get_title_requests(&kid.id).await), "forbidden");
-        assert_eq!(code(client.answer_title_request(&kid.id, &asked.id, &say("today", Some(&film))).await), "forbidden");
+        assert_eq!(
+            code(client.answer_title_request(&kid.id, &asked.id, &say("today", Some(&film))).await),
+            "forbidden"
+        );
     }
     let keep = |on| SettingsChange { adults_manage_kids: Some(on), ..Default::default() };
     owner.change_settings(&keep(false)).await.unwrap();
@@ -571,7 +579,9 @@ async fn a_parent_answers_with_one_press() {
     let waiting = async |client: &Client<Wire>| {
         let query = ListNotificationsQuery::default();
         let all = client.list_notifications(&query).await.unwrap().notifications;
-        all.into_iter().filter(|n| n.actions.iter().any(|a| a.kind == NotificationActionKind::Answer)).collect::<Vec<_>>()
+        all.into_iter()
+            .filter(|n| n.actions.iter().any(|a| a.kind == NotificationActionKind::Answer))
+            .collect::<Vec<_>>()
     };
     let press = |answer: &str| NotificationAnswer { answer: answer.into() };
     let answers = |n: &Notification| n.actions.iter().filter_map(|a| a.answer.clone()).collect::<Vec<_>>();

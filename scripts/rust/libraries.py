@@ -38,7 +38,9 @@ FONTS = {
     "Witty Narrow, Witty Mono and Witty Serif (fonts)": "Witty-guide-OFL.txt",
 }
 STANDARD = FILE.parent / "standard"
-# Programs in written.json, by the start of their licence, and the standard text it has.
+# Licences whose text is the same for everyone, for a Rust package that ships none, and below
+# programs in written.json, by the start of their licence, and the standard text it has.
+PUBLIC = {"Unlicense": "Unlicense.txt", "CC0-1.0": "CC0-1.0.txt"}
 PROGRAMS = {"GPL-2.0": "GPL-2.0.txt", "GPL-3.0": "GPL-3.0.txt", "MIT": "MIT.txt"}
 
 
@@ -76,8 +78,8 @@ def write_texts(folders: dict[str, pathlib.Path], mit: dict[str, str], others: l
     found |= programs()
     for e in json.loads(FILE.read_text()):
         key = f"{e['g']}/{e['n']}/{e['v']}"
-        if e["g"] == "server" and e["l"] == "Unlicense" and not found.get(key):
-            found[key] = [(STANDARD / "Unlicense.txt").read_text().strip()]
+        if e["g"] == "server" and e["l"] in PUBLIC and not found.get(key):
+            found[key] = [(STANDARD / PUBLIC[e["l"]]).read_text().strip()]
     for name, file in FONTS.items():
         text = (ROOT / "web" / "public" / "fonts" / file).read_text().replace("\r\n", "\n").strip()
         found[f"data/{name}/"] = [text]

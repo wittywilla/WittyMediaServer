@@ -195,7 +195,14 @@ const SAME_AS: [(&str, &str); 40] = [
 ];
 
 /// The catalogue's commands that an app carries out by itself.
-const IN_THE_APP: [&str; 5] = ["selectTab", "control.open", "rewind.open", "controller.remap", "section.retry"];
+pub(super) const IN_THE_APP: [&str; 5] =
+    ["selectTab", "control.open", "rewind.open", "controller.remap", "section.retry"];
+
+/// What is answered when one of [`IN_THE_APP`] is sent to the server.
+pub(super) fn in_the_app(op: &str) -> Problem {
+    Problem::new(http::StatusCode::BAD_REQUEST, "in_the_app", "The app does this itself")
+        .detail(format!("{op} isn't sent to the server. For a tab, ask for the page with that tab in params."))
+}
 
 /// The operation a command does the work of.
 fn operation_of(op: &str) -> Option<&'static Operation> {
@@ -444,12 +451,6 @@ impl App {
             wms_library_screens::transcode::TEST => self.transcode_manager_look(viewer).await,
             wms_library_screens::transcode::SEND => {
                 self.transcode_manager_send_item(viewer, body.item.as_deref()).await
-            }
-            // What an app does itself: the server has nothing to do for it, and never will.
-            op if IN_THE_APP.contains(&op) => {
-                Err(Problem::new(http::StatusCode::BAD_REQUEST, "in_the_app", "The app does this itself").detail(
-                    format!("{op} isn't sent to the server. For a tab, ask for the page with that tab in params."),
-                ))
             }
             // Commands the catalogue lists that this server doesn't run yet.
             _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),

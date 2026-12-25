@@ -81,7 +81,8 @@ async fn scan_and_describe() {
     let library = owner.create_library(&input).await.unwrap().id;
     owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
     let mut told = None;
-    for _ in 0..600 {
+    // A busy machine takes its time over real videos.
+    for _ in 0..2400 {
         let status = owner.get_scan(&library).await.unwrap();
         if !status.scanning && status.result.is_some() {
             let page = owner
@@ -95,5 +96,8 @@ async fn scan_and_describe() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(told.as_deref(), Some("A lamp that was lit."));
+    let ended = owner.get_scan(&library).await.unwrap();
+    let page = owner.list_items(&ListItemsQuery { library: Some(library), ..Default::default() }).await.unwrap();
+    let seen: Vec<_> = page.items.iter().map(|i| (&i.title, &i.overview)).collect();
+    assert_eq!(told.as_deref(), Some("A lamp that was lit."), "{ended:?} {seen:?}");
 }

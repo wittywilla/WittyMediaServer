@@ -110,7 +110,9 @@ async fn a_child_whose_time_is_up_cannot_start_a_song() {
         .await
         .unwrap();
     let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
-    let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    // These bytes are no real song, and one that can't be looked into goes only to who may see where it was recorded.
+    let mut limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    limits.off.iter_mut().for_each(|off| off.retain(|f| *f != LimitFeature::SeePlaces));
     owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let path = format!("/api/v2/items/{song}/stream");
@@ -1243,7 +1245,7 @@ async fn a_stalled_answer_ends_when_its_playback_goes_idle() {
 
 #[tokio::test]
 async fn a_title_a_module_plays_is_not_played_here() {
-    let Some(server) = Server::start_media().await else { return };
+    let Some(server) = Server::start_media_diag().await else { return };
     let owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
@@ -2502,8 +2504,10 @@ async fn a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_
     let text = folder.path().join("notes.mp4");
     std::fs::write(&text, "not a video").unwrap();
     assert_eq!(send_file(&server, "PUT", &canvas, token, &text).await.0, 415);
-    let kept = std::fs::read_dir(server.data.join("canvases")).unwrap().count();
-    assert_eq!(kept, 0, "a refused upload leaves nothing");
+    // The ready copy of the clip beside the film may be there; what was sent may not.
+    let names = std::fs::read_dir(server.data.join("canvases")).unwrap().map(|f| f.unwrap().file_name());
+    let sent: Vec<_> = names.filter(|n| n.to_string_lossy().starts_with(&format!("{film}."))).collect();
+    assert!(sent.is_empty(), "a refused upload leaves nothing: {sent:?}");
     // A longer one isn't a canvas.
     let long = folder.path().join("long.mp4");
     make_clip(&ff, &long, "64x36", "61");

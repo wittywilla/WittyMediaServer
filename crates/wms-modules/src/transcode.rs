@@ -1480,7 +1480,13 @@ impl Inner {
             }
             // The entry's end is its place in the schedule, which counts whole seconds and may be past the title's own
             // end: the disc module is asked from where to play, and the place is filled as with a file.
-            Some(title) => self.title_source(c, item, title, from, None).await,
+            Some(title) => {
+                let mut source = self.title_source(c, item, title, from, None).await?;
+                if let Some(length) = to.map(|t| t - from.unwrap_or(0.0)) {
+                    source.length = if source.length > 0.0 { source.length.min(length) } else { length };
+                }
+                Ok(source)
+            }
             None => {
                 let start = from.unwrap_or(0.0);
                 let file = e.file.map_or(Value::Null, Value::from);

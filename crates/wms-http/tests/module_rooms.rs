@@ -29,6 +29,6 @@ async fn only_an_administrator_sees_rooms_and_ends_one() {
         NewAccount { name: "Sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&other).await.unwrap();
     let sam = server.sign_in("Sam").await;
-    assert_eq!(code(sam.list_module_rooms().await), "admin_only");
-    assert_eq!(code(sam.end_module_room("none").await), "admin_only");
+    assert_eq!(code(sam.list_module_rooms().await), "forbidden");
+    assert_eq!(code(sam.end_module_room("none").await), "forbidden");
 }

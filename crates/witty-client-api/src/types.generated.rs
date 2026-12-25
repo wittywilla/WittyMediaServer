@@ -4350,6 +4350,36 @@ impl Validate for BrowseTitles {
     }
 }
 
+/// `BrowseFields`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BrowseFields {
+    /// `ids`
+    #[serde(rename = "ids")]
+    Ids,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl BrowseFields {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ids => "ids",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for BrowseFields {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ids")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `BrowseDisc`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BrowseDisc {
@@ -4485,6 +4515,9 @@ pub struct BrowsePage {
     pub items: Vec<Item>,
     /// `total`
     pub total: i64,
+    /// Only when fields is ids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ids: Option<Vec<String>>,
 }
 
 impl Validate for BrowsePage {
@@ -4497,6 +4530,9 @@ impl Validate for BrowsePage {
             }
         }
 
+        if let Some(v) = &self.ids {
+            check::count(v.len(), None, Some(20000), &format!("{at}/ids"))?;
+        }
         Ok(())
     }
 }
@@ -4947,6 +4983,42 @@ pub struct PortCheck {
 }
 
 impl Validate for PortCheck {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TitlesAsked`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitlesAsked {
+    /// Ids of titles.
+    pub items: Vec<String>,
+}
+
+impl Validate for TitlesAsked {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        check::count(v.len(), Some(1), Some(500), &format!("{at}/items"))?;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `TitlesHeld`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TitlesHeld {
+    /// `items`
+    pub items: Vec<String>,
+}
+
+impl Validate for TitlesHeld {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -9895,6 +9967,47 @@ impl Validate for HouseCleared {
     }
 }
 
+/// `ManyWatched`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManyWatched {
+    /// Ids of titles.
+    pub items: Vec<String>,
+    /// `watched`
+    pub watched: bool,
+}
+
+impl Validate for ManyWatched {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        check::count(v.len(), Some(1), Some(500), &format!("{at}/items"))?;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ManyMarked`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ManyMarked {
+    /// `marked`
+    pub marked: i32,
+    /// The ids there is nothing to mark for.
+    #[serde(rename = "notFound")]
+    pub not_found: Vec<String>,
+}
+
+impl Validate for ManyMarked {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `Reading`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
@@ -10178,6 +10291,10 @@ pub struct ProgressInput {
     /// Whether the player is paused. It isn't kept: home automation is told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<bool>,
+    /// When this was made, for one kept while away and sent later. One older than what is kept changes nothing; a time still to come is taken as now. Left out, it is now.
+    #[serde(rename = "madeAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_at: Option<String>,
 }
 
 impl Validate for ProgressInput {
@@ -16849,6 +16966,145 @@ impl Validate for LeaveProfile {
     }
 }
 
+/// `OfflineSession`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfflineSession {
+    /// The app's own id for this stretch of watching, the same each time it is sent.
+    pub id: String,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    pub started_at: String,
+    /// `endedAt`
+    #[serde(rename = "endedAt")]
+    pub ended_at: String,
+    /// How long was watched between them, without pauses.
+    pub seconds: i32,
+}
+
+impl Validate for OfflineSession {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, Some(1), Some(64), &format!("{at}/id"))?;
+
+        let v = &self.seconds;
+        check::range(i64::from(*v), Some(0), Some(86400), &format!("{at}/seconds"))?;
+
+        Ok(())
+    }
+}
+
+/// `OfflineTime`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfflineTime {
+    /// `sessions`
+    pub sessions: Vec<OfflineSession>,
+}
+
+impl Validate for OfflineTime {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sessions;
+        check::count(v.len(), Some(1), Some(100), &format!("{at}/sessions"))?;
+        {
+            let at = &format!("{at}/sessions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// counted: added. already: this id was counted before. refused: not counted; reason says why. Don't send any of them again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum OfflineTimeResult {
+    /// `counted`
+    #[serde(rename = "counted")]
+    Counted,
+    /// `already`
+    #[serde(rename = "already")]
+    Already,
+    /// `refused`
+    #[serde(rename = "refused")]
+    Refused,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl OfflineTimeResult {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Counted => "counted",
+            Self::Already => "already",
+            Self::Refused => "refused",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for OfflineTimeResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of counted, already, refused")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `OfflineSessionCounted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineSessionCounted {
+    /// `id`
+    pub id: String,
+    /// `result`
+    pub result: OfflineTimeResult,
+    /// The seconds added.
+    pub seconds: i64,
+    /// Why it was refused, in plain words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl Validate for OfflineSessionCounted {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.result;
+        v.validate(&format!("{at}/result"))?;
+
+        Ok(())
+    }
+}
+
+/// `OfflineTimeCounted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineTimeCounted {
+    /// `sessions`
+    pub sessions: Vec<OfflineSessionCounted>,
+    /// `screenTime`
+    #[serde(rename = "screenTime")]
+    pub screen_time: ScreenTime,
+}
+
+impl Validate for OfflineTimeCounted {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sessions;
+        {
+            let at = &format!("{at}/sessions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.screen_time;
+        v.validate(&format!("{at}/screenTime"))?;
+
+        Ok(())
+    }
+}
+
 /// `MyLimits`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MyLimits {
@@ -21228,7 +21484,7 @@ pub struct Notification {
     pub count: i32,
     /// `show`
     pub show: NotificationShow,
-    /// Whether it may come over a film: an invitation, or a sign-in that may not be yours.
+    /// How pressing it is. True is urgent: a TV or a player shows it over what plays. False is normal: it waits in the bell until nothing plays. Urgent are a recording that failed, a drive nearly full, a child asking for more time, a device asking to come in and a new sign-in. show says whether it makes a sound.
     pub urgent: bool,
     /// What can be done from the notification, the main one first.
     pub actions: Vec<NotificationAction>,
@@ -21537,7 +21793,7 @@ pub struct QuietHours {
     /// The days they begin on, 1 for Monday. Every day when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub days: Option<Vec<i32>>,
-    /// Whether invitations and new sign-ins still make a sound. Off when left out.
+    /// Whether the urgent ones still make a sound (see Notification.urgent). Off when left out.
     #[serde(rename = "letUrgent")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub let_urgent: Option<bool>,
@@ -22017,7 +22273,7 @@ impl Validate for KeepOffline {
     }
 }
 
-/// ready: the file can be fetched. making: it is being made now. queued: it waits for its turn.
+/// ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. failed: it couldn't be made; reason says why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum OfflineState {
     /// `ready`
@@ -22029,6 +22285,9 @@ pub enum OfflineState {
     /// `queued`
     #[serde(rename = "queued")]
     Queued,
+    /// `failed`
+    #[serde(rename = "failed")]
+    Failed,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -22041,6 +22300,7 @@ impl OfflineState {
             Self::Ready => "ready",
             Self::Making => "making",
             Self::Queued => "queued",
+            Self::Failed => "failed",
             Self::Unknown => "unknown",
         }
     }
@@ -22049,7 +22309,7 @@ impl OfflineState {
 impl Validate for OfflineState {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of ready, making, queued")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of ready, making, queued, failed")),
             _ => Ok(()),
         }
     }
@@ -22076,6 +22336,9 @@ pub struct OfflineCopy {
     #[serde(rename = "licenceEndsAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence_ends_at: Option<String>,
+    /// Why it couldn't be made, in plain words. Given when failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl Validate for OfflineCopy {
@@ -24200,6 +24463,90 @@ impl Validate for ItemNeighbours {
         if let Some(v) = &self.next {
             v.validate(&format!("{at}/next"))?;
         }
+        Ok(())
+    }
+}
+
+/// `TitleTracks`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TitleTracks {
+    /// `audioTracks`
+    #[serde(rename = "audioTracks")]
+    pub audio_tracks: Vec<Track>,
+    /// `subtitleTracks`
+    #[serde(rename = "subtitleTracks")]
+    pub subtitle_tracks: Vec<Track>,
+    /// `chapters`
+    pub chapters: Vec<PlaybackChapter>,
+}
+
+impl Validate for TitleTracks {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.audio_tracks;
+        {
+            let at = &format!("{at}/audioTracks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.subtitle_tracks;
+        {
+            let at = &format!("{at}/subtitleTracks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.chapters;
+        {
+            let at = &format!("{at}/chapters");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `OriginalPlayableRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OriginalPlayableRequest {
+    /// `device`
+    pub device: PlaybackDevice,
+}
+
+impl Validate for OriginalPlayableRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.device;
+        v.validate(&format!("{at}/device"))?;
+
+        Ok(())
+    }
+}
+
+/// `OriginalPlayable`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OriginalPlayable {
+    /// `canPlay`
+    #[serde(rename = "canPlay")]
+    pub can_play: bool,
+    /// Why not. Empty when it can.
+    pub reasons: Vec<PlaybackReason>,
+}
+
+impl Validate for OriginalPlayable {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.reasons;
+        {
+            let at = &format!("{at}/reasons");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -36082,6 +36429,9 @@ pub struct BrowseTitlesQuery {
     /// `offset`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<i32>,
+    /// ids: only the ids of what is found, in ids, for choosing all of it: up to 20,000 from offset, and limit doesn't count. items is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<BrowseFields>,
 }
 
 impl Validate for BrowseTitlesQuery {
@@ -36151,6 +36501,9 @@ impl Validate for BrowseTitlesQuery {
         }
         if let Some(v) = &self.offset {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
+        }
+        if let Some(v) = &self.fields {
+            v.validate(&format!("{at}/fields"))?;
         }
         Ok(())
     }

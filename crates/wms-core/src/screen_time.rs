@@ -1259,7 +1259,9 @@ mod tests {
             seconds,
         };
         let day_of = |at: i64| {
-            day_number(Timestamp::from_second(at).expect("a time").to_zoned_datetime(wms_settings::clock::zone()).date())
+            day_number(
+                Timestamp::from_second(at).expect("a time").to_zoned_datetime(wms_settings::clock::zone()).date(),
+            )
         };
         let total = |rows: Vec<(i32, i64)>| rows.iter().map(|r| r.1).sum::<i64>();
         // No more than fits between the times given.

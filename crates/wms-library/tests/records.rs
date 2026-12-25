@@ -132,8 +132,11 @@ async fn a_child_never_sees_what_its_limits_hide() {
 async fn progress_and_watched() {
     let w = world().await;
     let ids = add(&w.db, &[("movie", "Long Film", Some(0), None), ("show", "A Show", None, None)]).await;
-    let p =
-        w.library.save_progress(&w.admin, ids[0], ProgressInput { position_ms: 600_000, watched: None, made_at: None }).await.unwrap();
+    let p = w
+        .library
+        .save_progress(&w.admin, ids[0], ProgressInput { position_ms: 600_000, watched: None, made_at: None })
+        .await
+        .unwrap();
     assert!(!p.watched);
     assert_eq!(w.library.progress(&w.admin, ids[0]).await.unwrap().unwrap().position_ms, 600_000);
     let p = w
@@ -151,7 +154,10 @@ async fn progress_and_watched() {
     // A whole show is marked through its episodes.
     let season = add(&w.db, &[("season", "S1", None, Some(ids[1]))]).await[0];
     let eps = add(&w.db, &[("episode", "One", None, Some(season)), ("episode", "Two", None, Some(season))]).await;
-    w.library.save_progress(&w.admin, ids[1], ProgressInput { position_ms: 0, watched: Some(true), made_at: None }).await.unwrap();
+    w.library
+        .save_progress(&w.admin, ids[1], ProgressInput { position_ms: 0, watched: Some(true), made_at: None })
+        .await
+        .unwrap();
     for ep in eps {
         assert!(w.library.progress(&w.admin, ep).await.unwrap().unwrap().watched);
     }
@@ -201,7 +207,10 @@ async fn what_a_child_watches_and_is_refused_is_kept_for_whoever_looks_after_the
     }
     // A jump ahead isn't time watched, and neither is a mark made by hand.
     w.library.save_progress(&kid, episode, at(1_800_000)).await.unwrap();
-    w.library.save_progress(&kid, episode, ProgressInput { position_ms: 0, watched: Some(true), made_at: None }).await.unwrap();
+    w.library
+        .save_progress(&kid, episode, ProgressInput { position_ms: 0, watched: Some(true), made_at: None })
+        .await
+        .unwrap();
     for _ in 0..2 {
         assert!(matches!(w.library.item(&kid, hidden).await, Err(wms_library::Error::NotFound)));
         assert!(matches!(w.library.item(&kid, 999).await, Err(wms_library::Error::NotFound)));

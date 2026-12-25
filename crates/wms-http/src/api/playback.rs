@@ -857,7 +857,13 @@ impl PlaybackApi for App {
         playback.aspect_ratio = (!info.aspect_ratio.is_empty()).then(|| info.aspect_ratio.clone());
         playback.volume_milli_db = info.volume_db.map(|db| (db * 1000.0).round().clamp(-60_000.0, 60_000.0) as i32);
         playback.chapters = self
-            .title_chapters(item, &info, std::mem::take(&mut playback.chapters), playback.runtime_ms, playback.has_video)
+            .title_chapters(
+                item,
+                &info,
+                std::mem::take(&mut playback.chapters),
+                playback.runtime_ms,
+                playback.has_video,
+            )
             .await?;
         // What plays after it, so a player can offer it before this one ends.
         if let Some(next) = self
@@ -1937,11 +1943,8 @@ fn subtitle_list(
         .map(|(n, s)| Subtitle { source: Source::Stream(real[n]), text: is_text_subtitle(&s.codec) })
         .collect();
     subtitles.extend(sides.iter().map(|b| Subtitle { source: Source::File(b.path.clone()), text: true }));
-    let mut tracks: Vec<Track> = embedded
-        .iter()
-        .enumerate()
-        .map(|(n, s)| track(n, s, subtitles[n].text.then(|| url_of(n))))
-        .collect();
+    let mut tracks: Vec<Track> =
+        embedded.iter().enumerate().map(|(n, s)| track(n, s, subtitles[n].text.then(|| url_of(n)))).collect();
     for (k, b) in sides.iter().enumerate() {
         let n = embedded.len() + k;
         let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));

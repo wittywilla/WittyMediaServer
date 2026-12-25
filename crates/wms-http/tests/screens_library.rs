@@ -269,7 +269,10 @@ async fn world_on(server: Server) -> World {
     let owner = viewer_of(&server, "owner").await;
     // What the owner did: part way through a film, finished the first episode, liked a film, put one on Watch later,
     // and made a list.
-    library.save_progress(&owner, ids.lantern, ProgressInput { position_ms: 1_800_000, watched: None, made_at: None }).await.unwrap();
+    library
+        .save_progress(&owner, ids.lantern, ProgressInput { position_ms: 1_800_000, watched: None, made_at: None })
+        .await
+        .unwrap();
     library
         .save_progress(&owner, ids.episodes[0], ProgressInput { position_ms: 0, watched: Some(true), made_at: None })
         .await
@@ -1168,7 +1171,11 @@ async fn the_other_built_in_pages_are_filled() {
     let photo = vec![("beach", json!({"kind": "photo"}))];
     library_of(&w, "photos", "Photos", photo).await;
     w.library
-        .save_progress(&w.ask.viewer, w.ids.tracks[0], ProgressInput { position_ms: 120_000, watched: None, made_at: None })
+        .save_progress(
+            &w.ask.viewer,
+            w.ids.tracks[0],
+            ProgressInput { position_ms: 120_000, watched: None, made_at: None },
+        )
         .await
         .unwrap();
     let page = async |id: &str| outline(&page_on(&w, "web", id, json!({})).await);

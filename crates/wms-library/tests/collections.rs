@@ -120,8 +120,14 @@ async fn a_rule_is_each_of_its_conditions() {
         "no wildcards"
     );
     // What was watched and liked is the account's own.
-    w.library.save_progress(&w.me, ids[0], ProgressInput { position_ms: 0, watched: Some(true), made_at: None }).await.unwrap();
-    w.library.save_progress(&w.me, ids[1], ProgressInput { position_ms: 600_000, watched: None, made_at: None }).await.unwrap();
+    w.library
+        .save_progress(&w.me, ids[0], ProgressInput { position_ms: 0, watched: Some(true), made_at: None })
+        .await
+        .unwrap();
+    w.library
+        .save_progress(&w.me, ids[1], ProgressInput { position_ms: 600_000, watched: None, made_at: None })
+        .await
+        .unwrap();
     w.library.set_reaction(&w.me, ids[2], 1).await.unwrap();
     assert_eq!(found(&w, CollectionRule { watched: "yes".into(), ..none.clone() }).await, ["Alpha"]);
     assert_eq!(found(&w, CollectionRule { watched: "started".into(), ..none.clone() }).await, ["Bravo"]);

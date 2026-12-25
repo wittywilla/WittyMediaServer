@@ -313,7 +313,10 @@ async fn where_you_got_to_is_kept_for_you_alone() {
     let seeded = seed(&server).await;
     let film = seeded.films[0].to_string();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
-    owner.save_progress(&film, &ProgressInput { position_ms: 120_000, watched: None, paused: None, made_at: None }).await.unwrap();
+    owner
+        .save_progress(&film, &ProgressInput { position_ms: 120_000, watched: None, paused: None, made_at: None })
+        .await
+        .unwrap();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 120_000, watched: false });
     // It shows in the title and in lists.
     assert_eq!(owner.get_item(&film).await.unwrap().progress, Some(Progress { position_ms: 120_000, watched: false }));
@@ -322,16 +325,26 @@ async fn where_you_got_to_is_kept_for_you_alone() {
     assert_eq!(started.progress.as_ref().map(|p| p.position_ms), Some(120_000));
     assert!(list.items.iter().filter(|i| i.id != film).all(|i| i.progress.is_none()));
     // Near the end counts as watched, and starts over.
-    owner.save_progress(&film, &ProgressInput { position_ms: 3_500_000, watched: None, paused: None, made_at: None }).await.unwrap();
+    owner
+        .save_progress(&film, &ProgressInput { position_ms: 3_500_000, watched: None, paused: None, made_at: None })
+        .await
+        .unwrap();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: true });
-    owner.save_progress(&film, &ProgressInput { position_ms: 0, watched: Some(false), paused: None, made_at: None }).await.unwrap();
+    owner
+        .save_progress(&film, &ProgressInput { position_ms: 0, watched: Some(false), paused: None, made_at: None })
+        .await
+        .unwrap();
     assert!(!owner.get_progress(&film).await.unwrap().watched);
     // Somebody else's progress is their own.
     let kid = child(&server, &owner).await;
     assert_eq!(kid.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
     // A negative position is refused by the contract.
     assert_eq!(
-        code(owner.save_progress(&film, &ProgressInput { position_ms: -5, watched: None, paused: None, made_at: None }).await),
+        code(
+            owner
+                .save_progress(&film, &ProgressInput { position_ms: -5, watched: None, paused: None, made_at: None })
+                .await
+        ),
         "invalid"
     );
     assert_eq!(code(owner.get_progress("9999").await), "not_found");

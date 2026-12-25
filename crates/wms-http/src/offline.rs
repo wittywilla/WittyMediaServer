@@ -390,7 +390,8 @@ impl Offline {
     }
 
     async fn make(&self, job: &Job, progress: &AtomicU32, stop: &Notify) -> Result<(), Stopped> {
-        let tools = self.tools.as_ref().ok_or_else(|| Stopped::Broken(NO_STARTING, "there is no FFmpeg here".into()))?;
+        let tools =
+            self.tools.as_ref().ok_or_else(|| Stopped::Broken(NO_STARTING, "there is no FFmpeg here".into()))?;
         std::fs::create_dir_all(&self.dir).map_err(kept_why)?;
         let done = self.path(job.item, &job.quality);
         let part = done.with_extension("part");

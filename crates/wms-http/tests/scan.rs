@@ -1081,7 +1081,7 @@ async fn an_administrator_pauses_resumes_and_cancels_a_scan() {
     owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
     owner.cancel_scan(&library).await.unwrap();
     let ended = finished(&owner, &library).await;
-    assert!(ended.result.unwrap().contains("cancelled"));
+    assert!(ended.result.unwrap().contains("canceled"));
     drop(held);
     assert_eq!(titles(&owner, &library).await, 3);
     assert_eq!(code(owner.cancel_scan(&library).await), "conflict");
@@ -1311,7 +1311,7 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
     owner.cancel_task(&scan.id).await.unwrap();
     let ended = task_ended(&owner, &scan.id).await;
     assert_eq!((ended.state, ended.can_retry), (TaskState::Cancelled, true));
-    assert!(finished(&owner, &library).await.result.unwrap().contains("cancelled"));
+    assert!(finished(&owner, &library).await.result.unwrap().contains("canceled"));
     assert_eq!(code(owner.cancel_task(&scan.id).await), "conflict");
 
     // Again: the same library and the same kind of scan, for whoever asked this time. The scan's own route pauses it.

@@ -341,7 +341,7 @@ fn run_check_in(
         let t = |clip: &Path, il: bool, seek: f64, tag: &str| {
             timed(ffmpeg, ffprobe.as_deref(), dir, clip, enc, &vaapi, &qsv, il, seek, &format!("{label}-{tag}"))
         };
-        writeln!(out, "  {label:<10} movie:                          {}", t(&film, false, 0.0, "film"))?;
+        writeln!(out, "  {label:<10} movie:                         {}", t(&film, false, 0.0, "film"))?;
         writeln!(out, "  {label:<10} channel, joined at a keyframe: {}", t(&live, true, 0.0, "key"))?;
         writeln!(out, "  {label:<10} channel, joined mid-GOP:       {}", t(&live, true, 1.5, "mid"))?;
         out.flush()?;
@@ -433,7 +433,7 @@ mod tests {
         assert!(
             text.contains("This machine:")
                 && text.contains("work folder:")
-                && text.contains("processor  film:")
+                && text.contains("processor  movie:")
                 && text.contains("joined mid-GOP"),
             "{text}"
         );

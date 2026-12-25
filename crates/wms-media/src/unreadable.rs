@@ -137,6 +137,6 @@ mod tests {
         let words = dir.path().join("words.mkv");
         std::fs::write(&words, "just words").unwrap();
         let said = explain(&words, "Invalid data found when processing input", None);
-        assert!(said.detail.starts_with("What is in this .mkv file couldn't be recognised. "), "{said:?}");
+        assert!(said.detail.starts_with("What is in this .mkv file couldn't be recognized. "), "{said:?}");
     }
 }

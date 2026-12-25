@@ -374,7 +374,7 @@ impl LibrarySources {
                         skip: text("skip").split('-').filter_map(|p| p.parse().ok()).collect(),
                         home: text("home") == "1",
                     };
-                    let others = self.core.watches_with(&ask.viewer).await.map_err(failed)?;
+                    let others = self.core.watches_with(&ask.viewer).await?;
                     others
                         .iter()
                         .map(|v| {

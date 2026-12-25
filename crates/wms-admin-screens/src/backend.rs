@@ -75,6 +75,8 @@ pub enum Read {
     P2pAttempts,
     /// The mail server and the channels notifications go out on.
     NotificationChannels,
+    /// The hub in the house that is called when playing starts and stops.
+    HomeAutomation,
     /// Which kinds of notification this administrator gets.
     NotificationChoices,
     /// This administrator's own notifications.

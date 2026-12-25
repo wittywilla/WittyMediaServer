@@ -22,7 +22,7 @@ import type { ViewOf } from '../model'
 import { plan, serverStream } from '../routes'
 import type { Action, ChannelPreview, GuideLook, Node, GuidePreview, Picture as PictureRef } from '../screens'
 import { slotLabel } from '../model'
-import { across, isOn, MARKS, place, samePage, shiftAction, shiftTo, windowOf, type Window } from '../timeGrid'
+import { across, isOn, MARKS, place, samePage, shiftAction, shiftTo, sliverEnd, windowOf, type Window } from '../timeGrid'
 import { ActionMenu } from './CardMenu'
 import { drawn, focusOf, usePage, usePress } from './context'
 import { sduiIcon } from './icons'
@@ -143,6 +143,10 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const title = tx(p.title)
   const waiting = view.state === 'deferred' || (page.busy(view.id) && !view.children.length)
   const rows = view.children.filter((c): c is ViewOf<'TimeRow'> => c.type === 'TimeRow')
+  // Off a television the grid is one Tab stop with the arrows moving inside it; a remote moves by itself (tv.ts).
+  const grid = useRef<HTMLDivElement | null>(null)
+  const stopAt = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => { if (!page.tv && grid.current) oneStop(grid.current, stopAt) })
   // The row the highlight is on, or was last on, is marked on the page itself: drawing the grid again for it would cost
   // every move of the highlight.
   const mark = (row: string | null, slot = '') => {
@@ -185,13 +189,13 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
           {w && <div className="sdui-guide-head">
             {p.shift && <Tools w={w} now={now} go={go} inert={!!page.inert} box={box} act={act} preview={!!p.preview && !p.preview.corner && !compact} narrow={compact} />}
             <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>
-            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < 0.04 ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
+            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < (compact ? 0.16 : 0.04) ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
           </div>}
-          <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
+          <div ref={grid} onKeyDown={page.tv ? undefined : (e) => moveInGrid(e, stopAt)} role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
             id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { mark(null); if (e.relatedTarget) barBack(false) } }}
             onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
             {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
-              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} second={second} />)}
+              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} second={second} narrow={compact} />)}
           </div>
           </div>
         </div>
@@ -454,23 +458,63 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
 
 type Second = 'details' | 'subtitle' | null
 
-const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second }) {
+const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second; narrow: boolean }) {
   const p = view.node.props || {}
   const page = usePress()
   const play = page.inert ? undefined : p.play
+  const cut = narrow ? sliverEnd(view.children.map((c) => (c.type === 'TimeSlot' ? c.node.props || {} : {})), w) : null
   return (
     <div {...drawn(view)} role="row" aria-label={view.label} className={'sdui-guide-row' + (p.dim ? ' dim' : '')} data-striped={striped ? '' : undefined}>
       <div role="rowheader" className="sdui-guide-channel" data-plays={play ? '' : undefined} onClick={play ? () => page.act(play, view) : undefined}>
+        {play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {channel}', { channel: p.title || p.number || '' })} />}
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
         {logos && <span className="sdui-guide-logo">{p.logo && picture(p.logo, undefined, true)}<i className="sdui-guide-mono" aria-hidden="true">{monogram(p.title, p.number)}</i></span>}
         <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
-        {view.children.map((c) => (c.type === 'TimeSlot' ? <Slot key={c.id} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
+        {view.children.map((c) => (c.type === 'TimeSlot' && !(cut && (c.node.props?.end ?? 0) === cut) ? <Slot key={c.id} from={cut && c.node.props?.start === cut ? w.start : undefined} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
       </div>
     </div>
   )
 })
+
+// What the arrows move between: a row's way to watch its channel, then its programmes.
+const STOPS = '.sdui-guide-watch, .sdui-guide-slot[tabindex]'
+type Stop = { current: HTMLElement | null }
+
+function oneStop(grid: HTMLElement, at: Stop) {
+  const all = [...grid.querySelectorAll<HTMLElement>(STOPS)]
+  if (!at.current || !all.includes(at.current)) at.current = all.find((c) => c.dataset.kind === 'on') ?? all[0] ?? null
+  for (const c of all) c.tabIndex = c === at.current ? 0 : -1
+}
+
+function moveInGrid(e: KeyboardEvent<HTMLElement>, at: Stop) {
+  if (!e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return
+  const from = (e.target as HTMLElement).closest<HTMLElement>(STOPS)
+  const row = from?.closest('[role=row]')
+  if (!from || !row) return
+  const inRow = (r: Element) => [...r.querySelectorAll<HTMLElement>(STOPS)]
+  let to: HTMLElement | undefined
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const forward = (e.key === 'ArrowRight') !== (getComputedStyle(from).direction === 'rtl')
+    const all = inRow(row)
+    to = all[all.indexOf(from) + (forward ? 1 : -1)]
+  } else {
+    const rows = [...e.currentTarget.querySelectorAll('[role=row]')].filter((r) => inRow(r).length)
+    const next = rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (next) {
+      const all = inRow(next)
+      const start = Number(from.dataset.start)
+      // The programme on at the time this one begins; from a channel, its channel.
+      to = from.dataset.start ? [...all].reverse().find((c) => c.dataset.start && Number(c.dataset.start) <= start) ?? all.find((c) => c.dataset.start) : all[0]
+    }
+  }
+  e.preventDefault()
+  if (!to) return
+  at.current = to
+  for (const c of e.currentTarget.querySelectorAll<HTMLElement>(STOPS)) c.tabIndex = c === to ? 0 : -1
+  to.focus()
+}
 
 // Two letters of a channel's name, or one of a short name and its number's.
 function monogram(title: string | undefined, number: string | undefined): string {
@@ -483,7 +527,7 @@ function monogram(title: string | undefined, number: string | undefined): string
 const HOLD_MS = 500
 
 // now: the moment it is while the slot is on, else 0, so that the others aren't drawn again as time passes.
-const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: Second }) {
+const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second, from }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: Second; from?: number }) {
   const page = usePress()
   const p = view.node.props || {}
   const { action, focus } = view.node
@@ -491,7 +535,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second 
   const hold = useRef<number | undefined>(undefined)
   const held = useRef(false)
   useEffect(() => () => window.clearTimeout(hold.current), [])
-  const at = place(p, w)
+  const at = place(from === undefined ? p : { ...p, start: from }, w)
   if (!at) return null
   const does = !page.inert && plan(action, { externalLinks: page.externalLinks }).do !== 'nothing'
   const more = !page.inert && p.actions?.length ? p.actions : null

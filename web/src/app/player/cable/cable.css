@@ -96,6 +96,12 @@
 .cb-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
 .cb-item { display: grid; align-content: center; min-block-size: 3rem; padding: 0.35rem var(--sp-3); border: 0; border-radius: var(--r-md); background: rgb(255 255 255 / .1); color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; } /* design-ok: on the dark panel */
 .cb-item:hover, .cb-item:focus { background: rgb(255 255 255 / .2); } /* design-ok: on the dark panel */
+/* One left over before the rule has the row. */
+.cb-menu > .cb-item:nth-child(odd):has(+ hr) { grid-column: 1 / -1; }
+.cb-menu > .cb-transport { grid-column: 1 / -1; }
+.cb-transport > .cb-item:nth-child(odd):last-child { grid-column: 1 / -1; }
+.cb-tv .cb-options .cb-item { font-size: 1.15rem; }
+.cb-options > .cb-channel { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cb-menu > hr { grid-column: 1 / -1; inline-size: 100%; margin: 0; border: 0; border-block-start: 1px solid rgb(255 255 255 / .2); } /* design-ok: on the dark panel */
 .cb-item small { font-weight: 400; color: rgb(255 255 255 / .65); } /* design-ok: on the dark panel */
 .cb-pad { display: grid; grid-template-columns: repeat(3, 4.5rem); gap: 0.35rem; justify-content: center; }

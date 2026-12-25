@@ -2760,6 +2760,26 @@ export interface WatchHistory {
   next?: string
 }
 
+export interface HomeAutomation {
+  on: boolean
+  url: string
+  secretSet: boolean
+  /** Whether music and audiobooks count too. */
+  music: boolean
+  /** When the last call was made, since the server started. */
+  lastAt?: string
+  /** Whether it was taken. */
+  lastTaken?: boolean
+}
+
+export interface HomeAutomationSave {
+  on: boolean
+  url: string
+  /** 16 characters or more. Left empty keeps the one there. */
+  secret?: string
+  music?: boolean
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -2819,6 +2839,8 @@ export interface ProgressInput {
   positionMs: number
   /** Set it to mark the title by hand. */
   watched?: boolean
+  /** Whether the player is paused. It isn't kept: home automation is told. */
+  paused?: boolean
 }
 
 export interface DiscTitle {
@@ -9686,6 +9708,10 @@ export const LIMITS = {
   HistoryDay: {
     day: { minimum: 19000101, maximum: 29991231 },
   },
+  HomeAutomationSave: {
+    url: { maxLength: 500 },
+    secret: { maxLength: 200 },
+  },
   Reading: {
     pages: { minimum: 0 },
   },
@@ -12359,6 +12385,18 @@ export const getAccountHistory = (http: Http, accountId: string, query?: GetAcco
 /** Forget what a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const clearAccountHistory = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/history`, undefined, options)
 
+/** The address in the house that is called when playing starts, pauses, goes on and stops. The secret is never sent back. */
+export const getHomeAutomation = (http: Http, options?: Options): Promise<HomeAutomation> => http.json('GET', '/home-automation', undefined, options)
+
+/** Set it up, or turn it on or off. 400 says what to change. */
+export const saveHomeAutomation = (http: Http, body: HomeAutomationSave, options?: Options): Promise<HomeAutomation> => http.json('PUT', '/home-automation', body, options)
+
+/** Turn it off and forget the address and the secret. */
+export const forgetHomeAutomation = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/home-automation', undefined, options)
+
+/** Make a call that says it is a test, at most once in ten seconds. 502 when it wasn't taken, without the reason. */
+export const testHomeAutomation = (http: Http, options?: Options): Promise<void> => http.none('POST', '/home-automation/test', undefined, options)
+
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
 
@@ -12378,7 +12416,7 @@ export const getItem = (http: Http, itemId: string, options?: Options): Promise<
 /** Where this account got to in a title. Nothing kept yet reads as the start. */
 export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
 
-/** Keep where this account got to. Send it every 10 seconds and when stopping. */
+/** Keep where this account got to. Send it every 10 seconds, when it is paused or goes on, and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
 
 /** Where this account got to in each title of a disc that holds several episodes. */

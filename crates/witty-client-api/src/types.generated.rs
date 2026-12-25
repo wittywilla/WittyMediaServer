@@ -9652,6 +9652,62 @@ impl Validate for WatchHistory {
     }
 }
 
+/// `HomeAutomation`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HomeAutomation {
+    /// `on`
+    pub on: bool,
+    /// `url`
+    pub url: String,
+    /// `secretSet`
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+    /// Whether music and audiobooks count too.
+    pub music: bool,
+    /// When the last call was made, since the server started.
+    #[serde(rename = "lastAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<String>,
+    /// Whether it was taken.
+    #[serde(rename = "lastTaken")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_taken: Option<bool>,
+}
+
+impl Validate for HomeAutomation {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `HomeAutomationSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HomeAutomationSave {
+    /// `on`
+    pub on: bool,
+    /// `url`
+    pub url: String,
+    /// 16 characters or more. Left empty keeps the one there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<Secret>,
+    /// `music`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<bool>,
+}
+
+impl Validate for HomeAutomationSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.url;
+        check::length(v, None, Some(500), &format!("{at}/url"))?;
+
+        if let Some(v) = &self.secret {
+            check::length(v.expose(), None, Some(200), &format!("{at}/secret"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `Reading`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
@@ -9932,6 +9988,9 @@ pub struct ProgressInput {
     /// Set it to mark the title by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watched: Option<bool>,
+    /// Whether the player is paused. It isn't kept: home automation is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
 }
 
 impl Validate for ProgressInput {

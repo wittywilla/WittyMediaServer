@@ -14,6 +14,7 @@
 mod address;
 mod channels;
 mod device;
+mod home;
 mod mail;
 mod push;
 mod service;
@@ -22,13 +23,17 @@ mod webhook;
 
 pub use channels::{Channel, Payload, QUEUE_SIZE, Sender, Smtp, check_channel, check_smtp};
 pub use device::{Device, LockScreen, Permission, Person, PushAddress, PushKind, Quiet, Show, show};
+pub use home::{Heard, Home, HomeSetup, LastCall, Played};
 pub use push::{MAX_TEXT, Made, Maker, Message, Push, check_push};
 pub use service::Service;
 pub use store::{Changes, Choice, Join, JoinedWords, Kind, Note, Notifications, Told};
 
 /// This crate's database steps, for `Db::steps(AREA, STEPS)` when the server starts.
-pub const STEPS: &[&str] =
-    &[include_str!("../migrations/0001_start.sql"), include_str!("../migrations/0002_devices.sql")];
+pub const STEPS: &[&str] = &[
+    include_str!("../migrations/0001_start.sql"),
+    include_str!("../migrations/0002_devices.sql"),
+    include_str!("../migrations/0003_home.sql"),
+];
 
 /// The name of this crate's tables in the database.
 pub const AREA: &str = "notify";

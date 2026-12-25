@@ -464,7 +464,7 @@ async fn continue_next_up_and_recommendations() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let s = seed(&server).await;
-    let place = |ms: i64| ProgressInput { position_ms: ms, watched: None };
+    let place = |ms: i64| ProgressInput { position_ms: ms, watched: None, paused: None };
     // Part way into a film, and into the first episode of a show.
     owner.save_progress(&s.films[0].to_string(), &place(600_000)).await.unwrap();
     owner.set_watched(&s.episodes[0].to_string()).await.unwrap();

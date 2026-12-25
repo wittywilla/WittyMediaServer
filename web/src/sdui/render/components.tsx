@@ -104,16 +104,18 @@ const coverOf = (p: ComponentProps['Card']) =>
 
 // Without a picture, a titled thing gets the colour of its own the app's other pages give
 // it (Placeholder); a thing with an icon, or no title, gets that icon on a plain ground.
-function Picture({ image, kind, icon, contain, title }: { image: PictureRef | undefined; kind?: string; icon?: string; contain?: boolean; title?: string }) {
+function Picture({ image, kind, icon, contain, title, whole }: { image: PictureRef | undefined; kind?: string; icon?: string; contain?: boolean; title?: string; whole?: boolean }) {
   const src = picture(image)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
+  // In a wide card, a picture that turns out to be upright or square is shown whole: cut to the card's shape it loses its title.
+  const [upright, setUpright] = useState(false)
   // A photo with no picture to show says so: an empty box looks like one still on its way. Its page offers the file.
   if (kind === 'photo' && !icon && (!src || failed)) return <span className="sdui-noart sdui-nophoto">{sduiIcon('photo')}<span>{t('This picture can’t be shown here.')}</span></span>
   // Someone with no picture is shown by their initials.
   const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' || kind === 'artist' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
   if (!src || failed) return fill
-  return <>{fill}<img className={contain ? 'sdui-contain' : undefined} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /></>
+  return <>{fill}<img className={contain ? 'sdui-contain' : whole && upright ? 'sdui-whole' : undefined} src={src} alt="" loading="lazy" decoding="async" onLoad={(e) => setUpright(e.currentTarget.naturalWidth < e.currentTarget.naturalHeight * 1.2)} onError={() => setFailed(true)} /></>
 }
 
 const guidePicture = (image: PictureRef | undefined, title?: string, contain?: boolean) => <Picture image={image} title={title} contain={contain} icon={contain ? 'channel' : undefined} />
@@ -279,7 +281,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
           : faced
           // A channel with no picture of what is on says who it is in words: never an empty box. What is on is below.
           ? <span className="sdui-ch-face" aria-hidden="true">{text.number && <small>{text.number}</small>}<b className="sdui-clamp" style={clamp(3)}>{text.title}</b></span>
-          : <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />)}
+          : <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} whole={shape === 'landscape'} title={channel ? undefined : gameName?.main || p.title} />)}
         {badges.length > 0 && <span className="sdui-badges" data-part="badges">{badges}</span>}
         {text.unwatched && <span className="badge count" aria-hidden="true" data-part="unwatched">{text.unwatched}</span>}
         {text.count && <span className="badge count" aria-hidden="true" data-part="count" data-value={text.count}>{text.count}</span>}
@@ -1698,7 +1700,7 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
   }
   const { image, badges = [], progress = 0 } = p
   return (
-    <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '')}>
+    <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '') + (p.icon === 'warning' ? ' warns' : '')}>
       {number && <span className="sdui-row-num">{number}</span>}
       {image ? (
         <span className={'sdui-row-art' + (shapeOf(image) ? ' ' + shapeOf(image) : '')}>

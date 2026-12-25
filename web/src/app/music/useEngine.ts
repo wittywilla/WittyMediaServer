@@ -123,7 +123,7 @@ export function useEngine(http: Http, silenced: boolean) {
     if (!slot || !m || m.readyState === 0) return
     if (!force && Date.now() - lastSave.current < SAVE_EVERY_MS) return
     lastSave.current = Date.now()
-    void saveProgress(http, slot.entry.itemId, progressOf(m.currentTime, m.duration)).catch(() => {})
+    void saveProgress(http, slot.entry.itemId, { ...progressOf(m.currentTime, m.duration), paused: m.paused }).catch(() => {})
   }, [http])
 
   const release = useCallback((n: 0 | 1) => {
@@ -485,7 +485,7 @@ export function useEngine(http: Http, silenced: boolean) {
         const seconds = next ? fadeFor(next.here, next.to) : 0
         if (next && seconds > 0 && left <= seconds && other && other.readyState >= 3) { save(true); void handOff(next.to, next.ready, seconds) }
       }
-    } else if (what === 'pause' && !el.ended) save(true)
+    } else if ((what === 'pause' && !el.ended) || what === 'play') save(true)
     else if (what === 'ended') void ended()
     else if (what === 'error' && el.error) {
       // An address ends when nothing has used it for a while: asked for once more, then said.

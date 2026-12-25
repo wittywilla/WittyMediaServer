@@ -55,6 +55,7 @@
 .sdui .card.sdui-round .title.sdui-clamp { white-space: normal; }
 .sdui .card.sdui-book .poster img { object-fit: contain; background: var(--bg-3); } /* a cover is shown whole, whatever its shape */
 .sdui .card .poster img.sdui-contain { object-fit: contain; padding: var(--sp-3); background: var(--bg-3); }
+.sdui .card .poster img.sdui-whole { position: absolute; inset: 0; object-fit: contain; background: var(--bg-3); }
 .sdui .card .title.sdui-clamp { white-space: normal; }
 /* Missing artwork, by kind (the icon says film, show, episode, album, person, book or library): never a plain grey block.
    The theme's own colours: the accent rising through the raised surface, a soft light from the top corner, and the
@@ -255,6 +256,7 @@ html.tv-mode .sdui.ff-tv > .sdui-hero { margin-inline: calc(-1 * var(--gutter));
 .sdui-seasons .episode.sdui-ph .thumb { position: relative; }
 .sdui-seasons .episode.sdui-ph .thumb .skel { position: absolute; inset: 0; height: 100%; }
 .sdui-tracks { max-width: 960px; }
+.sdui.ff-tv .sdui-tracks, html.tv-mode .sdui .sdui-tracks { max-width: none; } /* across the screen, under a header that is */
 /* A release on more than one disc: its heading over the disc's first song ("Disc 2"). */
 .sdui-tracks .track-list li.new-disc { flex-wrap: wrap; }
 .sdui-tracks .track-list li.new-disc::before { content: attr(data-disc); flex: 1 0 100%; margin: var(--sp-4) 0 var(--sp-1); padding: 0 var(--sp-2); font-size: var(--text-sm); font-weight: 700; color: var(--fg-2); text-transform: uppercase; letter-spacing: var(--tracking-label); }
@@ -1084,3 +1086,6 @@ html:not(.tv-mode) .sdui.sdui .sdui-credits:not(:has(.sdui-credits-part:not([dat
 /* A page with one form reads as one column: the search as wide as the form, the parts evenly apart. */
 .sdui.sdui:has(> .sdui-form) { row-gap: var(--sp-6); }
 .sdui.sdui:has(> .sdui-form) .sdui-search { inline-size: 100%; max-inline-size: none; }
+
+/* A row marked with a warning (something that failed) says so in the warning's colour, not only grey. */
+.sdui .sdui-row.warns :is(.sdui-row-ic, .sdui-row-end) { color: var(--warn); }

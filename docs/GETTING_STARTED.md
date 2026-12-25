@@ -1,6 +1,6 @@
 # Getting started
 
-This guide takes you from nothing to a film playing on your screen. On Windows and on a Mac you won't need the command line.
+This guide takes you from nothing to a movie playing on your screen. On Windows and on a Mac you won't need the command line.
 
 - [What you need](#what-you-need)
 - [Install it and start it](#install-it-and-start-it)
@@ -8,7 +8,7 @@ This guide takes you from nothing to a film playing on your screen. On Windows a
 - [Finding your way around](#finding-your-way-around)
 - [Put your files in order](#put-your-files-in-order)
 - [Add your first library](#add-your-first-library)
-- [Play your first film](#play-your-first-film)
+- [Play your first movie](#play-your-first-movie)
 - [Posters and descriptions](#posters-and-descriptions)
 - [Watch on other devices](#watch-on-other-devices)
 - [Add the family](#add-the-family)
@@ -18,51 +18,32 @@ This guide takes you from nothing to a film playing on your screen. On Windows a
 ## What you need
 
 - **A computer that stays on while you watch.** Windows 10 or 11, macOS 11 or newer, Linux, FreeBSD 14 or newer, or a NAS that runs Docker.
-- **Your media.** Films and TV in nearly any format, music, books, or images of DVDs and Blu-rays you own. [Supported formats](SUPPORTED-FORMATS.md) has the full list. Encrypted discs are refused, with a plain message.
+- **Your media.** Movies and shows in nearly any format, music, books, or images of DVDs and Blu-rays you own. [Supported formats](SUPPORTED-FORMATS.md) has the full list. Encrypted discs are refused, with a plain message.
 - **A web browser** on whatever you watch on, or the WittyMediaClient app.
 
 FFmpeg, the program that converts video, comes with the download. So does the database. There's nothing else to install.
 
 ## Install it and start it
 
-Download the installer for your computer from the [Releases page](https://github.com/wittywilla/WittyMediaServer/releases).
+There is no download of the Rust version yet. Until there is one, build it from source: see [Build and run](../CONTRIBUTING.md#build-and-run).
 
-| Your computer | File | What to do |
-|---|---|---|
-| Windows | `.msi` | Open it. If SmartScreen warns you, choose **More info**, then **Run anyway**. Choose **Just me** unless it should always be on |
-| Mac | `.pkg` | Right-click it, choose **Open**, then **Open** again |
-| Debian, Ubuntu | `.deb` | `sudo apt install ./wittymediaserver-….deb` |
-| Fedora, RHEL | `.rpm` | `sudo dnf install ./wittymediaserver-….rpm` |
-| FreeBSD | `.pkg` | `pkg add wittymediaserver-….pkg`, then `sysrc wittymediaserver_enable=YES` and `service wittymediaserver start` |
+Once it runs, open `http://localhost:9797` in a browser on that computer, or `http://<the server's address>:9797` from another. Setup starts by itself.
 
-**On Windows and a Mac,** open **WittyMediaServer** from the Start menu or Applications. An icon appears by the clock or in the menu bar, and setup opens in your browser. To get back later, click the icon and choose **Open WittyMediaServer**, or go to `http://localhost:9797`.
-
-**On Linux and FreeBSD,** the server runs as a service. Open `http://<this computer>:9797/` in a browser.
-
-**With Docker:**
-
-```bash
-docker run -d --name wittymediaserver --restart unless-stopped \
-  -p 9797:9797 \
-  -v wms-config:/config \
-  -v /path/to/movies:/media/movies:ro \
-  ghcr.io/wittywilla/wittymediaserver:alpha
-```
-
-This is an alpha. [What has been tested](INSTALL.md#what-has-been-tested) says how far each installer has been run. [Installing](INSTALL.md) has every download, services, Docker and a NAS.
+**If a Mac won't open the program** because it can't check who made it: open it once, then open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, then **Open**. ([Apple's steps](https://support.apple.com/en-us/102445).)
 
 ## What first-time setup asks
 
-Setup happens in a browser, in six steps listed beside the page. Each asks one thing with the usual answer already chosen, so you can press the big button on every page. Answers are saved as you go, so you can stop and carry on another day. [First-time setup, step by step](FIRST-TIME-SETUP.md) has a picture of every page.
+Setup happens in a browser, in seven steps listed beside the page. Each asks one thing with the usual answer already chosen, so you can press the big button on every page. Answers are saved as you go, so you can stop and carry on another day.
 
-1. **Welcome.** The language. Then **Get started**, **Advanced setup**, or restore from a [backup](BACKUP.md).
-2. **Your account.** A name, a password of at least 8 characters, and the server's name. Keep the password safe: [forgetting it is hard to undo](ACCOUNTS.md#if-you-forget-your-password).
-3. **Modules.** Movies, TV and music work already. Tick what else you want: discs, games, live TV, books, photos.
-4. **Your media.** A kind of media and its folder, as many times as you like. Live TV and Games follow, if you added them.
-5. **Look.** How everyone's Home starts out.
-6. **Finish.** Connect a device, add the family, and **Start watching**.
+1. **Welcome.** Press **Get started**, or **Advanced setup**, or restore from a [backup](BACKUP.md).
+2. **Account.** A name, a password, and if you like the server's name. Keep the password safe: [forgetting it is hard to undo](ACCOUNTS.md#if-you-forget-your-password).
+3. **People.** Give everyone their own account, now or later.
+4. **Modules.** Movies, shows and music work already. Tick what else you want, such as live TV, games or discs.
+5. **Media.** A kind of media and the folder it is in, then **Add a library**. Add as many as you like.
+6. **Look.** How everyone's Home starts out.
+7. **Ready.** Connect a device, or start watching.
 
-Everything else (time zone, two-step sign-in, module updates, posters and keys, logos, lyrics, colours, the home network and more) is behind each step's **Customize** button, already answered. **Advanced setup** asks all of it, a page at a time.
+**Advanced setup** asks more: language and time zone, the data folder, posters, lyrics, the home network, two-step sign-in and so on, a page at a time.
 
 **With a remote or the keyboard.** The arrows reach everything, and OK presses it. Back goes back a page.
 
@@ -85,7 +66,7 @@ To change the look or theme for yourself, open **Settings → Appearance**. An a
 
 ## Put your files in order
 
-The server finds videos in any folder layout, but a tidy one gets the right titles and posters. Keep films and TV in separate folders. Put the year after a film's title. Number episodes like `S02E01`:
+The server finds videos in any folder layout, but a tidy one gets the right titles and posters. Keep movies and shows in separate folders. Put the year after a movie's title. Number episodes like `S02E01`:
 
 ```
 Movies/
@@ -101,25 +82,22 @@ TV Shows/
 
 ## Add your first library
 
-A library is one or more folders of one kind of media. Setup offers this. Later, use **Settings → Libraries → Add library**.
+A library is one or more folders of one kind of media. Setup offers this. Later, use **Settings → Libraries → Add a library**.
 
-1. Choose the kind of media, such as **Movies**.
-2. Change its name if you like.
-3. Choose the folder:
-   - On the computer running the server, **Choose folder…** opens the computer's own folder window.
-   - **Browse folders** shows the server's drives in the page, from any device. Open the folder and press **Use this folder**. This needs the folder browser module, which setup ticks for you.
-   - Or type the folder's full path.
-4. Press the button that adds it, such as **Add Movies**.
+1. Choose the **Kind**, such as **Movies**.
+2. Press **Choose a folder**, open the folder on the server's computer, and press **Choose this folder**. You can also type the folder's full path.
+3. Change the **Name** if you like.
+4. Press **Add a library**.
 
-Scanning starts in the background. Titles appear as they're found, and posters and plots follow. The activity button shows how it's going.
+Scanning starts in the background. Titles appear as they're found, and posters and descriptions follow. The activity button shows how it's going.
 
-## Play your first film
+## Play your first movie
 
 ![The first-time setup guide inside the app](images/help-setup-guide.webp)
 *This guide, and every other, is in the app under Help.*
 
-![A film's page, with its poster, plot and a Play button](images/film-page.webp)
-*A film's page. [Sintel](https://durian.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
+![A movie's page, with its poster, plot and a Play button](images/film-page.webp)
+*A movie's page. [Sintel](https://durian.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
 
 1. Open **Home**, or your library from the menu, and choose a poster.
 2. Press **Play**. If you've watched some of it, you'll see **Resume from** and the time, with **Play from start** beside it.
@@ -138,7 +116,7 @@ A TV remote or a game controller works too. [Watching and listening](PLAYING.md)
 
 ## Posters and descriptions
 
-Films and shows get details with no key. For better matches and more artwork, add a free TMDB or TheTVDB key under **Settings → Metadata agents**, then press **Refresh** on a title. If a title is wrong, press **Edit** on its page, or use **Fix matches**. See [Where details come from](METADATA.md).
+Movies and shows get details with no key. For better matches and more artwork, add a free TMDB or TheTVDB key under **Settings → Metadata agents**, then press **Refresh** on a title. If a title is wrong, press **Edit** on its page, or use **Fix matches**. See [Where details come from](METADATA.md).
 
 ## Watch on other devices
 

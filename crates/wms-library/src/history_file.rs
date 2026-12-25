@@ -7,9 +7,11 @@
 //! Titles have other numbers on another server, so each is told by its numbers in the open catalogues, and by its name.
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
 
 use wms_core::{Feature, Viewer};
 use wms_db::rusqlite::{Connection, params, params_from_iter, types::Value};
+use wms_scan::sidecars::nfo::{self, NfoKind, NfoSettings};
 
 use crate::activity::SHOW_OF;
 use crate::items::{self, FROM};
@@ -293,6 +295,101 @@ impl Library {
         let came = write.await?;
         tracing::info!(found = came.found, missing = came.missing.len(), "a watch history was read in");
         Ok(came)
+    }
+}
+
+/// A film or an episode, with where its NFO may be.
+struct Beside {
+    item: i64,
+    kind: NfoKind,
+    nfo: Vec<PathBuf>,
+}
+
+/// The films, episodes and music videos the viewer may see that lie in a file of their own.
+fn with_files(c: &Connection, viewer: &Viewer) -> Result<Vec<Beside>, Error> {
+    let (seen, args) = seen_by(viewer);
+    let sql = format!(
+        "SELECT i.id, i.kind, (SELECT f.path FROM media_files f WHERE f.item_id = i.id AND f.missing = 0 ORDER BY f.part LIMIT 1)
+         FROM {FROM} WHERE {seen} AND i.kind IN ('movie', 'episode')"
+    );
+    let mut query = c.prepare(&sql)?;
+    let mut rows = query.query(params_from_iter(args))?;
+    let mut all = Vec::new();
+    while let Some(r) = rows.next()? {
+        let Some(path) = r.get::<_, Option<String>>(2)?.map(PathBuf::from) else { continue };
+        let (Some(folder), Some(base)) = (path.parent(), path.file_stem()) else { continue };
+        let film = r.get::<_, String>(1)? == "movie";
+        let mut nfo = vec![folder.join(format!("{}.nfo", base.to_string_lossy()))];
+        if film {
+            nfo.push(folder.join("movie.nfo"));
+        }
+        all.push(Beside { item: r.get(0)?, kind: if film { NfoKind::Movie } else { NfoKind::Episode }, nfo });
+    }
+    Ok(all)
+}
+
+/// What the first of these files says was watched. Without a day of its own, the file's day is taken.
+fn watched_in(b: &Beside) -> Option<Kept> {
+    // The server's own files say nothing of who watched what.
+    let read = |p: &PathBuf| Some((p.clone(), nfo::read_file(p, Some(b.kind), NfoSettings::default()).ok()??));
+    let (path, n) = b.nfo.iter().find_map(read)?;
+    if !n.watched || nfo::file_is_ours(&path) {
+        return None;
+    }
+    let played = n.last_played.and_then(|(y, m, d)| {
+        let day = jiff::civil::Date::new(i16::try_from(y).ok()?, i8::try_from(m).ok()?, i8::try_from(d).ok()?).ok()?;
+        Some(day.at(12, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).ok()?.timestamp().as_second())
+    });
+    let written = || {
+        let at = std::fs::metadata(&path).ok()?.modified().ok()?;
+        i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs()).ok()
+    };
+    Some(Kept { watched: true, plays: n.play_count.max(1), at: Some(played.or_else(written)?), ..Kept::default() })
+}
+
+/// How many titles are read at a time before what they say is kept.
+const AT_ONCE: usize = 200;
+
+impl Library {
+    /// Marks as watched, for the viewer, the films and episodes whose NFO files say they were: what another media server
+    /// left beside them. What was watched here later stays as it is. `progress` is told how many of how many were looked
+    /// at, and says whether to go on. Gives how many were marked.
+    pub async fn watched_from_nfo(
+        &self,
+        viewer: &Viewer,
+        mut progress: impl FnMut(usize, usize) -> bool + Send,
+    ) -> Result<usize, Error> {
+        viewer.may(Feature::Activity)?;
+        let (asking, account) = (viewer.clone(), viewer.account.id);
+        let mut left = self.db.read(move |c| with_files(c, &asking)).await?;
+        let (all, mut marked, mut done) = (left.len(), 0, 0);
+        while !left.is_empty() && progress(done, all) {
+            let some = left.split_off(left.len().saturating_sub(AT_ONCE));
+            done += some.len();
+            let found = tokio::task::spawn_blocking(move || {
+                some.iter().filter_map(|b| Some((b.item, watched_in(b)?))).collect::<Vec<_>>()
+            });
+            let found = found.await.unwrap_or_default();
+            if found.is_empty() {
+                continue;
+            }
+            let kept = self.db.write(move |tx| {
+                let (now, mut marked) = (crate::now(), 0);
+                for (item, k) in &found {
+                    // Gone, or seen here already.
+                    let sql = "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?2)
+                               AND NOT EXISTS (SELECT 1 FROM progress WHERE account_id = ?1 AND item_id = ?2 AND watched = 1)";
+                    if tx.query_row(sql, [account, *item], |r| r.get(0))? {
+                        put(tx, account, *item, k, now)?;
+                        marked += 1;
+                    }
+                }
+                Ok::<_, Error>(marked)
+            });
+            marked += kept.await?;
+        }
+        tracing::info!(looked = done, marked, "watched marks were read from NFO files");
+        Ok(marked)
     }
 }
 

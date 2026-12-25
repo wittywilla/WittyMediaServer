@@ -7,6 +7,7 @@
 
 mod about;
 mod coming;
+mod disc_places;
 mod music;
 mod notes;
 mod room;
@@ -165,6 +166,8 @@ impl LibrarySources {
             .declare(room::declaration())
             .pages(Arc::new(notes::NotePages(this.clone())))
             .declare(notes::declaration())
+            .pages(Arc::new(disc_places::DiscPages(this.clone())))
+            .declare(disc_places::declaration())
             .pages(this)
     }
 }
@@ -182,6 +185,7 @@ impl Source for LibrarySources {
                 .chain(coming::TYPES)
                 .chain(room::TYPES)
                 .chain(notes::TYPES)
+                .chain(disc_places::TYPES)
                 .copied()
                 .collect()
         })

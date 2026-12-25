@@ -26,6 +26,7 @@ mod convert_store;
 mod creators;
 mod credits;
 mod describe;
+mod disc_places;
 mod disc_titles;
 mod events;
 mod extras;
@@ -134,6 +135,7 @@ pub use modules::ItemModules;
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use neighbours::{NeighbourOrder, NeighbourPlace};
+pub use disc_places::{DiscPlace, MAX_DISC_WORDS};
 pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
@@ -330,6 +332,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0036_title_notes.sql"),
     include_str!("../migrations/0037_skipped_seasons.sql"),
     include_str!("../migrations/0038_unread.sql"),
+    include_str!("../migrations/0039_disc_places.sql"),
+    include_str!("../migrations/0040_photo_days.sql"),
 ];
 
 /// Seconds since 1970.

@@ -237,8 +237,9 @@ components:
         ready or could not be made. invites: someone invites you to watch together. requests: someone would like to
         have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or
         did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new
-        server version (administrators). messages: what a module has to say, of a kind it declares.
-      enum: [titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages]
+        server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what
+        is new and what you are part way through; off until chosen.
+      enum: [titles, episodes, recordings, downloads, invites, requests, people, signins, scans, modules, server, messages, weekly]
     NotificationShow:
       type: string
       description: >-

@@ -48,6 +48,7 @@ fn kind(k: notify::Kind) -> NotificationKind {
         notify::Kind::Modules => NotificationKind::Modules,
         notify::Kind::Server => NotificationKind::Server,
         notify::Kind::Messages => NotificationKind::Messages,
+        notify::Kind::Weekly => NotificationKind::Weekly,
     }
 }
 
@@ -88,6 +89,7 @@ fn about(k: notify::Kind) -> &'static str {
         notify::Kind::Modules => "Modules",
         notify::Kind::Server => "The server",
         notify::Kind::Messages => "A message from a module",
+        notify::Kind::Weekly => "Your week",
     }
 }
 
@@ -334,6 +336,53 @@ impl App {
         };
         if let Err(error) = told.await {
             tracing::warn!(cat = "notify", %error, "an account couldn't be told of a new sign-in");
+        }
+    }
+
+    /// Tells whoever looks after a profile that it asks for more time today, in the place of what it asked before.
+    pub(super) async fn tell_of_time_asked(&self, by: &wms_core::Viewer, asked: &wms_core::TimeAsked, to: &[i64]) {
+        let Some(service) = self.notify.as_ref().filter(|_| !to.is_empty()) else { return };
+        let (id, name) = (by.account.id, isolate(by.account.shown_name()));
+        let n = u64::from(asked.minutes);
+        let title = wms_words::counted(
+            &format!("{name} asks for {{count}} more minute"),
+            &format!("{name} asks for {{count}} more minutes"),
+            n,
+        );
+        let mut note = notify::Note::new(notify::Kind::Requests, title);
+        note.body = "More screen time for today. Open this to answer.".into();
+        note.link = format!("/page/profiles%2F{id}%2Ftime");
+        note.urgent = true;
+        note.expires = asked.at + 6 * 3600;
+        let series = format!("time-asked:{id}:");
+        let sent = async {
+            service.notes().restate(&series, "", None).await?;
+            service.notes().send(to, note, &format!("{series}{}", asked.at)).await
+        };
+        if let Err(error) = sent.await {
+            tracing::warn!(cat = "notify", %error, "nobody was told that a profile asks for more time");
+        }
+    }
+
+    /// Tells a profile what came of asking for more time, and takes the question back from whoever hasn't read it.
+    pub(super) async fn tell_of_time_answer(&self, account: i64, minutes: u16) {
+        let Some(service) = &self.notify else { return };
+        let title = if minutes == 0 {
+            "No more screen time for now".to_owned()
+        } else {
+            wms_words::counted("You have {count} more minute", "You have {count} more minutes", minutes.into())
+        };
+        let mut note = notify::Note::new(notify::Kind::Requests, title);
+        note.body = "The answer to what you asked for.".into();
+        note.urgent = true;
+        let at = jiff::Timestamp::now().as_second();
+        note.expires = at + 6 * 3600;
+        let told = async {
+            service.notes().restate(&format!("time-asked:{account}:"), "", None).await?;
+            service.notes().send(&[account], note, &format!("time-answer:{account}:{at}")).await
+        };
+        if let Err(error) = told.await {
+            tracing::warn!(cat = "notify", %error, "a profile wasn't told the answer about its screen time");
         }
     }
 

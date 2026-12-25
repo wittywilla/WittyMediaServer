@@ -188,6 +188,15 @@ impl App {
                     minutes.unsigned_abs().into(),
                 )))
             }
+            "you.watched.nfo" => {
+                self.read_watched_from_nfo(c).await?;
+                Ok(done("Looking through the files. You get a notification when it's done."))
+            }
+            "you.time.ask" => {
+                let asked: ExtraTime = body(json!({"minutes": form.int("minutes").unwrap_or(0)}))?;
+                self.request_extra_time(c, asked).await?;
+                Ok(done("Asked. You'll see the answer here."))
+            }
             "you.parent.limits" => {
                 let asked: MyLimitsChange = body(from_a_parent(&form, own_limits(&form)))?;
                 self.change_my_limits(c, asked).await?;
@@ -359,7 +368,7 @@ impl App {
                 Ok(done("Cleared."))
             }
             "you.notifications.choices" => {
-                let kinds = ["episodes", "recordings", "scans", "modules", "server", "messages"];
+                let kinds = wms_notify::Kind::ALL.map(wms_notify::Kind::as_str);
                 let choices: Vec<Value> =
                     kinds.iter().filter_map(|k| form.flag(k).map(|on| json!({"kind": k, "on": on}))).collect();
                 let set: NotificationChoices = body(json!({"choices": choices}))?;
@@ -479,6 +488,10 @@ impl App {
                     &format!("{name} has {{count}} more minutes today."),
                     minutes.unsigned_abs().into(),
                 )))
+            }
+            "profiles.noTime" => {
+                self.refuse_extra_time(c, id).await?;
+                Ok(done(&format!("{name} is told that the answer is no for now.")))
             }
             "profiles.remove" => {
                 self.delete_account(c, id).await?;

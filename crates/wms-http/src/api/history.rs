@@ -136,6 +136,46 @@ impl HistoryApi for App {
         .into())
     }
 
+    async fn read_watched_from_nfo(&self, caller: Caller) -> Outcome<()> {
+        let viewer = caller.viewer()?.clone();
+        viewer.may(wms_core::Feature::Activity).map_err(problem)?;
+        let account = viewer.account.id;
+        let spec = wms_core::TaskSpec {
+            key: Some(account.to_string()),
+            by: Some(account),
+            admin_only: false,
+            private: true,
+            ..wms_core::TaskSpec::new("watchedFromNfo", "Reading watched marks from NFO files")
+        };
+        let (library, core, notify) = (self.library.clone(), self.core.clone(), self.notify.clone());
+        let started = self.core.start_task(spec, move |progress| async move {
+            let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+            let looked = library.watched_from_nfo(&viewer, |done, all| {
+                progress.report_count(count(done), count(all), "titles");
+                progress.check().is_ok()
+            });
+            let marked = looked.await.map_err(|e| wms_core::Unfinished::Failed(e.to_string()))?;
+            progress.check()?;
+            core.tell(wms_core::Change::Progress { account });
+            let words = wms_words::counted(
+                "{count} title marked as watched",
+                "{count} titles marked as watched",
+                u64::try_from(marked).unwrap_or(u64::MAX),
+            );
+            if let Some(service) = &notify {
+                let mut note = wms_notify::Note::new(wms_notify::Kind::People, words.clone());
+                note.body = "From the NFO files beside your films and episodes.".into();
+                let again = wms_notify::Join::again("watched-nfo");
+                if let Err(error) = service.notes().send_joined(&[account], note, "", Some(again)).await {
+                    tracing::warn!(%error, "nobody was told what the NFO files said");
+                }
+            }
+            Ok(words)
+        });
+        started.await.map_err(problem)?;
+        Ok(().into())
+    }
+
     async fn get_account_history(
         &self,
         caller: Caller,

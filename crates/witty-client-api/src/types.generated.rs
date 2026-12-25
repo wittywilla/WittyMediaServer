@@ -25381,6 +25381,8 @@ pub struct PlaybackPace {
     pub keeping_up: bool,
     /// The fastest setting is already in use, so only a lower quality would help.
     pub fastest: bool,
+    /// The first piece from where the player is is still being made. The player should go on waiting.
+    pub preparing: bool,
 }
 
 impl Validate for PlaybackPace {

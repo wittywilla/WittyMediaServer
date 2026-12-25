@@ -259,6 +259,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // plays by a key of its own.
     ("bookmarks", HISTORY),
     ("disc_titles", HISTORY),
+    // Where the discs in the house are, and who borrowed them.
+    ("disc_places", LIBRARY),
     ("module_play_places", HISTORY),
     // What each account made: its lists, likes, comments, the creators it follows and what it asked for. Each points at
     // titles as well as at accounts, so it only means something with both.

@@ -184,6 +184,12 @@ pub const COMMANDS: &[Command] = &[
     cmd("you.names", "Save name and picture", "Saves the person's own names (adults) and picture."),
     cmd("you.corner", "Choose the corner", "Chooses whether the corner shows the username or the profile name."),
     cmd("you.playing", "Save what the player does", "Saves the person's own choices about watching and playing."),
+    cmd(
+        "you.watched.nfo",
+        "Read NFO files",
+        "Marks the films and episodes as watched whose NFO files say so.",
+    ),
+    cmd("you.time.ask", "Ask for more time", "Asks whoever looks after this profile for more time today (params.minutes)."),
     cmd("you.parent.time", "Give more time", "Gives this profile more time today, with a parent's PIN or password."),
     cmd("you.parent.limits", "Save limits", "Sets this profile's ages and times, with a parent's PIN or password."),
     cmd("you.password", "Change password", "Changes the person's own password; other devices are signed out."),
@@ -244,6 +250,7 @@ pub const COMMANDS: &[Command] = &[
     cmd("profiles.anew", "Start the limits anew", "Gives a profile whose limits can't be read new, strict ones."),
     cmd("profiles.time", "Save screen time", "Saves a profile's daily allowance and hours (item: the profile)."),
     cmd("profiles.extra", "Give more time", "Gives a profile more time today (params.account, params.minutes)."),
+    cmd("profiles.noTime", "Say no", "Says no to the extra time a profile asked for (params.account)."),
     cmd("profiles.remove", "Remove a profile", "Removes a profile and its watch history (params.account)."),
     cmd(
         "profiles.house",

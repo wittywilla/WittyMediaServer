@@ -47850,7 +47850,8 @@
           "ratePercent",
           "leadSeconds",
           "keepingUp",
-          "fastest"
+          "fastest",
+          "preparing"
         ],
         "properties": {
           "speedPercent": {
@@ -47874,6 +47875,10 @@
           "fastest": {
             "type": "boolean",
             "description": "The fastest setting is already in use, so only a lower quality would help."
+          },
+          "preparing": {
+            "type": "boolean",
+            "description": "The first piece from where the player is is still being made. The player should go on waiting."
           }
         }
       },

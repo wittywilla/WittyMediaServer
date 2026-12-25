@@ -111,12 +111,7 @@ pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts
         Some(Skipped::Folder)
     } else if !opts.disc
         && classify(&file) == FileClass::Video
-        && is_sample(
-            kind,
-            &dirs.iter().map(String::as_str).collect::<Vec<_>>(),
-            &file,
-            opts.size.unwrap_or(u64::MAX),
-        )
+        && is_sample(kind, &dirs.iter().map(String::as_str).collect::<Vec<_>>(), &file, opts.size.unwrap_or(u64::MAX))
     {
         Some(Skipped::Sample)
     } else {

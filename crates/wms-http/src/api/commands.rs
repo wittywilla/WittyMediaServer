@@ -236,6 +236,16 @@ impl App {
             }
             "wish.ask" | "wish.drop" | "wish.answer" | "wish.allow" => self.wish_command(me, op, &said).await,
             "note.send" | "note.dismiss" => self.note_command(viewer, op, &said).await,
+            "disc.keep" => {
+                let item = number(&said.title()?)?;
+                let (place, to) = (said.text("place"), said.text("lentTo"));
+                let kept = self.library.keep_disc_place(viewer, item, &place, &to).await;
+                at_control(
+                    kept.map_err(super::library_problem),
+                    &[("place", "place"), ("lentTo", "lentTo")],
+                    |()| json!({"refresh": true, "message": "Saved", "tone": "success"}),
+                )
+            }
             "song.like" | "song.unlike" => {
                 let value = i32::from(op == "song.like");
                 self.set_reaction(me, said.title()?, checked(Reaction { value })?).await?;

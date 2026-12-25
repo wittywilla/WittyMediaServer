@@ -36,12 +36,12 @@ use super::encoder::{
 use super::error::HlsError;
 use super::limit::{Load, capacity, fits, need};
 use super::names::{clean_root, session_dir_name, valid_id};
-use super::stuck::{self, processor_has_room};
 use super::pace::{self, KEEP_BEHIND_SEGS, Meter, PACE_WINDOW, PRUNE_EVERY, Pace};
 use super::playlist::{
     LadderEntry, ladder_playlist, master_playlist, rewrite_growing, segment_count, subtitle_playlist, vod_playlist,
 };
 use super::spec::Spec;
+use super::stuck::{self, processor_has_room};
 
 /// Every duration the engine waits for; tests shorten them.
 #[derive(Debug, Clone)]

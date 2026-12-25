@@ -59,6 +59,8 @@ pub enum Kind {
     Modules,
     /// A new version of the server (administrators).
     Server,
+    /// Once a week: what is new, and what the profile is part way through. Off until the profile chooses it.
+    Weekly,
     /// What a module has to say, of one of the kinds its manifest declares (`notifyKinds`), and what people here have to
     /// say to each other: a wish and its answer, a title marked as watched together.
     Messages,
@@ -66,7 +68,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the choices are shown.
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 13] = [
         Kind::Titles,
         Kind::Episodes,
         Kind::Recordings,
@@ -78,6 +80,7 @@ impl Kind {
         Kind::Scans,
         Kind::Modules,
         Kind::Server,
+        Kind::Weekly,
         Kind::Messages,
     ];
 
@@ -95,6 +98,7 @@ impl Kind {
             Kind::Scans => "scans",
             Kind::Modules => "modules",
             Kind::Server => "server",
+            Kind::Weekly => "weekly",
             Kind::Messages => "messages",
         }
     }
@@ -102,6 +106,11 @@ impl Kind {
     /// The kind with this name, if the server has one.
     pub fn parse(name: &str) -> Option<Kind> {
         Kind::ALL.into_iter().find(|k| k.as_str() == name)
+    }
+
+    /// Whether a profile gets it only after choosing it.
+    pub fn off_at_first(self) -> bool {
+        self == Kind::Weekly
     }
 
     /// Whether only administrators get this kind.
@@ -620,9 +629,10 @@ impl Notifications {
         Ok(after)
     }
 
-    /// Whether a profile gets a kind: every kind is on until the profile turns it off.
+    /// Whether a profile gets a kind: every kind is on until the profile turns it off, but for those that are off at
+    /// first.
     pub async fn wants(&self, uid: i64, kind: Kind) -> bool {
-        self.db.read(move |c| -> Result<bool, Error> { Ok(!muted(c, uid, kind)?) }).await.unwrap_or(true)
+        self.db.read(move |c| -> Result<bool, Error> { Ok(!muted(c, uid, kind)?) }).await.unwrap_or(!kind.off_at_first())
     }
 
     /// A profile's kinds and whether each is on. Administrators' kinds are only for administrators.
@@ -647,7 +657,8 @@ impl Notifications {
         self.db
             .write(move |tx| -> Result<(), Error> {
                 for c in list {
-                    if c.on {
+                    // What is kept is each kind that isn't as it was at first.
+                    if c.on != c.kind.off_at_first() {
                         tx.execute(
                             "DELETE FROM notify_muted WHERE account_id = ?1 AND kind = ?2",
                             params![uid, c.kind.as_str()],
@@ -671,7 +682,7 @@ fn muted(c: &Connection, uid: i64, kind: Kind) -> Result<bool, Error> {
         params![uid, kind.as_str()],
         |r| r.get(0),
     )?;
-    Ok(n > 0)
+    Ok((n > 0) != kind.off_at_first())
 }
 
 /// Raises a profile's version, and gives the new one.

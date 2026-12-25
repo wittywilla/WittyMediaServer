@@ -363,6 +363,8 @@ async fn start(
         let (core, db, notify, data) = (core.clone(), db.clone(), notify.clone(), config.data_dir.clone());
         async move { commands::drives::watch(core, db, notify, data).await }
     });
+    // Once a week, a letter for each person who chose it.
+    tokio::spawn(commands::weekly::watch(core.clone(), library.clone(), notify.clone(), config.data_dir.clone()));
     p2p.set_http_port(address.port());
     p2p.set_port_override(config.p2p_port);
     tokio::spawn(public_relays::keep(p2p.clone()));

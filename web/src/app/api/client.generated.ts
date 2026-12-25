@@ -6739,6 +6739,8 @@ export interface PlaybackPace {
   keepingUp: boolean
   /** The fastest setting is already in use, so only a lower quality would help. */
   fastest: boolean
+  /** The first piece from where the player is is still being made. The player should go on waiting. */
+  preparing: boolean
 }
 
 export interface PlaybackEncoder {

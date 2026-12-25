@@ -14,6 +14,7 @@ pub mod features;
 mod metadata;
 mod update;
 pub mod watch;
+pub mod weekly;
 
 use wms_config::{Config, Options};
 use wms_core::Db;

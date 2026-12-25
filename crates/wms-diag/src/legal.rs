@@ -97,6 +97,9 @@ pub fn full() -> &'static Text {
     &TEXT
 }
 
+/// What stands above the Legal page for a reader of another language, until its words are in that language too.
+pub const IN_ENGLISH: &str = "This page is in English for now.";
+
 /// What the project's owner still has to fill in on the Legal page.
 pub fn placeholders() -> Vec<String> {
     let mut out = Vec::new();

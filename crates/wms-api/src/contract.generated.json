@@ -29700,6 +29700,10 @@
             "type": "string",
             "description": "When the words last changed, as a day."
           },
+          "note": {
+            "type": "string",
+            "description": "A line to show above the page, in the reader's language: that its words are in English for now. Absent once they aren't."
+          },
           "sections": {
             "type": "array",
             "items": {

@@ -57,7 +57,16 @@ impl StoreApi for App {
         let work = |progress: Progress| async move {
             let told = |percent, words: String| progress.report(percent, words);
             let now = m.carry_out(plan, &by, &told).await.map_err(unfinished)?;
-            Ok(format!("{} {} is installed.", now.name, modules::shown(&now.version)))
+            // One that asks for more than was agreed to stays beside the one that runs.
+            Ok(match m.waiting(&now.id).await.map_err(unfinished)? {
+                Some(v) => format!(
+                    "{} {} is ready and waits for your OK on the module's page. {} keeps running until then.",
+                    now.name,
+                    modules::shown(&v),
+                    modules::shown(&now.version)
+                ),
+                None => format!("{} {} is installed.", now.name, modules::shown(&now.version)),
+            })
         };
         Ok(task(self.core.start_task(started(&caller, title)?, work).await.map_err(problem)?).into())
     }

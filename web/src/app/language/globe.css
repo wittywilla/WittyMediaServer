@@ -10,9 +10,9 @@
 .lang-globe.inline { position: static; }
 .sa-page:has(> .lang-globe), .kp-alone:has(> .lang-globe), .gal-public:has(> .lang-globe) { padding-block-start: 3.75rem; }
 .help-public-head, .legal-public-head { padding-inline-end: 9rem; }
-/* On a TV the card fills the screen: the globe sits in its top corner, so nothing is pushed off the bottom. */
-html.tv-mode .sa-page:has(> .lang-globe) { padding-block-start: var(--sp-4); }
-html.tv-mode .lang-globe:not(.inline) { inset-block-start: calc(var(--sp-4) + var(--tvu) * 20); inset-inline-end: calc(var(--tvu) * 48); }
+/* On a TV the card fills the screen: the globe has the strip above it, clear of the card's border. */
+html.tv-mode .sa-page:has(> .lang-globe) { padding-block-start: calc(var(--sp-4) + var(--tvu) * 104); }
+html.tv-mode .lang-globe:not(.inline) { inset-block-start: calc(var(--sp-4) + var(--tvu) * 8); inset-inline-end: calc(var(--tvu) * 48); }
 html.tv-mode .lang-globe { min-block-size: calc(var(--tvu) * 72); font-size: var(--tvm-body); }
 .app-switch-lang { align-self: stretch; display: flex; justify-content: flex-end; inline-size: 100%; }
 /* On a phone the server's name takes the whole row: the globe has a row of its own above it. */

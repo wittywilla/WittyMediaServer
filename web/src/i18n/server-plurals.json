@@ -1,5 +1,6 @@
 {
   "An update for {count} module": "Updates for {count} modules",
+  "On the house's list, {count} vote": "On the house's list, {count} votes",
   "Signed out on {count} other device.": "Signed out on {count} other devices.",
   "You have {count} more minute": "You have {count} more minutes",
   "{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.": "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",

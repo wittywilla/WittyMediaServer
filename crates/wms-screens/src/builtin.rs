@@ -80,6 +80,8 @@ const YOUR_ARTISTS: &str = "Your artists";
 /// What that row is called for someone who has played nothing yet.
 pub(crate) const ARTISTS: &str = "Artists";
 const MIXES: &str = "Mixes";
+/// How many albums the row of the newest ones has on a music library's front page.
+pub const NEWEST_ALBUMS: u32 = 30;
 const REDISCOVER: &str = "Rediscover";
 const MORE_BY: &str = "More by artists you play";
 const HOME_TAB: &str = "Home";
@@ -729,7 +731,7 @@ fn music_rows(page: &mut ws::Page) {
         source
     };
     let mut newest = own("musicNewest");
-    newest["limit"] = 30.into();
+    newest["limit"] = NEWEST_ALBUMS.into();
     let mut videos = own("musicVideos");
     videos["sort"] = "added".into();
     videos["desc"] = true.into();

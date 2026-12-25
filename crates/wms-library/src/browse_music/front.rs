@@ -290,6 +290,7 @@ fn most_songs(c: &Connection, viewer: &Viewer, library: Option<i64>, limit: usiz
     let albums = libraries(c, viewer, library, "al")?;
     let mut filter = artist_seen(viewer);
     filter.push(libraries(c, viewer, library, "ar")?, []);
+    filter.push(super::names_somebody("ar"), []);
     // Counted along the indexes alone; who may be seen is asked of the artists, not of every song.
     let with = Sql {
         text: format!(
@@ -328,8 +329,14 @@ fn tiles(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Result<Vec<i6
     Ok(ids)
 }
 
-/// Albums not played for months, or ever: the same ones all day for one person, others the next.
-fn rediscover(c: &Connection, viewer: &Viewer, library: Option<i64>, now: i64) -> Result<Vec<i64>, Error> {
+/// Albums not played for months, or ever, `besides` the ones named: the same ones all day for one person, others the next.
+fn rediscover(
+    c: &Connection,
+    viewer: &Viewer,
+    library: Option<i64>,
+    besides: &[i64],
+    now: i64,
+) -> Result<Vec<i64>, Error> {
     let scope = libraries(c, viewer, library, "al")?;
     // A number of the day and the person's own, which puts the albums in an order that holds until tomorrow.
     let turn = (now / (24 * 60 * 60)).wrapping_mul(7919).wrapping_add(viewer.account.id.wrapping_mul(104_729)).abs()
@@ -341,6 +348,10 @@ fn rediscover(c: &Connection, viewer: &Viewer, library: Option<i64>, now: i64) -
          WHERE pr.account_id = ? AND pr.updated_at > ? AND t.parent_id IS NOT NULL)",
         [Value::Integer(viewer.account.id), Value::Integer(now - RESTED)],
     );
+    if !besides.is_empty() {
+        let marks = vec!["?"; besides.len()].join(", ");
+        filter.push(format!("al.id NOT IN ({marks})"), besides.iter().copied().map(Value::Integer));
+    }
     let with = Sql {
         text: format!(
             "WITH some (album) AS MATERIALIZED (SELECT al.id FROM items al WHERE al.kind = 'album' AND {} \
@@ -391,10 +402,16 @@ impl Library {
             .await
     }
 
-    /// Albums to come back to, in an order that holds for a day at `now` (seconds since 1970).
-    pub async fn music_rediscover(&self, viewer: &Viewer, library: Option<i64>, now: i64) -> Result<Vec<i64>, Error> {
+    /// Albums to come back to, `besides` those shown already, in an order that holds for a day at `now` (seconds since 1970).
+    pub async fn music_rediscover(
+        &self,
+        viewer: &Viewer,
+        library: Option<i64>,
+        besides: Vec<i64>,
+        now: i64,
+    ) -> Result<Vec<i64>, Error> {
         let viewer = viewer.clone();
-        self.db.read(move |c| rediscover(c, &viewer, library, now)).await
+        self.db.read(move |c| rediscover(c, &viewer, library, &besides, now)).await
     }
 }
 

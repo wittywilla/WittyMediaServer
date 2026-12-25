@@ -3082,7 +3082,8 @@ async fn songs_on_home_play_and_lead_to_their_song_and_album() {
     assert_eq!(node(&home, "your-artists").unwrap()["props"]["title"], "Your artists");
     let made = node(&home, "made-for-you").expect("mixes of their own");
     assert_eq!(made["children"][0]["action"], made["children"][0]["props"]["actions"][0]["action"]);
-    assert!(!made["children"][0]["props"]["subtitle"].as_str().unwrap().is_empty(), "{made}");
+    let card = &made["children"][0]["props"];
+    assert_ne!(card["subtitle"], card["title"], "a mix of one artist doesn't say the name twice: {made}");
     // What was just played isn't one to come back to.
     let back = cards(&home, "rediscover");
     assert!(!back.iter().any(|t| t == "Deep Hours" || t == "Quiet Rooms"), "{back:?}");

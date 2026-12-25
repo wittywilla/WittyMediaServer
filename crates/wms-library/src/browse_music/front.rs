@@ -184,10 +184,14 @@ fn with_pictures(
 }
 
 /// What a genre is called: the spelling with capitals that most songs use, and one written all small (or all large,
-/// past an abbreviation's length) gets its capitals.
+/// past an abbreviation's length or when others write it small) gets its capitals.
 fn genre_name(spellings: &BTreeMap<&str, usize>) -> Option<String> {
-    let shouted = |n: &str| n.chars().count() > 4 && !n.chars().any(char::is_lowercase);
     let small = |n: &str| !n.chars().any(char::is_uppercase);
+    let also_small = spellings.keys().any(|n| small(n));
+    let shouted = |n: &str| {
+        let long = n.chars().count();
+        (long > 4 || long == 4 && also_small) && !n.chars().any(char::is_lowercase)
+    };
     let (name, _) = spellings.iter().max_by_key(|(name, n)| (!small(name) && !shouted(name), **n))?;
     let name = name.trim();
     Some(if small(name) || shouted(name) { capitals(&name.to_lowercase()) } else { name.to_owned() })

@@ -27,6 +27,7 @@ pub mod registrar;
 pub mod selftest;
 pub mod server;
 pub mod shared;
+mod slow;
 pub mod streams;
 pub mod tv;
 pub mod wire;

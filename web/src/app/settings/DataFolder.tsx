@@ -156,7 +156,7 @@ function Move({ view, started, already }: { view: DataLocation; started: (m: Mov
     try {
       const made = await moveData(http, choice)
       if (made.restarting) started(startMoving(made.path, view))
-      else { toast(t('Your data is in that folder already')); already() }
+      else { toast(t('Your data is in that folder already.')); already() }
     } catch (e) { setProblem(why(e)) } finally { setBusy(false) }
   }
   const option = (o: DataPlaceOption) => (

@@ -14,7 +14,7 @@ import { why } from '../words'
 
 const spent = (seconds: number) => {
   const minutes = Math.round(seconds / 60)
-  return minutes < 60 ? tn('{count} minute', '{count} minutes', minutes) : t('{n} hours', { n: num(seconds / 3600, { maximumFractionDigits: 1 }) })
+  return minutes < 60 ? tn('{count} minute', '{count} minutes', minutes) : tn('{count} hour', '{count} hours', Math.round(seconds / 360) / 10)
 }
 const monthName = (m: number) => new Intl.DateTimeFormat(document.documentElement.lang || 'en', { month: 'long' }).format(new Date(2000, m, 1))
 // YYYYMMDD, as the server counts days.

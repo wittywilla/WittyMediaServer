@@ -6,10 +6,8 @@
   "At the end": "Ở cuối",
   "Away from home: {limit}": "Ngoài nhà: {limit}",
   "Choose": "Chọn",
-  "Each account’s own limit is set under": "Giới hạn của từng tài khoản được đặt trong",
   "Edit “{name}”": "Sửa “{name}”",
   "Look up anime on AniList": "Tìm anime trên AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Mô-đun không chạy trên phiên bản máy chủ này sẽ tắt cho đến khi bạn cập nhật hoặc gỡ bỏ.",
   "No key needed.": "Không cần khóa.",
   "Playing on this device": "Đang phát trên thiết bị này",
   "Shown on": "Hiển thị trên",
@@ -28,8 +26,5 @@
   },
   "{n} lines were left out because the disk was nearly full.": {
     "other": "{n} dòng bị bỏ qua vì đĩa gần đầy."
-  },
-  "{n} modules need your choice": {
-    "other": "{n} mô-đun cần bạn chọn"
   }
 }

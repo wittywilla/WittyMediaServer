@@ -1,8 +1,5 @@
 {
-  "The voice, the music and the track, the key and the words’ timing": "Laulu, musiikki ja kappale, sävellaji ja sanojen ajoitus",
-  "guide voice": "opastava laulu",
   "mix": "miksaus",
-  "On the left and On the right need a wider screen. Here the cover stays above the song’s name.": "Vasemmalla ja Oikealla tarvitsevat leveämmän näytön. Tässä kansi pysyy kappaleen nimen yläpuolella.",
   "Female vocal": "Naisääni",
   "Mid-range vocal": "Keskiääni",
   "Low vocal": "Matala ääni",
@@ -18,12 +15,7 @@
   "Low vocal, medium": "Matala ääni, keski",
   "Low vocal, low": "Matala ääni, matala",
   "Your own settings": "Omat asetukset",
-  "Choose the voice closest to the singer’s.": "Valitse ääni, joka on lähimpänä laulajan ääntä.",
-  "Your own settings, from Advanced. Choose a voice to go back to a preset.": "Omat asetukset Lisäasetuksista. Valitse ääni palataksesi valmiisiin asetuksiin.",
-  "Now: {name}": "Nyt: {name}",
   "Advanced voice settings": "Lauluäänen lisäasetukset",
-  "The singer’s voice is out, so these change only the music under it. Bring the voice back to hear them.": "Laulajan ääni on poistettu, joten nämä muuttavat vain sen alla olevaa musiikkia. Palauta ääni kuullaksesi ne.",
-  "Hear the voice": "Kuuntele laulua",
   "Ways to remove the voice": "Tavat poistaa laulu",
   "When someone opens karaoke on a song, the server makes a version with the singer turned down. Nothing is written beside your music.": "Kun joku avaa kappaleen karaoken, palvelin tekee version, jossa laulu on vaimennettu. Musiikkisi viereen ei kirjoiteta mitään."
 }

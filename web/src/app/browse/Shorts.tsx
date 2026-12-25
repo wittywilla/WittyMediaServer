@@ -34,7 +34,7 @@ export function ShortsLibrary({ library }: { library: Library }) {
       <header className="br-tools br-head">
         <h1><bdi>{library.name}</bdi></h1>
         <Tabs label={library.name} look="seg" value={tab} onChange={(v) => setParams(v === 'foryou' ? {} : { tab: v })}
-          items={[{ value: 'foryou', label: t('For You') }, { value: 'following', label: t('Following') }, { value: 'liked', label: t('Liked') }, { value: 'creators', label: t('Creators') }]} />
+          items={[{ value: 'foryou', label: t('For you') }, { value: 'following', label: t('Following') }, { value: 'liked', label: t('Liked') }, { value: 'creators', label: t('Creators') }]} />
         <div className="br-head-end">{tab === 'foryou' && <Button size="sm" onClick={() => { setParams({}); setSeed(Math.floor(Math.random() * 1e9)) }}><IconRefresh /> {t('Reshuffle')}</Button>}</div>
       </header>
       {tab === 'foryou' && <Feed key={'f' + seed} library={library.id} seed={seed} />}

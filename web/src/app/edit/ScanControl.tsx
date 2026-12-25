@@ -4,7 +4,7 @@
 // page; ScanDialog is the same in a dialog.
 
 import { useEffect, useState } from 'react'
-import { num, t } from '../../i18n'
+import { num, t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -76,7 +76,7 @@ function Control({ libraryId, name }: Props) {
           <Button size="sm" variant="ghost" disabled={busy || !value} onClick={() => void start('full')}>{t('Full rescan…')}</Button>
         </>}
       </div>
-      {!!value?.problems.length && <p className="muted">{t('{count} files couldn’t be read.', { count: num(value.problems.length) })}</p>}
+      {!!value?.problems.length && <p className="muted">{tn('{count} file couldn’t be read.', '{count} files couldn’t be read.', value.problems.length)}</p>}
     </div>
   )
 }

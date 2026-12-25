@@ -6,10 +6,8 @@
   "At the end": "Na końcu",
   "Away from home: {limit}": "Poza domem: {limit}",
   "Choose": "Wybierz",
-  "Each account’s own limit is set under": "Limit każdego konta ustawia się w sekcji",
   "Edit “{name}”": "Edytuj „{name}”",
   "Look up anime on AniList": "Wyszukaj anime w AniList",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Moduły, które nie działają w tej wersji serwera, pozostają wyłączone, dopóki ich nie zaktualizujesz lub nie usuniesz.",
   "No key needed.": "Klucz nie jest potrzebny.",
   "Playing on this device": "Odtwarzane na tym urządzeniu",
   "Shown on": "Pokaż na",
@@ -34,11 +32,5 @@
     "few": "{n} wiersze zostały pominięte, bo dysk był prawie pełny.",
     "many": "{n} wierszy zostało pominiętych, bo dysk był prawie pełny.",
     "other": "{n} wierszy zostało pominiętych, bo dysk był prawie pełny."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} moduł czeka na twój wybór",
-    "few": "{n} moduły czekają na twój wybór",
-    "many": "{n} modułów czeka na twój wybór",
-    "other": "{n} modułów czeka na twój wybór"
   }
 }

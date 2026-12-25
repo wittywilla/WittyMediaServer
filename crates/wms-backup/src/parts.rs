@@ -290,6 +290,9 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("daily_mixes", HISTORY),
     // The songs people chose to have ready to sing to.
     ("karaoke_ahead", HISTORY),
+    // The podcasts followed, and where their episodes come from. Files of episodes are fetched again.
+    ("podcasts", LIBRARY),
+    ("podcast_episodes", LIBRARY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

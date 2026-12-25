@@ -964,8 +964,12 @@ impl PlaybackApi for App {
         body: OriginalPlayableRequest,
     ) -> Outcome<OriginalPlayable> {
         let (item, files, _) = self.title_looked_at(&caller, &item_id).await?;
-        let file = files.first().ok_or_else(Problem::not_found)?;
         let yes = |can_play: bool| OriginalPlayable { can_play, reasons: Vec::new() };
+        // An episode with no file here is handed out as startPlayback finds it can be.
+        if let Some(source) = self.far_episode(item.id, &files).await? {
+            return Ok(yes(App::far_sound(&source).is_some()).into());
+        }
+        let file = files.first().ok_or_else(Problem::not_found)?;
         // A disc's folder is no file a device can be handed.
         if file.path.is_dir() {
             return Ok(yes(false).into());
@@ -1038,14 +1042,18 @@ impl PlaybackApi for App {
 
     async fn get_playback_file(&self, caller: Caller, playback_id: String) -> Outcome<Response> {
         let entry = self.playback(&playback_id).await?;
-        let How::Direct { path, mime, no_places } = &entry.how else { return Err(Problem::not_found()) };
-        let (path, mime, written) = self.plays_for(!no_places, path.clone(), mime).await?;
         let hold = ranged::Hold {
             login: Some((self.core.clone(), entry.login)),
             cut: Some(entry.cut.subscribe()),
             touch: Some(entry.used.clone()),
             counting: entry.stream.as_ref().map(Counting::new),
         };
+        if let How::Far(sound) = &entry.how {
+            let playing = entry.playing.clone();
+            return Ok(ranged::serve_far(&self.podcasts, sound, caller.range(), playing, hold).await?.into());
+        }
+        let How::Direct { path, mime, no_places } = &entry.how else { return Err(Problem::not_found()) };
+        let (path, mime, written) = self.plays_for(!no_places, path.clone(), mime).await?;
         Ok(ranged::serve_written(&path, mime, caller.range(), Some(entry.playing.clone()), Some(hold), written)
             .await?
             .into())
@@ -1416,6 +1424,54 @@ impl App {
         Ok((item, files, info))
     }
 
+    /// Starts an episode that plays from its maker's site.
+    async fn start_far(
+        &self,
+        caller: &Caller,
+        item: &lib::Item,
+        sound: crate::podcasts::FarSound,
+        info: wms_media::MediaInfo,
+        position_ms: Option<i64>,
+    ) -> Outcome<Playback> {
+        let viewer = caller.viewer()?;
+        let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
+        // Counted, and refused when the account's time is up.
+        let playing = self.core.start_playing(viewer).await.map_err(problem)?;
+        let (id, mime) = (new_id()?, sound.mime);
+        let audio: Vec<Track> = info.audio().enumerate().map(|(n, s)| track(n, s, None)).take(1).collect();
+        // Shown to administrators by its name alone: where it comes from can be a password.
+        let entry =
+            Entry::new(viewer.account.id, viewer.session, How::Far(sound), std::path::PathBuf::from(&item.title), playing);
+        self.playbacks.insert(id.clone(), entry.item(item.id));
+        Ok(Playback {
+            id: id.clone(),
+            kind: PlaybackKind::Music,
+            has_video: false,
+            method: PlaybackMethod::Direct,
+            route: None,
+            next: None,
+            segments: Vec::new(),
+            stereo3d: None,
+            filters: None,
+            aspect_ratio: None,
+            volume_milli_db: None,
+            reasons: Vec::new(),
+            url: witty_client_api::Secret::new(address(&id, "file")),
+            mime_type: mime.to_owned(),
+            position_ms: position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms)),
+            runtime_ms: item.runtime_ms,
+            audio_track: audio.first().map(|_| 0),
+            subtitle_track: None,
+            audio_tracks: audio,
+            subtitle_tracks: Vec::new(),
+            chapters: Vec::new(),
+            max_speed_percent: None,
+            source: None,
+            ladder: None,
+        }
+        .into())
+    }
+
     async fn start_one(
         &self,
         caller: Caller,
@@ -1485,7 +1541,20 @@ impl App {
             }
             .into());
         }
-        let files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        let mut files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        if audio_only && let Some(source) = self.far_episode(item.id, &files).await? {
+            // As its maker's site has it, when the device plays that. Otherwise it is fetched, and converted from here.
+            if let Some(sound) = App::far_sound(&source)
+                && let Some(info) = sound.facts()
+                && self.goes_as_it_is(Some(&info), &body)?
+            {
+                return self.start_far(&caller, &item, sound, info, body.position_ms).await;
+            }
+            // Refused before anything is fetched when the account's time is up.
+            self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
+            self.bring_episode(source).await?;
+            files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
+        }
         let file = files.first().ok_or_else(Problem::not_found)?;
         let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
         // Counted, and refused when the account's time is up.

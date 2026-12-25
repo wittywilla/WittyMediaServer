@@ -13,6 +13,7 @@ mod house;
 mod morning;
 mod music;
 mod notes;
+mod podcasts;
 mod room;
 mod shown;
 mod sofa;
@@ -76,6 +77,25 @@ pub trait TitleLookup: std::fmt::Debug + Send + Sync {
     fn suggest<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Vec<Suggestion>>;
 }
 
+/// A podcast found by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundPodcast {
+    /// Its name.
+    pub title: String,
+    /// Who makes it.
+    pub author: String,
+    /// The address of its feed.
+    pub url: String,
+    /// Where its picture is on this server; empty when it has none.
+    pub picture: String,
+}
+
+/// Finds podcasts by name, which only the server can ask of the internet.
+pub trait PodcastFinder: std::fmt::Debug + Send + Sync {
+    /// Those the words may mean, best first; nothing when they can't be looked up, or `account` has asked too often.
+    fn find<'a>(&'a self, account: i64, words: String) -> BoxFuture<'a, Vec<FoundPodcast>>;
+}
+
 /// Whether a library is being scanned, which only the server's scan knows.
 pub trait Scanning: std::fmt::Debug + Send + Sync {
     /// Whether a scan of this library is queued or under way.
@@ -104,6 +124,7 @@ pub struct LibrarySources {
     pub(crate) scanning: Option<Arc<dyn Scanning>>,
     pub(crate) art: Option<Arc<dyn Art>>,
     pub(crate) lookup: Option<Arc<dyn TitleLookup>>,
+    pub(crate) podcasts: Option<Arc<dyn PodcastFinder>>,
     pub(crate) players: Option<Arc<dyn Players>>,
 }
 
@@ -121,7 +142,7 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core, watch: None, scanning: None, art: None, lookup: None, players: None }
+        LibrarySources { library, core, watch: None, scanning: None, art: None, lookup: None, podcasts: None, players: None }
     }
 
     /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.
@@ -142,6 +163,13 @@ impl LibrarySources {
     #[must_use]
     pub fn with_art(mut self, art: Arc<dyn Art>) -> LibrarySources {
         self.art = Some(art);
+        self
+    }
+
+    /// Finds podcasts by name with `podcasts`.
+    #[must_use]
+    pub fn with_podcasts(mut self, podcasts: Arc<dyn PodcastFinder>) -> LibrarySources {
+        self.podcasts = Some(podcasts);
         self
     }
 
@@ -174,6 +202,8 @@ impl LibrarySources {
             .declare(house::declaration())
             .pages(Arc::new(wishes::WishPages(this.clone())))
             .declare(wishes::declaration())
+            .pages(Arc::new(podcasts::PodcastPages(this.clone())))
+            .declare(podcasts::declaration())
             .pages(Arc::new(coming::ComingPages(this.clone())))
             .declare(coming::declaration())
             .pages(Arc::new(room::RoomPages(this.clone())))
@@ -198,6 +228,7 @@ impl Source for LibrarySources {
                 .chain(sofa::TYPES)
                 .chain(music::TYPES)
                 .chain(wishes::TYPES)
+                .chain(podcasts::TYPES)
                 .chain(house::TYPES)
                 .chain(coming::TYPES)
                 .chain(room::TYPES)

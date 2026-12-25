@@ -1122,6 +1122,9 @@ impl Screens {
                 if kind == "music" && who.0 && ask.platform == "web" && self.has_music_videos(ask).await {
                     builtin::to_music_videos(&mut page);
                 }
+                if kind == "podcasts" && who.0 {
+                    builtin::to_podcasts(&mut page, library);
+                }
                 if flags.contains(&KEPT_OFF_MENUS) {
                     builtin::commercials(&mut page, who.0, flags.contains(&HOLDS_NOTHING));
                 }

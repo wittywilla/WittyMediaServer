@@ -582,7 +582,7 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
 }
 
 /// Takes items out, with what they hold, and out of the search index.
-fn take_out(tx: &Connection, ids: &[i64]) -> Result<(), Error> {
+pub(crate) fn take_out(tx: &Connection, ids: &[i64]) -> Result<(), Error> {
     let ids = serde_json::json!(ids).to_string();
     tx.execute(
         "WITH RECURSIVE gone (id) AS (

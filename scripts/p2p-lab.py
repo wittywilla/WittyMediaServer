@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
 """The networks and cases of p2p-networks.sh. Run through that script: it makes the namespace this needs."""
 
 import json, os, queue, signal, socket, subprocess, sys, tempfile, threading, time, urllib.parse

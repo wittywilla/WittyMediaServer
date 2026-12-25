@@ -137,14 +137,16 @@ html.tv-mode .sdui-detail[data-kind="artist"] > .detail .poster { aspect-ratio: 
 html.tv-mode .sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]) :is(.sdui-detail-actions, .sdui-detail-more) { align-items: center; column-gap: calc(var(--tvu) * 32); }
 html.tv-mode .sdui:has(.sdui-detail[data-kind="artist"]) :is(.sdui-grid-section, .sdui-tracks) > .hub-head { margin-block-end: calc(var(--tvu) * 16); }
 html.tv-mode .ui-menu { min-width: calc(var(--tvu) * 420); max-width: calc(var(--tvu) * 640); }
-html.tv-mode .ui-menu-item { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-caption); }
+html.tv-mode body .ui-menu .ui-menu-item { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-body); }
+/* Names and second lines at a TV's body size, and room under the last row for the player and the key hints. */
+html.tv-mode .sdui:is([data-sdui-page^="library-music"], :has(.sdui-detail:is([data-kind="album"], [data-kind="playlist"], [data-kind="artist"]))) { --text-2xs: var(--tvm-body); --text-xs: var(--tvm-body); --text-sm: var(--tvm-body); --text-md: var(--tvm-body); --text-lg: var(--tvm-body); --text-xl: var(--tvm-body); --tvm-caption: var(--tvm-body); --tvm-label: var(--tvm-body); --tvm-secondary: var(--tvm-body); padding-block-end: calc(var(--tvu) * 160); }
 /* On a phone the library's buttons are one line: two rows of them left a hole over the tabs. */
 @media (max-width: 760px) {
   html:not(.tv-mode) .sdui[data-sdui-page^="library-music"] .sdui-title-end { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-2); }
   html:not(.tv-mode) .sdui[data-sdui-page^="library-music"] .sdui-title-end > * { display: contents; }
   html:not(.tv-mode) .sdui[data-sdui-page^="library-music"] .sdui-title-end .btn { padding-inline: var(--sp-3); }
 }
-html.tv-mode body .mp-menu :is(button, a)[role="menuitem"] { min-block-size: calc(var(--tvu) * 64); font-size: var(--tvm-caption); }
+html.tv-mode body .mp-menu :is(button, a)[role="menuitem"] { min-block-size: calc(var(--tvu) * 64); font-size: var(--tvm-body); }
 @media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
   /* One width for every music page, so the column stays where it is as pages change. */
   html:root:not(.tv-mode):has(.content > .ms-side) { --ultra-w: 80vw; }

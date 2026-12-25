@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The play queue: what comes, in order, to move, take out or jump to; and the queues this profile has elsewhere.
 import { useEffect, useRef, useState } from 'react'
-import { num, t } from '../../i18n'
+import { t, tn } from '../../i18n'
 import { IconClose, IconGrip, IconMore } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { Menu, type MenuEntry } from '../../ui/Menu'
@@ -18,9 +18,9 @@ import { Cover, coverUrl } from './cover'
 import { afterCurrent, movedTo } from './model'
 import type { Engine } from './useEngine'
 
-/** "N to come · time". */
+/** "N songs to come · time", one text to translate. */
 function toCome(rest: QueueEntry[]) {
-  return t('{n} to come · {time}', { n: rest.length, time: clock(rest.reduce((a, x) => a + x.runtimeMs, 0) / 1000) })
+  return tn('{count} song to come · {time}', '{count} songs to come · {time}', rest.length, { time: clock(rest.reduce((a, x) => a + x.runtimeMs, 0) / 1000) })
 }
 
 export function QueuePanel({ http, engine, tv, close }: { http: Http; engine: Engine; tv: boolean; close: () => void }) {
@@ -106,9 +106,9 @@ export function QueuePanel({ http, engine, tv, close }: { http: Http; engine: En
       {!q ? (store.failed ? <p role="alert">{why(store.failed)}</p> : <Spinner />) : !q.items.length ? <p className="mu-none">{t('Nothing is queued.')}</p> : (
         <>
           {here >= 0 && <><h3>{t('Now playing')}</h3>{rows(here, here + 1, t('Now playing'))}</>}
-          {here < q.items.length - 1 && <><h3>{t('Next up')} <small>{toCome(q.items.slice(here + 1))}</small></h3>{rows(here + 1, q.items.length, t('Next up'))}</>}
+          {here < q.items.length - 1 && <><h3>{t('Next up')} <small><bdi>{toCome(q.items.slice(here + 1))}</bdi></small></h3>{rows(here + 1, q.items.length, t('Next up'))}</>}
           {/* What came before stays within reach, folded away. */}
-          {here > 0 && <details className="mu-before"><summary>{t('Earlier in the queue')} <small>{num(here)}</small></summary>{rows(0, here, t('Earlier in the queue'))}</details>}
+          {here > 0 && <details className="mu-before"><summary>{t('Earlier in the queue')} <small><bdi>{tn('{count} song', '{count} songs', here)}</bdi></small></summary>{rows(0, here, t('Earlier in the queue'))}</details>}
         </>
       )}
       <div className="mu-elsewhere">

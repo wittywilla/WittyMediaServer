@@ -16,13 +16,14 @@ import { useMe } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { mayChooseVideo, mayTie } from './linkModel'
+import { names } from './names'
 
 export const HOW: Record<string, string> = {
   isrc: tk('Same recording code'), recording: tk('Same recording'), name: tk('Same name'), close: tk('Similar name'), hand: tk('Tied by hand'),
 }
 
 export function Side({ s }: { s: MusicLinkSide }) {
-  return <span className="mu-words"><bdi className="mu-title">{s.title}</bdi><bdi className="mu-sub">{[s.artist, s.album, s.runtimeSec ? clock(s.runtimeSec) : ''].filter(Boolean).join(' · ')}</bdi></span>
+  return <span className="mu-words"><bdi className="mu-title">{s.title}</bdi><span className="mu-sub">{names([s.artist, s.album, !!s.runtimeSec && clock(s.runtimeSec)])}</span></span>
 }
 
 export function TieDialog({ http, itemId, close }: { http: Http; itemId: string; close: () => void }) {

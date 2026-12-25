@@ -19,6 +19,7 @@ import { useSession } from '../session'
 import { LoadFailed, PageHead, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { mayTie } from './linkModel'
+import { names } from './names'
 import { HOW, Side, TieDialog } from './TieDialog'
 import './music.css'
 
@@ -114,7 +115,7 @@ function Tile({ http, v, tie }: { http: Http; v: MusicVideoCard; tie?: () => voi
       <Link to={playPath(v.video.id)} className="mu-video">
         {picture ? <img src={BASE + getPicturePath(picture, { w: 480 })} alt="" loading="lazy" /> : <span className="mu-noart" aria-hidden="true">♪</span>}
         <bdi className="mu-title">{v.video.title}</bdi>
-        <bdi className="mu-sub">{[v.video.artist, v.video.runtimeSec ? clock(v.video.runtimeSec) : ''].filter(Boolean).join(' · ')}</bdi>
+        <span className="mu-sub">{names([v.video.artist, !!v.video.runtimeSec && clock(v.video.runtimeSec)])}</span>
       </Link>
       {v.song && <Link to={playPath(v.song.id)} className="btn sm ghost" aria-label={t('Play the song {title}', { title: v.song.title })}>{t('Play the song')}</Link>}
       {tie && <Button size="sm" variant="ghost" aria-label={t('Ties of {title}', { title: v.video.title })} onClick={tie}>{v.song ? t('Change the tie') : t('Tie to a song')}</Button>}

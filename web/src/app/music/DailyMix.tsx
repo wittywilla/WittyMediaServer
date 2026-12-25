@@ -6,7 +6,7 @@ import { num, t, tn } from '../../i18n'
 import { IconMic, IconPlay } from '../../icons'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { getDailyMix, startQueue, type MusicSong } from '../api/client.generated'
+import { getDailyMix, startQueue } from '../api/client.generated'
 import { useReload } from '../forms'
 import { clock } from '../player/media'
 import { useSession } from '../session'
@@ -15,6 +15,7 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { AHEAD_PATH, prepareAhead, useMayPrepare } from './ahead'
 import { Cover, coverUrl } from './cover'
+import { names } from './names'
 import { useNowSong } from './nowSong'
 import { onQueue } from './queueVersion'
 import { playQueued } from './request'
@@ -39,7 +40,6 @@ function Mix({ library, number }: { library: string; number: string }) {
   const ids = items.map((s) => s.id)
   const play = (from: number, shuffle = false) => { void onQueue(http, (q) => startQueue(http, { items: ids, ...(shuffle ? { shuffle } : { start: from }) }, q)).then(() => playQueued(go), (e) => toast(why(e), { tone: 'danger' })) }
   const covers = mix.covers.flatMap((c) => (c.poster ? [c.poster] : [])).slice(0, 4)
-  const line = (s: MusicSong) => [s.artist, s.album].filter(Boolean).join(' · ')
   return (
     <div className="ml-page">
       <header className="ml-head">
@@ -50,8 +50,8 @@ function Mix({ library, number }: { library: string; number: string }) {
         <div className="ml-about">
           <p className="ml-kind">{t('Made for you today')}</p>
           <h1>{name}</h1>
-          {mix.artists.length > 0 && <p className="ml-second"><bdi>{mix.artists.join(', ')}</bdi></p>}
-          <p className="ml-second">{tn('{count} song', '{count} songs', mix.songs)} · {clock(mix.runtimeMs / 1000)}</p>
+          {mix.artists.length > 0 && <p className="ml-second">{names(mix.artists)}</p>}
+          <p className="ml-second"><bdi>{tn('{count} song · {time}', '{count} songs · {time}', mix.songs, { time: clock(mix.runtimeMs / 1000) })}</bdi></p>
           <div className="ml-actions">
             <Button variant="primary" icon={<IconPlay />} disabled={!ids.length} onClick={() => play(0)}>{t('Play')}</Button>
             <Button icon={<Shuffle />} disabled={!ids.length} onClick={() => play(0, true)}>{t('Shuffle')}</Button>
@@ -66,7 +66,7 @@ function Mix({ library, number }: { library: string; number: string }) {
             <button type="button" aria-current={on ? 'true' : undefined} aria-label={t('Play {title}', { title: [s.title, s.artist].filter(Boolean).join(', ') })} onClick={() => play(i)}>
               <span className="ml-n">{num(i + 1)}</span>
               <Cover className="ml-art" src={s.pictures?.poster ? coverUrl(s.pictures.poster, { w: 96 }) : undefined} title={s.album ?? s.title} lazy />
-              <span className="ml-words"><bdi className="ml-name">{s.title}</bdi><bdi className="ml-second">{line(s)}</bdi></span>
+              <span className="ml-words"><bdi className="ml-name">{s.title}</bdi><span className="ml-second">{names([s.artist, s.album])}</span></span>
               <span className="ml-n">{s.runtimeMs ? clock(s.runtimeMs / 1000) : ''}</span>
             </button>
           </li>

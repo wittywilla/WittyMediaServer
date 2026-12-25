@@ -91,7 +91,7 @@ html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 
 .kar-slider input { flex: 3 1 9rem; min-inline-size: 0; }
 .kar-slider .mu-num { min-inline-size: 3.5em; text-align: end; }
 .kar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.kar-row button { min-inline-size: 2.75rem; }
+.kar-sheet :is(.kar-row, .ui-dialog-head) .btn.btn { min-inline-size: 3rem; min-block-size: 3rem; }
 .kar-row .mu-num { min-inline-size: 4.5em; text-align: center; }
 .kar-dot { inline-size: 0.5em; block-size: 0.5em; border-radius: var(--r-full); background: var(--accent); }
 
@@ -105,4 +105,4 @@ html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 
 
 /* On a TV the song's name is read from the sofa. */
 html.tv-mode .kar-song h2 { font-size: var(--tvm-section); }
-html.tv-mode .kar :is(.kar-song p, .kar-voice, .kar-note) { font-size: var(--tvm-label); }
+html.tv-mode .kar :is(.kar-song p, .kar-voice, .kar-note) { font-size: var(--tvm-body); }

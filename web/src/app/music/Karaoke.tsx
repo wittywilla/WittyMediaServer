@@ -421,7 +421,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
                     options={[{ value: 'off', label: t('Off') }, { value: 'guide', label: t('Guide') }, { value: 'on', label: t('On') }]} />
                 </>}
               </div>
-              <div className="kar-keys">
+              <div className="kar-keys" dir="ltr">
                 <IconButton label={t('Previous line')} hideTip disabled={!lines.length} onClick={() => lineStep(-1)}><IconPrev /></IconButton>
                 <IconButton label={engine.time.paused ? t('Play') : t('Pause')} hideTip variant="primary" round onClick={engine.toggle}>{engine.time.paused ? <IconPlay /> : <IconPause />}</IconButton>
                 <IconButton label={t('Next line')} hideTip disabled={!lines.length} onClick={() => lineStep(1)}><IconNext /></IconButton>

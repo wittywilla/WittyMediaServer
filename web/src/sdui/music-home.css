@@ -29,7 +29,6 @@
 .sdui .sdui-mh-play { display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-fg); cursor: pointer; opacity: 0; transition: opacity var(--dur-2); }
 .sdui .sdui-mh-play > i { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 50%; background: var(--accent); box-shadow: var(--e-3); }
 .sdui .sdui-mh-play svg { inline-size: 1.25rem; block-size: 1.25rem; margin-inline-start: 2px; }
-html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
 .sdui .sdui-mh-play:focus-visible { opacity: 1; outline: var(--focus-width) solid var(--focus); outline-offset: 0; }
 .sdui :is(.sdui-mh-tile, .sdui-mh-card):is(:hover, :focus-within) .sdui-mh-play { opacity: 1; }
 .sdui span.sdui-mh-play { cursor: inherit; }
@@ -48,6 +47,16 @@ html[dir="rtl"] .sdui .sdui-mh-play svg { transform: scaleX(-1); }
 .sdui .sdui-mh-card:not(:hover, :focus-within) button.sdui-mh-play { pointer-events: none; }
 .sdui :is(.sdui-mh-made-for-you, .sdui-mh-mixes) .sdui-mh-card .title { font-weight: 700; }
 .sdui .sdui-mh-card .sub { white-space: normal; }
+
+/* A mix as a color with its name: six colors in turn, so none is like the one beside it. White on each is over 4.5:1. */
+.sdui .sdui-mh-mix { --tint: 285; position: absolute; inset: 0; display: grid; align-content: start; padding: 10%; container-type: size; background: linear-gradient(145deg, oklch(.5 .14 var(--tint)), oklch(.32 .1 var(--tint))); color: var(--on-image); } /* design-ok: the mixes' own colors, the same in every theme */
+.sdui .sdui-mh-mix[data-tint="1"] { --tint: 160; }
+.sdui .sdui-mh-mix[data-tint="2"] { --tint: 30; }
+.sdui .sdui-mh-mix[data-tint="3"] { --tint: 235; }
+.sdui .sdui-mh-mix[data-tint="4"] { --tint: 95; }
+.sdui .sdui-mh-mix[data-tint="5"] { --tint: 345; }
+.sdui .sdui-mh-mix bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 17cqi; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; } /* design-ok: sized to its square */
+@media (forced-colors: active) { .sdui .sdui-mh-mix { border: 1px solid CanvasText; } }
 
 /* Artists: round, their initials in the middle where there is no picture. */
 .sdui .sdui-mh-your-artists .art-ph { justify-content: center; align-items: center; padding: 0 !important; }

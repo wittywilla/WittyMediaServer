@@ -114,6 +114,10 @@ impl App {
         viewer.may(Feature::Downloads).map_err(problem)?;
         let id = number(item)?;
         let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        if !self.library.allowed(&viewer.limits.without_lent(), vec![id]).await.map_err(library_problem)?.contains(&true) {
+            // A copy would outlast what was given.
+            return Err(Problem::forbidden().detail("This is yours for a while only, so no copy of it can be kept."));
+        }
         self.check_player(viewer, id).await?;
         Ok((id, file))
     }
@@ -292,7 +296,8 @@ impl OfflineApi for App {
     }
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {
-        let viewer = caller.viewer()?;
+        // Without what is lent for a while: a copy would outlast it.
+        let viewer = &wms_core::Viewer { limits: caller.viewer()?.limits.without_lent(), ..caller.viewer()?.clone() };
         let allowed = viewer.limits.can(Feature::Downloads);
         let may_see = viewer.limits.can(Feature::SeePlaces);
         let mut items = Vec::with_capacity(body.items.len());

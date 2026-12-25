@@ -144,6 +144,7 @@ impl App {
             time: shown.time,
             features,
             screen_time: screen_time(verdict),
+            may_ask_for_titles: self.core.limits(&viewer, viewer.account.id).await.map_err(problem)?.keeps_titles(),
             time_asked: self.core.time_asked(&viewer, viewer.account.id).await.map_err(problem)?.map(time_asked),
             parents_pin_set,
             pin_to_leave,
@@ -197,6 +198,14 @@ impl MeApi for App {
         let (asked, told) = self.core.request_time(viewer, minutes).await.map_err(problem)?;
         self.tell_of_time_asked(viewer, &asked, &told).await;
         Ok(time_asked(asked).into())
+    }
+
+    async fn get_my_title_requests(&self, caller: Caller) -> Outcome<TitleRequests> {
+        self.my_title_requests(&caller).await
+    }
+
+    async fn request_title(&self, caller: Caller, body: TitleAsk) -> Outcome<TitleRequest> {
+        self.ask_for_title(&caller, body).await
     }
 
     async fn get_my_streaming(&self, caller: Caller) -> Outcome<MyStreaming> {

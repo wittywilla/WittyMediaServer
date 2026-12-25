@@ -205,6 +205,9 @@ fn ask_a_parent(ask: &Ask) -> Vec<Section> {
         s.push(text("ask-about", "body", "Whoever looks after this profile is told, and answers on their own device."));
         s.push(crate::time_asked::choices("ask", "you.time.ask", None));
     }
+    if ask.viewer.limits.keeps_titles() {
+        s.extend(crate::title_asked::ask_for_one());
+    }
     s.push(text(
         "parent-about",
         "body",
@@ -623,6 +626,9 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
         "server.youToday" => {
             let t: ScreenTime = get(backend, v, Read::ScreenTime(v.account.id.to_string())).await?;
             today_rows(&t).into()
+        }
+        "server.youAskTitle" | "server.youAsked" if ask.viewer.limits.keeps_titles() => {
+            crate::title_asked::own_items(backend, ask, kind).await?.into()
         }
         "server.youMoreTime" if may_ask(ask) => {
             let s: Settings = get(backend, v, Read::Settings).await?;

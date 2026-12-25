@@ -156,6 +156,10 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     if let Some(id) = rest.strip_suffix("/time") {
         return crate::time_asked::page(backend, ask, id).await;
     }
+    if let Some((id, found)) = rest.split_once("/asked") {
+        let found = found.strip_prefix('/');
+        return crate::title_asked::page(backend, ask, id, found).await;
+    }
     // The page itself, or what was found to choose for it.
     let (rest, find) = rest.split_once("/find/").map_or((rest, None), |(id, words)| (id, Some(words)));
     Some(match looked_after(backend, ask, rest).await {
@@ -572,6 +576,10 @@ pub(crate) async fn items(
     let v = &ask.viewer;
     let admin = v.is_admin();
     match kind {
+        "server.profileAsked" | "server.profileAskedFind" | "server.profileAskedFound" => {
+            looked_after(backend, ask, account).await?;
+            crate::title_asked::items(backend, ask, kind, account, words).await?.into()
+        }
         "server.profileList" => {
             let list: AccountList = get(backend, v, Read::Accounts).await?;
             let me = v.account.id.to_string();

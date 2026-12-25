@@ -10,6 +10,8 @@ use crate::{Account, Core, Error, MAX_ASKED_MINUTES, Viewer, accounts, day_numbe
 
 /// Asked again sooner than this, nobody is told a second time.
 const TELL_AGAIN: i64 = 10 * 60;
+/// How long a request waits for an answer.
+const WAITS: i64 = 2 * 3600;
 /// How long a no stands.
 const NO_STANDS: i64 = 30 * 60;
 
@@ -41,7 +43,7 @@ pub(crate) fn answer(c: &Connection, account: i64, day: i32, minutes: u16) -> Re
 }
 
 /// Everyone who looks after `account`, themselves apart.
-fn carers(c: &Connection, account: &Account) -> Result<Vec<i64>, Error> {
+pub(crate) fn carers(c: &Connection, account: &Account) -> Result<Vec<i64>, Error> {
     let sql = format!("SELECT {} FROM accounts a ORDER BY a.id", Account::COLUMNS);
     let all: Vec<Account> = c.prepare_cached(&sql)?.query_map([], Account::read)?.collect::<Result<_, _>>()?;
     let mut found = Vec::new();
@@ -82,12 +84,15 @@ impl Core {
             if told.is_empty() {
                 return Err(Error::Conflict("Nobody else here can answer."));
             }
+            // Changed a moment after asking, the new number is there to see without telling everyone again.
+            let quiet = before.is_some_and(|b| b.answer.is_none() && at - b.at < TELL_AGAIN / 10);
+            if !quiet {
+                crate::title_asked::count_question(tx, account.id, at)?;
+            }
             let sql = "INSERT INTO screen_time (account_id, day, asked_minutes, asked_at) VALUES (?1, ?2, ?3, ?4)
                        ON CONFLICT (account_id, day) DO UPDATE SET asked_minutes = excluded.asked_minutes,
                        asked_at = excluded.asked_at, asked_answer = NULL";
             tx.execute(sql, params![account.id, day, minutes, at])?;
-            // Changed a moment after asking, the new number is there to see without telling everyone again.
-            let quiet = before.is_some_and(|b| b.answer.is_none() && at - b.at < TELL_AGAIN / 10);
             Ok((TimeAsked { minutes, at, answer: None }, if quiet { Vec::new() } else { told }))
         });
         let asked = asked.await?;
@@ -95,15 +100,16 @@ impl Core {
         Ok(asked)
     }
 
-    /// What this person, or an account they look after, asked for today.
+    /// What this person, or an account they look after, asked for today. One nobody answered for two hours is over.
     pub async fn time_asked(&self, viewer: &Viewer, account: i64) -> Result<Option<TimeAsked>, Error> {
         let viewer = viewer.clone();
-        let day = day_number(self.inner.screen.now().date());
+        let now = self.inner.screen.now();
+        let (day, at) = (day_number(now.date()), now.timestamp().as_second());
         let found = self.inner.db.read(move |c| {
             if account != viewer.account.id {
                 accounts::looked_after(c, &viewer, account)?;
             }
-            read(c, account, day)
+            Ok(read(c, account, day)?.filter(|a| a.answer.is_some() || at - a.at < WAITS))
         });
         found.await
     }

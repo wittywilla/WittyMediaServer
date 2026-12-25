@@ -107,12 +107,15 @@ pub(crate) fn found_page(a: &Account, words: &str) -> Option<Page> {
 
 /// The page that shows what is found for some typed words. An address holds only plain letters, so they are in hex.
 pub fn found_at(account: &str, typed: &str) -> String {
-    let words: String = typed.trim().chars().take(40).collect::<String>().bytes().map(|b| format!("{b:02x}")).collect();
-    to_page(&format!("profiles/{account}/find/{words}"))
+    to_page(&format!("profiles/{account}/find/{}", in_hex(typed)))
+}
+
+pub(crate) fn in_hex(typed: &str) -> String {
+    typed.trim().chars().take(40).collect::<String>().bytes().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The words of such an address.
-fn typed(words: &str) -> Option<String> {
+pub(crate) fn typed(words: &str) -> Option<String> {
     let bytes: Option<Vec<u8>> = words
         .as_bytes()
         .chunks(2)
@@ -202,7 +205,7 @@ pub(crate) async fn items(
 }
 
 /// What can be chosen by itself: a season or a song goes by what it is in.
-fn can_choose(kind: ItemKind) -> bool {
+pub(crate) fn can_choose(kind: ItemKind) -> bool {
     use ItemKind::*;
     matches!(kind, Movie | Show | Episode | Video | Book | Comic)
 }

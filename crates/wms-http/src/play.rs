@@ -10,7 +10,10 @@ use std::{
     future::Future,
     path::PathBuf,
     pin::Pin,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicI64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -466,6 +469,8 @@ impl Announce {
 pub(crate) struct Entry {
     /// The title it plays, for the ones that play a title.
     item: Option<i64>,
+    /// The request by which a parent lent the title for a while, when only that opens it. Zero: none.
+    lent: AtomicI64,
     /// Whether a new conversion of the same title by the same sign-in ends it.
     replaceable: bool,
     announce: Option<Arc<Announce>>,
@@ -509,6 +514,7 @@ impl Entry {
     pub(crate) fn new(account: i64, login: i64, how: How, media: PathBuf, playing: Playing) -> Entry {
         Entry {
             item: None,
+            lent: AtomicI64::new(0),
             replaceable: false,
             announce: None,
             time_watch: None,
@@ -792,12 +798,37 @@ impl Playbacks {
         drop(old);
     }
 
+    /// Notes that only what a parent lent opens a playback's title: it ends with that.
+    pub(crate) fn lend(&self, id: &str, request: i64) {
+        if let Some(entry) = self.map().get(id) {
+            entry.lent.store(request, Ordering::Release);
+        }
+    }
+
+    /// Ends one playback.
+    pub(crate) fn end(&self, id: &str) {
+        // Dropped here, outside the lock: that is what stops what converts it.
+        drop(self.remove(id));
+    }
+
+    /// Ends every playback that a title lent for a while was opened by.
+    fn end_lent(&self, request: i64) {
+        let old: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let by_it = |e: &Entry| e.lent.load(Ordering::Acquire) == request;
+            let ids: Vec<String> = map.iter().filter(|(_, e)| by_it(e)).map(|(id, _)| id.clone()).collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        drop(old);
+    }
+
     /// Ends an account's playbacks at every change of what it may see or do, however that came about: the one place all
     /// of them pass through.
     pub(crate) fn end_with_limits(self: &Arc<Self>, core: &wms_core::Core) {
         let playbacks = Arc::downgrade(self);
         core.listen(move |h| match (h, playbacks.upgrade()) {
             (wms_core::Happened::LimitsChanged(account), Some(p)) => p.end_account(*account),
+            (wms_core::Happened::LendingEnded(request), Some(p)) => p.end_lent(*request),
             // A sign-in that ends stops what it was playing at once, not when its address is next used.
             (wms_core::Happened::SessionEnded(session), Some(p)) => {
                 p.end_session(*session);

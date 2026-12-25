@@ -31,7 +31,7 @@ const CLEARED: i64 = -1;
 /// `read_at` of one its profile put off.
 const LATER: i64 = -2;
 /// The columns [`read_note`] reads.
-const NOTE: &str = "id, kind, title, body, link, created_at, read_at, item_id, count, urgent, expires_at, from_session";
+const NOTE: &str = "id, kind, title, body, link, created_at, read_at, item_id, count, urgent, expires_at, from_session, asks";
 
 /// What a notification is about. Each profile chooses which kinds it gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -157,6 +157,9 @@ pub struct Note {
     /// The sign-in it came from, or 0. That device isn't told aloud what it did itself.
     #[serde(default)]
     pub from_session: i64,
+    /// The question it asks, for whoever takes the answer to read. Empty: none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub asks: String,
 }
 
 impl Note {
@@ -175,6 +178,7 @@ impl Note {
             urgent: false,
             expires: 0,
             from_session: 0,
+            asks: String::new(),
         }
     }
 
@@ -409,6 +413,17 @@ impl Notifications {
         self.db
             .read(move |c| -> Result<Option<Note>, Error> {
                 let sql = format!("SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND id = ?2 AND read_at = 0");
+                Ok(c.query_row(&sql, [uid, id], read_note).optional()?.flatten())
+            })
+            .await
+    }
+
+    /// One a profile has, read or not: for the answer to what it asks, which may come after it was looked at.
+    pub async fn one(&self, uid: i64, id: i64) -> Result<Option<Note>, Error> {
+        self.expire(uid).await?;
+        self.db
+            .read(move |c| -> Result<Option<Note>, Error> {
+                let sql = format!("SELECT {NOTE} FROM notifications WHERE account_id = ?1 AND id = ?2 AND read_at >= 0");
                 Ok(c.query_row(&sql, [uid, id], read_note).optional()?.flatten())
             })
             .await
@@ -714,6 +729,7 @@ fn read_note(r: &Row<'_>) -> Result<Option<Note>, wms_db::rusqlite::Error> {
         urgent: r.get::<_, i64>(9)? == 1,
         expires: r.get(10)?,
         from_session: r.get(11)?,
+        asks: r.get(12)?,
     }))
 }
 
@@ -749,12 +765,12 @@ fn keep(c: &Connection, uid: i64, note: &Note, dedupe: &str, join: Option<&Join>
         _ => note.clone(),
     };
     let sql = "INSERT INTO notifications (id, account_id, kind, title, body, link, dedupe, created_at, version, joins, count, \
-                 item_id, urgent, expires_at, from_session) \
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
+                 item_id, urgent, expires_at, from_session, asks) \
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
                ON CONFLICT (id) DO UPDATE SET title = excluded.title, body = excluded.body, link = excluded.link, \
                  dedupe = excluded.dedupe, created_at = excluded.created_at, version = excluded.version, \
                  count = excluded.count, item_id = excluded.item_id, expires_at = excluded.expires_at, \
-                 from_session = excluded.from_session";
+                 from_session = excluded.from_session, asks = excluded.asks";
     c.execute(
         sql,
         params![
@@ -772,7 +788,8 @@ fn keep(c: &Connection, uid: i64, note: &Note, dedupe: &str, join: Option<&Join>
             note.item,
             i64::from(note.urgent),
             note.expires,
-            note.from_session
+            note.from_session,
+            note.asks
         ],
     )?;
     let id = if note.id > 0 { note.id } else { c.last_insert_rowid() };

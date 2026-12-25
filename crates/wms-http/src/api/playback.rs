@@ -834,6 +834,23 @@ impl PlaybackApi for App {
             .await?
             .into_value();
         self.playbacks.judged(&self.core, &viewer, &playback.id).await?;
+        let length = playback.runtime_ms.and_then(|ms| u64::try_from(ms).ok()).map(Duration::from_millis);
+        match self.begin_lent(&viewer, item, length).await {
+            Ok(Some(lending)) => {
+                self.playbacks.lend(&playback.id, lending);
+                // Taken back at this very moment, nothing would end it any more.
+                let lent = self.core.lendings(viewer.account.id).await.map_err(problem)?;
+                if !lent.iter().any(|t| t.id == lending) {
+                    self.playbacks.end(&playback.id);
+                    return Err(Problem::not_found());
+                }
+            }
+            Ok(None) => {}
+            Err(over) => {
+                self.playbacks.end(&playback.id);
+                return Err(over);
+            }
+        }
         self.show_stream(&caller, item, &playback).await;
         let settings = self.core.settings().await.map_err(problem)?;
         playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();

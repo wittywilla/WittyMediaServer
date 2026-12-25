@@ -85,7 +85,7 @@ fn at(day: Date, minutes: u16, zone: &TimeZone) -> Timestamp {
     zone.to_ambiguous_timestamp(day.to_datetime(time)).compatible().unwrap_or(Timestamp::MAX)
 }
 
-fn midnight(day: Date, zone: &TimeZone) -> Timestamp {
+pub(crate) fn midnight(day: Date, zone: &TimeZone) -> Timestamp {
     at(day, 0, zone)
 }
 

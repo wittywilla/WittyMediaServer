@@ -9,7 +9,7 @@ use wms_api::{Outcome, Problem, server::NotificationsApi};
 use wms_notify as notify;
 use wms_words::{Words, isolate};
 
-use super::*;
+use super::{title_requests::Asks, *};
 use crate::{App, Caller};
 
 pub(super) fn service(app: &App) -> Result<&notify::Service, Problem> {
@@ -96,7 +96,13 @@ fn about(k: notify::Kind) -> &'static str {
 /// What can be done from a notification, the main thing first.
 fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
     let action =
-        |kind, title: &str| NotificationAction { kind, title: words.say(title).into_owned(), link: None, item: None };
+        |kind, title: &str| NotificationAction {
+            kind,
+            title: words.say(title).into_owned(),
+            link: None,
+            item: None,
+            answer: None,
+        };
     let play = || {
         let title = "Play";
         NotificationAction { item: Some(n.item.to_string()), ..action(NotificationActionKind::Play, title) }
@@ -104,6 +110,24 @@ fn actions(n: &notify::Note, words: &Words) -> Vec<NotificationAction> {
     let go = |kind, title: &str| NotificationAction { link: Some(n.link.clone()), ..action(kind, title) };
     let has_link = !n.link.is_empty();
     let mut all = Vec::new();
+    let answer = |word: &str, title: &str| NotificationAction {
+        answer: Some(word.to_owned()),
+        ..action(NotificationActionKind::Answer, title)
+    };
+    match Asks::parse(&n.asks) {
+        Some(Asks::Time { .. }) => return vec![answer("yes", "Yes"), answer("no", "Not now")],
+        // A whole show is given for a day, never for one viewing.
+        Some(Asks::Title { item: Some((_, true)), .. }) => {
+            return vec![answer("today", "Yes, for today"), answer("no", "Not now")];
+        }
+        Some(Asks::Title { item: Some(_), .. }) => {
+            return vec![answer("once", "Yes, this once"), answer("today", "Yes, for today"), answer("no", "Not now")];
+        }
+        Some(Asks::Title { item: None, .. }) if has_link => {
+            return vec![go(NotificationActionKind::Open, "Choose the title"), answer("no", "Not now")];
+        }
+        _ => {}
+    }
     match n.kind {
         notify::Kind::Invites => {
             if has_link {
@@ -353,7 +377,8 @@ impl App {
         note.body = "More screen time for today. Open this to answer.".into();
         note.link = format!("/page/profiles%2F{id}%2Ftime");
         note.urgent = true;
-        note.expires = asked.at + 6 * 3600;
+        note.expires = asked.at + 2 * 3600;
+        note.asks = Asks::Time { account: id, minutes: asked.minutes }.word();
         let series = format!("time-asked:{id}:");
         let sent = async {
             service.notes().restate(&series, "", None).await?;
@@ -678,6 +703,21 @@ impl NotificationsApi for App {
         if !service(self)?.notes().later(uid, id, body.minutes.into()).await.map_err(fail)? {
             return Err(Problem::not_found());
         }
+        Ok(self.counted(uid).await?.into())
+    }
+
+    async fn answer_notification(
+        &self,
+        ctx: Caller,
+        notification_id: String,
+        body: NotificationAnswer,
+    ) -> Outcome<NotificationCount> {
+        let uid = ctx.viewer()?.account.id;
+        let id = id_of(&notification_id, "/notificationId")?;
+        let note = service(self)?.notes().one(uid, id).await.map_err(fail)?.ok_or_else(Problem::not_found)?;
+        self.answer_note(&ctx, &note, &body.answer).await?;
+        // It is answered, also for whoever had read it before.
+        service(self)?.notes().clear(uid, id).await.map_err(fail)?;
         Ok(self.counted(uid).await?.into())
     }
 

@@ -34,6 +34,7 @@ mod setup;
 mod stream;
 mod tasks;
 mod time_asked;
+mod title_asked;
 mod together;
 mod two_factor;
 mod update_channel;
@@ -84,6 +85,7 @@ pub use tasks::{
     Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
 };
 pub use time_asked::TimeAsked;
+pub use title_asked::{MAX_ASKED_WORDS, Standing, TitleAnswer, TitleAsked};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;

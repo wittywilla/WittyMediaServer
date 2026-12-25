@@ -114,6 +114,7 @@ pub use playback::StartedDisc;
 pub(crate) use remote_control::SignedInPlayers;
 mod tasks;
 mod title_media;
+mod title_requests;
 mod title_tools;
 mod transcode_manager;
 mod update;

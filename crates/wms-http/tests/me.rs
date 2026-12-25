@@ -424,3 +424,185 @@ async fn a_child_asks_for_time_and_only_who_looks_after_it_answers() {
     assert_eq!((mine.time_asked.unwrap().given, mine.screen_time.extra_seconds), (Some(0), 900));
     assert_eq!(code(child.request_extra_time(&ask(15)).await), "conflict");
 }
+
+/// A film for everyone, one for adults, and a show for adults with one episode: their ids.
+async fn titles(server: &Server) -> [String; 4] {
+    let ids = server.db.write(|tx| {
+        tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+        let mut ids: Vec<i64> = Vec::new();
+        for (kind, title, age, under) in [
+            ("movie", "Paper Boats", 0, None),
+            ("movie", "Night Harbour", 18, None),
+            ("show", "Long Winter", 18, None),
+            ("episode", "First Snow", 18, Some(2)),
+        ] {
+            let parent: Option<i64> = under.map(|n: usize| ids[n]);
+            tx.execute(
+                "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, min_age, content_rating,
+                   added_at, updated_at) VALUES (1, ?1, ?2, ?3, ?3, ?3, ?4, ?5, 0, 0)",
+                wms_db::rusqlite::params![parent, kind, title, age, if age == 0 { "G" } else { "R" }],
+            )?;
+            let id = tx.last_insert_rowid();
+            let sql = "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')";
+            tx.execute(sql, wms_db::rusqlite::params![id, title])?;
+            ids.push(id);
+        }
+        Ok::<_, wms_db::Error>(ids)
+    });
+    let ids = ids.await.unwrap();
+    [0, 1, 2, 3].map(|n: usize| ids[n].to_string())
+}
+
+fn ask_for(words: &str) -> TitleAsk {
+    TitleAsk { words: words.into(), item_id: None }
+}
+
+fn say(answer: &str, item: Option<&String>) -> TitleRequestAnswer {
+    TitleRequestAnswer { answer: answer.into(), item_id: item.cloned() }
+}
+
+#[tokio::test]
+async fn a_child_asks_for_one_title_and_hears_the_same_whether_it_is_here() {
+    let (server, owner, child, kid) = family().await;
+    let [_, film, ..] = titles(&server).await;
+    assert!(child.get_my_limits().await.unwrap().may_ask_for_titles);
+    assert!(!owner.get_my_limits().await.unwrap().may_ask_for_titles);
+    assert_eq!(code(owner.request_title(&ask_for("Night Harbour")).await), "conflict", "nothing is kept from them");
+
+    let here = child.request_title(&ask_for(" Night\nHarbour ")).await.unwrap();
+    let gone = child.request_title(&ask_for("No Such Film")).await.unwrap();
+    let named = child.request_title(&TitleAsk { item_id: Some(film.clone()), ..ask_for("the sea one") }).await.unwrap();
+    assert_eq!((here.words.as_str(), here.state), ("Night Harbour", TitleRequestState::Waiting));
+    for asked in [&here, &gone, &named] {
+        assert_eq!(asked.state, TitleRequestState::Waiting);
+        assert!(asked.item_id.is_none() && asked.once.is_none() && asked.until.is_none(), "{asked:?}");
+    }
+    assert_eq!(code(child.get_item(&film).await), "not_found", "asking opens nothing");
+    // Asked again, it is the same request, and nobody is told twice.
+    assert_eq!(child.request_title(&ask_for("night harbour")).await.unwrap().id, here.id);
+    let notes = server.notify.as_ref().unwrap().notes();
+    assert!(notes.list(kid.id.parse().unwrap(), 0, 10).await.unwrap().is_empty(), "the child isn't told of a title");
+
+    // The parent sees what each may mean.
+    let all = owner.get_title_requests(&kid.id).await.unwrap().requests;
+    let meant = |id: &str| {
+        let one = all.iter().find(|a| a.request.id == id).unwrap();
+        one.matches.iter().map(|m| m.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(meant(&here.id), [film.clone()]);
+    assert!(meant(&gone.id).is_empty());
+    assert_eq!(meant(&named.id)[0], film);
+
+    // Only a few an hour, for time and for titles together.
+    child.request_title(&ask_for("One")).await.unwrap();
+    child.request_title(&ask_for("Two")).await.unwrap();
+    assert_eq!(code(child.request_title(&ask_for("Three")).await), "too_many_tries");
+}
+
+#[tokio::test]
+async fn only_who_looks_after_a_child_answers_for_a_title() {
+    let (server, owner, child, kid) = family().await;
+    add(&owner, "parent", Role::Adult).await;
+    add(&owner, "other", Role::Kids).await;
+    let [_, film, show, episode] = titles(&server).await;
+    let asked = child.request_title(&ask_for("Night Harbour")).await.unwrap();
+    let (parent, sibling) = (server.sign_in("parent").await, server.sign_in("other").await);
+    for client in [&child, &sibling] {
+        assert_eq!(code(client.get_title_requests(&kid.id).await), "forbidden");
+        assert_eq!(code(client.answer_title_request(&kid.id, &asked.id, &say("today", Some(&film))).await), "forbidden");
+    }
+    let keep = |on| SettingsChange { adults_manage_kids: Some(on), ..Default::default() };
+    owner.change_settings(&keep(false)).await.unwrap();
+    assert_eq!(code(parent.get_title_requests(&kid.id).await), "not_found");
+    let yes = say("today", Some(&film));
+    assert_eq!(code(parent.answer_title_request(&kid.id, &asked.id, &yes).await), "not_found");
+    owner.change_settings(&keep(true)).await.unwrap();
+
+    // A yes needs a title, and opens that one alone.
+    assert_eq!(code(parent.answer_title_request(&kid.id, &asked.id, &say("once", None)).await), "invalid");
+    let given = parent.answer_title_request(&kid.id, &asked.id, &say("once", Some(&film))).await.unwrap();
+    assert_eq!((given.state, given.item_id.as_ref(), given.once), (TitleRequestState::Yes, Some(&film), Some(true)));
+    assert_eq!(child.get_item(&film).await.unwrap().title, "Night Harbour");
+    assert_eq!(code(child.get_item(&episode).await), "not_found");
+    assert_eq!(code(sibling.get_item(&film).await), "not_found");
+    assert_eq!(child.get_my_title_requests().await.unwrap().requests[0].state, TitleRequestState::Yes);
+    // The limits themselves are as they were, also once they are saved again.
+    let limits = owner.get_limits(&kid.id).await.unwrap();
+    assert!(limits.allowed.is_none());
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    // The first answer stands.
+    assert_eq!(code(owner.answer_title_request(&kid.id, &asked.id, &yes).await), "conflict");
+    // Taken back, it is closed at once.
+    let back = owner.answer_title_request(&kid.id, &asked.id, &say("no", None)).await.unwrap();
+    assert_eq!((back.state, back.item_id), (TitleRequestState::Ended, None));
+    assert_eq!(code(child.get_item(&film).await), "not_found");
+
+    // A show is for today, with its episodes, even one a parent keeps out by name; and it ends by itself.
+    let blocked = LimitTitles { item_ids: None, show_ids: Some(vec![show.clone()]), collection_ids: None };
+    owner.set_limits(&kid.id, &Limits { blocked: Some(blocked), ..limits }).await.unwrap();
+    let asked = child.request_title(&ask_for("Long Winter")).await.unwrap();
+    assert_eq!(code(owner.answer_title_request(&kid.id, &asked.id, &say("once", Some(&show))).await), "invalid");
+    owner.answer_title_request(&kid.id, &asked.id, &say("today", Some(&show))).await.unwrap();
+    child.get_item(&show).await.unwrap();
+    child.get_item(&episode).await.unwrap();
+    let over = |tx: &wms_db::rusqlite::Transaction<'_>| -> Result<usize, wms_db::Error> {
+        Ok(tx.execute("UPDATE title_asked SET lent_until = 1", [])?)
+    };
+    server.db.write(over).await.unwrap();
+    assert_eq!(code(child.get_item(&show).await), "not_found");
+    assert_eq!(code(child.get_item(&episode).await), "not_found");
+    assert_eq!(child.get_my_title_requests().await.unwrap().requests[0].state, TitleRequestState::Ended);
+
+    // One nobody answers is over after two hours, and a no stands for a while.
+    let late = child.request_title(&ask_for("Night Harbour")).await.unwrap();
+    server.core.turn_screen_clock(Duration::from_secs(2 * 3600 + 1));
+    assert_eq!(code(owner.answer_title_request(&kid.id, &late.id, &yes).await), "conflict");
+    let again = child.request_title(&ask_for("Night Harbour")).await.unwrap();
+    owner.answer_title_request(&kid.id, &again.id, &say("no", None)).await.unwrap();
+    assert_eq!(code(child.request_title(&ask_for("Night Harbour")).await), "conflict");
+}
+
+#[tokio::test]
+async fn a_parent_answers_with_one_press() {
+    let (server, owner, child, kid) = family().await;
+    add(&owner, "parent", Role::Adult).await;
+    let parent = server.sign_in("parent").await;
+    let [_, film, ..] = titles(&server).await;
+    let waiting = async |client: &Client<Wire>| {
+        let query = ListNotificationsQuery::default();
+        let all = client.list_notifications(&query).await.unwrap().notifications;
+        all.into_iter().filter(|n| n.actions.iter().any(|a| a.kind == NotificationActionKind::Answer)).collect::<Vec<_>>()
+    };
+    let press = |answer: &str| NotificationAnswer { answer: answer.into() };
+    let answers = |n: &Notification| n.actions.iter().filter_map(|a| a.answer.clone()).collect::<Vec<_>>();
+
+    child.request_title(&ask_for("Night Harbour")).await.unwrap();
+    let (first, second) = (waiting(&owner).await.remove(0), waiting(&parent).await.remove(0));
+    assert_eq!(answers(&first), ["once", "today", "no"]);
+    assert_eq!(first.item.as_ref(), Some(&film));
+    assert_eq!(code(child.answer_notification(&first.id, &press("today")).await), "not_found", "it isn't theirs");
+    parent.answer_notification(&second.id, &press("today")).await.unwrap();
+    child.get_item(&film).await.unwrap();
+    assert!(waiting(&owner).await.is_empty() && waiting(&parent).await.is_empty(), "gone for both");
+
+    // What nothing here is called has only a no in it.
+    child.request_title(&ask_for("No Such Film")).await.unwrap();
+    let asked = waiting(&owner).await.remove(0);
+    assert_eq!(answers(&asked), ["no"]);
+    assert_eq!(code(owner.answer_notification(&asked.id, &press("today")).await), "invalid");
+    owner.answer_notification(&asked.id, &press("no")).await.unwrap();
+
+    // The same for time: given once, however many press.
+    let rules = TimeRules { school_day_minutes: Some(30), weekend_minutes: Some(30), ..TimeRules::default() };
+    let limits = Limits { time: Some(rules), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    child.request_extra_time(&ExtraTime { minutes: 30 }).await.unwrap();
+    let (first, second) = (waiting(&owner).await.remove(0), waiting(&parent).await.remove(0));
+    assert_eq!(answers(&first), ["yes", "no"]);
+    let both = tokio::join!(
+        owner.answer_notification(&first.id, &press("yes")),
+        parent.answer_notification(&second.id, &press("yes"))
+    );
+    assert!(both.0.is_ok() != both.1.is_ok(), "{both:?}");
+    assert_eq!(child.get_my_limits().await.unwrap().screen_time.extra_seconds, 1800);
+}

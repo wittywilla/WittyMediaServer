@@ -33,6 +33,10 @@ pub struct Limits {
     /// Titles never allowed.
     #[serde(default, skip_serializing_if = "Titles::is_empty")]
     pub blocked: Titles,
+    /// Titles a parent lent for a while, whatever the other limits say, those never allowed among them. Never kept with
+    /// the limits: they come from the requests they answer and end by themselves.
+    #[serde(skip)]
+    pub lent: Titles,
     /// Which channels it may watch. `None` is every channel.
     pub channels: Option<Channels>,
     /// What it may not do.
@@ -442,7 +446,29 @@ impl Limits {
     pub fn is_none(&self) -> bool {
         let mut rest = self.clone();
         rest.off.remove(&Feature::SeePlaces);
+        rest.lent = Titles::default();
         rest == Limits::default()
+    }
+
+    /// Whether any title may be kept from it, by its age, its library, its name or what it is about.
+    pub fn keeps_titles(&self) -> bool {
+        let only = Limits {
+            ages: self.ages,
+            kinds: self.kinds,
+            libraries: self.libraries.clone(),
+            only_genres: self.only_genres.clone(),
+            blocked_genres: self.blocked_genres.clone(),
+            blocked_tags: self.blocked_tags.clone(),
+            blocked: self.blocked.clone(),
+            ..Limits::default()
+        };
+        !only.is_none()
+    }
+
+    /// The same limits without what is lent for a while: for what outlasts it, such as a copy kept on a device.
+    #[must_use]
+    pub fn without_lent(&self) -> Limits {
+        Limits { lent: Titles::default(), ..self.clone() }
     }
 
     /// Whether the account's last day is over. One that can't be read is over: nobody is let in by a mistake in it.
@@ -513,7 +539,13 @@ impl Limits {
 
     /// Whether a title may be seen. Lists do the same with [`Limits::clause`], and a test holds them to it.
     pub fn allows(&self, title: &Facts<'_>) -> bool {
-        if self.blocked.names(title) || (title.kind == MediaKind::Game && !self.can(Feature::Games)) {
+        if title.kind == MediaKind::Game && !self.can(Feature::Games) {
+            return false;
+        }
+        if self.lent.names(title) {
+            return true;
+        }
+        if self.blocked.names(title) {
             return false;
         }
         if self.allowed.names(title) {
@@ -596,6 +628,11 @@ impl Limits {
         if !never.is_empty() {
             sql = format!("(NOT ({}) AND {sql})", never.join(" OR "));
         }
+        let lent = names(&self.lent);
+        if !lent.is_empty() {
+            let games = if self.can(Feature::Games) { String::new() } else { format!(" AND {} <> 'game'", at.kind) };
+            sql = format!("((({}){games}) OR {sql})", lent.join(" OR "));
+        }
         Clause { sql, args }
     }
 
@@ -630,6 +667,9 @@ pub(crate) fn now(c: &Connection, account: i64, role: Role, kept: Option<&str>) 
         for switch in undecided.query_map([account], |r| r.get(0))? {
             limits.modules_off.insert(switch?);
         }
+    }
+    if role != Role::Admin {
+        limits.lent = crate::title_asked::lent(c, account, crate::now())?;
     }
     Ok(limits)
 }
@@ -1364,6 +1404,13 @@ mod tests {
             },
             Limits { libraries: Some(BTreeSet::from([1, 3])), ..Limits::default() },
             Limits { libraries: Some(BTreeSet::new()), ..Limits::default() },
+            Limits {
+                libraries: Some(BTreeSet::new()),
+                blocked: Titles { items: BTreeSet::from([5, 41]), shows: BTreeSet::from([51]), ..Titles::default() },
+                off: BTreeSet::from([Feature::Games]),
+                lent: Titles { items: BTreeSet::from([5, 41, 50]), shows: BTreeSet::from([51]), ..Titles::default() },
+                ..Limits::default()
+            },
             Limits { only_genres: Some(words(&["comedy", "100%_OFF"])), ..Limits::default() },
             Limits { only_genres: Some(vec![]), ..Limits::default() },
             Limits { blocked_genres: words(&["Horror", "100%"]), blocked_tags: words(&["Scary"]), ..Limits::default() },

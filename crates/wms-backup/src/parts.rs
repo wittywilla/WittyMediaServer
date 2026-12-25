@@ -190,6 +190,9 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("notify_channels", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
+    // The titles a child asked a parent for, and when it asked.
+    ("title_asked", HISTORY),
+    ("asked_lately", HISTORY),
     // What each child watched and was refused, for whoever looks after them.
     ("profile_watched", HISTORY),
     ("profile_refused", HISTORY),

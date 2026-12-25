@@ -173,6 +173,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/NotificationCount' }
         default: { $ref: '#/components/responses/Problem' }
+  /me/notifications/{notificationId}/answer:
+    post:
+      operationId: answerNotification
+      tags: [notifications]
+      summary: Answer what a notification asks, with one press. For an action of the kind answer.
+      description: >-
+        409 when it was answered already, by someone else or on another device, or has ended. The notification goes away
+        on every device of everyone who was asked.
+      x-witty-auth: user
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationAnswer' }
+      responses:
+        '200':
+          description: Answered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationCount' }
+        default: { $ref: '#/components/responses/Problem' }
   /me/notifications/{notificationId}:
     delete:
       operationId: removeNotification
@@ -251,8 +274,8 @@ components:
       type: string
       description: >-
         open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss:
-        removeNotification.
-      enum: [open, play, later, accept, dismiss]
+        removeNotification. answer: answerNotification with the action's answer.
+      enum: [open, play, later, accept, dismiss, answer]
     NotificationAction:
       type: object
       required: [kind, title]
@@ -261,6 +284,13 @@ components:
         title: { type: string, description: What the button says. }
         link: { type: string, description: 'A path in the app, for open and accept.' }
         item: { type: string, description: 'The title to start, for play.' }
+        answer: { type: string, description: 'What to send with answerNotification, for answer.' }
+    NotificationAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer: { type: string, minLength: 1, maxLength: 20, description: The answer of the action that was pressed. }
     Notification:
       type: object
       required: [id, kind, title, createdAt, read, count, show, urgent, actions]

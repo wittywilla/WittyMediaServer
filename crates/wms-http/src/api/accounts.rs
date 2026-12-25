@@ -629,6 +629,21 @@ impl AccountsApi for App {
         Ok(().into())
     }
 
+    async fn get_title_requests(&self, caller: Caller, account_id: String) -> Outcome<AskedTitles> {
+        self.title_requests_of(&caller, number(&account_id)?).await
+    }
+
+    async fn answer_title_request(
+        &self,
+        caller: Caller,
+        account_id: String,
+        request_id: String,
+        body: TitleRequestAnswer,
+    ) -> Outcome<TitleRequest> {
+        let item = body.item_id.as_deref().map(number).transpose()?;
+        self.answer_title_of(&caller, number(&account_id)?, number(&request_id)?, &body.answer, item).await
+    }
+
     async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {
         let days = u16::try_from(query.days.unwrap_or(14)).map_err(|e| Problem::internal(&e))?;
         let report = self.core.activity(caller.viewer()?, number(&account_id)?, days).await;

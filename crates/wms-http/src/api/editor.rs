@@ -189,8 +189,12 @@ impl EditorApi for App {
             (false, _) => None,
             (true, Some(revision)) => Some(revision),
             (true, None) => {
-                return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right")
-                    .wrong("/revision", "Replacing everything needs the revision the list gave."));
+                return Err(Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "invalid",
+                    "That didn't work. Reload the page and try again.",
+                )
+                .wrong("/revision", "Replacing everything needs the revision the list gave."));
             }
         };
         let kept = self
@@ -209,8 +213,12 @@ impl EditorApi for App {
     async fn apply_screen_preset(&self, caller: Caller, preset_id: String, body: PresetApply) -> Outcome<SavedVersion> {
         let page = inward(&body.page)?;
         if page == MENU_PAGE {
-            return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right")
-                .wrong("/page", "A preset goes on a page, not the menu."));
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid",
+                "That didn't work. Reload the page and try again.",
+            )
+            .wrong("/page", "A preset goes on a page, not the menu."));
         }
         let version = self
             .screens

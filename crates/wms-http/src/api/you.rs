@@ -516,10 +516,8 @@ impl App {
             }
             "profiles.askedFind" => {
                 let typed = form.0.keys().find_map(|k| Some((k.strip_prefix("asked-")?, form.typed(k)?)));
-                let (request, words) = typed.ok_or_else(|| {
-                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                        .detail("Type part of its name.")
-                })?;
+                let (request, words) =
+                    typed.ok_or_else(|| Problem::new(StatusCode::BAD_REQUEST, "invalid", "Type part of its name"))?;
                 Ok(Answer::go(Action::navigate(wms_admin_screens::asked_found_at(&id, request, &words))))
             }
             "profiles.remove" => {

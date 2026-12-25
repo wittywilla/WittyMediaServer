@@ -208,7 +208,7 @@ fn middle(id: &str, text: &str, role: &str) -> ws::Section {
 }
 
 /// The lengths offered as chips.
-const CHIP_LENGTHS: [(i64, &str); 4] = [(0, "Any length"), (45, "45 minutes"), (90, "An hour and a half"), (120, "Two hours")];
+const CHIP_LENGTHS: [(i64, &str); 4] = [(0, "Any length"), (45, "45 min"), (90, "1\u{bd} hours"), (120, "2 hours")];
 
 impl LibrarySources {
     /// How long and what kind, each a chip that changes the suggestions.

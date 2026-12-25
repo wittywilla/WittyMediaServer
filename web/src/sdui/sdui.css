@@ -958,6 +958,7 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
 @media (max-width: 599px) {
   .sdui [data-sdui-section="sofa-picks"] { flex-wrap: nowrap !important; /* as above */ gap: var(--sp-2) !important; }
   .sdui [data-sdui-section="sofa-picks"] > * { flex: 1 1 0; min-inline-size: 0; }
+  .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn { padding-inline: var(--sp-3); }
   .sdui [data-sdui-section="sofa-picks"] .row-dir > .btn { inline-size: 100%; justify-content: center; padding-inline: var(--sp-2); }
 }
 html.tv-mode .sdui:has(> [data-sdui-section="sofa-chips"]) { max-inline-size: calc(var(--tvu) * 1400); }

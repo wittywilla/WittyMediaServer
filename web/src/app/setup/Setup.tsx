@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, lazy, Suspense } from 'react'
 import { t, tn } from '../../i18n'
 import { IconDevices, IconPlug, IconUsers } from '../../icons'
 import { Button } from '../../ui/Button'
@@ -97,6 +97,7 @@ function Welcome({ start }: { start: (advanced: boolean) => void }) {
 
 // A new language draws the whole app again. What setup must not forget meanwhile: that the language was asked, which
 // step was open before there was an account to keep it under, and the names typed there (never the password).
+const MediaLanguage = lazy(() => import('./MediaLanguage'))
 const held = { asked: false, step: '', name: '', serverName: '' }
 
 type Problems = { name?: string; password?: string; again?: string; code?: string }
@@ -262,7 +263,7 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
       case 'name': return <NameStep head={head(t('Name your server'), t('Everyone sees it at the top of every page, in every app.'))} actions={actions} />
       case 'people': return <PeopleStep advanced={advanced} head={head(t('Who will use it?'), t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.'))} actions={actions} />
       case 'modules': return <ModulesStep advanced={advanced} head={head(t('Add modules'), t('Each one adds something. You can add and remove them later in Settings.'))} row={row} next={next} changed={facts.reload} />
-      case 'media': return <MediaStep advanced={advanced} head={head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))} row={row} next={next} />
+      case 'media': return <MediaStep advanced={advanced} head={<>{head(t('Add your media'), t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.'))}<div className="su-narrow"><Suspense fallback={null}><MediaLanguage /></Suspense></div></>} row={row} next={next} />
       case 'bring': return <BringStep head={head(t('Bring your things over'), t('Coming from another media server? Bring what people watched, where they were, their ratings and their lists. If not, press Continue. It is in Settings later too.'))} actions={actions} />
       case 'details': return <DetailsStep head={head(t('Posters and details'), t('Where the server looks up what your files are.'))} actions={actions} />
       case 'logos': return <LogosStep head={head(t('Logos'))} actions={actions} />

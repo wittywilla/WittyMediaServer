@@ -3,7 +3,7 @@
 // Over a library's page: the person's saved views, and saving the filters now chosen as one.
 
 import { useState, type FormEvent } from 'react'
-import { t } from '../../i18n'
+import { t, date } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
 import { Chip, Chips } from '../../ui/Choice'
 import { Field, Input, Select, Switch } from '../../ui/Field'
@@ -24,7 +24,7 @@ const keptDay = (month: string, day: string) => (!month || Number(day) <= new Da
 // A day of the year for a season: its month and day, as MM-DD. Empty until both are chosen.
 function DayOfYear({ label, value, onChange }: { label: string; value: [string, string]; onChange: (v: [string, string]) => void }) {
   const two = (n: number) => String(n).padStart(2, '0')
-  const month = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'long', timeZone: 'UTC' })
+  const month = { format: (d: Date | number) => date(d, { month: 'long', timeZone: 'UTC' }) }
   const months = Array.from({ length: 12 }, (_, i) => ({ value: two(i + 1), label: month.format(Date.UTC(2024, i, 1)) }))
   // 2024 was a leap year, so the 29th of February can be chosen.
   const days = Array.from({ length: value[0] ? new Date(Date.UTC(2024, Number(value[0]), 0)).getUTCDate() : 31 }, (_, i) => ({ value: two(i + 1), label: String(i + 1) }))

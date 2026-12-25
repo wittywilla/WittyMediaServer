@@ -4,6 +4,7 @@
 // first paint and kept, laid out again only when the menu, the window, the theme or the server's name changes, and
 // painted for the state the frame is in (which entry is current, whether More, a group or a drawer is open, the clock).
 
+import { onRegion } from '../../i18n/formats.ts'
 import { language } from '../../i18n'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
@@ -105,7 +106,9 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
     }
     tick()
     document.addEventListener('visibilitychange', tick)
-    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', tick) }
+    // And at once when how the time is written changes.
+    const off = onRegion(tick)
+    return () => { off(); clearTimeout(t); document.removeEventListener('visibilitychange', tick) }
   }, [])
 
   // Whether the page has scrolled under the bar, for a look whose bar lies over the page. Set only when it changes.

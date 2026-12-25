@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { fileSizeText } from '../../../sizeText'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { num, t } from '../../../i18n'
+import { t } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
@@ -24,7 +25,7 @@ export function ModuleIcon({ item, big }: { item: { id: string; name: string; he
   return <img className={look} src={`${BASE}${getModuleIconPath(item.id)}?v=${encodeURIComponent(item.here.version)}`} alt="" loading="lazy" onError={() => setNone(true)} />
 }
 
-export const megabytes = (bytes: number) => t('{n} MB', { n: num(Math.max(0.1, Math.round(bytes / 1048576 * 10) / 10)) })
+export const megabytes = (bytes: number) => fileSizeText(bytes)
 
 export function StatePill({ m }: { m: Module }) {
   if (!m.enabled) return <span className="set-pill">{t('Off')}</span>

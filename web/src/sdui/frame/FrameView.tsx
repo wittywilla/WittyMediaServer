@@ -48,6 +48,15 @@ function readable(pieces: Piece[]): Piece[] {
   })
 }
 
+// The time is never cut off: the frame gives it a box of one size, and a longer way of writing it ("05:30 p. m.") is
+// set smaller until it fits.
+const TIME = /^\D{0,6}\p{Nd}{1,2}[:.h]\p{Nd}{2}/u
+function fitTime(el: HTMLDivElement | null) {
+  if (!el) return
+  const size = parseFloat(el.style.fontSize)
+  if (size && el.scrollWidth > el.clientWidth) el.style.fontSize = `${Math.floor(size * el.clientWidth / el.scrollWidth * 10) / 10}px`
+}
+
 function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   const q = p.paint
   // A piece that shows only on focus, hover or press says so; FrameView turns it on without drawing the frame again.
@@ -57,7 +66,8 @@ function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
     case 'box': return <div data-node={p.node} {...only} data-kind="box" style={{ ...box, background: q.fill, borderRadius: q.corner, boxShadow: q.thick ? `inset 0 0 0 ${q.thick}px ${q.line}` : undefined }} />
     case 'fade': return <div data-node={p.node} {...only} data-kind="fade" style={{ ...box, borderRadius: q.corner, background: `linear-gradient(${q.down ? 'to bottom' : 'to inline-end'}, ${q.from}, ${q.to})` }} />
     case 'text': return (
-      <div data-node={p.node} {...only} data-kind="text" style={{ ...box, color: q.colour, fontFamily: 'var(--font)', fontSize: q.style.size, fontWeight: q.style.weight, lineHeight: q.style.line + 'px',
+      // Keyed by what it says, so that each time starts from the box's own size.
+      <div key={q.text} ref={TIME.test(q.text) ? fitTime : undefined} data-node={p.node} {...only} data-kind="text" style={{ ...box, color: q.colour, fontFamily: 'var(--font)', fontSize: q.style.size, fontWeight: q.style.weight, lineHeight: q.style.line + 'px',
         whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis', 
         // A library's name keeps its digits and dashes where they are, whatever the language of the menu around it. Its
         // own direction must not move it, so the side it is on is said outright.

@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useParams } from 'react-router-dom'
-import { t, tn } from '../../i18n'
+import { t, tn, clock as timeOfDay } from '../../i18n'
 import { IconBack15, IconCheck, IconForward30, IconPause, IconPlay } from '../../icons'
 import { IconButton } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
@@ -182,7 +182,7 @@ function Listen({ id }: { id: string }) {
               options={[{ value: 'off', label: t('Off') }, ...[15, 30, 45, 60].map((n) => ({ value: String(n), label: t('{n} minutes', { n }) })), { value: 'chapter', label: t('End of chapter') }]} />
           </Field>
         </div>
-        {sleep.until && <p className="muted" role="status">{t('Playback stops at {time}', { time: new Date(sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
+        {sleep.until && <p className="muted" role="status">{t('Playback stops at {time}', { time: timeOfDay(sleep.until) })}</p>}
       </div>
       <div className="rd-side">
         <Section title={t('Chapters')}>

@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.region-example { display: block; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.region-line { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: var(--sp-2) var(--sp-4); text-align: center; }
+.region-line p { margin: 0; min-inline-size: 0; }
+.region-line .btn { min-block-size: 44px; }
+.region-form { display: flex; flex-direction: column; gap: var(--sp-4); }
+.region-match { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-block-size: 44px; }
+.region-match > span { min-inline-size: 0; }
+.region-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); }
+.region-fields select { inline-size: 100%; min-inline-size: 0; }
+html.tv-mode .region-line { font-size: var(--tvm-body, 1.25rem); }
+.region-line .region-example { font-size: var(--text-sm, .875rem); }
+html.tv-mode .region-line .region-example { font-size: inherit; }
+/* A television is across the room: two to a row, so that no choice is cut off. */
+html.tv-mode .region-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* A phone: one row, the date line with Change beside it. */
+@media (max-width: 599px) {
+  .region-line { justify-content: space-between; gap: var(--sp-2); inline-size: 100%; text-align: start; }
+  .region-line b, .region-line .region-example { display: block; }
+  .region-line b { font-size: var(--text-sm, .875rem); }
+  .region-line .btn { flex: none; }
+}

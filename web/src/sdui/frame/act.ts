@@ -7,6 +7,7 @@ import { safeLink } from '../../safeLink.ts'
 import { plan } from '../routes.ts'
 import type { Action, Menu } from '../screens'
 import { currentEntry } from './inputs.ts'
+import { clock } from '../../i18n/formats.ts'
 
 export type Doer = { go: (to: string) => void; back: () => void; open: (url: string) => void }
 
@@ -35,6 +36,6 @@ export function followAddress(s: FrameState, menu: Menu | null, pathname: string
 }
 
 // The clock the frame shows, in this person's way of writing the time.
-export const clockAt = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+export const clockAt = (d: Date) => clock(d)
 // How long until the clock next changes: the start of the next minute, so it never shows a minute late.
 export const untilNextMinute = (d: Date) => 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 20

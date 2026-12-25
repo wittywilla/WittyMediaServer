@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { fileSizeText } from '../../sizeText'
 import { useEffect, useRef, useState } from 'react'
 import { num, t, tn, tx } from '../../i18n'
 import { IconCheck } from '../../icons'
@@ -52,8 +53,7 @@ const same = (a: Kept, b: Kept) => KEPT.every((k) => a[k] === b[k])
 const MIRROR_MAX = 300
 const KEY_MAX = 500
 
-const oneDecimal = (n: number) => num(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-const bytes = (n: number) => (n >= 1 << 30 ? t('{size} GB', { size: oneDecimal(n / (1 << 30)) }) : t('{size} MB', { size: Math.round(n / (1 << 20)) }))
+const bytes = (n: number) => fileSizeText(n)
 
 const out = (href: string, name: string) => <a href={href} target="_blank" rel="noreferrer">{name}</a>
 

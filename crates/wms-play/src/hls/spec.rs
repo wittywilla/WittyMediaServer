@@ -187,6 +187,10 @@ pub struct Quality {
     pub output_args: Vec<String>,
 }
 
+/// The most seconds in a piece of a picture converted while it is watched. A jump waits for one whole piece to be
+/// encoded, so pieces of 2 seconds show the picture about twice as soon as pieces of 4.
+pub const CONVERTED_SEGMENT_SEC: f64 = 2.0;
+
 /// Describes one conversion.
 #[derive(Debug, Clone)]
 pub struct Spec {
@@ -353,6 +357,10 @@ impl Spec {
         s.growing = plan.method == Method::Remux;
         s.quality.capped = plan.max_total_kbps.is_some();
         s.start_sec = if s.growing { plan.position_ms as f64 / 1000.0 } else { 0.0 };
+        // A picture made while it is watched goes in short pieces: after a jump, nothing shows until the first is whole.
+        if !s.growing && !s.no_video && !s.copy_video {
+            s.segment_sec = s.segment_sec.min(CONVERTED_SEGMENT_SEC);
+        }
         s
     }
 
@@ -485,6 +493,7 @@ mod tests {
         assert_eq!(s.max_height, Some(480));
         assert_eq!(s.target_codec, "h264");
         assert!(s.segment_len() > 0.0 && s.out_height() == 480.min(s.height.unwrap_or(480)));
+        assert_eq!(s.segment_len(), CONVERTED_SEGMENT_SEC, "a converted picture goes in short pieces");
     }
 
     #[test]

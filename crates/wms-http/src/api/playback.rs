@@ -35,6 +35,9 @@ pub(crate) fn address(id: &str, rest: &str) -> String {
     format!("{}/playbacks/{id}/{rest}", witty_client_api::BASE_PATH)
 }
 
+/// What a Flash movie is sent as. The web player goes by this to draw it with its Flash player.
+const FLASH_TYPE: &str = "application/x-shockwave-flash";
+
 /// What a video file's name says it is.
 pub(super) fn video_type(path: &Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
@@ -46,6 +49,7 @@ pub(super) fn video_type(path: &Path) -> &'static str {
         Some("avi") => "video/x-msvideo",
         Some("ts" | "m2ts" | "mts") => "video/mp2t",
         Some("mpg" | "mpeg") => "video/mpeg",
+        Some("swf") => FLASH_TYPE,
         _ => "application/octet-stream",
     }
 }
@@ -1770,6 +1774,42 @@ impl App {
                     disc,
                 )
                 .await;
+        }
+        // A Flash movie goes as it is, to the web app's own player: FFmpeg reads and converts none. Everything that
+        // lets or refuses a title to play has been asked by now, the same as for any film.
+        if wms_scan::names::kinds::is_flash(&file.path.to_string_lossy()) {
+            let no_places = !viewer.limits.can(wms_core::Feature::SeePlaces);
+            let how = How::Direct { path: file.path.clone(), mime: FLASH_TYPE, no_places };
+            let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing).item(item.id);
+            self.playbacks.insert(id.clone(), entry);
+            return Ok(Playback {
+                version: None,
+                id: id.clone(),
+                kind,
+                has_video: true,
+                method: PlaybackMethod::Direct,
+                route: None,
+                next: None,
+                segments: Vec::new(),
+                stereo3d: None,
+                filters: None,
+                aspect_ratio: None,
+                volume_milli_db: None,
+                reasons: Vec::new(),
+                url: witty_client_api::Secret::new(address(&id, "file")),
+                mime_type: FLASH_TYPE.to_owned(),
+                position_ms: 0,
+                runtime_ms: None,
+                audio_track: None,
+                subtitle_track: None,
+                audio_tracks: Vec::new(),
+                subtitle_tracks: Vec::new(),
+                chapters: Vec::new(),
+                max_speed_percent: None,
+                source: Some(source(file, None)),
+                ladder: None,
+            }
+            .into());
         }
         let mut info = self.info_of(file).await?;
         if audio_only {

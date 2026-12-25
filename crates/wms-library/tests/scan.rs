@@ -2737,6 +2737,18 @@ async fn an_unknown_extension_is_added_when_the_content_is_video() {
     assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Odd Film"]]);
 }
 
+// A Flash movie is a film like another, and FFmpeg is not asked about it, so nothing calls it unreadable.
+#[tokio::test]
+async fn a_flash_movie_is_added_without_being_probed() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Paper Kite (2003).swf"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title, kind FROM items").await, vec![vec!["Paper Kite", "movie"]]);
+}
+
 // LIB-030: a rule's tags and edition are kept with what it matches.
 #[tokio::test]
 async fn a_rule_gives_tags_and_an_edition() {

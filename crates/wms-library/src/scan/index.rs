@@ -14,7 +14,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use wms_media::{MediaInfo, StreamKind};
 use wms_scan::names::DiscFolder;
-use wms_scan::names::kinds::FileClass;
+use wms_scan::names::kinds::{FileClass, is_flash};
 use wms_scan::subtitles::{RealFs, find_subtitles};
 use wms_scan::walk::{FileEntry, WalkItem};
 
@@ -230,6 +230,9 @@ impl Runner {
         let done = read_ahead(paths, self.lookahead, move |path| {
             let tools = tools.clone();
             async move {
+                if is_flash(&path.to_string_lossy()) {
+                    return Err(String::new());
+                }
                 match tokio::time::timeout(timeout, tools.probe(&path)).await {
                     Ok(Ok(info)) => Ok(tools.with_length(&path, info).await),
                     Ok(Err(e)) => Err(e.to_string()),
@@ -247,6 +250,8 @@ impl Runner {
                     Some(wms_media::unreadable::explain(&path, "", Some(info)))
                 }
                 Ok(_) => None,
+                // Nothing was asked of FFmpeg, so there is nothing to tell.
+                Err(why) if why.is_empty() => None,
                 Err(why) => Some(wms_media::unreadable::explain(&path, why, None)),
             };
             if let Some(said) = said {

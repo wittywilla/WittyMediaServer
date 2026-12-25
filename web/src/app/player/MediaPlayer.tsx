@@ -127,7 +127,7 @@ async function sentType(http: Http, url: string): Promise<string> {
  */
 export type Source = { item: string; atMs: number | undefined; version?: string } | { stream: string; title?: string; muted?: boolean }
 
-export default function MediaPlayer({ http, source, view, party, module }: { http: Http; source: Source; view: PlayerView; party?: PartyLink; module?: ModuleSession }) {
+export default function MediaPlayer({ http, source, view, party, module, onFlash }: { http: Http; source: Source; view: PlayerView; party?: PartyLink; module?: ModuleSession; onFlash?: (p: Playback) => void }) {
   const itemId = 'item' in source ? source.item : null
   const stream = 'stream' in source ? source : null
   const playing = itemId ?? stream!.stream
@@ -351,6 +351,12 @@ export default function MediaPlayer({ http, source, view, party, module }: { htt
         // Nothing was started, so there is nothing to stop and no place to keep.
         if (page && !gone.current) view.handOver(page)
         else if (!page) setFailed(new Error(t('This app can’t play this disc yet.')))
+        return
+      }
+      // A Flash movie has a player of its own, which takes this playback over (mediaSpec.tsx).
+      if (onFlash && p.mimeType === 'application/x-shockwave-flash') {
+        if (!gone.current) onFlash(p)
+        else if (p.id) void stopPlayback(http, p.id).catch(() => {})
         return
       }
       if (itemId && !p.hasVideo && !gone.current && !joined.current && toMusic(positionMs)) {

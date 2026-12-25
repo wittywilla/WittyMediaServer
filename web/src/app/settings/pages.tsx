@@ -3,7 +3,6 @@
 // The pages Settings has of its own, by the last part of their address: one line each. Which of them the menu lists, in
 // which group, under which words and icon, is the SDK's settings menu (sdui/settingsMenu.ts), the same in every app.
 import { lazy, type ComponentType } from 'react'
-import { Navigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import type { Account } from '../api/client.generated'
 import { LegalSettings } from '../Legal'
@@ -36,7 +35,9 @@ const all = () => true
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })))
 
 // A page the server draws, the same in every app.
-const drawn = (id: string): ComponentType => function Drawn() { return <Navigate to={`/page/${encodeURIComponent(id)}`} replace /> }
+// A page the server draws stays among the settings, with their side list and the way back.
+const ScreenPage = lazy(() => import('../screens/ScreenPage'))
+const drawn = (id: string): ComponentType => function Drawn() { return <ScreenPage key={id} page={id} params={{}} /> }
 
 export const PAGES: Page[] = [
   // Yours

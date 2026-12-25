@@ -638,11 +638,13 @@ async fn a_disc_modules_refusals_reach_the_module_that_asked() {
     disc.put_store("disc/size", &PutStoreParams::default(), &StorePut { value: json!(0) }).await.unwrap();
     let r = tv.transcode(&entry(DISC, Some(9), None, None)).await.unwrap_err();
     assert_eq!((r.status, r.code.as_str()), (404, "DISC404"), "no such title");
-    let r = tv.transcode(&entry(DISC, Some(0), Some(5.0), Some(50.0))).await.unwrap_err();
-    assert_eq!((r.status, r.code.as_str()), (422, "DISC422"), "past the title's end");
-    let r = tv.transcode(&entry(DISC, Some(3), Some(8.0), Some(5.0))).await.unwrap_err();
-    assert_eq!((r.status, r.code.as_str()), (422, "DISC422"), "to before from");
-    assert_eq!(times(&disc, "media").await, 3, "each asked of the disc module");
+    let r = tv.transcode(&entry(DISC, Some(3), Some(50.0), None)).await.unwrap_err();
+    assert_eq!((r.status, r.code.as_str()), (422, "DISC422"), "from past the title's end");
+    assert_eq!(times(&disc, "media").await, 2, "each asked of the disc module");
+    let past = entry(DISC, Some(0), Some(5.0), Some(50.0));
+    assert_eq!(code(tv.transcode(&past).await), "WM3001", "an end past the title's own is its end: only FFmpeg is missing");
+    assert_eq!(code(tv.transcode(&entry(DISC, Some(3), Some(8.0), Some(5.0))).await), "WM3002", "to before from");
+    let asked = times(&disc, "media").await;
     assert_eq!(code(tv.transcode(&entry("film-1", Some(1), None, None)).await), "WM3002", "not on a disc");
     assert_eq!(code(tv.transcode(&entry(DISC, Some(-1), None, None)).await), "WM3002");
     let two = TranscodeRequest {
@@ -650,7 +652,7 @@ async fn a_disc_modules_refusals_reach_the_module_that_asked() {
         ..Default::default()
     };
     assert_eq!(code(tv.transcode(&two).await), "WM3001", "no FFmpeg was given");
-    assert_eq!(times(&disc, "media").await, 3);
+    assert_eq!(times(&disc, "media").await, asked);
     m.stop().await;
 }
 
@@ -924,7 +926,8 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     // Its bitrate can change while it plays, and it's no taller than this already.
     let limits = |kbps, height| TranscodeLimits { max_kbps: kbps, max_height: height };
     tv.change_transcode(&id, &limits(Some(700), None)).await.unwrap();
-    assert!(matches!(m.transcode_file(&id, "seg1.m4s", Watcher::Host).await, Ok(Served::File(_))));
+    let next = m.transcode_file(&id, "seg1.m4s", Watcher::Host).await;
+    assert!(matches!(next, Ok(Served::File(_))), "{:?}", next.err());
     tv.change_transcode(&id, &limits(None, Some(144))).await.unwrap();
     let other = m.host_client("disc", None).unwrap();
     assert!(other.change_transcode(&id, &limits(Some(1), None)).await.is_err(), "another module's stream");
@@ -1231,7 +1234,7 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     use TranscodeOutputFormat::{Hls, Jpeg, Png};
     let made = ada.transcode(&kept("data:shots/one.png", Png)).await.unwrap();
     assert!(made.session.is_none() && made.url.is_empty());
-    let file = dir.path().join("data/tv/shots/one.png");
+    let file = dir.path().join("data/module-data/tv/shots/one.png");
     assert_eq!(std::fs::read(&file).unwrap()[..4], [0x89, b'P', b'N', b'G']);
     for (to, format, want) in [
         ("data:shots/one.png", Png, "WM4002"),
@@ -1286,7 +1289,7 @@ async fn a_modules_read_is_released_when_its_stream_stops() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (m, tv) = live(dir.path(), &tools).await;
-    let released = dir.path().join("module-data/tuner/7.released");
+    let released = dir.path().join("data/module-data/tuner/7.released");
     let to = TranscodeOutput {
         format: TranscodeOutputFormat::Mpegts,
         to: Some("data:recordings/news.ts".into()),
@@ -1566,7 +1569,9 @@ async fn a_recording_goes_to_the_picked_folder_and_goes_on() {
 
     let picked = dir.path().join("recordings");
     let values = BTreeMap::from([("dvr".to_owned(), json!(picked.to_string_lossy()))]);
-    tv.put_settings(&SettingsPut { values }).await.unwrap();
+    assert_eq!(code(tv.put_settings(&SettingsPut { values: values.clone() }).await), "WM2007", "not the module's to pick");
+    let admin = Person { id: "1".into(), name: "Ada".into(), admin: true, ..Default::default() };
+    m.host_client_in("tv", admin, 7).unwrap().put_settings(&SettingsPut { values }).await.unwrap();
     assert_eq!(code(tv.transcode(&ask("folder:dvr/a/news.ts", true)).await), "WM4001", "nothing to go on with");
     let id = tv.transcode(&ask("folder:dvr/a/news.ts", false)).await.unwrap().session.unwrap();
     let file = picked.join("a/news.ts");

@@ -177,6 +177,13 @@ impl Server {
         Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
     }
 
+    /// As `start_media`, with statistics: what is being watched is read from them.
+    #[allow(dead_code, reason = "not every test program asks who watches")]
+    pub async fn start_media_diag() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), diag: true, ..Opts::default() }).await)
+    }
+
     /// As `start_media`, with every module's process running `command`, and the modules converting with it too.
     pub async fn start_media_modules(command: Vec<String>) -> Option<Server> {
         Server::media_modules(command, false).await

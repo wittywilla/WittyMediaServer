@@ -48,7 +48,7 @@ fn fixture() -> Fx {
         fs::create_dir_all(d).expect("make folder");
     }
     drop(wms_db::Db::open(&data).expect("a database"));
-    let mut env = DoctorEnv::new(&data, "0.10.0-test");
+    let mut env = DoctorEnv::new(&data, "0.10.0-alpha");
     env.program = Some(dir.path().join("program"));
     let fx = Fx { _dir: dir, env, media };
     fs::write(fx.media.join("a.mkv"), "video").expect("file");

@@ -130,16 +130,22 @@ async fn a_game_and_a_film_are_held_to_their_rating_in_every_way_to_them() {
     let lax = child(&server, &owner, "Lax", ages(true)).await;
     let strict = child(&server, &owner, "Strict", ages(false)).await;
 
+    // Browsing and the queue are for what the server plays itself, so a game is in neither.
     let every = ways(&server, "owner", &owner, FILMS, all[4].2).await;
     for way in ["the list", "search", "browsing", "its page", "playing it", "queueing it"] {
         assert!(every.contains(&way), "{way}: {every:?}");
     }
     for (library, name, id) in &all {
         let open = ways(&server, "owner", &owner, *library, *id).await;
-        assert_eq!(open, every, "a grown-up reaches all: {library} {name}");
+        for way in ["the list", "search", "its page", "its disc titles", "playing it"] {
+            assert!(open.contains(&way), "a grown-up reaches all: {library} {name}: {way}: {open:?}");
+        }
+        if *library == FILMS {
+            assert_eq!(open, every, "a grown-up reaches all: {name}");
+        }
         for (who, client, unrated) in [("Lax", &lax, true), ("Strict", &strict, false)] {
             let there = *name == "under" || (*name == "unrated" && unrated);
-            let expected = if there { every.clone() } else { vec![] };
+            let expected = if there { open.clone() } else { vec![] };
             assert_eq!(ways(&server, who, client, *library, *id).await, expected, "{who}: {library} {name}");
         }
     }

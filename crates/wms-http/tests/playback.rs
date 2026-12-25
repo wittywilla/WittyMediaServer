@@ -96,8 +96,7 @@ async fn a_song_is_sent_whole_or_in_pieces() {
 
 #[tokio::test]
 async fn a_child_whose_time_is_up_cannot_start_a_song() {
-    // A child isn't told where a song was recorded, and only FFmpeg can look whether the file says it.
-    let Some(server) = Server::start_media().await else { return };
+    let server = Server::start().await;
     let owner = server.owner().await;
     let folder = tempfile::tempdir().unwrap();
     let (song, _) = seed(&server, folder.path(), 100).await;
@@ -111,7 +110,9 @@ async fn a_child_whose_time_is_up_cannot_start_a_song() {
         .await
         .unwrap();
     let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
-    let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    // These bytes are no real song, and one that can't be looked into goes only to who may see where it was recorded.
+    let mut limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    limits.off.iter_mut().for_each(|off| off.retain(|f| *f != LimitFeature::SeePlaces));
     owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let path = format!("/api/v2/items/{song}/stream");
@@ -1244,7 +1245,7 @@ async fn a_stalled_answer_ends_when_its_playback_goes_idle() {
 
 #[tokio::test]
 async fn a_title_a_module_plays_is_not_played_here() {
-    let Some(server) = Server::start_media().await else { return };
+    let Some(server) = Server::start_media_diag().await else { return };
     let owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();

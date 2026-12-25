@@ -344,7 +344,7 @@ struct Asker<'a> {
 }
 
 impl Asker<'_> {
-    /// Asks three times, and notes the middle time.
+    /// Asks three times (once when it takes seconds), and notes the middle time.
     async fn timed(&self, what: &str, method: &str, path: &str, body: Option<&Value>) -> Value {
         let mut times = Vec::new();
         let mut last = Value::Null;
@@ -366,9 +366,12 @@ impl Asker<'_> {
             times.push(start.elapsed().as_secs_f64() * 1000.0);
             assert!(status.is_success(), "{what} {path}: {status} {text}");
             last = serde_json::from_str(&text).unwrap_or(Value::Null);
+            if times[0] > 2_000.0 {
+                break;
+            }
         }
         times.sort_by(f64::total_cmp);
-        eprintln!("TIME\t{}\t{what}\t{:.1}", self.who, times[1]);
+        eprintln!("TIME\t{}\t{what}\t{:.1}", self.who, times[times.len() / 2]);
         last
     }
 

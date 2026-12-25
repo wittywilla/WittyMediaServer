@@ -44892,11 +44892,12 @@
       },
       "P2pWay": {
         "type": "string",
-        "description": "link is a QR code or a link, code is one a device showed, file is a .wittyrelay file.",
+        "description": "link is a QR code or a link, code is one a device showed, file is a .wittyrelay file, tv was handed to a TV by a phone beside it.",
         "enum": [
           "link",
           "code",
-          "file"
+          "file",
+          "tv"
         ]
       },
       "P2pInvitationState": {
@@ -45098,6 +45099,10 @@
           },
           "lock": {
             "$ref": "#/components/schemas/P2pFileLock"
+          },
+          "tv": {
+            "type": "boolean",
+            "description": "For a TV that the connection helper is paired with (its give mode): open, once, for five minutes, whatever hours, uses, asks and lock say. Never save it."
           },
           "filePassword": {
             "type": "string",

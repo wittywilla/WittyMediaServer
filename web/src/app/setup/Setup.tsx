@@ -160,7 +160,7 @@ function Account({ back, next }: { back: () => void; next: () => void }) {
         <Field label={t('Name to sign in with')} required error={problems.name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.FirstAccount.name.maxLength} autoComplete="username" autoCapitalize="off" spellCheck={false} />
         </Field>
-        <Field label={t('Password')} required error={problems.password}>
+        <Field label={t('Password')} required error={problems.password} hint={problems.password ? undefined : tn('At least {count} character.', 'At least {count} characters.', min)}>
           <Input type={type} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.FirstAccount.password.maxLength} autoComplete="new-password" />
         </Field>
         <Field label={t('Type it again')} required error={problems.again}>

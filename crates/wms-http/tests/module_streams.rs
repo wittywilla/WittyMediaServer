@@ -82,6 +82,15 @@ async fn stream(server: &Server, token: &str, ask: TranscodeRequest) -> String {
     host.transcode(&ask).await.unwrap().url.strip_suffix("index.m3u8").unwrap().to_owned()
 }
 
+/// The code of a stream's start being refused to whoever has this token.
+async fn refused_start(server: &Server, token: &str) -> String {
+    let viewer = server.core.viewer(token).await.unwrap().unwrap();
+    let person = wms_http::module_person(&viewer.account, &viewer.limits);
+    let host = server.modules.host_client_in("tv", person, viewer.session).unwrap();
+    let ask = TranscodeRequest { input: Some("clip.mkv".into()), ..TranscodeRequest::default() };
+    host.transcode(&ask).await.unwrap_err().code
+}
+
 /// The status and code of a file of a stream.
 async fn file(server: &Server, folder: &str, name: &str, token: &str) -> (u16, String) {
     let (status, _, body) = server.raw("GET", &format!("{folder}{name}"), Some(token), None).await;
@@ -176,22 +185,24 @@ async fn outside_the_hours_nothing_of_a_stream_is_given() {
     let owner = server.owner().await;
     // It's midday: this child may watch from the afternoon on.
     let afternoon = TimeRules { from: Some("15:00".into()), ..TimeRules::default() };
-    let (kid, token) = child_with(&server, "kid", afternoon).await;
+    let (kid, token) = child_with(&server, "kid", TimeRules::default()).await;
+    let set = async |time| {
+        let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+        owner.set_limits(&kid.id, &limits).await.unwrap();
+    };
     let folder = stream(&server, &token, TranscodeRequest::default()).await;
-    all_refused(&server, &folder, &token).await;
     // With sound alone it's no different.
     let sound = TranscodeRequest {
         profile: wms_modules::host_api::TranscodeRequestProfile::AudioHls,
         ..TranscodeRequest::default()
     };
     let radio = stream(&server, &token, sound).await;
+    set(afternoon).await;
+    all_refused(&server, &folder, &token).await;
     all_refused(&server, &radio, &token).await;
+    assert_eq!(refused_start(&server, &token).await, "WM4012", "nor does a new one start");
 
     // Rules that change while they watch hold from the next file on.
-    let set = async |time| {
-        let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
-        owner.set_limits(&kid.id, &limits).await.unwrap();
-    };
     set(TimeRules::default()).await;
     assert_eq!(file(&server, &folder, "seg0.m4s", &token).await.0, 200);
     set(TimeRules { from: Some("15:00".into()), ..TimeRules::default() }).await;
@@ -204,15 +215,12 @@ async fn a_day_that_cannot_be_read_gives_nothing() {
     let _owner = server.owner().await;
     let adult = server.token("owner").await.expose().to_owned();
     let (_, token) = child_with(&server, "kid", minutes(60)).await;
-    let folder = stream(&server, &token, TranscodeRequest::default()).await;
     let free = stream(&server, &adult, TranscodeRequest::default()).await;
     let hide = server.db.write(|tx| {
         tx.execute("ALTER TABLE screen_time RENAME TO elsewhere", []).map(drop).map_err(wms_db::Error::from)
     });
     hide.await.unwrap();
-    for name in FILES {
-        assert_eq!(file(&server, &folder, name, &token).await.0, 500, "{name}");
-    }
+    refused_start(&server, &token).await;
     assert_eq!(file(&server, &free, "seg0.m4s", &adult).await.0, 200, "who has no time rules isn't held up");
 }
 
@@ -300,9 +308,9 @@ async fn a_disc_is_listed_once_and_leaves_with_its_person() {
     server.modules.host_client("tv", None).unwrap().end_transcode(&before).await.unwrap();
     assert_eq!(rows().await, 1);
 
-    // They go: nothing more is asked for, and the row goes too.
-    server.core.turn_screen_clock(Duration::from_secs(100));
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    // They go, and the module ends what they watched: the row goes too.
+    let last = film.trim_end_matches('/').rsplit('/').next().unwrap().to_owned();
+    server.modules.host_client("tv", None).unwrap().end_transcode(&last).await.unwrap();
     assert_eq!(rows().await, 0);
 }
 

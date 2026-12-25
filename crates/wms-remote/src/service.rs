@@ -45,6 +45,10 @@ const ROUTER_LOOK: Duration = Duration::from_secs(10);
 /// How a router is looked for. Tests give their own, so that nothing leaves the machine.
 pub type Finder = Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Probe> + Send>> + Send + Sync>;
 
+/// How this machine's VPN addresses are found. Tests give their own, so that what they see doesn't depend on the
+/// machine they run on.
+pub type VpnFinder = Arc<dyn Fn() -> Vec<VpnAddr> + Send + Sync>;
+
 const SETTINGS: &str = "settings";
 const LAST_PROOF: &str = "last_proof";
 
@@ -256,6 +260,7 @@ struct Inner {
     applying: tokio::sync::Mutex<()>,
     router: Mutex<Option<Probe>>,
     finder: Mutex<Option<Finder>>,
+    vpn_finder: Mutex<Option<VpnFinder>>,
     reach: Mutex<Reach>,
 }
 
@@ -309,6 +314,7 @@ impl Service {
                 applying: tokio::sync::Mutex::new(()),
                 router: Mutex::new(None),
                 finder: Mutex::new(None),
+                vpn_finder: Mutex::new(None),
                 reach: Mutex::new(Reach::default()),
             }),
         }
@@ -328,6 +334,11 @@ impl Service {
     /// Looks for the router in another way than the usual one: asking the network. For tests.
     pub fn set_router_finder(&self, finder: Finder) {
         *locked(&self.inner.finder) = Some(finder);
+    }
+
+    /// Finds VPN addresses in another way than the usual one: looking at the network cards. For tests.
+    pub fn set_vpn_finder(&self, finder: VpnFinder) {
+        *locked(&self.inner.vpn_finder) = Some(finder);
     }
 
     /// Reads the saved choices and puts them to use. With remote access off this opens nothing.
@@ -499,7 +510,8 @@ impl Service {
         let router = locked(&self.inner.router).clone();
         let test = locked(&self.inner.reach).view();
         let last_proof = self.last_proof().await;
-        let vpns = ifaces::find_vpns(&ifaces::interfaces());
+        let finder = locked(&self.inner.vpn_finder).clone();
+        let vpns = finder.map_or_else(|| ifaces::find_vpns(&ifaces::interfaces()), |find| find());
         let local_only = self.local_only();
         let port = self.inner.listen.port();
         let proven = |place: &str| last_proof.as_ref().is_some_and(|p| p.place == place);
@@ -524,8 +536,10 @@ impl Service {
                 if local_only {
                     route.state = WayState::Problem;
                     route.detail = "The server only listens on this computer, so devices on your VPN can't reach it. Start it without a listen limit.".into();
+                } else {
+                    // An address nothing can connect to isn't offered.
+                    addresses.push(url);
                 }
-                addresses.push(url);
                 routes.push(route);
             }
             if !state.public_url.is_empty() || cfg.https_mode != "off" {

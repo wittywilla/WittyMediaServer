@@ -118,7 +118,19 @@ async fn the_frames_regions_are_placed_per_device() {
 
 #[tokio::test]
 async fn the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away() {
-    let server = Server::start().await;
+    // The picture is kept in the data folder, which the server has to be told.
+    let folder = tempfile::tempdir().unwrap();
+    let place = wms_http::DataPlace {
+        data: folder.path().join("data"),
+        from: wms_config::DataFrom::Default,
+        apart: Vec::new(),
+        desktop: false,
+        install_dir: folder.path().join("program"),
+        kind: wms_instance::datahome::InstallKind::Archive,
+        environment: wms_config::Environment::empty(folder.path().join("program")),
+        settings_file: folder.path().join("config.toml"),
+    };
+    let server = Server::start_built(|app| app.data_place(place)).await;
     let token = owner_token(&server).await;
     let auth: &[(&str, &str)] = &[("authorization", token.as_str())];
     let bearer = token.as_str();

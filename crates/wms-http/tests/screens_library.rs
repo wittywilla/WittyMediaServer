@@ -417,6 +417,11 @@ async fn every_source_type_gives_the_titles_it_names() {
         assert_eq!(names(&result), expected, "{source}");
     }
     let _ = album;
+    // The server's own, which the catalogue hasn't, each answer at least.
+    for t in w.sources.types().iter().filter(|t| t.starts_with("server.")) {
+        let said = w.sources.items(&w.ask, request(json!({"type": t}))).await;
+        assert!(said.is_ok(), "{t}: {said:?}");
+    }
     // Every type in the catalogue that the library answers is asked above, and no other.
     let asked: std::collections::BTreeSet<&str> = [
         "continueWatching",
@@ -468,7 +473,9 @@ async fn every_source_type_gives_the_titles_it_names() {
     .collect();
     for t in w.sources.types() {
         assert!(
-            asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
+            t.starts_with("server.")
+                || asked.contains(t)
+                || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
             "{t} isn't asked"
         );
     }
@@ -767,11 +774,13 @@ async fn the_pages_are_filled_from_the_library() {
 /// As the program starts it: the server's own pages stand beside the library's, not in their place.
 #[tokio::test]
 async fn the_pages_are_filled_beside_the_servers_own() {
-    let w = world_on(Server::start_built(wms_http::App::server_screens).await).await;
+    let server = Server::start_built(wms_http::App::server_screens).await;
+    server.owner().await;
+    let w = world_on(server).await;
     let token = format!("Bearer {}", w.server.token("owner").await.expose());
     let web = r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
     let auth = [("authorization", token.as_str())];
-    let (status, _, body) = w.server.json("/api/v2/screens/admin/settings", &auth, web).await;
+    let (status, _, body) = w.server.json("/api/v2/screens/admin%2Fto-do", &auth, web).await;
     assert_eq!(status, http::StatusCode::OK, "{body}");
     pages_are_filled(w).await;
 }
@@ -991,40 +1000,79 @@ async fn library_pages_are_made_for_their_kind() {
     let page =
         async |library: i64| outline(&page_on(&w, "web", "library", json!({"library": library.to_string()})).await);
 
-    // LAY-106: films, shows and anime are a filter bar over a grid of everything.
-    for (library, titles) in [
-        (1, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern"),
-        (2, "Moon Garden"),
-        (anime, "Tin Robots"),
-        (empty, ""),
+    // LAY-106: films, shows and anime have a filter bar over a grid of everything, on the tab of all titles. One with
+    // categories or brands opens on those.
+    let shelves = [
+        "views Tabs \"\"",
+        "shelves Tab \"\"",
+        "continue Shelf \"Continue watching\" progress: Paper Lantern",
+        "category-Drama Shelf \"Drama\" poster: Kite Flyers, Night Heron, Paper Lantern",
+        "category-Comedy Shelf \"Comedy\" poster: Moon Pie",
+        "category-Family Shelf \"Family\" poster: Kite Flyers",
+        "collections Shelf \"Collections\" tile: Cosy nights",
+        "studios Shelf \"Studios\" logo: Small Pictures",
+        "titles Tab \"\"",
+    ];
+    assert_eq!(page(1).await, shelves);
+    for (library, titles, before, after) in [
+        (1, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern", true, false),
+        (2, "Moon Garden", true, true),
+        (anime, "Tin Robots", false, true),
     ] {
-        assert_eq!(
-            page(library).await,
-            ["filters FilterBar \"\"".to_owned(), format!("all Grid \"\" poster: {titles}")]
-        );
+        let all = page_on(&w, "web", "library", json!({"library": library.to_string(), "tab": "titles"})).await;
+        let mut expected = vec!["views Tabs \"\"".to_owned()];
+        expected.extend(before.then(|| "shelves Tab \"\"".to_owned()));
+        expected.extend([
+            "titles Tab \"\"".to_owned(),
+            "filters FilterBar \"\"".to_owned(),
+            format!("all Grid \"\" poster: {titles}"),
+        ]);
+        expected.extend(after.then(|| "coming Tab \"\"".to_owned()));
+        assert_eq!(outline(&all), expected);
     }
-    let films = page_on(&w, "web", "library", json!({"library": "1"})).await.to_string();
+    assert_eq!(page(empty).await, ["views Stack \"\"", "filters FilterBar \"\"", "all Grid \"\" poster: "]);
+    let films = page_on(&w, "web", "library", json!({"library": "1", "tab": "titles"})).await.to_string();
     assert!(
         films.contains("Best quality") && films.contains("minRating"),
         "every order, and the filters with a choice: {films}"
     );
-    // LAY-107: music has what was played, then its albums and its artists, a tab each.
+    // LAY-107: music opens on a Home tab of what was played and what is new, with its albums, artists and songs a tab
+    // each.
     assert_eq!(
         page(3).await,
         [
             "views Tabs \"\"",
+            "home Tab \"\"",
+            "quick Shelf \"Jump back in\" tile: Quiet Rooms, Paper Birds",
+            "newest Shelf \"New in your library\" album: Quiet Rooms",
+            "your-artists Shelf \"Artists\" circle: Paper Birds",
             "albums Tab \"\"",
-            "albums-filters FilterBar \"\"",
-            "albums-grid Grid \"\" album: Loud Rooms, Quiet Rooms",
             "artists Tab \"\"",
             "songs Tab \"\"",
+            "playlists Tab \"\"",
+            "covers Tab \"\"",
         ]
     );
+    let albums = outline(&page_on(&w, "web", "library", json!({"library": "3", "tab": "albums"})).await);
+    for line in ["albums-filters FilterBar \"\"", "albums-grid Grid \"\" album: Loud Rooms, Quiet Rooms"] {
+        assert!(albums.iter().any(|l| l == line), "{line}: {albums:#?}");
+    }
     let listening = "listening Shelf \"Continue listening\" progress: Chapter one";
-    assert_eq!(page(audio).await, [listening, "all Grid \"\" square: Spoken River"]);
+    // Audiobooks have a Home tab of what is being listened to and what is new, with books and authors beside it.
+    assert_eq!(
+        page(audio).await,
+        [
+            "views Tabs \"\"",
+            "home Tab \"\"",
+            "listening Shelf \"Continue listening\" square: Chapter one",
+            "new-books Shelf \"New audiobooks\" square: Spoken River",
+            "books Tab \"\"",
+            "authors Tab \"\"",
+        ]
+    );
     assert_eq!(page(pod).await, [listening, "all Grid \"\" square: Lamp Talk"]);
     // LAY-108: photos are pictures, the newest first; books have their shelves by series and author.
-    assert_eq!(page(photos).await, ["all Grid \"\" photo: beach, attic"]);
+    assert_eq!(page(photos).await, ["all Grid \"All photos\" photo: beach, attic"]);
     assert_eq!(
         page(4).await,
         [
@@ -1039,7 +1087,7 @@ async fn library_pages_are_made_for_their_kind() {
     w.library.save_progress(&w.ask.viewer, w.ids.book, part_way).await.unwrap();
     assert_eq!(page(4).await[0], "reading Shelf \"Continue reading\" book: River Notes");
     // LAY-109: any other kind is everything in it, the newest first.
-    assert_eq!(page(other).await, ["all Grid \"\" poster: Zoo trip, Birthday"]);
+    assert_eq!(page(other).await, ["all Grid \"\" landscape: Zoo trip, Birthday"]);
 }
 
 #[tokio::test]
@@ -1080,11 +1128,21 @@ async fn title_pages_are_made_for_their_kind() {
         [
             "header DetailHeader \"Paper Lantern\"",
             "credits Credits \"Cast and crew\" person: Mira Vale, Mira Vale",
+            "facts Table \"Details\"",
+            "facts:released TableRow \"Released\"",
+            "facts:studio TableRow \"Studio\"",
+            "facts:picture TableRow \"Picture\"",
             "similar Shelf \"More like this\" poster: Night Heron, Kite Flyers",
         ]
     );
-    let show =
-        ["header DetailHeader \"Moon Garden\"", "episodes SeasonList \"Episodes\" : 1. First Light, 2. Second Light"];
+    let show = [
+        "header DetailHeader \"Moon Garden\"",
+        "links List \"\" : Start again",
+        "episodes SeasonList \"Episodes\" : 1. First Light, 2. Second Light",
+        "facts Table \"Details\"",
+        "facts:released TableRow \"Released\"",
+        "facts:network TableRow \"Network\"",
+    ];
     assert_eq!(page(json!({"show": id(w.ids.show)})).await, show);
     assert_eq!(page(json!({"item": id(w.ids.show)})).await, show, "however it is opened");
     assert_eq!(
@@ -1106,7 +1164,9 @@ async fn title_pages_are_made_for_their_kind() {
         page(json!({"artist": "Paper Birds", "library": "3"})).await,
         [
             "header DetailHeader \"Paper Birds\"",
-            "albums Shelf \"Albums\" album: Loud Rooms, Quiet Rooms",
+            "albums-orders FilterBar \"\"",
+            "albums Grid \"Albums\" album: Loud Rooms",
+            "singles Shelf \"Singles and EPs\" album: Quiet Rooms",
             "tracks TrackList \"\" : Slow Kites, Soft Lamps",
         ]
     );
@@ -1186,7 +1246,7 @@ async fn the_other_built_in_pages_are_filled() {
         page("music").await,
         [
             "listening Shelf \"Continue listening\" progress: Soft Lamps",
-            "played-3 Shelf \"Recently played in Music\" album: Loud Rooms, Quiet Rooms",
+            "played-3 Shelf \"Recently played in Music\" album: Quiet Rooms",
             "added-3 Shelf \"Recently added in Music\" album: Loud Rooms, Quiet Rooms",
             "artists-3 Shelf \"Artists in Music\" person: Paper Birds",
         ]
@@ -1217,11 +1277,23 @@ async fn a_saved_view_is_a_row_of_what_it_finds_now() {
     let two = ask_source(&w, &w.ask, json!({"type": "savedView", "view": old, "limit": 2})).await;
     assert_eq!((two.items.len(), two.total, two.more), (2, 2, false));
     // Home has a row for each pinned one, under its name.
-    let home = outline(&page_on(&w, "web", "home", json!({})).await);
-    let views: Vec<_> = home.iter().filter(|l| l.starts_with("view")).collect();
-    assert_eq!(views.len(), 2, "{home:#?}");
-    assert!(views[0].contains("Good dramas") && views[0].ends_with("Night Heron, Paper Lantern"), "{views:#?}");
-    assert!(views[1].contains("Comics") && views[1].ends_with("Kite Squad"), "{views:#?}");
+    let home = page_on(&w, "web", "home", json!({})).await;
+    let token = format!("Bearer {}", w.server.token("owner").await.expose());
+    let mut views = Vec::new();
+    for row in parts(&home, &|n| n["id"].as_str().is_some_and(|id| id.starts_with("view-")) && n["type"] == "Shelf") {
+        let items = if row["state"] == "deferred" {
+            let url = row["props"]["more"]["url"].as_str().unwrap();
+            let (status, _, said) = w.server.send("GET", url, &[("authorization", token.as_str())]).await;
+            assert_eq!(status, http::StatusCode::OK, "{url}: {said}");
+            serde_json::from_str::<Value>(&said).unwrap()["items"].clone()
+        } else {
+            row["children"].clone()
+        };
+        let titles: Vec<_> = items.as_array().unwrap().iter().filter_map(|i| i["props"]["title"].as_str()).collect();
+        views.push((row["props"]["title"].as_str().unwrap_or_default().to_owned(), titles.join(", ")));
+    }
+    let own = |title: &str, shows: &str| (title.to_owned(), shows.to_owned());
+    assert_eq!(views, [own("Good dramas", "Night Heron, Paper Lantern"), own("Comics", "Kite Squad")], "{home}");
     // One that is gone is empty, and someone else's is nobody else's.
     assert!(shows("999").await.items.is_empty());
     let owner = w.server.sign_in("owner").await;
@@ -1403,6 +1475,30 @@ impl Person<'_> {
 
 async fn person<'a>(w: &'a World, name: &str) -> Person<'a> {
     Person { w, token: format!("Bearer {}", w.server.token(name).await.expose()) }
+}
+
+/// Every part of a page that `fits`, as the page has them.
+fn parts<'a>(page: &'a Value, fits: &dyn Fn(&Value) -> bool) -> Vec<&'a Value> {
+    fn walk<'a>(v: &'a Value, fits: &dyn Fn(&Value) -> bool, out: &mut Vec<&'a Value>) {
+        match v {
+            Value::Object(o) => {
+                if fits(v) {
+                    out.push(v);
+                }
+                o.values().for_each(|v| walk(v, fits, out));
+            }
+            Value::Array(a) => a.iter().for_each(|v| walk(v, fits, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(page, fits, &mut out);
+    out
+}
+
+/// The rows of a page's lists.
+fn list_rows(page: &Value) -> Vec<&Value> {
+    parts(page, &|v| v["type"] == "ListItem")
 }
 
 /// The commands a page offers.
@@ -1675,7 +1771,7 @@ async fn a_page_follows_the_filters_order_and_tab_of_its_address() {
     let w = world().await;
     let me = person(&w, "owner").await;
     let films = async |query: Value| {
-        let page = me.page("library", json!({"library": "1", "query": query})).await;
+        let page = me.page("library", json!({"library": "1", "tab": "titles", "query": query})).await;
         outline(&page).into_iter().find(|l| l.starts_with("all ")).unwrap_or_default()
     };
     let of = |titles: &str| format!("all Grid \"\" poster: {titles}");
@@ -1715,8 +1811,8 @@ async fn the_next_items_keep_the_filters_of_the_page() {
         .unwrap();
     let me = person(&w, "owner").await;
     let query = json!({"genre": "Kites & strings", "sort": "title", "desc": "1"});
-    let page = me.page("library", json!({"library": "1", "query": query})).await;
-    let grid = page["root"]["children"].as_array().unwrap().iter().find(|n| n["type"] == "Grid").unwrap();
+    let page = me.page("library", json!({"library": "1", "tab": "titles", "query": query})).await;
+    let grid = parts(&page, &|n| n["type"] == "Grid")[0];
     let mut seen: Vec<String> = Vec::new();
     let take = |nodes: &Value, seen: &mut Vec<String>| {
         seen.extend(nodes.as_array().unwrap().iter().map(|n| n["props"]["title"].as_str().unwrap().to_owned()));
@@ -1875,12 +1971,21 @@ async fn a_studios_page_and_a_networks_can_be_put_in_order() {
     assert_eq!(list, ["title", "released", "added", "rating", "quality"]);
     assert_eq!((now.as_str(), down), ("title", false));
     assert_eq!(titles, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern");
-    let newest = studio(json!({"sort": "released", "desc": "1"})).await.0;
-    let oldest = studio(json!({"sort": "released", "desc": "0"})).await.0;
+    let newest = studio(json!({"query": {"sort": "released", "desc": "1"}})).await.0;
+    let oldest = studio(json!({"query": {"sort": "released", "desc": "0"}})).await.0;
     assert_eq!(newest, "Night Heron, Moon Pie, Kite Flyers, Paper Lantern");
     assert_eq!(oldest, "Paper Lantern, Kite Flyers, Moon Pie, Night Heron");
-    assert!(studio(json!({"sort": "rating"})).await.0.starts_with("Night Heron, Paper Lantern"));
-    assert!(studio(json!({"sort": "quality"})).await.0.starts_with("Night Heron"), "the 4K film first");
+    assert!(studio(json!({"query": {"sort": "rating"}})).await.0.starts_with("Night Heron, Paper Lantern"));
+    // One film stays 4K.
+    w.server
+        .db
+        .write(|tx| {
+            let sql = r#"UPDATE items SET extra = '{"width":1920,"height":1080}' WHERE library_id = 1 AND title <> 'Night Heron'"#;
+            tx.execute(sql, []).map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    assert!(studio(json!({"query": {"sort": "quality"}})).await.0.starts_with("Night Heron"), "the 4K film first");
     let network = page_on(&w, "web", "network", json!({"name": "Lantern TV"})).await;
     assert_eq!(orders(&network, "filters").0.len(), 5);
 }
@@ -2003,9 +2108,9 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
     let me = person(&w, "owner").await;
     let list = async || {
         let page = me.page("manage-categories", json!({"item": "1"})).await;
-        let got = ask_source(&w, &w.ask, json!({"type": "libraryCategories", "item": "1"})).await;
         assert!(offers(&page).contains("categories.reset"));
-        got.items.iter().map(|i| (i.title.clone(), i.subtitle.clone())).collect::<Vec<_>>()
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        list_rows(&page).iter().map(|r| (text(&r["props"]["title"]), text(&r["props"]["subtitle"]))).collect::<Vec<_>>()
     };
     let names = |l: &[(String, String)]| l.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
     let before = list().await;
@@ -2032,10 +2137,12 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
     let now = list().await;
     assert_eq!(now.len(), before.len() - 1);
     assert!(now.contains(&(first.clone(), "1 folded into it".to_owned())), "{now:?}");
-    let part =
-        ask_source(&w, &w.ask, json!({"type": "categoryParts", "item": "1", "name": first.to_lowercase()})).await;
-    assert_eq!(part.items.len(), 1);
-    save(json!({"mergeInto": ""})).await;
+    let into = me.page("manage-category", json!({"item": "1", "name": first.to_lowercase()})).await;
+    let folded = |r: &&Value| r["props"]["itemId"].as_str().is_some_and(|id| id.starts_with("part-"));
+    let held: Vec<_> = list_rows(&into).into_iter().filter(folded).collect();
+    assert_eq!(held.len(), 1, "{into}");
+    // It is taken out from the page of the one that holds it.
+    me.does("manage-category", "category.save", json!("1"), held[0]["action"]["params"].clone()).await;
     assert_eq!(list().await.len(), before.len());
     // Into itself is said at the control.
     me.page("manage-category", at.clone()).await;
@@ -2047,8 +2154,15 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
     me.does("manage-categories", "categories.reset", json!("1"), json!({})).await;
     assert_eq!(names(&list().await), names(&before));
     // Nobody else is shown them.
-    let sprout = ask_for(viewer_of(&w.server, "Little").await, &[]);
-    assert!(ask_source(&w, &sprout, json!({"type": "libraryCategories", "item": "1"})).await.items.is_empty());
+    let little =
+        NewAccount { name: "Little".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    w.server.sign_in("owner").await.create_account(&little).await.unwrap();
+    let sprout = format!("Bearer {}", w.server.token("Little").await.expose());
+    let asked = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": {"item": "1"}});
+    let headers = [("authorization", sprout.as_str())];
+    let (_, _, said) = w.server.json("/api/v2/screens/manage-categories", &headers, &asked.to_string()).await;
+    assert!(!said.contains("cat-drama") && !said.contains(&first), "{said}");
 }
 
 #[tokio::test]
@@ -2058,9 +2172,9 @@ async fn a_persons_choices_are_switches_that_save_as_they_change() {
     let page = me.page("your-choices", json!({})).await;
     assert!(offers(&page).contains("interface.save"), "{page}");
     let value = async |name: &str| {
-        let got = ask_source(&w, &w.ask, json!({"type": "interface"})).await;
-        let row = got.items.into_iter().find(|i| i.id == name).unwrap();
-        row.control.unwrap().value.unwrap()
+        let page = me.page("your-choices", json!({})).await;
+        let row = list_rows(&page).into_iter().find(|r| r["props"]["itemId"] == name).unwrap();
+        row["props"]["control"]["value"].clone()
     };
     assert_eq!(value("keyLegend").await, true);
     me.does("your-choices", "interface.save", Value::Null, json!({"values": {"keyLegend": false}})).await;
@@ -2228,8 +2342,8 @@ async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
          "source": {"type": "collection", "collection": "$item"}},
         {"id": "laughs", "component": "Shelf", "props": {"title": "Laughs"},
          "source": {"type": "genre", "genre": "$name"}},
-        {"id": "songs", "component": "TrackList", "props": {"title": "Songs"},
-         "source": {"type": "tracks", "library": "3", "artist": "$of"}}
+        {"id": "records", "component": "Shelf", "props": {"title": "Records"},
+         "source": {"type": "albums", "library": "3", "artist": "$of"}}
     ]});
     let body = json!({"document": document, "publish": true}).to_string();
     let path = "/api/v2/admin/screens/family-night";
@@ -2241,7 +2355,7 @@ async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
     let row = |id: &str| shown.iter().find(|l| l.starts_with(id)).cloned().unwrap_or_default();
     assert!(row("picked ").ends_with("Paper Lantern, Night Heron"), "{shown:#?}");
     assert!(row("laughs ").ends_with("Moon Pie"), "{shown:#?}");
-    assert!(row("songs ").ends_with("Slow Kites, Soft Lamps"), "{shown:#?}");
+    assert!(row("records ").ends_with("Loud Rooms, Quiet Rooms"), "{shown:#?}");
 }
 
 /// A games library, numbered 9, with these games as (title, year, platform, when added).

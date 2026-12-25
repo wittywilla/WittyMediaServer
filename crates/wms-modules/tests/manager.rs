@@ -1383,7 +1383,18 @@ impl Shop {
     /// The same store as a folder: the catalogue names its packages with `before` in front of their names.
     fn in_folder(&self, before: &str) {
         let file = self.path("catalog.json");
-        let text = std::fs::read_to_string(&file).unwrap().replace(&format!("{}/", self.base), before);
+        // The list of withdrawn versions keeps its address: a catalogue names it by a whole one.
+        let here = format!("{}/", self.base);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let parts: Vec<_> = text.split(&here).collect();
+        let text = parts.iter().enumerate().fold(String::new(), |mut all, (n, part)| {
+            if n > 0 {
+                let name = part.split('"').next().unwrap_or_default();
+                all.push_str(if name.ends_with(".withdrawn.json") { &here } else { before });
+            }
+            all.push_str(part);
+            all
+        });
         std::fs::write(&file, text).unwrap();
         self.key.sign(&file);
     }

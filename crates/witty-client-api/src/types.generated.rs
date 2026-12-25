@@ -21358,6 +21358,13 @@ pub struct MusicSong {
     #[serde(rename = "positionMs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position_ms: Option<i64>,
+    /// What a podcast's or an audiobook's episode is about, as plain text. Left out for music and when nothing says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synopsis: Option<String>,
+    /// The day it came out, such as 2024-05-31. Left out when unknown.
+    #[serde(rename = "releaseDate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
     /// `pictures`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Pictures>,
@@ -31531,6 +31538,10 @@ pub struct ServerInfo {
     /// The server's version. Only for someone signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The oldest version of the apps this server works with, such as 0.10.0-alpha. An older app asks its person to update it. Left out when any will do.
+    #[serde(rename = "oldestApp")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_app: Option<String>,
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,

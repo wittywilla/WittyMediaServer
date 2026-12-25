@@ -389,36 +389,36 @@ fn change_video(tx: &Connection, id: i64, change: &VideoChange) -> Result<i64, E
     Ok(library)
 }
 
-    /// The creators' marks of these titles, by title. The caller has already read them under the viewer's limits.
-    pub async fn creator_marks(&self, ids: Vec<i64>) -> Result<HashMap<i64, CreatorMark>, Error> {
-        if ids.is_empty() {
-            return Ok(HashMap::new());
-        }
-        self.db
-            .read(move |c| {
-                let marks = vec!["?"; ids.len()].join(", ");
-                let sql = format!(
-                    "SELECT ci.item_id, ci.creator_id, cr.name, cr.avatar <> '', ci.upload_date, ci.orig_views +
+/// The creators' marks of these titles, by title. The caller has already read them under the viewer's limits.
+pub async fn creator_marks(&self, ids: Vec<i64>) -> Result<HashMap<i64, CreatorMark>, Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    self.db
+        .read(move |c| {
+            let marks = vec!["?"; ids.len()].join(", ");
+            let sql = format!(
+                "SELECT ci.item_id, ci.creator_id, cr.name, cr.avatar <> '', ci.upload_date, ci.orig_views +
                        (SELECT coalesce(sum(plays), 0) FROM item_stats WHERE item_id = ci.item_id)
                      FROM creator_items ci JOIN creators cr ON cr.id = ci.creator_id WHERE ci.item_id IN ({marks})"
-                );
-                let found = c
-                    .prepare(&sql)?
-                    .query_map(params_from_iter(&ids), |r| {
-                        let mark = CreatorMark {
-                            creator_id: r.get(1)?,
-                            creator: r.get(2)?,
-                            has_avatar: r.get(3)?,
-                            upload_date: r.get(4)?,
-                            views: r.get(5)?,
-                        };
-                        Ok((r.get(0)?, mark))
-                    })?
-                    .collect::<Result<_, _>>()?;
-                Ok::<_, Error>(found)
-            })
-            .await
-    }
+            );
+            let found = c
+                .prepare(&sql)?
+                .query_map(params_from_iter(&ids), |r| {
+                    let mark = CreatorMark {
+                        creator_id: r.get(1)?,
+                        creator: r.get(2)?,
+                        has_avatar: r.get(3)?,
+                        upload_date: r.get(4)?,
+                        views: r.get(5)?,
+                    };
+                    Ok((r.get(0)?, mark))
+                })?
+                .collect::<Result<_, _>>()?;
+            Ok::<_, Error>(found)
+        })
+        .await
+}
 
 impl Library {
     /// One page of creators' videos the viewer may see, and whether there is more.

@@ -8,10 +8,10 @@ use http::StatusCode;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::{
-    AddToQueueQuery, CanvasRequest, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
-    CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    HouseVote, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange, QueueAdd, QueuePlace,
-    Reaction, ScanMode, ScanRequest, SettingsChange, SubscribeInput,
+    AddToQueueQuery, CanvasRequest, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind,
+    CollectionRule, CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery,
+    ForgetRequest, HouseVote, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, PreferencesChange,
+    QueueAdd, QueuePlace, Reaction, ScanMode, ScanRequest, SettingsChange, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
@@ -856,7 +856,8 @@ mod tests {
             assert!(operation_of(command).is_some(), "{command}: the API has no {id}");
         }
         assert_eq!(operation_of("comment.add").unwrap().auth, wms_api::Auth::Adult);
-        for command in ["canvas.make", "canvas.remove", "library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE] {
+        for command in ["canvas.make", "canvas.remove", "library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE]
+        {
             assert_eq!(operation_of(command).unwrap().auth, wms_api::Auth::Admin, "{command}");
         }
     }

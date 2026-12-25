@@ -102,7 +102,10 @@ impl LibrarySources {
                     route: format!("/collections/{}", c.id),
                     images,
                     // One that fills itself from a rule says so.
-                    badges: (c.kind == wms_library::CollectionKind::Smart).then(|| "Smart".to_owned()).into_iter().collect(),
+                    badges: (c.kind == wms_library::CollectionKind::Smart)
+                        .then(|| "Smart".to_owned())
+                        .into_iter()
+                        .collect(),
                     title: c.name,
                     ..ws::Item::default()
                 }

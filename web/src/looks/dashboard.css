@@ -55,10 +55,12 @@ html.tv-mode .app[data-experience="dashboard"] { --dash-pad: calc(var(--tvu) * 3
 html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic { inline-size: calc(var(--tvu) * 48); block-size: calc(var(--tvu) * 48); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic svg { inline-size: calc(var(--tvu) * 28); block-size: calc(var(--tvu) * 28); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .hub-head { margin-block-end: calc(var(--tvu) * 16); }
-html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: calc(var(--tvu) * 180); }
+html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: calc(var(--tvu) * 100); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle h3 { font-size: var(--tvm-body); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .muted { font-size: var(--tvm-caption); }
 /* ---- the player: its keys are small tiles, as everything pressed in this look is (round pills were Lumen's) ---- */
 .app[data-experience="dashboard"] :is(.ap-pill, .ap-tab) { border-radius: var(--r-md); }
 .app[data-experience="dashboard"] .ap-pill:not(.ap-accent) { background: var(--dash-fill); color: var(--fg); box-shadow: inset 0 0 0 1px var(--elev-1-line); }
 .app[data-experience="dashboard"] .ap-pill:not(.ap-accent):hover { background: var(--bg-4); }
+/* A television: "Can't decide?" is one low line, so the first widgets are whole with their names. */
+html.tv-mode .app[data-experience="dashboard"] .sdui.kind-home .sdui-widget { --card-w: calc(var(--tvu) * 360) !important; --card-wide-w: calc(var(--tvu) * 360) !important; }

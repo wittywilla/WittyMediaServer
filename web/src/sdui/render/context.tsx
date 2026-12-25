@@ -3,7 +3,7 @@
 import { createContext, use, useContext } from 'react'
 import type { Device } from '../device'
 import type { View, ViewOf } from '../model'
-import type { Action, Document, Layout, Node } from '../screens'
+import type { Action, ActionButton, Document, Layout, Node } from '../screens'
 
 // What every drawn component can ask of the page it is on.
 export type PageCtx = {
@@ -57,6 +57,10 @@ export const focusOf = (node: Pick<Node, 'id' | 'focus'>) => ({ 'data-sdui-focus
 
 // stop: a thing with buttons of its own (a spotlight, a title's header, the filters) that the page's focus order names.
 export const stop = (view: Pick<View, 'id' | 'node'>) => ({ 'data-sdui-stop': view.id, ...focusOf(view.node), 'data-sdui-section': view.id })
+
+/** On a television's Home, the greeting's own buttons ("What shall we watch?") and the section they stand in: beside a
+    spotlight's buttons, or at the end of the first list's heading. */
+export const GreetingButtons = createContext<{ at: string; buttons: ActionButton[] } | null>(null)
 
 /** What the app puts on the search page after its filters (the best result): the filters give it a place to stand. */
 export const AfterSearch = createContext<((el: HTMLElement | null) => void) | null>(null)

@@ -14,12 +14,12 @@ import { IconInfo } from '../icons'
 import { type Device } from './device'
 import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
 import { buildPage, buttonsOf, cardGap, moreOf, sectionGap, withoutLaunch } from './model'
-import { Ctx, PressContext, px, stop, type PageCtx, type PressCtx } from './render/context'
+import { Ctx, GreetingButtons, PressContext, px, stop, type PageCtx, type PressCtx } from './render/context'
 import { ActionButtons, scopeStyle, Sections } from './render/components'
 import { isLoose, looseStop, nextLine, standIn, stopBeside } from './loose'
 import { setPageMove } from '../tv'
 import { announce } from '../announce'
-import type { Document, Node } from './screens'
+import type { ActionButton, Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
 import { t, tn, said, tx, bidi } from '../i18n'
 import { setWords } from './words'
@@ -81,6 +81,22 @@ export function seasonsFirst(root: Node): Node {
   return { ...root, children: [...rest.slice(0, head + 1), kids[from], ...rest.slice(head + 1)] } as Node
 }
 
+// withoutGreeting: a television's Home starts with titles. Its greeting line is left out, and the line's buttons stand in
+// the page's first section, whose ID comes back with them. With no section that can take them they stay where they were.
+const TAKES = new Set(['Hero', 'Shelf', 'Carousel', 'List', 'NumberedRow', 'Grid'])
+export function withoutGreeting(root: Node): { root: Node; at: string; buttons: ActionButton[] } {
+  const isLine = (c: Node) => c.type === 'Text' && c.props?.role === 'pageTitle'
+  const kids = root.children || []
+  const line = kids.find((c) => isLine(c) || (c.type === 'Stack' && !!c.children?.some(isLine)))
+  if (!line) return { root, at: '', buttons: [] }
+  const rest = (line.children || []).filter((c) => !isLine(c))
+  const host = kids.find((c) => c !== line && TAKES.has(c.type))
+  const taken = !!host && rest.every((c) => c.type === 'Button' && !!c.action)
+  const children = kids.flatMap((c) => (c !== line ? [c] : taken || !rest.length ? [] : [{ ...line, children: rest } as Node]))
+  const buttons = taken ? rest.map((c) => { const p = (c.props ?? {}) as { label?: string; icon?: string }; return { id: c.id, label: p.label || '', icon: p.icon, action: c.action } as ActionButton }) : []
+  return { root: { ...root, children } as Node, at: taken ? host.id : '', buttons }
+}
+
 // ---------------------------------------------------------------- drawing a document
 
 /** The kinds of page whose title stands in sight on a television, its tools beside it. */
@@ -97,14 +113,16 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
   // What a browser can't do is left out before anything is drawn or given focus.
   // A library page's ways to its modules (the server's way-… buttons) are not a row of their own: they are in Manage,
   // or where there is none, among the title row's buttons.
-  const { doc, ways } = useMemo(() => {
+  const { doc, ways, ask } = useMemo(() => {
     let root = withoutLaunch(sent.root)
     const way = (c: Node) => sent.page.kind === 'library' && c.type === 'Button' && c.id.startsWith('way-') && !!c.action
     const found = root.children?.filter(way) ?? []
     if (found.length) root = { ...root, children: root.children!.filter((c) => !way(c)) } as Node
     // On a television a show's episodes come right after Play, before its facts and cast: read, drawn and gone to so.
     if (sent.page.kind === 'detail' && sent.layout?.formFactor === 'tv') root = seasonsFirst(root)
-    return { doc: root === sent.root ? sent : { ...sent, root }, ways: found }
+    let ask: { at: string; buttons: ActionButton[] } | null = null
+    if (sent.page.kind === 'home' && sent.layout?.formFactor === 'tv') { const h = withoutGreeting(root); root = h.root; ask = h.buttons.length ? { at: h.at, buttons: buttonsOf(h.buttons) } : null }
+    return { doc: root === sent.root ? sent : { ...sent, root }, ways: found, ask }
   }, [sent])
   const model = useMemo(() => buildPage(doc), [doc])
   const l = model.layout
@@ -269,7 +287,7 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
           <div className="sdui-title-row">{head}<div className="sdui-title-end" {...stop(model.root)}>{pageButtons}{headTools}</div></div>
         ) : headTools ? <div className="sdui-title-row">{head}{headTools}</div> : head}
         {children}
-        <HeadingEnd.Provider value={over ? endWidth : 0}><Sections views={model.root.children} /></HeadingEnd.Provider>
+        <HeadingEnd.Provider value={over ? endWidth : 0}><GreetingButtons.Provider value={ask}><Sections views={model.root.children} /></GreetingButtons.Provider></HeadingEnd.Provider>
         {/* A title's own facts, where else it is listed and the small print go here, after its episodes, cast and more like it (DetailExtras). */}
         {doc.page.kind === 'detail' && <div className="sdui-page-end" data-sdui-end />}
         {blank && <div className="sdui-nothing"><EmptyState icon={<IconInfo />} title={t('Nothing here yet')} text={t('When there is something for this page, it will appear here. Check back after you add media or turn a module on.')} /></div>}
@@ -489,6 +507,11 @@ function moveInOrder(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: 
   // A stop the page doesn't draw as one (a fact's name) is passed over, not the end of the page.
   if (dir === 'up' || dir === 'down') for (let n = map.stops.length; to && n > 0 && !byId(to); n--) to = nextFocus(map, to, dir, left)
   const here = map.stops[map.stopOf[id]]
+  // Up from the page's first list: its heading's own buttons, before the menu.
+  if (dir === 'up' && !to) {
+    const own = drawnNow(id)?.closest('[data-sdui-section]')?.querySelector<HTMLElement>(':scope > .hub-head .sdui-head-buttons :is(a, button)')
+    if (own && own.getClientRects().length) { focus(own); return true }
+  }
   if (here.kind === 'time') {
     if (dir === 'up' || dir === 'down') left[here.id + '@'] = String(timeAt(here, id, left))
     // Past the edge of a schedule its window of time moves on (render/TimeGrid.tsx), where the page lets it.

@@ -203,7 +203,7 @@ function One({ library: l, sources, scan, changed, edit, forget }: { library: Li
         </Row>
       )}
       {s && folders && l.kind !== 'radio' && (
-        <Row label={t('Read-only')} desc={s.readOnly ? t('Nothing is written into these folders: no uploads, details, pictures or conversions.') : t('The server may save files here: uploads, and details and pictures beside the files when that is turned on.')}>
+        <Row label={t('Read-only')} desc={s.readOnly ? t('Nothing is written into these folders: no uploads, details, pictures or conversions.') : t('Off: the server may save uploads, details and pictures beside the files here.')}>
           <Switch label={t('Make {name} read-only', { name: l.name })} checked={s.readOnly}
             onChange={(readOnly) => void flip({ readOnly }, () => setLibraryReadOnly(http, l.id, { readOnly }), t('Saved'))} />
         </Row>

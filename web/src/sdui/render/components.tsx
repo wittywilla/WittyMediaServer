@@ -274,6 +274,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const art = gameArt && p.kind === 'game' && p.itemId
     ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
+  const more = !!(text.synopsis || text.now || text.next)
   // A face of words stands for the picture: what it says is part of the button's spoken name too.
   const spoken = faced ? [text.number, text.title, view.label].filter((x, n) => x && (n === 2 || !view.label?.includes(x))).join(', ') : undefined
   return (
@@ -300,11 +301,17 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
         </div>
       )}
       {gameName?.sub && <div className="sub game-title-sub" lang={titleLang(gameName.sub)}>{gameName.sub}</div>}
-      {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</div>}
+      {/* What is left stands with the line under the name, so a television can show both as one. */}
+      {(text.subtitle || (text.remaining && !more)) && (
+        <div className="sdui-subline">
+          {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</div>}
+          {!more && text.remaining && <div className="sub sdui-remaining" data-part="remaining">{text.remaining}</div>}
+        </div>
+      )}
       {text.synopsis && <div className="sub sdui-clamp" data-part="synopsis" style={clamp(lines.synopsis)}>{text.synopsis}</div>}
       {text.now && <div className="sub sdui-clamp" data-part="now" style={clamp(lines.now)}>{text.now}</div>}
       {text.next && <div className="sub sdui-clamp" data-part="next" style={clamp(lines.next)}>{text.next}</div>}
-      {text.remaining && <div className="sub sdui-remaining" data-part="remaining">{text.remaining}</div>}
+      {more && text.remaining && <div className="sub sdui-remaining" data-part="remaining">{text.remaining}</div>}
     </Pressable>
   )
 })

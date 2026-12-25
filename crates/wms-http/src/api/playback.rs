@@ -1137,7 +1137,13 @@ impl PlaybackApi for App {
             session.segment(n).await
         };
         let path = tokio::select! {
-            path = wait => path.map_err(hls_problem)?,
+            path = wait => path.map_err(|error| {
+                // What the player was told instead of its piece. A failure says more where it is turned into an answer.
+                if !matches!(error, HlsError::Failed { .. }) {
+                    tracing::info!(target: "transcode", session = %session.log_session(), segment = %segment, err = %error, "a piece was not given");
+                }
+                hls_problem(error)
+            })?,
             () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
         };
         let mut response =

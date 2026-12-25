@@ -20,7 +20,7 @@ const PREFIX: &str = "together/";
 /// How many titles are offered at once: enough to choose from, few enough to agree on.
 const OFFERED: usize = 3;
 /// The source types answered here.
-pub(crate) const TYPES: &[&str] = &["server.sofaSeen"];
+pub(crate) const TYPES: &[&str] = &["server.sofaPeople", "server.sofaSeen"];
 
 /// What someone looks for, as a page's id carries it: `together/pick/<people>/<minutes>/<kind>/<draw>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -146,7 +146,18 @@ impl Pages for SofaPages {
             let looking = Looking::read(rest);
             let others = self.0.core.watches_with(&ask.viewer).await?;
             // The question first, as chips: pressing one shows the answers at once.
-            let mut s = vec![self.0.sofa_chips(&looking, &others)];
+            let mut s = Vec::new();
+            if !others.is_empty() {
+                let mut source = looking.props();
+                source["type"] = "server.sofaPeople".into();
+                let mut who =
+                    section("sofa-who", "Shelf", json!({"cardStyle": "person", "headingStyle": "plain", "empty": "hide"}));
+                if let serde_json::Value::Object(source) = source {
+                    who.source = source.into_iter().collect();
+                }
+                s.push(who);
+            }
+            s.push(self.0.sofa_chips(&looking));
             let found = self.0.sofa_titles(&ask.viewer, &looking, OFFERED).await.unwrap_or_default();
             if found.is_empty() {
                 let text = if looking.people.is_empty() { NOTHING } else { NOTHING_FOR_ALL };
@@ -200,35 +211,14 @@ fn middle(id: &str, text: &str, role: &str) -> ws::Section {
 const CHIP_LENGTHS: [(i64, &str); 4] = [(0, "Any length"), (45, "45 minutes"), (90, "An hour and a half"), (120, "Two hours")];
 
 impl LibrarySources {
-    /// Who, how long and what kind, each a chip that changes the suggestions.
-    fn sofa_chips(&self, looking: &Looking, others: &[Viewer]) -> ws::Section {
+    /// How long and what kind, each a chip that changes the suggestions.
+    fn sofa_chips(&self, looking: &Looking) -> ws::Section {
         let chip = |id: String, label: String, on: bool, to: Looking| {
             let variant = if on { "primary" } else { "secondary" };
             section(&id, "Button", json!({"label": label, "variant": variant, "to": to.page()}))
         };
         let from = Looking { draw: 0, ..looking.clone() };
         let mut groups = Vec::new();
-        let faces: Vec<ws::Section> = others
-            .iter()
-            .map(|v| {
-                let id = v.account.id;
-                let on = looking.people.contains(&id);
-                let mut people: Vec<i64> = looking.people.iter().copied().filter(|p| *p != id).collect();
-                if !on {
-                    people.push(id);
-                }
-                let to = Looking { people, ..from.clone() };
-                let mut face = json!({"style": "person", "shape": "circle", "kind": "person",
-                    "title": v.account.shown_name(), "to": to.page()});
-                if on {
-                    face["subtitle"] = "Watching".into();
-                }
-                section(&format!("person-{id}"), "Card", face)
-            })
-            .collect();
-        if !faces.is_empty() {
-            groups.push(side_by_side("sofa-who", faces));
-        }
         let lengths = CHIP_LENGTHS.iter().map(|(minutes, label)| {
             let to = Looking { minutes: *minutes, ..from.clone() };
             chip(format!("length-{minutes}"), (*label).to_owned(), looking.minutes == *minutes, to)
@@ -266,14 +256,18 @@ impl LibrarySources {
             let end = format!("{:02}:{:02}", end.hour(), end.minute());
             length = format!("{length} \u{b7} ends {end}");
         }
-        let mut card = section(
-            "card",
-            "Card",
-            json!({"title": shown.title, "subtitle": length, "itemId": shown.id, "kind": shown.kind,
-                "shape": "poster", "image": shown.images.get("poster").map(|url| json!({"url": url, "kind": "poster"})),
-                "to": format!("/item/{id}")}),
-        );
-        card.props.retain(|_, v| !v.is_null());
+        let mut column = section(&format!("sofa-pick-{id}"), "Stack", json!({"direction": "column", "gap": "s"}));
+        let route = format!("/item/{id}");
+        if let Some(url) = shown.images.get("poster") {
+            let poster = json!({"src": url, "aspect": "2/3", "alt": shown.title, "to": route});
+            column.children.push(section(&format!("sofa-poster-{id}"), "Image", poster));
+        }
+        let name = json!({"text": shown.title, "role": "title", "align": "center", "maxLines": 2, "format": "plain"});
+        column.children.push(section(&format!("sofa-name-{id}"), "Text", name));
+        if !length.is_empty() {
+            column.children.push(middle(&format!("sofa-length-{id}"), &length, "caption"));
+        }
+        column.children.push(middle(&format!("sofa-why-{id}"), &reason, "body"));
         let play = json!({"label": "Play", "icon": "play", "variant": "secondary", "op": "sofa.play",
             "params": {"item": id.to_string()}});
         let play = section("play", "Button", play);
@@ -282,9 +276,8 @@ impl LibrarySources {
         let skip = skip.split_off(skip.len().saturating_sub(30));
         let to = Looking { skip, ..looking.clone() };
         let not = json!({"label": "Not today", "variant": "secondary", "to": to.page()});
-        let mut column = section(&format!("sofa-pick-{id}"), "Stack", json!({"direction": "column", "gap": "s"}));
         let buttons = side_by_side(&format!("sofa-do-{id}"), vec![play, section("not", "Button", not)]);
-        column.children = vec![card, middle(&format!("sofa-why-{id}"), &reason, "caption"), buttons];
+        column.children.push(buttons);
         Some(column)
     }
 }
@@ -371,6 +364,34 @@ impl LibrarySources {
                 return Err(SourceError::NotFound);
             }
             let items = match req.source.text("type") {
+                "server.sofaPeople" => {
+                    let text = |key: &str| req.source.id(key).to_string();
+                    let looking = Looking {
+                        people: text("people").split('-').filter_map(|p| p.parse().ok()).collect(),
+                        minutes: text("minutes").parse().unwrap_or(0),
+                        kind: text("kind"),
+                        draw: 0,
+                        skip: text("skip").split('-').filter_map(|p| p.parse().ok()).collect(),
+                        home: text("home") == "1",
+                    };
+                    let others = self.core.watches_with(&ask.viewer).await.map_err(failed)?;
+                    others
+                        .iter()
+                        .map(|v| {
+                            let id = v.account.id;
+                            let mut face = person(v, false);
+                            let on = looking.people.contains(&id);
+                            let mut people: Vec<i64> =
+                                looking.people.iter().copied().filter(|p| *p != id).collect();
+                            if !on {
+                                people.push(id);
+                            }
+                            face.route = Looking { people, ..looking.clone() }.page();
+                            face.subtitle = if on { "Watching".into() } else { String::new() };
+                            face
+                        })
+                        .collect()
+                }
                 "server.sofaSeen" => {
                     let item = req.source.id("item").parse().map_err(|_| SourceError::NotFound)?;
                     self.sees_too(ask, item).await?.iter().map(|v| person(v, false)).collect()
@@ -430,6 +451,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         sdui: ws::VERSION,
         module: wms_screens::SERVER.into(),
         sources: vec![
+            source("server.sofaPeople", "Who is watching", &["people", "minutes", "kind", "draw", "skip", "home"]),
             source("server.sofaSeen", "Who watched a title with you", &["item"]),
         ],
         commands: vec![

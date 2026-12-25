@@ -167,3 +167,7 @@
 .select.sm:not([multiple]) { padding-inline-end: var(--sp-8); } /* room for its arrow: the word was under it */
 .input.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .modal.ui-dialog.wide { max-width: 980px; }
+/* A phone's sheet comes up from the foot: what a toast says goes to the top, so it covers none of the sheet. */
+@media (max-width: 600px) {
+  body:has(.ui-dialog) .toast { inset-block: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) auto; }
+}

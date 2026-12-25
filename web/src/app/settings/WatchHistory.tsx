@@ -11,6 +11,9 @@ import type { WatchHistory, WatchHistoryEntry } from '../api/client.generated'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { withPage } from './historyModel.ts'
+import './watch-history.css'
+
+const STEP = 10
 
 type Props = {
   load: (cursor?: string) => Promise<WatchHistory>
@@ -26,6 +29,8 @@ export function WatchHistoryList({ load, forget, question, lost }: Props) {
   const [next, setNext] = useState<string>()
   const [failed, setFailed] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  // Ten at first, and ten more each time: the list is the foot of a longer page.
+  const [shown, setShown] = useState(STEP)
   const page = async (cursor?: string) => {
     setBusy(true); setFailed(null)
     try {
@@ -33,6 +38,10 @@ export function WatchHistoryList({ load, forget, question, lost }: Props) {
       setEntries((had) => (cursor && had ? withPage(had, got.entries) : got.entries))
       setNext(got.next)
     } catch (e) { setFailed(e) } finally { setBusy(false) }
+  }
+  const more = () => {
+    if (next && entries && shown + STEP > entries.length) void page(next)
+    setShown((n) => n + STEP)
   }
   // Once: whoever shows another account's gives this a key.
   useEffect(() => { void page() }, [])
@@ -44,17 +53,18 @@ export function WatchHistoryList({ load, forget, question, lost }: Props) {
   return (
     <div className="app-pad">
       {entries.length ? (
-        <ul>
-          {entries.map((e) => (
+        <ul className="wh-list">
+          {entries.slice(0, shown).map((e) => (
             <li key={e.day + e.itemId}>
-              {date(e.day + 'T12:00:00', { dateStyle: 'medium' })}: <Link to={'/item/' + encodeURIComponent(e.itemId)}><bdi>{e.show ? `${e.show}: ${e.title}` : e.title}</bdi></Link>, {t('{m} min', { m: Math.round(e.seconds / 60) })}
+              <Link to={'/item/' + encodeURIComponent(e.itemId)}><bdi>{e.show ? `${e.show}: ${e.title}` : e.title}</bdi></Link>
+              <span>{date(e.day + 'T12:00:00', { dateStyle: 'medium' })} · {e.seconds < 60 ? t('under 1 min') : t('{m} min', { m: Math.round(e.seconds / 60) })}</span>
             </li>
           ))}
         </ul>
       ) : <p className="muted" role="status">{t('Nothing watched.')}</p>}
       {!!failed && <p className="error" role="alert">{why(failed)}</p>}
       <div className="app-actions">
-        {next && <Button size="sm" busy={busy} onClick={() => void page(next)}>{t('Show more')}</Button>}
+        {(shown < entries.length || next) && <Button size="sm" busy={busy} onClick={more}>{t('Show more')}</Button>}
         {forget && entries.length > 0 && <Button size="sm" variant="danger" onClick={() => void clear()}>{t('Clear history')}</Button>}
       </div>
     </div>

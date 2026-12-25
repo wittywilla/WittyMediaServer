@@ -162,3 +162,12 @@ html.tv-mode:has(.mu-bar) .br-feed .br-short { block-size: clamp(16rem, calc(100
   .br-steps .br-act { display: none; }
 }
 @media (forced-colors: active) { .br-bar { border: 1px solid CanvasText; } .br-bar i, .br-top li > i { background: Highlight; } }
+.br-order { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.br-order > li { display: flex; align-items: center; gap: var(--sp-3); padding-block: var(--sp-1); cursor: grab; }
+.br-order-at { color: var(--fg-2); min-inline-size: 2.5em; text-align: end; font-variant-numeric: tabular-nums; }
+.br-order-name { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+/* A phone: a collection's buttons are one row that scrolls sideways, so its picture and Play are on the first screen. */
+@media (max-width: 600px) {
+  .br-own { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+  .br-own > * { flex: none; }
+}

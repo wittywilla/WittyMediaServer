@@ -63,7 +63,7 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
 
 type Queue = { items: string[]; index: number }
 /** Tracks and a place asked for with a title, given to its player once it can take them. */
-type Wanted = { item: string; positionSec?: number; audio?: string; subtitle?: string; toldFilm?: boolean }
+type Wanted = { item: string; positionSec?: number; audio?: string; subtitle?: string; toldFilm?: boolean; level?: number }
 
 export class Device {
   /** This device's id while its channel is open; "" when nothing can reach it. */
@@ -254,7 +254,7 @@ export class Device {
     if (!item) throw new Error(this.around.words.cant)
     // One title is no queue: next and previous are then the player's own, such as a disc's chapters.
     this.queue = items.length > 1 ? { items, index } : null
-    this.wanted = { item, positionSec: command.positionSec, audio: command.audio, subtitle: command.subtitle }
+    this.wanted = { item, positionSec: command.positionSec, audio: command.audio, subtitle: command.subtitle, level: command.level }
     const open = this.active()
     if (open?.item === item) {
       // Already here: it goes to the place asked for, and plays.
@@ -276,6 +276,12 @@ export class Device {
   private async settle() {
     const want = this.wanted, player = this.active()
     if (!want || !player || player.item !== want.item) return
+    // Morning music starts quietly: the loudness goes first, before anything is heard at another.
+    if (want.level !== undefined) {
+      const level = want.level
+      want.level = undefined
+      try { await player.command({ type: 'volume', level }) } catch { /* it plays at its own loudness */ }
+    }
     const now = player.state()
     if (player.toFilm && want.positionSec && !now.durationSec && !want.toldFilm) {
       if (now.status === 'buffering') return // the disc is still opening

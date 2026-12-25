@@ -861,7 +861,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const bar = titleBar(p.kind)
   // Said beside the progress line where there is one; barely started, not at all.
   const left = bar ? p.facts?.find((f) => f.id === 'remaining') : undefined
-  const split = splitActions(buttons)
+  const split = splitActions(buttons, p.kind)
   const ownActions = useTitleActions((bar || p.kind === 'track' || MUSIC_KINDS.includes(p.kind || '')) && !page.inert)
   // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the rest; what
   // looks after the title last.

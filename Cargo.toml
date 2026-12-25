@@ -185,6 +185,8 @@ wittyrelay-file = { git = "https://github.com/wittywilla/WittyRelay", branch = "
 # How hard a password is to guess.
 zxcvbn = "3"
 # Whether other computers can reach this one: AutoNAT version 2 only (version 1 would bring request-response with it).
+# The messages of AutoNAT, as libp2p has them.
+prost = "0.14"
 libp2p-autonat = { version = "0.16", default-features = false, features = ["v2"] }
 tokio-util = { version = "0.7", default-features = false, features = ["compat"] }
 futures = { version = "0.3", default-features = false, features = ["std"] }

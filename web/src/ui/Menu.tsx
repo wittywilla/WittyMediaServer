@@ -55,7 +55,7 @@ export function Menu({ trigger, items, label, head, align = 'end', className }: 
     focused.current = true
     const list = [...(panel.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([aria-disabled=true])') || [])]
     const current = list.find((el) => el.getAttribute('aria-current') === 'page')
-    ;(start === 'last' ? list[list.length - 1] : current || list[0])?.focus({ preventScroll: true })
+    ;(start === 'last' ? list[list.length - 1] : current || list.find((el) => el.getAttribute('aria-checked') === 'true') || list[0])?.focus({ preventScroll: true })
   }, [open, pos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

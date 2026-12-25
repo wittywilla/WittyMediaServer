@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { t } from '../i18n'
+import { IconDown } from '../icons'
 import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
 import { Choose } from './Choose'
@@ -22,6 +23,24 @@ const Pairing = lazy(() => import('./Pairing'))
 const TypeCode = lazy(() => import('./TypeCode'))
 
 type Problems = { name?: string; password?: string; code?: string }
+
+/** The ways in that are seldom used, behind one press. With a phone comes first: nothing has to be typed. */
+function OtherWays({ phone, code }: { phone: () => void; code: () => void }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <div className="sa-other">
+      <button type="button" className="sa-text-btn" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((o) => !o)}>{t('Other ways to sign in')}<IconDown aria-hidden="true" /></button>
+      {open && (
+        <ul id={id} className="sa-ways" role="list">
+          <li><button type="button" className="btn" onClick={phone}>{t('Sign in with your phone')}</button></li>
+          <li><button type="button" className="btn" onClick={code}>{t('Type a code')}</button></li>
+          <li><Link to="/away" className="btn">{t('Connect a device')}</Link></li>
+        </ul>
+      )}
+    </div>
+  )
+}
 
 /**
  * Sign in. At home this is "Who's watching?", a tile for each profile, unless the server's settings ask for names. Or
@@ -96,13 +115,12 @@ export default function SignIn() {
       </Suspense>
     )
   }
-  const withPhone = (
+  const foot = (
     <>
-      <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
-      <button type="button" className="sa-text-btn" onClick={() => setTyping(true)}>{t('Type a code')}</button>
+      <OtherWays phone={() => setPhone(true)} code={() => setTyping(true)} />
+      <span className="sa-about"><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></span>
     </>
   )
-  const foot = <span className="sa-more"><Link to="/away" className="sa-text-btn">{t('Connect a device')}</Link><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></span>
   // The second step: the code from the authenticator app. Back returns to the name and password.
   if (askCode && !picking) {
     const back = () => { setAskCode(false); setCode(''); setProblems({}); setFailure(''); lock.clear() }
@@ -128,7 +146,7 @@ export default function SignIn() {
           profiles={profiles}
           send={(n, { password: p, code: c }) => createSession(http, { name: n, password: p, code: c, device: device() })}
           done={keep}
-          links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}</>}
+          links={<span className="sa-main"><Button size="big" onClick={() => setOther(true)}>{t('Sign in with another account')}</Button></span>}
           foot={foot}
         />
       </StandaloneCard>
@@ -150,7 +168,6 @@ export default function SignIn() {
       </form>
       <div className="sa-links">
         {profiles && <button type="button" className="sa-text-btn" onClick={() => setOther(false)}>{t('Who’s watching?')}</button>}
-        {withPhone}
         {foot}
       </div>
     </StandaloneCard>

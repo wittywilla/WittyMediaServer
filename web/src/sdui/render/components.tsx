@@ -10,7 +10,7 @@ import { useNearCards } from './longGrid'
 import { eachArtistOnce, notAbove, pictureMark, stillOf, VIDEO_ROWS } from '../musicFront'
 import { fitted } from './pictureWidth'
 import { createPortal } from 'react-dom'
-import { createContext, Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, Fragment, lazy, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestPlay } from '../../app/music/request'
 import { media, origin, poster, slot, useHost, type SongTools } from '../host'
@@ -64,6 +64,8 @@ setWords(t, tn, tx, bidi)
 
 // A card's place in its list, counting the cards not loaded yet, so a reader says "2 of 120" and not "2 of 20".
 // With every card drawn the browser counts them itself.
+// The gear and its style come with a show's page, not with every page.
+const ViewGear = lazy(() => import('../../ui/ViewGear'))
 const placeIn = (i: number, drawn: number, total?: number) => (total && total > drawn ? { 'aria-posinset': i + 1, 'aria-setsize': total } : {})
 
 
@@ -1330,10 +1332,9 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
       {nextAt > 3 && !page.tv && !page.inert && <button type="button" className="ep-jump" onClick={toNext}><span>{t('Up next')}: <bdi>{cards[nextAt].text.title}</bdi></span><IconDown /></button>}
       {showId && !page.inert && (seasons.length > 1 || view.children.length !== 1) && (
         <div className="sdui-episode-view">
-          <div className="seg" role="group" aria-label={t('Show episodes as')}>
-            <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
-            <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => pick('list')}>{t('Playlist')}</button>
-          </div>
+          <Suspense fallback={null}>
+            <ViewGear heading={t('Show episodes as')} value={list ? 'list' : 'cards'} onChange={(v) => pick(v as EpisodeView)} options={[{ value: 'cards', label: t('Cards') }, { value: 'list', label: t('Playlist') }]} />
+          </Suspense>
         </div>
       )}
     </div>
@@ -1341,7 +1342,7 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
   return (
     <section className={'sdui-seasons' + (many ? ' many' : '')} {...drawn(view)} role="region" aria-label={view.label} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={view.id}>
       {/* The seasons to choose from (more than one), then the chosen one's name with how many episodes it has, and the
-          Cards / Playlist switch at the far end. Seasons drawn as numbers come after that name, which says what they are. */}
+          gear for Cards or Playlist at the far end. Seasons drawn as numbers come after that name, which says what they are. */}
       {(seasons.length > 0 || (showId && !page.inert)) && (
         <div className="sdui-season-bar" data-sdui-head data-nav-group>
           {many && heading}

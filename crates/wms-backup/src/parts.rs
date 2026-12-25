@@ -205,6 +205,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_history", LIBRARY),
     ("item_meta", LIBRARY),
     ("music_names", LIBRARY),
+    ("music_tidy_left", LIBRARY),
     ("item_links", LIBRARY),
     ("item_listings", LIBRARY),
     // The seasons of a show nobody here collects.

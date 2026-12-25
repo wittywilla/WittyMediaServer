@@ -46,3 +46,22 @@
 
 /* A file's name is read as it is written, not as a column heading. */
 .mx-eps th[scope=row] { text-transform: none; letter-spacing: normal; }
+
+/* Tidy music: one card for each suggestion. */
+.td-list { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); }
+.td-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); min-inline-size: 0; }
+.td-card h2 { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
+.td-card h3 { margin: 0 0 var(--sp-1); font-size: var(--text-sm); color: var(--fg-2); }
+.td-card p { margin: 0; overflow-wrap: anywhere; }
+.td-card .field { margin: 0; max-inline-size: 26rem; }
+.td-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.td-items li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-inline-size: 0; overflow-wrap: anywhere; }
+.td-items a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.td-n { min-inline-size: 1.5rem; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.td-why { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); }
+.td-why ul { margin: 0; padding-inline-start: 1.1em; }
+.td-done { display: flex; align-items: center; justify-content: space-between; padding-block: var(--sp-2); }
+.td-done > p { flex: 1; min-inline-size: 0; color: var(--fg-2); }
+.td-done svg { vertical-align: text-bottom; }
+.td-done .btn { flex: none; }
+@media (max-width: 480px) { .td-card { padding: var(--sp-3); } .td-card .mx-acts > .btn { flex: 1; } }

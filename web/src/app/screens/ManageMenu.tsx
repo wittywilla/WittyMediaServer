@@ -34,6 +34,7 @@ const label = (key: ManageKey, kind: string, home = false): string => {
     case 'bulk': return t('Select titles')
     case 'categories': return t('Categories')
     case 'matches': return t('Fix matches')
+    case 'tidyMusic': return t('Tidy music')
     case 'musicEdit': return t('Edit details and picture')
     case 'musicSongs': return t('Edit songs')
   }
@@ -88,6 +89,7 @@ export function Manage({ about, open, small }: { about: About; open: (what: Mana
     ...(n ? [{ kind: 'separator' as const, key: 'sep' + n }] : []),
     ...keys.map((key) => (key === 'matches'
       ? { key, label: label(key, about.kind), hint: waiting ? t('{count} waiting', { count: num(waiting) }) : undefined, to: '/settings/matches?library=' + encodeURIComponent(about.id) }
+      : key === 'tidyMusic' ? { key, label: label(key, about.kind), to: '/settings/tidy-music?library=' + encodeURIComponent(about.id) }
       : { key, label: label(key, about.kind, home), onSelect: () => open(key) })),
   ])
   if (about.page === 'library' && ways.length) items.push({ kind: 'separator', key: 'sepWays' }, ...ways.map((w) => ({ key: w.id, label: w.label, onSelect: w.open })))

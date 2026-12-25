@@ -330,7 +330,8 @@ pub(crate) async fn finish(r: &mut Runner) -> R<()> {
     import_playlists(r).await
 }
 
-fn range(folder: &Path) -> (String, String) {
+/// The keys of everything in a folder: from the first to before the second.
+pub(crate) fn range(folder: &Path) -> (String, String) {
     let sep = std::path::MAIN_SEPARATOR;
     let lo = format!("{}{sep}", folder.to_string_lossy());
     let hi = format!("{}{}", folder.to_string_lossy(), char::from(sep as u8 + 1));

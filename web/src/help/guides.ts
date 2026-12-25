@@ -200,6 +200,7 @@ export const settingsPages: Record<string, string> = {
   'Metadata and artwork': 'metadata',
   'Auto skip and content filters': 'autoskip',
   'Library health': 'library-health',
+  'Tidy music': 'tidy-music',
   'Disc check': 'diagnoser',
   Tasks: 'tasks',
   Updates: 'updates',

@@ -21010,6 +21010,173 @@ impl Validate for MusicEdited {
     }
 }
 
+/// `MusicTidy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicTidy {
+    /// `proposals`
+    pub proposals: Vec<TidyProposal>,
+    /// There may be more once some of these are decided.
+    pub more: bool,
+    /// What was left as it is, the latest first.
+    pub left: Vec<TidyLeft>,
+}
+
+impl Validate for MusicTidy {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.proposals;
+        {
+            let at = &format!("{at}/proposals");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.left;
+        {
+            let at = &format!("{at}/left");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `TidyProposal`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TidyProposal {
+    /// Names the proposal, the same after a scan.
+    pub key: String,
+    /// songs (they join an album), album (parts become one), artist (ways to write one become one), guests (albums under an artist and their guests go to the artist) or oneArtist (an album under Various Artists goes to its one artist).
+    pub kind: String,
+    /// The name of the album or artist everything goes under.
+    pub name: String,
+    /// The names acceptMusicTidy takes, the suggested one first.
+    pub names: Vec<String>,
+    /// The artist of the album. Empty for artist and guests.
+    pub artist: String,
+    /// What it is about, as it is now.
+    pub items: Vec<TidyItem>,
+    /// Why: the, and, accents, punctuation, spaces or capitals (how the names differ), sameFolder, folderName, numbersFit, sameArtist, discs, sharedAlbum, guests or oneArtist. More may be added.
+    pub reasons: Vec<String>,
+    /// The folder the songs are in, for songs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+}
+
+impl Validate for TidyProposal {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `TidyItem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TidyItem {
+    /// `id`
+    pub id: String,
+    /// song, album or artist.
+    pub kind: String,
+    /// `title`
+    pub title: String,
+    /// `artist`
+    pub artist: String,
+    /// How many songs it has.
+    pub songs: i32,
+    /// A song's track number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<i32>,
+}
+
+impl Validate for TidyItem {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TidyLeft`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TidyLeft {
+    /// `key`
+    pub key: String,
+    /// As in TidyProposal.
+    pub kind: String,
+    /// `name`
+    pub name: String,
+    /// `artist`
+    pub artist: String,
+}
+
+impl Validate for TidyLeft {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TidyAccept`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TidyAccept {
+    /// `key`
+    pub key: String,
+    /// One of its names. The suggested one when missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Validate for TidyAccept {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.key;
+        check::length(v, None, Some(64), &format!("{at}/key"))?;
+
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(1000), &format!("{at}/name"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TidyLeave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TidyLeave {
+    /// `key`
+    pub key: String,
+}
+
+impl Validate for TidyLeave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.key;
+        check::length(v, None, Some(64), &format!("{at}/key"))?;
+
+        Ok(())
+    }
+}
+
+/// `TidyDone`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TidyDone {
+    /// The name of the change, for undoMetaBatch.
+    pub batch: String,
+    /// How many songs it reached.
+    pub songs: i32,
+}
+
+impl Validate for TidyDone {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What a notification is about. titles: new films, albums, books and the like. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. downloads: a copy for one of your devices is ready or could not be made. invites: someone invites you to watch together. requests: someone would like to have a title here (administrators), or yours was answered or has come. people: what someone here sent you, or did for you. signins: a new device signed in as you. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. weekly: once a week, what is new and what you are part way through; off until chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {

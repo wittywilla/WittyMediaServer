@@ -3939,6 +3939,18 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "specials"])?, Some(body)).await
     }
 
+    /// Search the sources that are turned on for special features of a title. Nothing is downloaded.
+    pub async fn find_specials(&self, item_id: &str) -> Result<SpecialFinds, Error> {
+        self.send(Method::POST, path(&["items", item_id, "specials", "find"])?, None::<&()>).await
+    }
+
+    /// The picture of something a search found, fetched by the server, so a browser never talks to the source.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_special_find_picture_path(&self, query: &GetSpecialFindPictureQuery) -> Result<String, Error> {
+        with_query(path(&["specials", "find", "picture"])?, query)
+    }
+
     /// What files and folders of the server look to be, to be corrected before they are added.
     pub async fn guess_specials(&self, item_id: &str, body: &SpecialPaths) -> Result<SpecialGuesses, Error> {
         self.send(Method::POST, path(&["items", item_id, "specials", "guess"])?, Some(body)).await

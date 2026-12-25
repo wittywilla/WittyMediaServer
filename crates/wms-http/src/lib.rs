@@ -454,12 +454,12 @@ impl App {
             place: None,
             allow_network_paths: false,
             // Guarded: it reaches internet addresses only, and names nothing but the program and its version.
-            finder: wms_metadata::HttpFetch::new(concat!("WittyMediaServer/", env!("CARGO_PKG_VERSION")))
-                .ok()
-                .map(|fetch| {
+            finder: wms_metadata::HttpFetch::new(concat!("WittyMediaServer/", env!("CARGO_PKG_VERSION"))).ok().map(
+                |fetch| {
                     use wms_metadata::find_extras::{Finder, PAUSE};
                     Arc::new(Finder::new(Arc::new(fetch), PAUSE))
-                }),
+                },
+            ),
             import_folders: std::sync::Arc::default(),
             picker: None,
             web_folder: None,

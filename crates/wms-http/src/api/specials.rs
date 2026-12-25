@@ -76,7 +76,7 @@ fn hit_of(h: Hit) -> SpecialHit {
 }
 
 impl App {
-    fn finder(&self) -> Result<&Finder, Problem> {
+    fn extras_finder(&self) -> Result<&Finder, Problem> {
         self.finder.as_deref().ok_or_else(|| super::unavailable("This server can't make secure connections"))
     }
 
@@ -106,7 +106,7 @@ impl SpecialsApi for App {
             return Err(Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now")
                 .detail("No place to search is turned on."));
         }
-        let found = self.finder()?.search(&sources, &item.title, item.year).await;
+        let found = self.extras_finder()?.search(&sources, &item.title, item.year).await;
         Ok(SpecialFinds {
             searched: found.searched,
             hits: found.hits.into_iter().map(hit_of).collect(),
@@ -121,7 +121,7 @@ impl SpecialsApi for App {
         if !self.special_sources().await?.contains(&site) {
             return Err(none());
         }
-        let body = self.finder()?.picture(site, &query.r#ref).await.ok_or_else(none)?;
+        let body = self.extras_finder()?.picture(site, &query.r#ref).await.ok_or_else(none)?;
         // Written again from its pixels, so what a source sends is never served as it came.
         let (clean, ext) = wms_pictures::clean_picture(&body).map_err(|_| none())?;
         let kind = if ext == ".png" { "image/png" } else { "image/jpeg" };

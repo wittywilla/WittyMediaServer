@@ -106,7 +106,8 @@ impl License {
         };
         let Ok(url) = Url::parse(text) else { return License::Other };
         let host = url.host_str().unwrap_or_default();
-        if !matches!(url.scheme(), "http" | "https") || !matches!(host, "creativecommons.org" | "www.creativecommons.org")
+        if !matches!(url.scheme(), "http" | "https")
+            || !matches!(host, "creativecommons.org" | "www.creativecommons.org")
         {
             return License::Other;
         }
@@ -141,9 +142,7 @@ impl License {
             return License::Other;
         }
         let name = parts[..at].join("-");
-        CC.iter()
-            .find(|c| **c == name)
-            .map_or(License::Other, |c| License::CreativeCommons(c, version(parts[at])))
+        CC.iter().find(|c| **c == name).map_or(License::Other, |c| License::CreativeCommons(c, version(parts[at])))
     }
 
     /// Its name on the wire: `public-domain`, `cc-by-sa`, `none` or `other`.
@@ -253,9 +252,39 @@ fn year_of(word: &str) -> Option<i64> {
 
 /// Words that may stand beside a title in the name of one of its special features.
 const EXTRA_WORDS: &[&str] = &[
-    "a", "an", "and", "behind", "clip", "commentary", "cut", "deleted", "featurette", "film", "final", "for", "from",
-    "hd", "interview", "interviews", "movie", "making", "of", "official", "on", "scene", "scenes", "short",
-    "teaser", "the", "theatrical", "trailer", "with", "1080p", "720p", "2160p", "4k",
+    "a",
+    "an",
+    "and",
+    "behind",
+    "clip",
+    "commentary",
+    "cut",
+    "deleted",
+    "featurette",
+    "film",
+    "final",
+    "for",
+    "from",
+    "hd",
+    "interview",
+    "interviews",
+    "movie",
+    "making",
+    "of",
+    "official",
+    "on",
+    "scene",
+    "scenes",
+    "short",
+    "teaser",
+    "the",
+    "theatrical",
+    "trailer",
+    "with",
+    "1080p",
+    "720p",
+    "2160p",
+    "4k",
 ];
 
 fn kind_of(rest: &[&str]) -> &'static str {

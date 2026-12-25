@@ -962,10 +962,10 @@ impl LibrarySources {
                     ..AlbumQuery::default()
                 };
                 let newest = self.library.albums(&ask.viewer, newest).await.map_err(failed)?;
-                let is_new = |id: i64| newest.rows.iter().any(|a| a.id == id);
-                let mut ids: Vec<i64> = back.into_iter().map(|a| a.id).filter(|id| !is_new(*id)).collect();
-                self.library.music_rediscover(&ask.viewer, Some(library), now).await.map(|more| {
-                    let more: Vec<i64> = more.into_iter().filter(|id| !ids.contains(id) && !is_new(*id)).collect();
+                let shown: Vec<i64> = newest.rows.into_iter().map(|a| a.id).collect();
+                let mut ids: Vec<i64> = back.into_iter().map(|a| a.id).filter(|id| !shown.contains(id)).collect();
+                let besides = shown.into_iter().chain(ids.iter().copied()).collect();
+                self.library.music_rediscover(&ask.viewer, Some(library), besides, now).await.map(|more| {
                     ids.extend(more);
                     ids.truncate(MOST_BACK);
                     ids

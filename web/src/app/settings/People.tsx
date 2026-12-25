@@ -379,8 +379,8 @@ const FEATURES: { feature: LimitFeature; title: () => string; text: () => string
 
 // The kinds of title that can have an age limit of their own, as different boards rate them.
 const KINDS = [
-  { kind: 'film', title: tk('A separate limit for films'), text: tk('Home videos too.') },
-  { kind: 'tv', title: tk('A separate limit for TV shows'), text: tk('Where TV is rated apart from films.') },
+  { kind: 'film', title: tk('A separate limit for movies'), text: tk('Home videos too.') },
+  { kind: 'tv', title: tk('A separate limit for TV shows'), text: tk('Where TV is rated apart from movies.') },
   { kind: 'game', title: tk('A separate limit for games'), text: tk('Game ratings follow their own ages.') },
   { kind: 'music', title: tk('A separate limit for music'), text: tk('Most songs have no rating, so music can have a limit of its own.') },
   { kind: 'book', title: tk('A separate limit for books'), text: tk('Few books have a rating.') },

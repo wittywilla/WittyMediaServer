@@ -16,7 +16,7 @@ import { why } from '../../words'
 import './server.css'
 
 const KINDS = (): { id: MetadataAgentKind; label: string }[] => [
-  { id: 'movies', label: t('Films') }, { id: 'discs', label: t('DVDs and Blu-rays') }, { id: 'videos', label: t('Home videos') }, { id: 'books', label: t('Books') },
+  { id: 'movies', label: t('Movies') }, { id: 'discs', label: t('DVDs and Blu-rays') }, { id: 'videos', label: t('Home videos') }, { id: 'books', label: t('Books') },
 ]
 const hostOf = (u: string) => { try { return new URL(u.replace(/\{[a-z]+\}/g, 'x')).host } catch { return u } }
 // Left without a header, the server keeps the saved one.

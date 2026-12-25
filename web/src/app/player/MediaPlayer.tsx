@@ -1226,7 +1226,7 @@ function Waiting({ sound }: { sound: boolean }) {
   return (
     <div className="ap-wait">
       <Spinner />
-      <p className="ap-wait-words" role="status">{long === 2 ? t('Still working. This computer may be slow at converting this file.') : long === 1 ? (sound ? t('Getting it ready…') : t('Getting your film ready…')) : ''}</p>
+      <p className="ap-wait-words" role="status">{long === 2 ? t('Still working. This computer may be slow at converting this file.') : long === 1 ? (sound ? t('Getting it ready…') : t('Getting your movie ready…')) : ''}</p>
     </div>
   )
 }

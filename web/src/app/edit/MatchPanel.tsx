@@ -115,7 +115,7 @@ export function MatchPanel({ title, editor, onApplied }: { title: Title; editor:
               <li key={c.source + c.id}>
                 {c.poster && <img className="te-thumb" src={picture(c.poster)} alt="" loading="lazy" />}
                 <div className="te-grow">
-                  <b><bdi>{c.title}</bdi></b> <span className="muted">{[c.year, c.kind === 'show' ? t('Show') : t('Film'), c.source].filter(Boolean).join(' · ')}</span>
+                  <b><bdi>{c.title}</bdi></b> <span className="muted">{[c.year, c.kind === 'show' ? t('Show') : t('Movie'), c.source].filter(Boolean).join(' · ')}</span>
                   <div>{confidence(c.score)} <span className="muted">{t('{value} out of 100', { value: c.score })}</span></div>
                   {c.overview && <p className="muted">{c.overview}</p>}
                   {c.reasons.length > 0 && <details><summary>{t('Why this match')}</summary><ul>{c.reasons.map((r) => <li key={r}>{r}</li>)}</ul></details>}

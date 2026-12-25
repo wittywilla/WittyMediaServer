@@ -60,7 +60,7 @@ export function useSleepTimer(playing: string, video: RefObject<HTMLVideoElement
     const minutes = Number(v)
     set(v === 'end' ? 'end' : minutes ? { minutes, until: Date.now() + minutes * 60_000 } : null)
   }
-  const end = kind === 'episode' ? t('End of this episode') : kind === 'movie' ? t('End of this film') : t('End of this one')
+  const end = kind === 'episode' ? t('End of this episode') : kind === 'movie' ? t('End of this movie') : t('End of this one')
   const options: [string, string][] = [['0', t('Off')], ['end', end], ...SLEEP_MINUTES.map((n): [string, string] => [String(n), t('{n} minutes', { n })])]
   // Worked out from the clock while that is all it takes; the end of this one follows the title's own time.
   const minutes = !sleep ? null : sleep === 'end' ? (left === null ? minutesLeft : Math.max(1, Math.ceil(left / 60))) : Math.max(1, Math.ceil((sleep.until - Date.now()) / 60_000))

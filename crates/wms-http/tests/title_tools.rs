@@ -113,8 +113,8 @@ async fn an_administrator_edits_the_cast_and_everyone_who_may_see_the_title_read
         ],
     };
     for viewer in [&adult, &kid] {
-        assert_eq!(code(viewer.set_title_credits(&w.film, &list).await), "not_allowed");
-        assert_eq!(code(viewer.reset_title_credits(&w.film).await), "not_allowed");
+        assert_eq!(code(viewer.set_title_credits(&w.film, &list).await), "forbidden");
+        assert_eq!(code(viewer.reset_title_credits(&w.film).await), "forbidden");
     }
     let saved = w.owner.set_title_credits(&w.film, &list).await.unwrap();
     assert!(saved.edited);

@@ -150,7 +150,7 @@ async fn seed() -> Seeded {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [exe.as_str(), "--exact", "child", "--nocapture"].map(String::from).to_vec();
     let server = Server::start_modules(command).await;
-    let owner = server.owner().await;
+    let owner = server.sign_in("owner").await;
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().to_path_buf();
     let books =

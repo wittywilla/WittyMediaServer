@@ -72,9 +72,9 @@ async fn first_run_before_the_first_account_takes_the_setup_code_from_elsewhere(
     assert!(state.done.is_empty());
     use SetupStep::{Account, Look, Media, Modules, Ready, Welcome};
     assert_eq!(state.steps, [Welcome, Account, Modules, Media, Look, Ready]);
-    assert_eq!(state.url.unwrap(), format!("http://{}/setup", server.address));
+    assert_eq!(state.url.unwrap(), format!("https://{}/setup", server.address));
 
-    let away = [("x-forwarded-for", "192.0.2.1")];
+    let away = support::AWAY;
     let (status, answer) = save(&server, &away, None).await;
     assert_eq!((status, answer["code"].as_str()), (403, Some("setup_code")));
     assert_eq!(save(&server, &away, Some("AAAAA-AAAAA")).await.0, 403);
@@ -187,6 +187,14 @@ async fn the_first_account_records_the_notice() {
 }
 
 /// Installs a signed package of a module that has a setup step, turned on.
+/// Not a test: the module. Without the variable it does nothing.
+#[tokio::test]
+async fn child() {
+    if std::env::var(witty_api::wire::env::PROCESS).is_ok() {
+        let _ = witty::Module::new().run().await;
+    }
+}
+
 async fn install(server: &Server, id: &str, name: &str) {
     let dir = tempfile::tempdir().unwrap();
     let manifest = json!({"id":id,"name":name,"version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
@@ -214,16 +222,15 @@ async fn install(server: &Server, id: &str, name: &str) {
     let key = dir.path().join("key");
     std::fs::write(&key, private).unwrap();
     witty_engine::pack::sign(&file, Path::new(&key)).unwrap();
-    let boxed = wms_modules::Setup { layers: Some(wms_modules::Layers::ALL), ..Default::default() };
-    let modules = Modules::open_with(server.db.clone(), &server.data, VERSION, boxed).await.unwrap();
-    modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
-    modules.set(id, true, vec![], &wms_modules::Actor::default()).await.unwrap();
-    modules.stop().await;
+    let by = wms_modules::Actor::default();
+    server.modules.install_trusted(&file, &by).await.unwrap();
+    server.modules.set(id, true, vec![], &by).await.unwrap();
 }
 
 #[tokio::test]
 async fn a_modules_setup_step_is_put_off_or_done() {
-    let server = Server::start().await;
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let server = Server::start_running([&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec()).await;
     let [owner, adult, kid] = household(&server).await;
     assert!(owner.list_module_steps().await.unwrap().steps.is_empty());
     install(&server, "echo", "Echo").await;

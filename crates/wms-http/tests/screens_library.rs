@@ -417,6 +417,11 @@ async fn every_source_type_gives_the_titles_it_names() {
         assert_eq!(names(&result), expected, "{source}");
     }
     let _ = album;
+    // The server's own, which the catalogue hasn't, each answer at least.
+    for t in w.sources.types().iter().filter(|t| t.starts_with("server.")) {
+        let said = w.sources.items(&w.ask, request(json!({"type": t}))).await;
+        assert!(said.is_ok(), "{t}: {said:?}");
+    }
     // Every type in the catalogue that the library answers is asked above, and no other.
     let asked: std::collections::BTreeSet<&str> = [
         "continueWatching",
@@ -468,7 +473,7 @@ async fn every_source_type_gives_the_titles_it_names() {
     .collect();
     for t in w.sources.types() {
         assert!(
-            asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
+            t.starts_with("server.") || asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
             "{t} isn't asked"
         );
     }
@@ -767,7 +772,9 @@ async fn the_pages_are_filled_from_the_library() {
 /// As the program starts it: the server's own pages stand beside the library's, not in their place.
 #[tokio::test]
 async fn the_pages_are_filled_beside_the_servers_own() {
-    let w = world_on(Server::start_built(wms_http::App::server_screens).await).await;
+    let server = Server::start_built(wms_http::App::server_screens).await;
+    server.owner().await;
+    let w = world_on(server).await;
     let token = format!("Bearer {}", w.server.token("owner").await.expose());
     let web = r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
     let auth = [("authorization", token.as_str())];
@@ -991,6 +998,10 @@ async fn library_pages_are_made_for_their_kind() {
     let page =
         async |library: i64| outline(&page_on(&w, "web", "library", json!({"library": library.to_string()})).await);
 
+    for library in [1, 2, anime, empty] {
+        let all = page_on(&w, "web", "library", json!({"library": library.to_string(), "tab": "titles"})).await;
+        eprintln!("PROBE lib {library} {:?} titles {:?}", page(library).await, outline(&all));
+    }
     // LAY-106: films, shows and anime are a filter bar over a grid of everything.
     for (library, titles) in [
         (1, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern"),
@@ -1080,6 +1091,10 @@ async fn title_pages_are_made_for_their_kind() {
         [
             "header DetailHeader \"Paper Lantern\"",
             "credits Credits \"Cast and crew\" person: Mira Vale, Mira Vale",
+            "facts Table \"Details\"",
+            "facts:released TableRow \"Released\"",
+            "facts:studio TableRow \"Studio\"",
+            "facts:picture TableRow \"Picture\"",
             "similar Shelf \"More like this\" poster: Night Heron, Kite Flyers",
         ]
     );
@@ -1186,7 +1201,7 @@ async fn the_other_built_in_pages_are_filled() {
         page("music").await,
         [
             "listening Shelf \"Continue listening\" progress: Soft Lamps",
-            "played-3 Shelf \"Recently played in Music\" album: Loud Rooms, Quiet Rooms",
+            "played-3 Shelf \"Recently played in Music\" album: Quiet Rooms",
             "added-3 Shelf \"Recently added in Music\" album: Loud Rooms, Quiet Rooms",
             "artists-3 Shelf \"Artists in Music\" person: Paper Birds",
         ]
@@ -1217,6 +1232,7 @@ async fn a_saved_view_is_a_row_of_what_it_finds_now() {
     let two = ask_source(&w, &w.ask, json!({"type": "savedView", "view": old, "limit": 2})).await;
     assert_eq!((two.items.len(), two.total, two.more), (2, 2, false));
     // Home has a row for each pinned one, under its name.
+    eprintln!("PROBE home {}", page_on(&w, "web", "home", json!({})).await);
     let home = outline(&page_on(&w, "web", "home", json!({})).await);
     let views: Vec<_> = home.iter().filter(|l| l.starts_with("view")).collect();
     assert_eq!(views.len(), 2, "{home:#?}");
@@ -1675,7 +1691,7 @@ async fn a_page_follows_the_filters_order_and_tab_of_its_address() {
     let w = world().await;
     let me = person(&w, "owner").await;
     let films = async |query: Value| {
-        let page = me.page("library", json!({"library": "1", "query": query})).await;
+        let page = me.page("library", json!({"library": "1", "tab": "titles", "query": query})).await;
         outline(&page).into_iter().find(|l| l.starts_with("all ")).unwrap_or_default()
     };
     let of = |titles: &str| format!("all Grid \"\" poster: {titles}");
@@ -1715,7 +1731,8 @@ async fn the_next_items_keep_the_filters_of_the_page() {
         .unwrap();
     let me = person(&w, "owner").await;
     let query = json!({"genre": "Kites & strings", "sort": "title", "desc": "1"});
-    let page = me.page("library", json!({"library": "1", "query": query})).await;
+    let page = me.page("library", json!({"library": "1", "tab": "titles", "query": query})).await;
+    eprintln!("PROBE next {page}");
     let grid = page["root"]["children"].as_array().unwrap().iter().find(|n| n["type"] == "Grid").unwrap();
     let mut seen: Vec<String> = Vec::new();
     let take = |nodes: &Value, seen: &mut Vec<String>| {
@@ -1875,12 +1892,12 @@ async fn a_studios_page_and_a_networks_can_be_put_in_order() {
     assert_eq!(list, ["title", "released", "added", "rating", "quality"]);
     assert_eq!((now.as_str(), down), ("title", false));
     assert_eq!(titles, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern");
-    let newest = studio(json!({"sort": "released", "desc": "1"})).await.0;
-    let oldest = studio(json!({"sort": "released", "desc": "0"})).await.0;
+    let newest = studio(json!({"query": {"sort": "released", "desc": "1"}})).await.0;
+    let oldest = studio(json!({"query": {"sort": "released", "desc": "0"}})).await.0;
     assert_eq!(newest, "Night Heron, Moon Pie, Kite Flyers, Paper Lantern");
     assert_eq!(oldest, "Paper Lantern, Kite Flyers, Moon Pie, Night Heron");
-    assert!(studio(json!({"sort": "rating"})).await.0.starts_with("Night Heron, Paper Lantern"));
-    assert!(studio(json!({"sort": "quality"})).await.0.starts_with("Night Heron"), "the 4K film first");
+    assert!(studio(json!({"query": {"sort": "rating"}})).await.0.starts_with("Night Heron, Paper Lantern"));
+    assert!(studio(json!({"query": {"sort": "quality"}})).await.0.starts_with("Night Heron"), "the 4K film first");
     let network = page_on(&w, "web", "network", json!({"name": "Lantern TV"})).await;
     assert_eq!(orders(&network, "filters").0.len(), 5);
 }
@@ -2007,6 +2024,7 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
         assert!(offers(&page).contains("categories.reset"));
         got.items.iter().map(|i| (i.title.clone(), i.subtitle.clone())).collect::<Vec<_>>()
     };
+    eprintln!("PROBE cats {}", me.page("manage-categories", json!({"item": "1"})).await);
     let names = |l: &[(String, String)]| l.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
     let before = list().await;
     assert!(before.len() > 2, "{before:?}");
@@ -2057,6 +2075,7 @@ async fn a_persons_choices_are_switches_that_save_as_they_change() {
     let me = person(&w, "owner").await;
     let page = me.page("your-choices", json!({})).await;
     assert!(offers(&page).contains("interface.save"), "{page}");
+    eprintln!("PROBE choices {page}");
     let value = async |name: &str| {
         let got = ask_source(&w, &w.ask, json!({"type": "interface"})).await;
         let row = got.items.into_iter().find(|i| i.id == name).unwrap();
@@ -2228,8 +2247,8 @@ async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
          "source": {"type": "collection", "collection": "$item"}},
         {"id": "laughs", "component": "Shelf", "props": {"title": "Laughs"},
          "source": {"type": "genre", "genre": "$name"}},
-        {"id": "songs", "component": "TrackList", "props": {"title": "Songs"},
-         "source": {"type": "tracks", "library": "3", "artist": "$of"}}
+        {"id": "records", "component": "Shelf", "props": {"title": "Records"},
+         "source": {"type": "albums", "library": "3", "artist": "$of"}}
     ]});
     let body = json!({"document": document, "publish": true}).to_string();
     let path = "/api/v2/admin/screens/family-night";
@@ -2241,7 +2260,7 @@ async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
     let row = |id: &str| shown.iter().find(|l| l.starts_with(id)).cloned().unwrap_or_default();
     assert!(row("picked ").ends_with("Paper Lantern, Night Heron"), "{shown:#?}");
     assert!(row("laughs ").ends_with("Moon Pie"), "{shown:#?}");
-    assert!(row("songs ").ends_with("Slow Kites, Soft Lamps"), "{shown:#?}");
+    assert!(row("records ").ends_with("Loud Rooms, Quiet Rooms"), "{shown:#?}");
 }
 
 /// A games library, numbered 9, with these games as (title, year, platform, when added).

@@ -278,6 +278,10 @@ impl ScreensApi for App {
         if !valid_op(&op) {
             return Err(no_such_command());
         }
+        // Nothing is carried out for these, so they are answered before the check of what was offered.
+        if super::commands::IN_THE_APP.contains(&op.as_str()) {
+            return Err(super::commands::in_the_app(&op));
+        }
         // The page this person was sent has to have offered it; the command's own handler checks permission again.
         // A list of module entries answered to this session offers its commands too.
         if !self.screens.offered(viewer.session, &body.screen, &op)

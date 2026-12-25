@@ -172,9 +172,9 @@ fn services() -> wms_metadata::FixtureFetch {
         .bytes("/words.png", b"these are only words".to_vec())
 }
 
-async fn keyed(owner: &Client<Wire>) {
-    let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
-    owner.change_settings(&set).await.unwrap();
+/// The services are asked from now on. These titles have no files, so no scan is wanted.
+async fn keyed(server: &Server) {
+    server.keep_key().await;
 }
 
 #[tokio::test]
@@ -183,7 +183,7 @@ async fn an_administrator_edits_a_shows_every_field() {
     let owner = server.sign_in("owner").await;
     let (garden, _) = show(&server, "Moon Garden", &[], 0, 1).await;
     let id = garden.to_string();
-    keyed(&owner).await;
+    keyed(&server).await;
     let kid = child(&server, &owner).await;
     let art = server.images().put(&png(9)).unwrap().reference();
     let edit = |fields: &[(&str, &str)]| TitleEdit {
@@ -406,7 +406,7 @@ async fn one_title_is_picked_to_watch_next() {
 async fn several_matches_are_accepted_at_once() {
     let server = Server::start_describing(services()).await;
     let owner = server.sign_in("owner").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let film = add(&server, New { title: "Paper Lantern", ..NEW }).await;
     let (garden, _) = show(&server, "Moon Garden", &[], 0, 1).await;
     let choice = |target: &str, id: i64, source: &str, source_id: &str| TitleMatchChoice {
@@ -529,7 +529,7 @@ async fn pictures_are_credited_and_looked_at_before_they_are_chosen() {
 async fn when_the_listings_were_agreed_to_is_kept() {
     let server = Server::start_scanning().await;
     let owner = server.sign_in("owner").await;
-    keyed(&owner).await;
+    keyed(&server).await;
     let before = owner.get_listings().await.unwrap();
     assert!(before.accepted_at.is_none() && before.accepted.is_empty());
     let choice = ListingChoice { enabled: true, region: "NL".into(), accepted: Some(before.statements) };

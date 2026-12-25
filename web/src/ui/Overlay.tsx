@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { overlayHost } from './overlayFoot'
 import { t } from '../i18n'
 import { IconClose } from '../icons'
 import { Button, IconButton } from './Button'
@@ -29,10 +30,7 @@ function Layer({ onClose, alert, wrap, children }: { onClose: () => void; alert?
   // Pressing inside and letting go outside (selecting text) isn't a click outside.
   const pressedInside = useRef(false)
   // Chosen once, as it opens: moving it later would draw the dialog afresh.
-  const [host] = useState(() => {
-    const full = document.fullscreenElement
-    return full && !(full instanceof HTMLMediaElement) && !(full instanceof HTMLIFrameElement) ? full : document.body
-  })
+  const [host] = useState(overlayHost)
   return createPortal(
     <div className={'modal-backdrop' + (wrap ? ' ' + wrap : '')}
       onMouseDown={(e) => { pressedInside.current = e.target !== e.currentTarget }}

@@ -6,11 +6,11 @@
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
-import { getItem, getPicture, getPlaybackSubtitles, keepOffline, renewOffline, saveProgress, startPlayback, stopPlayback, type Item, type OfflineCopy, type OfflineSize } from '../api/client.generated'
+import { cancelOfflineCopy, checkOriginalPlayable, getItem, getOfflineCopy, getPicture, getTitleSubtitles, getTitleTracks, keepOffline, renewOffline, saveProgress, type Item, type OfflineCopy, type OfflineSize } from '../api/client.generated'
 import { Failed, type Http } from '../api/http'
 import { thisDevice } from '../player/device'
 import { keptFor, NOBODY, setKeptBefore, setKeptFor } from './flag'
-import { beganAgain, honestNow, keyOf, placeToSend, type Kept, type KeptFault } from './model.ts'
+import { honestNow, keyOf, placeToSend, type Kept, type KeptFault } from './model.ts'
 import { changeKept, dropFile, dropKept, getAbout, getKept, listKept, onKept, putAbout, putExtras, putKept, sweepFiles, fileName, type Extras, type Words } from './store.ts'
 import type { Order, Told } from './writer.ts'
 
@@ -81,7 +81,8 @@ export async function lookAfter(now = false) {
 async function samePlace({ http }: Me, k: Kept) {
   const server = (await getItem(http, k.item)).progress
   const send = placeToSend(k, server)
-  if (send) await saveProgress(http, k.item, send)
+  // Said with when it was: a later place from elsewhere stays.
+  if (send) await saveProgress(http, k.item, { ...send, ...(k.placedAt ? { madeAt: new Date(k.placedAt).toISOString() } : {}) })
   const place = send ?? server
   await changeKept(k.key, { unsent: false, positionMs: place?.positionMs ?? 0, knownMs: place?.positionMs ?? 0, watched: place?.watched })
 }
@@ -90,15 +91,13 @@ export async function tellPlace(key: string) {
   const k = await getKept(key)
   if (me && k?.unsent && k.account === me.account) await samePlace(me, k).catch(() => {})
 }
-export const keepPlace = (key: string, positionMs: number, watched: boolean) => changeKept(key, { positionMs, unsent: true, ...(watched ? { watched } : {}) })
+export const keepPlace = (key: string, positionMs: number, watched: boolean) => timeHere().then((placedAt) => changeKept(key, { positionMs, placedAt, unsent: true, ...(watched ? { watched } : {}) }))
 
 // ---------------------------------------------------------------- choosing
 
 /** Whether this browser plays the file as it is: the server judges it from what the browser says it plays. */
 export async function playsAsItIs(http: Http, item: string): Promise<boolean> {
-  const p = await startPlayback(http, item, { device: thisDevice(), quality: 'original', positionMs: 0 })
-  if (p.id) void stopPlayback(http, p.id).catch(() => {})
-  return p.method === 'direct'
+  return (await checkOriginalPlayable(http, item, { device: thisDevice() })).canPlay
 }
 
 export async function keep(http: Http, account: string, title: { item: Item; show?: Item; season?: Item }, size: OfflineSize) {
@@ -126,6 +125,8 @@ export async function goOnWith(key: string) {
 export async function remove(key: string) {
   const k = await getKept(key)
   await dropKept(key)
+  // The server stops making one nobody waits for.
+  if (k && me?.account === k.account && k.state !== 'ready') void cancelOfflineCopy(me.http, k.item, k.quality).catch(() => {})
   if (k && me?.account === k.account) await count(k.account)
 }
 
@@ -152,29 +153,31 @@ async function fetchNext(): Promise<boolean> {
 const fail = (key: string, fault: KeptFault, said?: string) => changeKept(key, { state: 'failed', stalled: false, fault, said })
 
 async function fetchOne(who: Me, key: string) {
-  let was: { making: boolean; progress?: number } = { making: false }
-  let anew = 0, lostFile = 0
+  let asked = false, lostFile = 0
   let more: Promise<unknown> | null = null
   for (;;) {
     const k = await getKept(key)
     if (!k || !busy(k) || me !== who) return
     more ??= gather(who, k)
     let copy: OfflineCopy
-    try { copy = await keepOffline(who.http, k.item, { quality: k.quality }) } catch (e) {
+    try {
+      // Asked for once; after that only looked at, so that looking doesn't begin a failed copy again.
+      copy = await (asked ? getOfflineCopy(who.http, k.item, k.quality) : keepOffline(who.http, k.item, { quality: k.quality }))
+      asked = true
+    } catch (e) {
+      if (asked && e instanceof Failed && e.status === 404) { asked = false; if (++lostFile > 3) { await fail(key, 'gone'); return } continue }
       if (!lost(e)) { await fail(key, 'said', e instanceof Failed ? e.message : undefined); return }
       await changeKept(key, { stalled: true })
       await rest(15e3)
       continue
     }
     if (copy.state !== 'ready' || !copy.url || copy.bytes === undefined) {
-      const now = { making: copy.state === 'making', progress: copy.progress }
-      // Asking is the only way to see how it goes, and asking for one that failed starts it again: the second time is enough.
-      if (beganAgain(was, now) && ++anew > 1) { await fail(key, 'made'); return }
-      was = now
+      if (copy.state === 'failed') { await fail(key, 'made'); return }
+      const making = copy.state === 'making'
       const still = await getKept(key)
       if (!still || !busy(still)) return
-      await changeKept(key, { state: now.making ? 'making' : 'waiting', progress: copy.progress, position: copy.position, stalled: false })
-      await rest(now.making ? 3000 : 6000)
+      await changeKept(key, { state: making ? 'making' : 'waiting', progress: copy.progress, position: copy.position, stalled: false })
+      await rest(making ? 3000 : 6000)
       continue
     }
     const still = await getKept(key)
@@ -197,7 +200,7 @@ async function fetchOne(who: Me, key: string) {
       return
     }
     // The server took the copy away meanwhile (404), or made another: it is asked for again, a few times at most.
-    if (said.why === 'changed' || said.status === 404) { if (++lostFile > 3) { await fail(key, 'gone'); return } await rest(1000); continue }
+    if (said.why === 'changed' || said.status === 404) { if (++lostFile > 3) { await fail(key, 'gone'); return } asked = false; await rest(1000); continue }
     if (said.why === 'refused' && said.status !== 401 && said.status !== 429) { await fail(key, 'said', said.said); return }
     await changeKept(key, { stalled: true })
     await rest(10e3)
@@ -223,10 +226,8 @@ function write(order: Order, key: string): Promise<Ended> {
 
 // ---------------------------------------------------------------- what goes with it
 
-const text = async (http: Http, url: string): Promise<string> => {
-  const [, id, file] = /\/playbacks\/([^/]+)\/subtitles\/([^/?]+)/.exec(url) ?? []
-  // The address as the server wrote it: what it carries after the name goes along.
-  const answer = id ? await getPlaybackSubtitles(http, decodeURIComponent(id), decodeURIComponent(file), Object.fromEntries(new URLSearchParams(url.split('?')[1]))) : await fetch(url, { credentials: 'same-origin' })
+const text = async (http: Http, item: string, url: string): Promise<string> => {
+  const answer = await getTitleSubtitles(http, item, url.slice(url.lastIndexOf('/') + 1))
   if (!answer.ok) throw new Error('no words')
   return answer.text()
 }
@@ -239,17 +240,16 @@ async function gather({ http }: Me, k: Kept) {
     const picture = (id: string | undefined, w: number) => (id ? getPicture(http, id, { w }, { headers: { Accept: 'image/*' } }).then((r) => r.blob()).catch(() => undefined) : undefined)
     ;[out.poster, out.wide] = await Promise.all([picture(pictures?.poster, 360), picture(pictures?.backdrop, 1280)])
     await putExtras(k.key, out)
-    const p = await startPlayback(http, k.item, { device: thisDevice(), positionMs: 0 })
+    const p = await getTitleTracks(http, k.item)
     out.chapters = p.chapters.map((c) => ({ start: c.startMs / 1000, name: c.title ?? '' }))
     const tracks = p.subtitleTracks.filter((s) => s.url)
     const got: (Words | null)[] = []
     // A few at a time: the server takes each out of the film's file.
     for (let i = 0; i < tracks.length; i += 3) {
-      got.push(...await Promise.all(tracks.slice(i, i + 3).map((s) => text(http, s.url!).then(
+      got.push(...await Promise.all(tracks.slice(i, i + 3).map((s) => text(http, k.item, s.url!).then(
         (words): Words => ({ language: s.language, title: s.title, forced: s.forced, sdh: s.sdh, commentary: s.commentary, default: s.default, text: words }), () => null))))
     }
     out.words = got.filter((w) => w !== null)
-    if (p.id) void stopPlayback(http, p.id).catch(() => {})
   } catch { /* what there is */ }
   if (await getKept(k.key)) await putExtras(k.key, out).catch(() => {})
 }

@@ -36,3 +36,8 @@ html.tv-mode .search-top { max-inline-size: none; }
 html.tv-mode .search-top-art { flex-basis: calc(var(--tvu) * 140); }
 html.tv-mode .search-top :is(.search-top-kind, .search-top-text > .muted) { font-size: var(--tvm-caption); }
 html.tv-mode .search-top h2 { font-size: var(--tvm-section); }
+.search-ask { max-inline-size: 44rem; margin: var(--sp-3) auto; display: grid; gap: var(--sp-2); text-align: center; }
+.search-ask p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2); }
+.search-ask ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.search-ask li { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2); }
+.search-ask li span { color: var(--fg-2); }

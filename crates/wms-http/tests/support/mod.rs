@@ -162,6 +162,13 @@ impl Server {
             .unwrap();
     }
 
+    /// Gives the server a film database key without what saving it through the settings does: asking at once about
+    /// every film and show that has no poster. For a test about titles that are not matched yet.
+    pub async fn keep_key(&self) {
+        let change = wms_core::SettingsChange { tmdb_key: Some("a-test-key".into()), ..Default::default() };
+        self.core.change_settings(change).await.unwrap();
+    }
+
     pub async fn start() -> Server {
         Server::start_with(false).await
     }
@@ -525,6 +532,8 @@ impl Server {
                 })
             });
             service.set_router_finder(none);
+            // Nor does what it says depend on a VPN this machine is on.
+            service.set_vpn_finder(std::sync::Arc::new(Vec::new));
             app = app.remote(service.clone());
             remote = Some(service);
             let together =

@@ -29,3 +29,15 @@ export function playQueued(go: (to: string) => void) {
   requestPlay(QUEUED)
   go('/play/now')
 }
+
+// The song karaoke opens on as soon as the player has it.
+let singing = ''
+export function playToSing(item: string, go: (to: string) => void) {
+  singing = item
+  playQueued(go)
+}
+export function takeSinging(item: string) {
+  if (!item || singing !== item) return false
+  singing = ''
+  return true
+}

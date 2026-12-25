@@ -15,7 +15,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { LoadFailed, PageHead, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { useNoticeActions } from './press'
+import { useNoticeActions, pressedId } from './press'
 import { expired, useUnread } from './store'
 import './page.css'
 
@@ -99,7 +99,7 @@ function Item({ notice, act }: { notice: Notice; act: (n: Notice, action: string
           {notice.actions.length > 0 && (
             <div className="nl-actions">
               {notice.actions.map((a, i) => (
-                <Button key={a.kind} size="sm" variant={i === 0 ? 'primary' : undefined} aria-describedby={heading} onClick={() => act(notice, a.kind, a.link ?? notice.link, a.item ?? notice.item)}>{a.title}</Button>
+                <Button key={pressedId(a)} size="sm" variant={i === 0 ? 'primary' : undefined} aria-describedby={heading} onClick={() => act(notice, pressedId(a), a.link ?? notice.link, a.item ?? notice.item)}>{a.title}</Button>
               ))}
             </div>
           )}

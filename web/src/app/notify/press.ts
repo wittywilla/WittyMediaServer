@@ -3,7 +3,7 @@
 // What a press on a notification does: the same for a card, the system's notice and the list (/notifications).
 import { useNavigate } from 'react-router-dom'
 import { toast } from '../../ui/Toast'
-import { getItem, readNotifications, remindNotificationLater, removeNotification } from '../api/client.generated'
+import { getItem, readNotifications, answerNotification, remindNotificationLater, removeNotification, type NotificationAction } from '../api/client.generated'
 import { ownAddress } from '../screens/natives'
 import { useMe, useSession } from '../session'
 import { declinedBy, keepDeclined } from '../together/declined'
@@ -34,6 +34,7 @@ export function useNoticeActions() {
     hide(n.id)
     try {
       if (action === 'later') await remindNotificationLater(http, n.id, { minutes: LATER_MIN })
+      else if (action.startsWith('answer:')) await answerNotification(http, n.id, { answer: action.slice(7) })
       else if (action === 'dismiss') {
         const room = partyRoom(n.link)
         if (room) { keepDeclined(me.id, [...declinedBy(me.id), room]); partyChanged() }
@@ -49,3 +50,6 @@ export function useNoticeActions() {
     } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 }
+
+/** Which button was pressed (public/sw.js says it the same way): several answers are all of one kind, so theirs is part of it. */
+export const pressedId = (a: NotificationAction) => (a.kind === 'answer' ? 'answer:' + a.answer : a.kind)

@@ -29,7 +29,7 @@ import { DockView } from './DockView'
 import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
-import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf, ROW_FILTERS } from '../model'
+import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf, ROW_FILTERS, itemsAt, jumpedOf } from '../model'
 import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
@@ -56,7 +56,6 @@ import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
 import { setWords } from '../words'
-import '../music-home.css'
 import { contrast } from '../../ui/themeMaker'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
@@ -162,7 +161,7 @@ function Pressable({ view, className, children, label, style, first, title, part
 
 // The rows the server puts above a music library's tabs (wms-screens, music_rows), by their section's id
 // (music-home.css). `quick` is a compact grid of wide tiles; the rest are rows of covers.
-const MUSIC_HOME = ['quick', 'made-for-you', 'mixes', 'newest', 'rediscover', 'most-played', 'played-lately', 'liked', 'your-artists']
+const MUSIC_HOME = ['quick', 'made-for-you', 'mixes', 'newest', 'rediscover', 'most-played', 'played-lately', 'liked', 'your-artists', 'more-by']
 const QUICK_TILES = 8
 const MusicHomeContext = createContext('')
 
@@ -174,12 +173,13 @@ function CoverPlay({ view, plays }: { view: CardDrawn; plays: boolean }) {
   const p = view.node.props || {}
   const id = p.playId || (p.kind === 'album' ? p.itemId : '')
   if (plays) return <span className="sdui-mh-play" aria-hidden="true"><i><IconPlay /></i></span>
-  if (!id || press.inert) return null
+  if ((!id && view.node.action?.type !== 'play') || press.inert) return null
   const label = t('Play {title}', { title: p.title || '' })
   const play = () => {
+    if (view.node.action?.type === 'play') { press.act(view.node.action, view); return }
     if (p.playId) { press.act({ type: 'play', item: p.playId }, view); return }
     // A whole album: the music player queues its songs.
-    requestPlay({ item: id, atMs: undefined })
+    if (id) requestPlay({ item: id, atMs: undefined })
     navigate('/play/now')
   }
   return <button type="button" className="sdui-mh-play" aria-label={label} title={label} onClick={play}><i><IconPlay /></i></button>
@@ -204,8 +204,12 @@ function HomeCard({ view }: { view: CardDrawn }) {
   const { text, lines } = view
   const mix = p.kind === 'mix'
   // A mix has no address: what pressing it does may come only as its first action.
-  const pressed = view.node.action ? view : { ...view, node: { ...view.node, action: p.actions?.[0]?.action } }
-  const plays = pressed.node.action?.type === 'play'
+  // A mix made for the day has a page of its songs; its play mark plays them.
+  const daily = /^daily-(\d+)$/.exec(p.itemId || '')?.[1]
+  const library = usePage().doc.page.params?.library
+  const opens = daily && library ? '/music/daily/' + encodeURIComponent(String(library)) + '/' + daily : ''
+  const pressed = opens ? { ...view, node: { ...view.node, action: { type: 'navigate', to: opens } as Action } } : view.node.action ? view : { ...view, node: { ...view.node, action: p.actions?.[0]?.action } }
+  const plays = pressed.node.action?.type === 'play' && !opens
   // Who is in a mix: what the server says, else the artist it is named after and those like them.
   const line = text.subtitle || (mix ? p.subtitle || t('{name} and similar artists', { name: p.title || '' }) : '')
   return (
@@ -218,7 +222,7 @@ function HomeCard({ view }: { view: CardDrawn }) {
         {text.title && <div className="title sdui-clamp" data-part="title" style={clamp(mix ? 1 : lines.title)}>{text.title}</div>}
         {line && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(mix ? 2 : lines.subtitle)}>{line}</div>}
       </Pressable>
-      <div className="sdui-mh-over"><CoverPlay view={pressed} plays={plays} /></div>
+      <div className="sdui-mh-over"><CoverPlay view={opens ? view : pressed} plays={plays} /></div>
     </div>
   )
 }
@@ -648,6 +652,7 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   }, [width, sent, page.layout, page.pt, view.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = loading(view, page.busy(view.id))
   const failed = view.state === 'error' || page.failed(view.id)
+  const from = jumpedOf(view.node)
   const gap = px(cardGap(page.layout), page.pt)
   // The profile chose to see this grid as a list (kept with the page's personal changes): rows, the same cards in order.
   const asList = view.node.props?.view === 'list'
@@ -665,6 +670,8 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
     <section id={'sdui-in-' + view.id} className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
+      {/* Jumped into at a letter: the titles before are asked for when wanted. */}
+      {from && !waiting && <button type="button" className="btn sm" data-button="" disabled={page.busy(view.id)} onClick={() => page.more(view.id, itemsAt(from.url, { cursor: Math.max(0, from.at - from.step) }))}>{t('Show earlier titles')}</button>}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
         <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '') + (shown ? ' near' : cards.length > 120 ? ' long' : '')} role="list" aria-label={view.label || undefined}
           data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>
@@ -861,7 +868,14 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const layout = p.layout || 'backdrop'
   const [open, setOpen] = useState(false)
   const logo = picture(p.images?.logo)
-  const buttons = buttonsOf(p.actions)
+  // An artist's page leads with playing what it is about; what the server sends (a station) stands beside that.
+  const sent = buttonsOf(p.actions)
+  const whole = p.kind === 'artist' && p.itemId && !sent.some((b) => b.action.type === 'play' && b.action.params?.radio !== true) ? p.itemId : ''
+  const buttons: ActionButton[] = !whole ? sent : [
+    { id: 'play-all', label: t('Play'), icon: 'play', primary: true, action: { type: 'play', item: whole } },
+    { id: 'shuffle-all', label: t('Shuffle'), icon: 'shuffle', action: { type: 'play', item: whole, params: { shuffle: true } } },
+    ...sent.map((b) => ({ ...b, primary: false })),
+  ]
   const primary = buttons.find((b) => b.primary)
   // The first menuAfter buttons stand on their own; the rest are in a More menu (an album's Add to queue, Go to artist, Share).
   const menuAfter = p.menuAfter && p.menuAfter > 0 && p.menuAfter < buttons.length ? p.menuAfter : 0
@@ -1301,7 +1315,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   const { showNumbers = true, discs: discCount = 0 } = view.node.props || {}
   const songs = view.children.filter((c): c is ViewOf<'Track'> => c.type === 'Track')
   // A release on more than one disc: a heading before each disc's songs, numbered from 1 again (the server's numbers).
-  const discs = discCount > 1
+  const discs = discCount > 1 && head?.kind !== 'artist'
   const discLabel = (n: number) => t('Disc {n}', { n })
   // Tracks with tick boxes (copying a disc's tracks, say): each box is a stop of its own before its row, and a box above them
   // all is ticked when every one is, mixed when some are. The server says what pressing each does.
@@ -1328,6 +1342,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (tools?.liked) entries.push({ key: 'like', label: tools.liked.has(id) ? t('Unlike') : t('Like'), action: { type: 'native', to: 'song.like' } })
     if (tools && music) entries.push({ key: 'station', label: t('Start a station'), action: { type: 'native', to: 'song.station' } })
     if (tools?.addTo && music) entries.push({ key: 'list', label: t('Add to a playlist…'), action: { type: 'native', to: 'song.addTo' } })
+    if (tools?.prepare && music) entries.push({ key: 'karaoke', label: t('Get ready for karaoke'), action: { type: 'native', to: 'song.karaoke' } })
     if (tools?.lyrics && music) entries.push({ key: 'lyrics', label: t('Lyrics'), action: { type: 'native', to: 'song.lyrics' } })
     if (tools?.edit && music) entries.push({ key: 'edit', label: t('Edit details and picture'), action: { type: 'native', to: 'song.edit' } })
     if (tools?.playOn) entries.push({ key: 'on', label: t('Play on…'), action: { type: 'native', to: 'song.playOn' } })
@@ -1338,6 +1353,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
     if (a.to === 'song.like') tools?.like([id], !tools.liked?.has(id))
     else if (a.to === 'song.station') tools?.station(id)
     else if (a.to === 'song.addTo') tools?.addTo?.(id)
+    else if (a.to === 'song.karaoke') tools?.prepare?.(id)
     else if (a.to === 'song.lyrics') tools?.lyrics?.(id, menu.song.text.title || '')
     else if (a.to === 'song.edit') tools?.edit?.(id)
     else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
@@ -1360,6 +1376,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
         {!beside && heart}
       </div>}
+      {head?.kind === 'artist' && songs.length > 0 && <div className="hub-head" data-sdui-head><h2>{t('Songs')}</h2></div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}
           aria-checked={ticked > 0 && ticked < ticks.length ? 'mixed' : ticked === ticks.length} disabled={page.inert} onChange={() => tick(tickAll)} />

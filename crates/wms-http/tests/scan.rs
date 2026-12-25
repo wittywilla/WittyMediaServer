@@ -1124,8 +1124,7 @@ async fn an_administrator_starts_stops_and_follows_the_search_for_suggested_matc
     let library = films(&server, &owner, &folder.path().join("films")).await;
     let kid = child(&server, &owner).await;
     // The titles were read with no key, so none is matched.
-    let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
-    owner.change_settings(&set).await.unwrap();
+    server.keep_key().await;
     let all = SuggestRequest { library: None };
     assert_eq!(code(kid.start_suggesting(&all).await), "forbidden");
     assert_eq!(code(kid.get_suggesting().await), "forbidden");
@@ -1231,7 +1230,9 @@ async fn new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_admi
     add("S01E03");
     add("S01E04");
     again().await;
-    assert_eq!(told(&server, "Sam", Episodes).await[0].0, "2 new episodes of Moon Garden");
+    // The notice of the second episode is still unread, so these two join it.
+    let sam = told(&server, "Sam", Episodes).await;
+    assert_eq!((sam.len(), sam[0].0.as_str()), (1, "3 new episodes of Moon Garden"), "{sam:?}");
 
     server
         .db

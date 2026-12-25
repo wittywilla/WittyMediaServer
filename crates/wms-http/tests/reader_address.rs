@@ -150,7 +150,7 @@ async fn seed() -> Seeded {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [exe.as_str(), "--exact", "child", "--nocapture"].map(String::from).to_vec();
     let server = Server::start_modules(command).await;
-    let owner = server.owner().await;
+    let owner = server.sign_in("owner").await;
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().to_path_buf();
     let books =
@@ -269,7 +269,7 @@ async fn an_address_opens_one_part_of_one_book_without_a_session() {
     let (_, headers, _) = fetch(&s.server, &files).await;
     let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
     let connect = rules.split(';').find(|r| r.trim().starts_with("connect-src")).unwrap();
-    assert!(connect.ends_with("/api/v2/modules/texts/views/~book/"), "{connect}");
+    assert!(connect.split_whitespace().any(|a| a.ends_with("/api/v2/modules/texts/views/~book/")), "{connect}");
     s.server.modules.stop().await;
 }
 

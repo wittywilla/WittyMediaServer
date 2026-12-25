@@ -15,6 +15,12 @@ export function overlayFoot(): number {
   return Number.isFinite(h) && h > 0 ? h : 0
 }
 
+// overlayHost: where a menu, a tooltip or a dialog is put: in what fills the screen, which would hide it anywhere else.
+export function overlayHost(): Element {
+  const full = document.fullscreenElement
+  return full && !(full instanceof HTMLMediaElement) && !(full instanceof HTMLIFrameElement) ? full : document.body
+}
+
 // usableHeight: the window's height less that foot: the bottom edge anything placed over the page keeps above.
 export function usableHeight(): number {
   return Math.max(0, window.innerHeight - overlayFoot())

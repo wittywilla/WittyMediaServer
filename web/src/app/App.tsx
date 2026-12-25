@@ -9,6 +9,7 @@ import { getFirstRun } from './api/client.generated'
 import { ConfirmHost } from './Confirm'
 import { ErrorBoundary } from './report/ErrorBoundary'
 import { Reporting } from './report/Reporting'
+import KeyHelp from '../ui/KeyHelp'
 import { ToastHost } from '../ui/Toast'
 import { Failed } from './api/http'
 import Frame from './Frame'
@@ -120,6 +121,7 @@ function Shell() {
         <Reporting />
       </SessionProvider>
       <ToastHost />
+      <KeyHelp />
       <AskHost />
     </ErrorBoundary>
   )

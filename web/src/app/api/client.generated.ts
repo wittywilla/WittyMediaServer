@@ -4377,7 +4377,7 @@ export interface Lyrics {
   songId?: string
   /** The timing before anyone moves it: for a video, where its song starts. */
   startMs: number
-  /** override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
+  /** override, wittyaudio, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
   source: string
   /** The online service to credit. */
   creditName?: string

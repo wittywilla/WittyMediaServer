@@ -140,7 +140,7 @@
       },
       "maxItems": 64,
       "description": "The words.",
-      "x-status": "kept"
+      "x-status": "used"
     },
     "music": {
       "$ref": "#/$defs/music",

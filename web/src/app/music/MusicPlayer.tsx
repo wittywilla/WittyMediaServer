@@ -57,6 +57,7 @@ const KEYS: [string, string][] = [
   [tk('Esc'), tk('Close a window, or shrink the player')], ['?', tk('This list')],
 ]
 
+const LyricTiming = lazy(() => import('./LyricTiming').then((m) => ({ default: m.LyricTiming })))
 const LyricsPanel = lazy(() => import('../player/LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
 const SKIP_S = 15
@@ -98,6 +99,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const me = useMe()
   const [dialog, setDialog] = useState<'none' | 'fix' | 'playlist' | 'canvas' | 'videos' | 'keys'>('none')
   const [queued, setQueued] = useState(false)
+  // The song whose lyrics are being timed: it stays that one, whatever the queue does meanwhile.
+  const [timing, setTiming] = useState<{ item: string; title: string } | null>(null)
 
   // Where the song is from, for the way to its album and its artist.
   const [from, setFrom] = useState<{ item: string; album?: string; artist?: string } | null>(null)
@@ -342,7 +345,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
   const back = (e: KeyboardEvent) => {
     // A dialog over the player closes itself first (its keys reach here through the portal).
-    if (view.docked || dialog !== 'none' || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
+    if (view.docked || dialog !== 'none' || timing || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
     e.preventDefault()
     if (panel !== 'none') { setPanel('none'); root.current?.focus({ preventScroll: true }) } else view.dock()
   }
@@ -384,11 +387,21 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   ]
   const asleep = engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind
   const repeatLabel = q?.repeat === 'one' ? t('Repeat: one') : q?.repeat === 'all' ? t('Repeat: all') : t('Repeat: off')
+  const timeLyrics = () => {
+    if (!itemId) return
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    engine.pause()
+    setDialog('none')
+    setTiming({ item: itemId, title: entry?.title ?? '' })
+  }
+  const lyricsEntry: MenuEntry[] = song && itemId && me.role === 'admin' ? [{ key: 'lyrics-time', label: t('Lyrics'), onSelect: timeLyrics }] : []
+
   const barMore: MenuEntry[] = [
     ...(hasWords ? [{ key: 'lyrics', label: t('Lyrics'), hint: keyHint('L'), onSelect: () => show('lyrics') }] : []),
     ...(song && karaoke.state ? [{ key: 'karaoke', label: t('Karaoke'), hint: keyHint('K'), onSelect: () => { view.expand(); startKaraoke() } }] : []),
     ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: keyHint('V'), onSelect: () => { setVisual(true); view.expand() } }] : []),
     ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => setDialog('playlist') }] : []),
+    ...lyricsEntry,
     // A phone's bar is one row: what it has no room for is here.
     ...(oneRow ? [
       { key: 'queue', label: t('Queue'), hint: keyHint('Q'), onSelect: () => show('queue') },
@@ -436,6 +449,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     ...(q?.items.length ? [{ key: 'save', label: t('Save queue as playlist'), onSelect: () => { setQueued(true); over('playlist') } }] : []),
     ...(panel === 'lyrics' && lyrics?.canEdit ? [{ key: 'fix', label: t('Fix lyrics'), onSelect: () => over('fix') }] : []),
     ...(panel === 'lyrics' && me.role === 'admin' && lyrics && !lyrics.online && !lyrics.lines.length && !lyrics.plain ? [{ key: 'online', label: t('Turn on online lyrics'), to: '/settings/lyrics' }] : []),
+    ...lyricsEntry,
     ...(song && me.role === 'admin' ? [{ key: 'canvas', label: t('Canvas studio'), onSelect: () => over('canvas') }] : []),
     ...(!touch && !tv ? [{ key: 'keys', label: t('Keyboard shortcuts'), hint: '?', onSelect: () => over('keys') }] : []),
     { kind: 'separator', key: 'b' },
@@ -561,7 +575,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       {dialog === 'videos' && itemId && <TieDialog http={http} itemId={itemId} close={() => { setDialog('none'); setRetied((n) => n + 1) }} />}
       {dialog === 'canvas' && itemId && <CanvasManager itemId={itemId} close={() => setDialog('none')} />}
       {dialog === 'playlist' && <AddToPlaylist http={http} items={queued ? (q?.items.map((x) => x.itemId) ?? []) : itemId ? [itemId] : []} close={() => { setDialog('none'); setQueued(false) }} />}
-      {dialog === 'fix' && lyrics && <FixLyrics http={http} lyrics={lyrics} media={engine.media} saved={() => setFixed((n) => n + 1)} close={() => setDialog('none')} />}
+      {dialog === 'fix' && lyrics && <FixLyrics http={http} lyrics={lyrics} time={timeLyrics} saved={() => setFixed((n) => n + 1)} close={() => setDialog('none')} />}
+      {timing && <Suspense fallback={null}><LyricTiming http={http} songId={timing.item} title={timing.title} saved={() => setFixed((n) => n + 1)} close={() => setTiming(null)} /></Suspense>}
     </div>
   )
 }

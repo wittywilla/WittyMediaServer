@@ -14,15 +14,14 @@ use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 use wms_media::MediaInfo;
 use wms_scan::music::tags::{Advisory, TrackTags};
 
-pub use feed::{Feed, FeedEpisode, read as read_feed};
+pub use feed::{PodcastFeed, FeedEpisode, read as read_feed};
 
 use crate::events::{ChangedItem, ItemChange};
 use crate::scan::{
     music::containers,
     store::{self, Draft, Run},
-    types::ScanMode,
 };
-use crate::{Error, Library, for_modules::take_out};
+use crate::{Error, Library, ScanMode, for_modules::take_out};
 
 /// The most episodes of one podcast kept on the disk.
 pub const MOST_KEPT: i64 = 50;
@@ -132,7 +131,7 @@ fn source(r: &Row<'_>) -> Result<EpisodeSource, wms_db::rusqlite::Error> {
 }
 
 /// Puts the episodes a feed has and the library doesn't yet. Those there stay as they are, whatever the feed now says.
-fn put(tx: &Connection, p: &Podcast, feed: &Feed, picture: Option<&str>, now: i64) -> Result<Vec<i64>, Error> {
+fn put(tx: &Connection, p: &Podcast, feed: &PodcastFeed, picture: Option<&str>, now: i64) -> Result<Vec<i64>, Error> {
     let known: HashSet<String> = tx
         .prepare_cached(
             "SELECT i.key FROM podcast_episodes e JOIN items i ON i.id = e.item_id WHERE i.library_id = ?1",
@@ -353,7 +352,7 @@ impl Library {
     pub async fn take_feed(
         &self,
         id: i64,
-        feed: Feed,
+        feed: PodcastFeed,
         picture: Option<String>,
         (etag, modified): (String, String),
     ) -> Result<Vec<i64>, Error> {

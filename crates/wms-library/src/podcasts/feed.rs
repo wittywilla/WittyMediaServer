@@ -20,7 +20,7 @@ const DEEPEST: usize = 64;
 
 /// What a feed says.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Feed {
+pub struct PodcastFeed {
     /// The podcast's name.
     pub title: String,
     /// Who makes it.
@@ -115,7 +115,7 @@ fn text_of(bytes: &[u8]) -> String {
 /// What is being read: the channel's own fields and pictures, and the episode it is in.
 #[derive(Default)]
 struct Reading {
-    feed: Feed,
+    feed: PodcastFeed,
     /// Picture of the podcast world's own field, which is the larger one as a rule.
     large: Option<String>,
     small: Option<String>,
@@ -195,7 +195,7 @@ impl Reading {
 }
 
 /// Reads a feed. None when it is no podcast's.
-pub fn read(bytes: &[u8]) -> Option<Feed> {
+pub fn read(bytes: &[u8]) -> Option<PodcastFeed> {
     let text = text_of(bytes);
     let mut reader = Reader::from_str(&text);
     // One element that isn't closed as it should be doesn't hide the episodes.

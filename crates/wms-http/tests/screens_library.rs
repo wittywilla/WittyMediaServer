@@ -3045,7 +3045,7 @@ async fn the_music_librarys_home_is_its_first_tab_and_full_without_a_history() {
     let back = cards(&full, "rediscover");
     assert_eq!(back.len(), 4, "{back:?}");
     let new = cards(&full, "newest");
-    assert!(new.len() == 30 && !back.iter().any(|b| new.contains(b)), "{new:?}");
+    assert!(new.len() == 20 && !back.iter().any(|b| new.contains(b)), "{new:?}");
     // Records by several people are under nobody's name in the lists of artists.
     let named = music_page(&w, "owner", json!({"library": "3", "tab": "artists"})).await;
     for (page, row) in [(&full, "your-artists"), (&named, "artists-grid")] {

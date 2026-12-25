@@ -21,16 +21,18 @@ purge_data() {
   [ -d "$dir" ] || return 0
   # The names the server makes (crates/wms-update/src/uninstall/data.rs), and nothing else.
   for name in server.db server.db-wal server.db-shm server.lock instance.lock \
-              instance.pid run statistics.json data-location.toml config.toml config.toml.part cache transcode logs \
+              instance.pid run running statistics.json low-drives.json weekly-letter data-location.toml config.toml config.toml.part cache transcode logs \
               crash diagnostics certs branding channel-logos clone-guides bumpers read-aloud separator lyrics-corrections \
-              modules module-data themes metadata setup-code.txt update-withdrawn.json restore-staged \
+              modules module-data module-data-before module-cache module-events module-native \
+              module-pictures module-stores module-tmp media-extras themes metadata setup-code.txt update-withdrawn.json restore-staged \
               restore-request.json restore-result.json repair-request.json repair-result.json \
               reset-request.json reset-result.json instance.json README.txt move-request.json move-result.json \
               moved-from.json MOVED.txt .wms-moving service.log; do
     rm -rf "${dir:?}/$name"
   done
   rm -rf "${dir:?}"/before-reset-* "${dir:?}"/repair-stage-*
-  # An empty folder is nothing to keep.
+  # An empty folder is nothing to keep. What libraries made by modules hold always stays.
+  find "$dir/library-storage" -depth -type d -empty -delete 2>/dev/null || true
   rmdir "$dir/recordings" "$dir/backups" 2>/dev/null || true
   if ! rmdir "$dir" 2>/dev/null; then
     echo "Left in $dir, because it wasn't made by WittyMediaServer, or holds your recordings or backups:"

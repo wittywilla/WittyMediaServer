@@ -17,7 +17,10 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("instance.lock", "what keeps a second server off this folder"),
     ("instance.pid", "which program is the running server"),
     ("run", "how the last runs went"),
+    ("running", "a mark that the server is running"),
     ("statistics.json", "how busy the server was"),
+    ("low-drives.json", "which drives were nearly full"),
+    ("weekly-letter", "when the last weekly letters went out"),
     ("config.toml", "the server's settings file"),
     ("config.toml.part", "the server's settings file"),
     ("data-location.toml", "where the data folder is"),
@@ -36,6 +39,14 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("separator", "the karaoke voice separator"),
     ("modules", "downloaded modules"),
     ("module-data", "what modules keep"),
+    ("module-data-before", "what modules kept before their last update"),
+    ("module-cache", "what modules can make again"),
+    ("module-events", "what modules are still to hear"),
+    ("module-native", "programs unpacked for modules"),
+    ("module-pictures", "pictures modules made"),
+    ("module-stores", "what the module stores offer"),
+    ("module-tmp", "modules' temporary files"),
+    ("media-extras", "lyrics, canvases and other extras you added"),
     ("themes", "themes"),
     ("metadata", "text files for fixing titles by hand"),
     ("setup-code.txt", "the code for setting up from another network"),
@@ -58,6 +69,8 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
 
 /// Recorded TV is media, and has its own question.
 pub(crate) const RECORDINGS_ENTRY: &str = "recordings";
+/// The folders of the libraries modules made. What is in them may be the only copy there is, so it always stays.
+pub(crate) const LIBRARIES_ENTRY: &str = "library-storage";
 /// Backups are the copy someone keeps for when everything else has gone, and have their own question.
 pub(crate) const BACKUPS_ENTRY: &str = "backups";
 
@@ -120,6 +133,14 @@ pub(crate) fn plan_data_folder(e: &Env, pl: &mut Plan, dir: &Path, named: bool, 
                 pl.add(file_item("recorded TV", &p, Group::Recordings, admin));
             } else {
                 pl.add(file_item("backups", &p, Group::Backups, admin));
+            }
+            continue;
+        }
+        if name == LIBRARIES_ENTRY {
+            if size_of(&p) == 0 {
+                pl.add(file_item("folder", &p, Group::Data, admin));
+            } else {
+                pl.keep(p.to_string_lossy(), "the files of libraries your modules made are in it");
             }
             continue;
         }
@@ -195,6 +216,30 @@ mod tests {
         let words: Vec<&str> = script.split([' ', '\n', ';', '\\']).collect();
         for (name, _) in DATA_ENTRIES {
             assert!(words.contains(name), "packaging/linux/scripts/postremove.sh doesn't remove {name}");
+        }
+    }
+
+    /// The names the server's own code gives to what it keeps in its data folder. A new one that isn't on the list would
+    /// stay behind on people's drives.
+    #[test]
+    fn every_name_the_server_gives_is_on_the_list() {
+        let modules = include_str!("../../../wms-modules/src/lib.rs");
+        let main = include_str!("../../../wms-server/src/main.rs");
+        let named = |text: &str, start: &str| -> Vec<String> {
+            text.split(start).skip(1).filter_map(|rest| rest.split('"').next()).map(str::to_owned).collect()
+        };
+        let mut found = named(modules, "folder.join(\"");
+        found.extend(named(main, "data_dir.join(\""));
+        for file in [
+            include_str!("../../../wms-server/src/commands/drives.rs"),
+            include_str!("../../../wms-server/src/commands/weekly.rs"),
+        ] {
+            found.extend(named(file, "const KEPT: &str = \""));
+        }
+        found.extend(named(include_str!("../../../wms-log/src/crash.rs"), "const MARKER: &str = \""));
+        assert!(found.len() > 12, "{found:?}");
+        for name in found {
+            assert!(data_entry(&name).is_some(), "DATA_ENTRIES doesn't have {name}");
         }
     }
 

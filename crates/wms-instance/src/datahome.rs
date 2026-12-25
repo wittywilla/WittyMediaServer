@@ -187,12 +187,14 @@ Settings and library (back these up; Settings, Backup does it for you)
   certs                            HTTPS certificates
 
 Things you made or added (keep)
-  branding, themes, bumpers, channel-logos, metadata
+  branding, themes, bumpers, channel-logos, metadata, media-extras
   recordings                       recorded TV, when it's kept here
   backups                          backups the server made
 
 Modules
   modules, module-data             modules you added, and what each one keeps
+  module-data-before               what they kept before their last update
+  library-storage                  the files of libraries your modules made (keep)
 
 Logs and reports (safe to delete; useful when something goes wrong)
   logs, crash, diagnostics, run
@@ -200,11 +202,13 @@ Logs and reports (safe to delete; useful when something goes wrong)
 Safe to delete while the server is stopped (made again when needed)
   cache                            artwork, subtitles, lyrics and lists, downloaded again
   transcode                        temporary video for players that need it converted
+  module-cache, module-native, module-pictures, module-stores, module-tmp
   separator                        songs split for karaoke, which takes a while to redo
 
 The server's own bookkeeping (leave alone)
   server.lock, instance.lock, instance.pid, instance.json, setup-code.txt,
-  data-location.toml, statistics.json, *-request.json, *-result.json, moved-from.json,
+  data-location.toml, statistics.json, low-drives.json, weekly-letter, running,
+  module-events, *-request.json, *-result.json, moved-from.json,
   update-withdrawn.json, restore-staged, before-reset-*
 ";
 

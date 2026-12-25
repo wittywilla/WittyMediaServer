@@ -941,11 +941,41 @@ html.tv-mode .sdui:has(> .sdui-form) > section:only-of-type > .sdui-empty-state 
   .sdui-title-end > .screen-title-tools:has(> :nth-child(2)) { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-2); }
   .sdui-title-end > .screen-title-tools > .btn:nth-last-child(n + 2), .sdui-title-end > .screen-title-tools > .btn + .btn { padding-inline: var(--sp-3); }
 }
-/* Three suggestions over a form fill the page's column, as the form does. */
-@media (min-width: 1000px) {
-  .sdui.sdui:has(> .sdui-form) > .hub:has(.row > :nth-child(3):last-child) :is(.row, .sdui-item, .card) { --card-w: calc((60rem - 2 * var(--sdui-card-gap)) / 3) !important; /* the page writes its width inline */ }
-  html.tv-mode .sdui.sdui:has(> .sdui-form) > .hub:has(.row > :nth-child(3):last-child) :is(.row, .sdui-item, .card) { --card-w: calc((72rem - 2 * var(--sdui-card-gap)) / 3) !important; /* as above */ }
+/* What shall we watch?: one column in the middle. Faces to toggle, segmented chips, three posters with why under each.
+   Sized to show the answers on a computer's first screen. */
+.sdui:has(> [data-sdui-section="sofa-chips"]) { max-inline-size: 55rem; margin-inline: auto; }
+.sdui:has(> [data-sdui-section="sofa-chips"]) :is(h1, .sdui-title-row) { text-align: center; justify-content: center; }
+.sdui:has(> [data-sdui-section="sofa-chips"]) h1 { font-size: 2rem; }
+.sdui [data-sdui-section^="sofa-"].row-dir, .sdui [data-sdui-section="sofa-chips"] .row-dir, .sdui [data-sdui-section="sofa-picks"] .row-dir { justify-content: center; }
+.sdui.sdui [data-sdui-section="sofa-who"] { --card-w: 3.5rem !important; /* the page writes its width inline: faces to tap, not portraits */ }
+.sdui [data-sdui-section="sofa-who"] .row { justify-content: center; }
+.sdui.sdui [data-sdui-section="sofa-who"] .sdui-person { inline-size: auto; min-inline-size: 6rem; opacity: .65; }
+.sdui [data-sdui-section="sofa-who"] .sdui-person-art { flex: 0 0 auto; }
+.sdui.sdui [data-sdui-section="sofa-who"] .sdui-person .sdui-clamp { display: block; overflow: visible; white-space: nowrap; }
+.sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) { opacity: 1; }
+.sdui [data-sdui-section="sofa-who"] .sdui-person:has([data-part="subtitle"]) .sdui-person-art { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+.sdui [data-sdui-section="sofa-chips"] .row-dir:has(> .btn) { gap: 2px !important; /* the page writes its gap inline */ }
+.sdui [data-sdui-section="sofa-chips"] .row-dir > .btn { border-radius: 0; }
+.sdui [data-sdui-section="sofa-chips"] .row-dir > .btn:first-child { border-start-start-radius: 999px; border-end-start-radius: 999px; }
+.sdui [data-sdui-section="sofa-chips"] .row-dir > .btn:last-child { border-start-end-radius: 999px; border-end-end-radius: 999px; }
+.sdui [data-sdui-section="sofa-picks"] { align-items: flex-start; }
+.sdui [data-sdui-section="sofa-picks"] > * { flex: 0 1 12.5rem; min-inline-size: 9rem; align-items: center !important; /* as above */ }
+.sdui [data-sdui-section="sofa-picks"] > * > * { max-inline-size: 100%; text-align: center; }
+.sdui [data-sdui-section="sofa-picks"] > * > :is(.sdui-image, .sdui-image-link), .sdui [data-sdui-section="sofa-picks"] .sdui-image { inline-size: 100%; }
+@media (max-width: 599px) {
+  /* A phone: one suggestion to a row, its poster at the start and its words and buttons beside it. */
+  .sdui [data-sdui-section="sofa-picks"] { flex-direction: column; align-items: stretch !important; /* as above */ }
+  .sdui [data-sdui-section="sofa-picks"] > * { display: grid !important; grid-template-columns: 6rem minmax(0, 1fr); align-content: center; column-gap: var(--sp-3) !important; row-gap: var(--sp-1) !important; flex: none; justify-items: start; }
+  .sdui [data-sdui-section="sofa-picks"] > * > * { grid-column: 2; justify-self: stretch; margin: 0; text-align: start !important; /* the page writes it inline */ }
+  .sdui [data-sdui-section="sofa-picks"] > * > .sdui-image-link { justify-self: start; }
+  .sdui [data-sdui-section="sofa-picks"] > * > * * { text-align: start !important; /* as above */ }
+  .sdui [data-sdui-section="sofa-chips"] .row-dir > .btn { padding-inline: var(--sp-3); }
+  .sdui [data-sdui-section="sofa-picks"] > * > .sdui-image-link { grid-column: 1; grid-row: 1 / span 5; align-self: center; }
+  .sdui [data-sdui-section="sofa-picks"] .row-dir { justify-content: flex-start !important; /* as above */ }
 }
+html.tv-mode .sdui:has(> [data-sdui-section="sofa-chips"]) { max-inline-size: calc(var(--tvu) * 1400); }
+html.tv-mode .sdui.sdui [data-sdui-section="sofa-who"] { --card-w: calc(var(--tvu) * 96) !important; /* as above */ }
+html.tv-mode .sdui [data-sdui-section="sofa-picks"] > * { flex-basis: calc(var(--tvu) * 360); }
 .app.app.app #sdui-in-the-title .sdui-list { grid-template-columns: minmax(0, 1fr); }
 html.tv-mode .sdui-title-row { row-gap: calc(var(--tvu) * 20); }
 

@@ -58,7 +58,7 @@ async fn only_the_willing_and_those_looked_after_are_counted_in_and_each_ones_li
     assert_eq!(with(&core, &me).await, [8, 7]);
     assert_eq!(with(&core, &seen(&core, 9).await).await, [8, 7]);
 
-    let wish = |minutes| SofaWish { films: true, shows: true, minutes, seed: 3, count: 9 };
+    let wish = |minutes| SofaWish { films: true, shows: true, minutes, seed: 3, count: 9 , ..SofaWish::default()};
     let picks = |people: Vec<Viewer>, minutes| {
         let library = library.clone();
         async move {

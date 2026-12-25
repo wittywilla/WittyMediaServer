@@ -257,7 +257,7 @@ impl App {
                 self.set_reaction(me, said.title()?, checked(Reaction { value })?).await?;
                 Ok(done(if value == 1 { "Liked" } else { "No longer liked" }))
             }
-            "sofa.look" | "sofa.chance" | "sofa.seen" => self.sofa_command(viewer, op, &said).await,
+            "sofa.play" | "sofa.chance" | "sofa.seen" => self.sofa_command(viewer, op, &said).await,
             "house.add" => {
                 self.add_to_house_list(me, said.title()?).await?;
                 Ok(done("Added to the house's list"))
@@ -766,9 +766,14 @@ impl App {
             minutes: said.text("minutes").parse().unwrap_or(0),
             kind: said.text("kind"),
             draw: draw.unwrap_or_else(|| jiff::Timestamp::now().as_millisecond() % 1_000_000 + 1),
+            skip: said.text("skip").split('-').filter_map(|p| p.parse().ok()).take(30).collect(),
+            home: said.text("home") == "1",
         };
         match op {
-            "sofa.look" => Ok(json!({"go": ws::Action::navigate(looking.page())})),
+            "sofa.play" => {
+                let title = self.library.item(viewer, number(&said.title()?)?).await.map_err(super::library_problem)?;
+                Ok(json!({"go": ws::Action::play(title.id.to_string())}))
+            }
             "sofa.chance" => {
                 let found = sofa_titles(&self.core, &self.library, viewer, &looking, 12);
                 let found = found.await.map_err(super::library_problem)?;

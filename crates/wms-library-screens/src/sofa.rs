@@ -20,7 +20,7 @@ const PREFIX: &str = "together/";
 /// How many titles are offered at once: enough to choose from, few enough to agree on.
 const OFFERED: usize = 3;
 /// The source types answered here.
-pub(crate) const TYPES: &[&str] = &["server.sofaAsk", "server.sofaPicks", "server.sofaSeen"];
+pub(crate) const TYPES: &[&str] = &["server.sofaPeople", "server.sofaSeen"];
 
 /// What someone looks for, as a page's id carries it: `together/pick/<people>/<minutes>/<kind>/<draw>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -31,8 +31,12 @@ pub struct Looking {
     pub minutes: i64,
     /// `film`, `show`, or nothing for both.
     pub kind: String,
-    /// Which draw it is. 0: nothing was asked yet.
+    /// Which draw it is. 0: the first.
     pub draw: i64,
+    /// Titles they said "not today" to, while they look.
+    pub skip: Vec<i64>,
+    /// Home videos too.
+    pub home: bool,
 }
 
 impl Looking {
@@ -43,7 +47,9 @@ impl Looking {
         let people = next().split('-').filter_map(|p| p.parse().ok()).filter(|p| *p > 0).take(20).collect();
         let minutes = next().parse().unwrap_or(0).clamp(0, 1440);
         let kind = Some(next()).filter(|k| matches!(*k, "film" | "show")).unwrap_or_default().to_owned();
-        Looking { people, minutes, kind, draw: next().parse().unwrap_or(0).max(0) }
+        let draw = next().parse().unwrap_or(0).max(0);
+        let skip = next().split('-').filter_map(|p| p.parse().ok()).filter(|p| *p > 0).take(30).collect();
+        Looking { people, minutes, kind, draw, skip, home: next() == "1" }
     }
 
     /// The page that shows it.
@@ -51,7 +57,13 @@ impl Looking {
         let people: Vec<String> = self.people.iter().map(i64::to_string).collect();
         let people = if people.is_empty() { "0".to_owned() } else { people.join("-") };
         let kind = if self.kind.is_empty() { "any" } else { &self.kind };
-        format!("/page/together%2Fpick%2F{people}%2F{}%2F{kind}%2F{}", self.minutes, self.draw)
+        let mut page = format!("/page/together%2Fpick%2F{people}%2F{}%2F{kind}%2F{}", self.minutes, self.draw);
+        if !self.skip.is_empty() || self.home {
+            let skip: Vec<String> = self.skip.iter().map(i64::to_string).collect();
+            let skip = if skip.is_empty() { "0".to_owned() } else { skip.join("-") };
+            page.push_str(&format!("%2F{skip}%2F{}", u8::from(self.home)));
+        }
+        page
     }
 
     fn wish(&self, count: usize) -> SofaWish {
@@ -61,17 +73,16 @@ impl Looking {
             minutes: (self.minutes > 0).then_some(self.minutes),
             seed: self.draw,
             count,
+            skip: self.skip.clone(),
+            home: self.home,
         }
     }
 
+    /// As a command's params.
     fn props(&self) -> serde_json::Value {
-        let people: Vec<String> = self.people.iter().map(i64::to_string).collect();
-        json!({"people": people.join("-"), "minutes": self.minutes.to_string(), "kind": self.kind, "draw": self.draw.to_string()})
-    }
-
-    fn of(source: &ws::Props) -> Looking {
-        let part = |name: &str| source.text(name).to_owned();
-        Looking::read(&format!("{}/{}/{}/{}", part("people"), part("minutes"), part("kind"), part("draw")))
+        let join = |ids: &[i64]| ids.iter().map(i64::to_string).collect::<Vec<_>>().join("-");
+        json!({"people": join(&self.people), "minutes": self.minutes.to_string(), "kind": self.kind,
+            "draw": self.draw.to_string(), "skip": join(&self.skip), "home": if self.home { "1" } else { "" }})
     }
 }
 
@@ -105,6 +116,10 @@ pub(crate) fn page(id: &str, title: &str, icon: &str, sections: Vec<ws::Section>
 }
 
 /// Said where nobody else can be chosen, so that it isn't a riddle why.
+const HOUSE_EMPTY: &str = "The house's list is empty. It is what people here want to watch: add to it from any title's \u{22ef} menu.";
+
+const HOUSE_FIRST: &str = "What the house has voted for is suggested first.";
+
 const NOBODY: &str = "Others appear here once they turn on \u{201c}Watching with others\u{201d} under Watching and playing in their own settings.";
 
 const NOTHING: &str = "Nothing fits all of that. Try more time, or another kind.";
@@ -129,52 +144,146 @@ impl Pages for SofaPages {
             }
             let Some(rest) = rest.strip_prefix("pick").map(|r| r.trim_start_matches('/')) else { return Ok(None) };
             let looking = Looking::read(rest);
-            let alone = self.0.core.watches_with(&ask.viewer).await?.is_empty();
+            let others = self.0.core.watches_with(&ask.viewer).await?;
+            // The question first, as chips: pressing one shows the answers at once.
             let mut s = Vec::new();
-            // Three are shown at once, for anything and any length; the choices below only narrow them.
+            if !others.is_empty() {
+                let mut source = looking.props();
+                source["type"] = "server.sofaPeople".into();
+                let mut who =
+                    section("sofa-who", "Shelf", json!({"cardStyle": "person", "headingStyle": "plain", "empty": "hide"}));
+                if let serde_json::Value::Object(source) = source {
+                    who.source = source.into_iter().collect();
+                }
+                s.push(who);
+            }
+            s.push(self.0.sofa_chips(&looking));
             let found = self.0.sofa_titles(&ask.viewer, &looking, OFFERED).await.unwrap_or_default();
             if found.is_empty() {
-                let text = match (looking.draw, looking.people.is_empty()) {
-                    (0, _) => "There is nothing to suggest yet.",
-                    (_, true) => NOTHING,
-                    (_, false) => NOTHING_FOR_ALL,
-                };
-                s.push(section("none", "Text", json!({"text": text, "role": "body", "format": "plain"})));
+                let text = if looking.people.is_empty() { NOTHING } else { NOTHING_FOR_ALL };
+                s.push(middle("sofa-none", text, "body"));
             } else {
-                let shelf = json!({"title": "How about one of these?", "cardStyle": "landscape"});
-                s.push(asks(section("picks", "Shelf", shelf), "server.sofaPicks", looking.props()));
+                let mut cards = Vec::new();
+                for id in found {
+                    cards.extend(self.0.sofa_card(ask, &looking, id).await);
+                }
+                let mut row = side_by_side("sofa-picks", cards);
+                row.props.insert("gap".into(), "l".into());
+                row.props.insert("align".into(), "start".into());
+                s.push(row);
                 let again = Looking { draw: looking.draw % 1_000_000 + 1, ..looking.clone() };
-                let buttons = vec![
-                    section(
-                        "chance",
-                        "Button",
-                        json!({"label": "One by chance", "icon": "shuffle", "op": "sofa.chance", "params": looking.props()}),
-                    ),
-                    section(
-                        "others",
-                        "Button",
-                        json!({"label": "Three others", "variant": "secondary", "to": again.page()}),
-                    ),
-                ];
-                s.push(side_by_side("buttons", buttons));
+                let surprise = json!({"label": "Surprise me", "icon": "shuffle", "variant": "ghost",
+                    "op": "sofa.chance", "params": looking.props()});
+                let more = json!({"label": "Show three others", "variant": "primary", "to": again.page()});
+                s.push(side_by_side(
+                    "sofa-more",
+                    vec![section("others", "Button", more), section("chance", "Button", surprise)],
+                ));
             }
-            let mut form = section(
-                "ask",
-                "Form",
-                json!({"title": "Who is watching, and how long have you got?", "op": "sofa.look",
-                    "submitLabel": "Find something", "sendAsIs": true}),
-            );
-            form.children = vec![asks(
-                section("ask-rows", "List", json!({"headingStyle": "plain"})),
-                "server.sofaAsk",
-                looking.props(),
-            )];
-            s.push(form);
-            if alone {
-                s.push(section("nobody", "Text", json!({"text": NOBODY, "role": "caption", "format": "plain"})));
+            // The way to the house's list, and what it is while it is empty.
+            let listed = self.0.library.house_list(&ask.viewer).await.map_or(0, |l| l.len());
+            let (words, label, to) = if listed == 0 {
+                (HOUSE_EMPTY, "Add something", "/search")
+            } else {
+                (HOUSE_FIRST, "The house's list", "/page/house%2Flist")
+            };
+            s.push(middle("sofa-house-words", words, "caption"));
+            let go = json!({"label": label, "icon": "users", "variant": "secondary", "to": to});
+            let home = Looking { home: !looking.home, draw: 0, ..looking.clone() };
+            let words = if looking.home { "Leave home videos out" } else { "Include home videos" };
+            let home = json!({"label": words, "variant": "ghost", "to": home.page()});
+            s.push(side_by_side(
+                "sofa-house",
+                vec![section("house", "Button", go), section("home", "Button", home)],
+            ));
+            if others.is_empty() {
+                s.push(middle("sofa-nobody", NOBODY, "caption"));
             }
             Ok(Some(page(id, "What shall we watch?", "users", s)))
         })
+    }
+}
+
+/// A line of words in the middle of the page.
+fn middle(id: &str, text: &str, role: &str) -> ws::Section {
+    section(id, "Text", json!({"text": text, "role": role, "align": "center", "format": "plain"}))
+}
+
+/// The lengths offered as chips.
+const CHIP_LENGTHS: [(i64, &str); 4] = [(0, "Any length"), (45, "45 min"), (90, "1\u{bd} hours"), (120, "2 hours")];
+
+impl LibrarySources {
+    /// How long and what kind, each a chip that changes the suggestions.
+    fn sofa_chips(&self, looking: &Looking) -> ws::Section {
+        let chip = |id: String, label: String, on: bool, to: Looking| {
+            let variant = if on { "primary" } else { "secondary" };
+            section(&id, "Button", json!({"label": label, "variant": variant, "to": to.page()}))
+        };
+        let from = Looking { draw: 0, ..looking.clone() };
+        let mut groups = Vec::new();
+        let lengths = CHIP_LENGTHS.iter().map(|(minutes, label)| {
+            let to = Looking { minutes: *minutes, ..from.clone() };
+            chip(format!("length-{minutes}"), (*label).to_owned(), looking.minutes == *minutes, to)
+        });
+        groups.push(side_by_side("sofa-lengths", lengths.collect()));
+        let kinds = [("", "Anything"), ("film", "A movie"), ("show", "A show to start")];
+        let kinds = kinds.iter().map(|(value, label)| {
+            let to = Looking { kind: (*value).to_owned(), ..from.clone() };
+            chip(format!("kind-{value}"), (*label).to_owned(), looking.kind == *value, to)
+        });
+        groups.push(side_by_side("sofa-kinds", kinds.collect()));
+        // The two groups stand on one line where there is room.
+        let mut row = side_by_side("sofa-chips", groups);
+        row.props.insert("gap".into(), "m".into());
+        row
+    }
+
+    /// One suggestion: its picture, why it is here, and what to do with it.
+    async fn sofa_card(&self, ask: &Ask, looking: &Looking, id: i64) -> Option<ws::Section> {
+        let found = self.library.item(&ask.viewer, id).await.ok()?;
+        let minutes = found.runtime_ms.map_or(0, |ms| (ms / 60_000).max(1));
+        let votes = self.library.house_state(&ask.viewer, id).await.ok().filter(|h| h.listed).map(|h| h.votes);
+        let shown = self.shown(ask).items(vec![found]).await.ok()?.into_iter().next()?;
+        let reason = match votes {
+            Some(votes) => wms_words::counted(
+                "On the house's list, {count} vote",
+                "On the house's list, {count} votes",
+                u64::try_from(votes).unwrap_or(0),
+            ),
+            None if shown.progress > 0.0 => "You haven't finished it".to_owned(),
+            None => "Nobody watching has seen it yet".to_owned(),
+        };
+        let mut length = witty_screens::format_runtime((minutes * 60) as f64);
+        if minutes > 0 {
+            let end = (jiff::Timestamp::now() + jiff::SignedDuration::from_mins(minutes))
+                .to_zoned_datetime(wms_settings::clock::zone());
+            let end = format!("{:02}:{:02}", end.hour(), end.minute());
+            length = format!("{length} \u{b7} ends {end}");
+        }
+        let mut column = section(&format!("sofa-pick-{id}"), "Stack", json!({"direction": "column", "gap": "s"}));
+        let route = format!("/item/{id}");
+        // One with no poster keeps its place: the app draws that there is no picture.
+        let none = format!("/api/v2/pictures/{id}-poster");
+        let poster = json!({"src": shown.images.get("poster").unwrap_or(&none), "aspect": "2/3", "alt": shown.title,
+            "to": route});
+        column.children.push(section(&format!("sofa-poster-{id}"), "Image", poster));
+        let name = json!({"text": shown.title, "role": "title", "align": "center", "maxLines": 2, "format": "plain"});
+        column.children.push(section(&format!("sofa-name-{id}"), "Text", name));
+        if !length.is_empty() {
+            column.children.push(middle(&format!("sofa-length-{id}"), &length, "caption"));
+        }
+        column.children.push(middle(&format!("sofa-why-{id}"), &reason, "body"));
+        let play = json!({"label": "Play", "icon": "play", "variant": "secondary", "op": "sofa.play",
+            "params": {"item": id.to_string()}});
+        let play = section("play", "Button", play);
+        let mut skip = looking.skip.clone();
+        skip.push(id);
+        let skip = skip.split_off(skip.len().saturating_sub(30));
+        let to = Looking { skip, ..looking.clone() };
+        let not = json!({"label": "Not today", "variant": "ghost", "to": to.page()});
+        let buttons = side_by_side(&format!("sofa-do-{id}"), vec![play, section("not", "Button", not)]);
+        column.children.push(buttons);
+        Some(column)
     }
 }
 
@@ -260,31 +369,38 @@ impl LibrarySources {
                 return Err(SourceError::NotFound);
             }
             let items = match req.source.text("type") {
-                "server.sofaAsk" => {
-                    let looking = Looking::of(&req.source);
-                    let people = self.core.watches_with(&ask.viewer).await.map_err(|e| failed(e.into()))?;
-                    let mut rows: Vec<ws::Item> =
-                        people.iter().map(|v| person(v, looking.people.contains(&v.account.id))).collect();
-                    let mut lengths = vec![("0", "Any length")];
-                    lengths.extend(LENGTHS);
-                    let minutes = looking.minutes.to_string();
-                    rows.push(row(
-                        "minutes",
-                        "How much time have you got?",
-                        "Of a show, the length of its first episode.",
-                        select("minutes", &minutes, &lengths),
-                    ));
-                    let kinds = [("", "Anything"), ("film", "A movie"), ("show", "A show to start")];
-                    rows.push(row("kind", "What are you in the mood for?", "", select("kind", &looking.kind, &kinds)));
-                    rows
-                }
-                "server.sofaPicks" => {
-                    let looking = Looking::of(&req.source);
-                    let found = self.sofa_titles(&ask.viewer, &looking, OFFERED).await?;
-                    let list = self.library.items_among(&ask.viewer, found.clone()).await.map_err(failed)?;
-                    let mut shown = self.shown(ask).items(list).await.map_err(failed)?;
-                    shown.sort_by_key(|i| found.iter().position(|f| f.to_string() == i.id));
-                    shown
+                "server.sofaPeople" => {
+                    let text = |key: &str| req.source.id(key).to_string();
+                    let looking = Looking {
+                        people: text("people").split('-').filter_map(|p| p.parse().ok()).collect(),
+                        minutes: text("minutes").parse().unwrap_or(0),
+                        kind: text("kind"),
+                        draw: 0,
+                        skip: text("skip").split('-').filter_map(|p| p.parse().ok()).collect(),
+                        home: text("home") == "1",
+                    };
+                    let others = self.core.watches_with(&ask.viewer).await.map_err(|e| failed(e.into()))?;
+                    others
+                        .iter()
+                        .map(|v| {
+                            let id = v.account.id;
+                            let mut face = ws::Item {
+                                id: format!("person-{id}"),
+                                kind: "person".into(),
+                                title: v.account.shown_name().to_owned(),
+                                ..ws::Item::default()
+                            };
+                            let on = looking.people.contains(&id);
+                            let mut people: Vec<i64> =
+                                looking.people.iter().copied().filter(|p| *p != id).collect();
+                            if !on {
+                                people.push(id);
+                            }
+                            face.route = Looking { people, ..looking.clone() }.page();
+                            face.subtitle = if on { "Watching".into() } else { String::new() };
+                            face
+                        })
+                        .collect()
                 }
                 "server.sofaSeen" => {
                     let item = req.source.id("item").parse().map_err(|_| SourceError::NotFound)?;
@@ -341,17 +457,15 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         description: what.into(),
         ..CommandSpec::default()
     };
-    const LOOKING: &[&str] = &["people", "minutes", "kind", "draw"];
     ws::ModuleUi {
         sdui: ws::VERSION,
         module: wms_screens::SERVER.into(),
         sources: vec![
-            source("server.sofaAsk", "Who is watching, and for how long", LOOKING),
-            source("server.sofaPicks", "Titles for everyone watching", LOOKING),
+            source("server.sofaPeople", "Who is watching", &["people", "minutes", "kind", "draw", "skip", "home"]),
             source("server.sofaSeen", "Who watched a title with you", &["item"]),
         ],
         commands: vec![
-            command("sofa.look", "Find something to watch together", "Shows titles for the people chosen."),
+            command("sofa.play", "Play a suggestion", "Plays the title (item)."),
             command("sofa.chance", "Let chance decide", "Opens one title for the people chosen."),
             command("sofa.seen", "We watched it together", "Marks a title watched for the people chosen (item)."),
         ],
@@ -365,9 +479,12 @@ mod tests {
 
     #[test]
     fn a_page_says_what_was_looked_for() {
-        let looking = Looking { people: vec![2, 5], minutes: 90, kind: "film".into(), draw: 7 };
+        let looking = Looking { people: vec![2, 5], minutes: 90, kind: "film".into(), draw: 7, ..Looking::default() };
         assert_eq!(looking.page(), "/page/together%2Fpick%2F2-5%2F90%2Ffilm%2F7");
         assert_eq!(Looking::read("2-5/90/film/7"), looking);
+        let not = Looking { skip: vec![3, 9], home: true, ..looking.clone() };
+        assert_eq!(Looking::read("2-5/90/film/7/3-9/1"), not);
+        assert!(not.page().ends_with("%2F3-9%2F1"));
         assert_eq!(Looking::read("0/0/any/0"), Looking::default());
         assert_eq!(Looking::read(""), Looking::default());
         assert_eq!(Looking::read("x-2/-5/game/z"), Looking { people: vec![2], ..Looking::default() });

@@ -270,6 +270,16 @@ It can also be set with `--allow-network-paths` or `WITTY_ALLOW_NETWORK_PATHS=1`
 
 **Keep the server's own data folder on a drive inside the computer.** Only the media should be on the share, because the database can slow down or be damaged on a network drive. **Settings → WittyDiagnoser → Storage** checks for this and other trouble: see [WittyDiagnoser](DIAGNOSER.md).
 
+## Suggested collections
+
+**Settings, Suggested collections** (administrators) lists collections the server could make from what is here:
+
+- **A movie series** with two or more movies, as matched online or named by `<set>` in an NFO file. NFO sets are read when a title's details are next read.
+- **A director** with three or more movies, from their credits.
+- **A season** (Christmas, Halloween, Thanksgiving, Valentine's Day, New Year's) when two or more movies are tagged with it. Tags come from your edits and naming rules.
+
+Nothing is made until you press **Make it**, and **No thanks** is remembered. What you make is a shared smart playlist, so movies added later join it, and each person sees only what their limits allow. Media folders are never written to.
+
 ## Hiding things, and who sees what
 
 **For one person:** go to **Settings → People and parental limits**, and press **Limits** beside their name. See [Accounts and profiles](ACCOUNTS.md#limits).

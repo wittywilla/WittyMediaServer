@@ -29,3 +29,6 @@
 .srv-pick legend { padding: 0; overflow-wrap: anywhere; }
 .srv-pick label { display: flex; gap: var(--sp-3); align-items: center; min-block-size: 44px; overflow-wrap: anywhere; }
 .srv-pick label > span { min-inline-size: 0; }
+/* The posters of a suggested collection, above their names. */
+.srv-posters { display: flex; flex-wrap: wrap; gap: var(--sp-3); list-style: none; margin: var(--sp-3) 0; padding: 0; }
+.srv-posters img { display: block; inline-size: 64px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-lg); }

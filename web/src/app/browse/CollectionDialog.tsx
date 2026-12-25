@@ -73,6 +73,8 @@ export default function CollectionDialog({ collection, title, onClose, onSaved }
           <label><input type="radio" name="kind" checked={smart} onChange={() => setSmart(true)} /> {t('Smart playlist')}</label>
         </fieldset>}
         {smart && <>
+          {rule.series && <p className="muted">{t('Only movies in the series {name}.', { name: rule.series })}</p>}
+          {rule.director && <p className="muted">{t('Only movies directed by {name}.', { name: rule.director })}</p>}
           <fieldset className="br-group"><legend>{t('From these kinds of library (none means all)')}</legend>
             {KINDS.map((k) => <label key={k}><input type="checkbox" checked={d.libraryTypes.includes(k)} onChange={(e) => set('libraryTypes', e.target.checked ? [...d.libraryTypes, k] : d.libraryTypes.filter((x) => x !== k))} /> {kindName(k)}</label>)}
           </fieldset>

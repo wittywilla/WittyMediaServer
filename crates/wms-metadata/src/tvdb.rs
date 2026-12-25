@@ -212,7 +212,17 @@ impl Sources {
                 m.overview = s(at(t, "overview"));
             }
         }
-        // Artwork: highest score, preferring English or language-neutral images.
+        // The chosen language over it, where there is a text in it.
+        let chosen = self.cfg.other_language().and_then(crate::language::tvdb);
+        if let Some(code) = chosen
+            && let Ok(tr) = self.tvdb_get(&format!("/series/{}/translations/{code}", enc(id)), &[]).await
+        {
+            let there = s(at(at(&tr, "data"), "overview"));
+            if !there.is_empty() {
+                m.overview = there;
+            }
+        }
+        // Artwork: highest score, preferring the chosen language, then English or language-neutral images.
         let mut season_by_id = std::collections::HashMap::new();
         for sn in arr(at(d, "seasons")) {
             let t = s(at(at(sn, "type"), "type"));
@@ -246,6 +256,9 @@ impl Sources {
             let lang = s(at(a, "language"));
             if lang.is_empty() || lang == "eng" {
                 score += 1e9;
+            }
+            if chosen == Some(lang.as_str()) {
+                score += 2e9;
             }
             let t = i(at(a, "type"));
             match t {
@@ -314,6 +327,28 @@ impl Sources {
             }
             if s(at(at(&r, "links"), "next")).is_empty() || list.is_empty() {
                 break;
+            }
+        }
+        if let Some(code) = self.cfg.other_language().and_then(crate::language::tvdb) {
+            for page in 0..50 {
+                let p = page.to_string();
+                let path = format!("/series/{}/episodes/default/{code}", enc(id));
+                let Ok(r) = self.tvdb_get(&path, &[("page", &p)]).await else { break };
+                let list = arr(at(at(&r, "data"), "episodes"));
+                for e in list {
+                    let key = (i(at(e, "seasonNumber")) as i32, i(at(e, "number")) as i32);
+                    let Some(episode) = out.get_mut(&key) else { continue };
+                    let (title, overview) = (s(at(e, "name")), s(at(e, "overview")));
+                    if !title.is_empty() {
+                        episode.title = title;
+                    }
+                    if !overview.is_empty() {
+                        episode.overview = overview;
+                    }
+                }
+                if s(at(at(&r, "links"), "next")).is_empty() || list.is_empty() {
+                    break;
+                }
             }
         }
         Ok(out)

@@ -94,6 +94,8 @@ pub const TABLE: &[Def] = &[
     def("audioLanguage", Kind::Language, ""),
     def("subtitleLanguage", Kind::Language, ""),
     def("timeZone", Kind::TimeZone, ""),
+    // The language of descriptions and posters. Empty is the server's language, or English.
+    def("metadataLanguage", Kind::Language, ""),
     // Playback and converting.
     def("maxHeight", Kind::Whole(0, 4320), "0"),
     def("maxSpeed", Kind::Number(1.0, 16.0), "4"),
@@ -145,6 +147,34 @@ pub const TABLE: &[Def] = &[
     def("karaokeAuto", Kind::Choice(&["auto", "admin", "never"]), "auto"),
     def("karaokeCacheMB", Kind::Whole(100, 1_000_000), "2048"),
 ];
+
+/// Checks the house's usual region choices (the fields a person's own `region` has in `/me/ui`) and says what to
+/// keep. The error names the field that was refused.
+pub fn check_region(choice: &Value) -> Result<String, (&'static str, String)> {
+    let word = |field: &'static str, of: &[&str]| match choice.get(field).and_then(Value::as_str) {
+        Some(v) if of.contains(&v) => Ok(()),
+        _ => Err((field, "That isn't one of the choices.".to_owned())),
+    };
+    if !choice.get("match").is_some_and(Value::is_boolean) {
+        return Err(("match", "Use true or false.".to_owned()));
+    }
+    let region = choice.get("region").and_then(Value::as_str);
+    if !region.is_some_and(|r| r.is_empty() || (r.len() == 2 && r.bytes().all(|b| b.is_ascii_uppercase()))) {
+        return Err(("region", "Use a two-letter country code, or nothing.".to_owned()));
+    }
+    word("date", &["", "short", "medium", "long", "iso"])?;
+    word("hours", &["", "12", "24"])?;
+    word("numbers", &["", "point", "comma", "space"])?;
+    word("size", &["", "decimal", "binary"])?;
+    if !choice.get("weekStart").and_then(Value::as_i64).is_some_and(|d| (0..=7).contains(&d)) {
+        return Err(("weekStart", "Use a whole number from 0 to 7.".to_owned()));
+    }
+    let zone = choice.get("timeZone").and_then(Value::as_str);
+    if !zone.is_some_and(|z| z.is_empty() || valid_zone(z)) {
+        return Err(("timeZone", "Use a zone name such as Europe/London, or nothing.".to_owned()));
+    }
+    Ok(choice.to_string())
+}
 
 /// The setting called `key`, when there is one in the list.
 pub fn find(key: &str) -> Option<&'static Def> {
@@ -387,6 +417,27 @@ mod tests {
             "pipeline:cuda,tonemap:libplacebo"
         );
         assert!(paths.check(&json!("pipeline:cuda,nonsense")).is_err());
+    }
+
+    #[test]
+    fn the_houses_region_is_checked_field_by_field() {
+        let good = json!({"match": false, "region": "DE", "date": "iso", "hours": "24", "weekStart": 1,
+            "numbers": "comma", "size": "", "timeZone": "Europe/Berlin"});
+        assert!(check_region(&good).is_ok());
+        for (field, bad) in [
+            ("match", json!("no")),
+            ("region", json!("Germany")),
+            ("date", json!("tiny")),
+            ("hours", json!(24)),
+            ("weekStart", json!(8)),
+            ("numbers", json!("x")),
+            ("size", json!("huge")),
+            ("timeZone", json!("Mars/Olympus")),
+        ] {
+            let mut choice = good.clone();
+            choice[field] = bad;
+            assert_eq!(check_region(&choice).unwrap_err().0, field);
+        }
     }
 
     #[test]

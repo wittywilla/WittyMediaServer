@@ -52,6 +52,7 @@ pub(crate) const SECTIONS: &[Section] = &[
             ),
             ("animeIn", "Where anime appears", "Anime found in a TV library"),
             ("animeTitles", "Anime titles", "The language anime titles are shown in"),
+            ("metadataLanguage", "Posters and descriptions", "A code such as de. Empty uses the server's language."),
             ("libraryGrouping", "Adding a folder of a kind you have", "Whether it joins that library"),
         ],
     },

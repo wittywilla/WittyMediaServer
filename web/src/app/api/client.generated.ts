@@ -8634,6 +8634,7 @@ export interface ServerInfo {
   openUnencrypted?: boolean
   /** The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own. */
   uiLanguage: string
+  region?: RegionChoices
   /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */
   afterUpdate?: boolean
   /** What this server can do right now, so an app can hide the rest: liveTv, recordings, games, downloads, sharing, watchParties, remote, karaoke, lyrics and midi. A name an app doesn't know is ignored. It says nothing about what one profile may do (getMyLimits). Empty until the server is set up, and while only administrators can use it. */
@@ -8737,6 +8738,7 @@ export interface Settings {
   lanDiscovery: boolean
   /** The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own. */
   uiLanguage: string
+  region: RegionChoices
   /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
   ownerNotice: string
   /** How to reach whoever runs this server. Empty for none. */
@@ -8865,6 +8867,7 @@ export interface SettingsChange {
   lanDiscovery?: boolean
   /** One of the languages the server speaks, or empty for each device's own. */
   uiLanguage?: string
+  region?: RegionChoices
   /** Empty takes it away. */
   ownerNotice?: string
   /** Empty takes it away. */
@@ -8874,6 +8877,26 @@ export interface SettingsChange {
   playback?: PlaybackSettingsChange
   pagePersonalisation?: boolean
   episodeLayout?: EpisodeLayout
+}
+
+/** How dates, times, numbers and sizes are written, with the fields of `region` in `/me/ui`. An empty value is as the region writes it. */
+export interface RegionChoices {
+  /** Each device as it is set up. The other fields then count for nothing. */
+  match: boolean
+  /** A two-letter country code, or empty. */
+  region: string
+  /** short, medium, long, iso or empty. */
+  date: string
+  /** 12, 24 or empty. */
+  hours: string
+  /** 1 is Monday, 7 Sunday, 0 the region's own. */
+  weekStart: number
+  /** point, comma, space or empty. */
+  numbers: string
+  /** decimal, binary or empty. */
+  size: string
+  /** A zone such as Europe/London, or empty for each device's own. */
+  timeZone: string
 }
 
 /** What the owner decided about playing. A change counts from the next playback. */
@@ -11204,6 +11227,15 @@ export const LIMITS = {
     uiLanguage: { maxLength: 5 },
     ownerNotice: { maxLength: 4000 },
     ownerContact: { maxLength: 300 },
+  },
+  RegionChoices: {
+    region: { maxLength: 2 },
+    date: { maxLength: 6 },
+    hours: { maxLength: 2 },
+    weekStart: { minimum: 0, maximum: 7 },
+    numbers: { maxLength: 5 },
+    size: { maxLength: 7 },
+    timeZone: { maxLength: 64 },
   },
   PlaybackSettings: {
     maxHeight: { minimum: 0, maximum: 4320 },

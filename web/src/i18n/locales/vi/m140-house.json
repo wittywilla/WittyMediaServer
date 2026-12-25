@@ -1,0 +1,12 @@
+{
+  "Usual region": "Khu vực thông thường",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "Cách viết ngày, giờ và số cho những người chưa tự chọn.",
+  "Posters and descriptions": "Áp phích và mô tả",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "Khi thiếu văn bản bằng ngôn ngữ này, bản tiếng Anh sẽ được hiển thị. Các tựa đã có trong thư viện giữ nguyên nội dung cho đến khi được tải lại.",
+  "The server’s language": "Ngôn ngữ của máy chủ",
+  "A code such as de. Empty uses the server's language.": "Mã như de. Để trống sẽ dùng ngôn ngữ của máy chủ.",
+  "That isn't one of the choices.": "Đó không phải là một trong các lựa chọn.",
+  "Use a two-letter country code, or nothing.": "Dùng mã quốc gia gồm hai chữ cái, hoặc để trống.",
+  "Use a whole number from 0 to 7.": "Dùng số nguyên từ 0 đến 7.",
+  "Use a zone name such as Europe/London, or nothing.": "Dùng tên múi giờ như Europe/London, hoặc để trống."
+}

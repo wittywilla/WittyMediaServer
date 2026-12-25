@@ -1,0 +1,12 @@
+{
+  "Usual region": "אזור רגיל",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "איך נכתבים תאריכים, שעות ומספרים למי שלא בחר בעצמו.",
+  "Posters and descriptions": "כרזות ותיאורים",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "כשחסר טקסט בשפה הזו, מוצג הטקסט באנגלית. כותרים שכבר נמצאים בספריות שלך שומרים את מה שיש להם עד שיובאו שוב.",
+  "The server’s language": "שפת השרת",
+  "A code such as de. Empty uses the server's language.": "קוד כמו de. ריק משתמש בשפת השרת.",
+  "That isn't one of the choices.": "זו אינה אחת האפשרויות.",
+  "Use a two-letter country code, or nothing.": "יש להזין קוד מדינה בן שתי אותיות, או להשאיר ריק.",
+  "Use a whole number from 0 to 7.": "יש להזין מספר שלם בין 0 ל־7.",
+  "Use a zone name such as Europe/London, or nothing.": "יש להזין שם אזור זמן כמו Europe/London, או להשאיר ריק."
+}

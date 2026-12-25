@@ -1,0 +1,12 @@
+{
+  "Usual region": "आम तौर पर चुना जाने वाला क्षेत्र",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "जिन्होंने अपनी पसंद नहीं चुनी है, उनके लिए तारीखें, समय और अंक कैसे लिखे जाएँ।",
+  "Posters and descriptions": "पोस्टर और विवरण",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "इस भाषा में कोई पाठ न होने पर अंग्रेज़ी पाठ दिखाया जाता है। आपकी लाइब्रेरी में पहले से मौजूद शीर्षक दोबारा लाए जाने तक जैसे हैं वैसे रहते हैं।",
+  "The server’s language": "सर्वर की भाषा",
+  "A code such as de. Empty uses the server's language.": "de जैसा कोड। खाली छोड़ने पर सर्वर की भाषा इस्तेमाल होती है।",
+  "That isn't one of the choices.": "यह दिए गए विकल्पों में से नहीं है।",
+  "Use a two-letter country code, or nothing.": "दो अक्षरों वाला देश कोड डालें, या खाली छोड़ें।",
+  "Use a whole number from 0 to 7.": "0 से 7 तक की पूर्ण संख्या डालें।",
+  "Use a zone name such as Europe/London, or nothing.": "Europe/London जैसा समय क्षेत्र का नाम डालें, या खाली छोड़ें।"
+}

@@ -1,0 +1,12 @@
+{
+  "Usual region": "通常の地域",
+  "How dates, times and numbers are written for people who haven’t chosen their own.": "自分で選んでいない人向けの、日付・時刻・数値の表記方法です。",
+  "Posters and descriptions": "ポスターと説明文",
+  "Where a text is missing in this language, the English one is shown. Titles already in your libraries keep what they have until they are fetched again.": "この言語の文章がない場合は英語が表示されます。ライブラリにすでにあるタイトルは、再取得されるまでそのままです。",
+  "The server’s language": "サーバーの言語",
+  "A code such as de. Empty uses the server's language.": "de のようなコード。空欄ならサーバーの言語を使います。",
+  "That isn't one of the choices.": "選択肢にない値です。",
+  "Use a two-letter country code, or nothing.": "2文字の国コードを入力するか、空欄にしてください。",
+  "Use a whole number from 0 to 7.": "0から7までの整数を入力してください。",
+  "Use a zone name such as Europe/London, or nothing.": "Europe/London のようなタイムゾーン名を入力するか、空欄にしてください。"
+}

@@ -32,16 +32,37 @@ async fn table(core: &core::Core) -> Result<Table, core::Error> {
     Ok(Table { values, secrets_set })
 }
 
+/// The house's usual region choices, as they are kept. With none kept, or what can't be read, each device's own.
+pub(super) async fn house_region(core: &core::Core) -> Result<RegionChoices, core::Error> {
+    let kept = core.stored(vec![REGION.to_owned()]).await?;
+    let choice = kept.get(REGION).and_then(|text| serde_json::from_str(text).ok());
+    Ok(choice.unwrap_or_else(|| RegionChoices {
+        r#match: true,
+        region: String::new(),
+        date: String::new(),
+        hours: String::new(),
+        week_start: 0,
+        numbers: String::new(),
+        size: String::new(),
+        time_zone: String::new(),
+    }))
+}
+
+/// The name the house's region choices are kept under.
+const REGION: &str = "region";
+
 async fn view(core: &core::Core) -> Result<Settings, Problem> {
     let s = core.settings().await.map_err(problem)?;
     let table = table(core).await.map_err(problem)?;
     let chosen = table.values.get("timeZone").and_then(Value::as_str).unwrap_or("").to_owned();
     let (now, computer) = zone_facts(&chosen);
-    settings(s, table, now, computer)
+    let region = house_region(core).await.map_err(problem)?;
+    settings(s, region, table, now, computer)
 }
 
 fn settings(
     s: core::Settings,
+    region: RegionChoices,
     table: Table,
     time_zone_now: String,
     time_zone_computer: String,
@@ -97,6 +118,7 @@ fn settings(
         },
         lan_discovery: s.lan_discovery,
         ui_language: s.ui_language.into(),
+        region,
         owner_notice: s.owner_notice,
         owner_contact: s.owner_contact,
         page_personalisation: s.page_personalisation,
@@ -201,6 +223,13 @@ impl SettingsApi for App {
                 wms_lyrics::settings::check_mirror(&text).map_err(|words| wrong(words.to_owned()))?;
             }
             stored.push((def.key.to_owned(), text));
+        }
+        if let Some(choice) = &body.region {
+            let choice = serde_json::to_value(choice).map_err(|e| Problem::internal(&e))?;
+            let text = wms_settings::check_region(&choice).map_err(|(field, message)| {
+                problem(core::Error::Invalid { field: format!("/region/{field}"), message })
+            })?;
+            stored.push((REGION.to_owned(), text));
         }
         let activity_viewers = body.activity_viewers.map(|s| match s {
             ActivityViewers::Adults => core::ActivityViewers::Adults,

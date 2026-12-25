@@ -120,6 +120,8 @@ pub struct Config {
     pub agents: Vec<Agent>,
     /// The country whose certificates are kept (`US` by default).
     pub rating_country: String,
+    /// The language of descriptions and posters, such as `de` or `pt-BR`. Empty or English asks for nothing more.
+    pub language: String,
     /// Gaps between requests.
     pub pacing: Pacing,
     /// Where each service lives. Replaced in tests.
@@ -172,6 +174,7 @@ impl Default for Config {
             anime_titles: TitleLang::English,
             agents: vec![],
             rating_country: "US".into(),
+            language: String::new(),
             pacing: Pacing::default(),
             urls: Urls::default(),
         }
@@ -179,6 +182,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The language to lay over the English one, when another is chosen.
+    pub(crate) fn other_language(&self) -> Option<&str> {
+        let tag = self.language.as_str();
+        (!tag.is_empty() && crate::language::short(tag) != "en").then_some(tag)
+    }
     /// The TMDB key, if one is set.
     pub fn tmdb(&self) -> Option<&Secret> {
         self.tmdb_key.as_ref().filter(|k| !k.is_empty())

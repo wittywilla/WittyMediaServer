@@ -56522,6 +56522,9 @@
             "type": "string",
             "description": "The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own."
           },
+          "region": {
+            "$ref": "#/components/schemas/RegionChoices"
+          },
           "afterUpdate": {
             "type": "boolean",
             "description": "True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise."
@@ -56709,7 +56712,8 @@
           "guideKeySet",
           "playback",
           "pagePersonalisation",
-          "episodeLayout"
+          "episodeLayout",
+          "region"
         ],
         "properties": {
           "serverName": {
@@ -56833,6 +56837,9 @@
           "uiLanguage": {
             "type": "string",
             "description": "The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own."
+          },
+          "region": {
+            "$ref": "#/components/schemas/RegionChoices"
           },
           "ownerNotice": {
             "type": "string",
@@ -57196,6 +57203,9 @@
             "maxLength": 5,
             "description": "One of the languages the server speaks, or empty for each device's own."
           },
+          "region": {
+            "$ref": "#/components/schemas/RegionChoices"
+          },
           "ownerNotice": {
             "type": "string",
             "maxLength": 4000,
@@ -57218,6 +57228,63 @@
           },
           "episodeLayout": {
             "$ref": "#/components/schemas/EpisodeLayout"
+          }
+        }
+      },
+      "RegionChoices": {
+        "type": "object",
+        "description": "How dates, times, numbers and sizes are written, with the fields of `region` in `/me/ui`. An empty value is as the region writes it.",
+        "required": [
+          "match",
+          "region",
+          "date",
+          "hours",
+          "weekStart",
+          "numbers",
+          "size",
+          "timeZone"
+        ],
+        "properties": {
+          "match": {
+            "type": "boolean",
+            "description": "Each device as it is set up. The other fields then count for nothing."
+          },
+          "region": {
+            "type": "string",
+            "maxLength": 2,
+            "description": "A two-letter country code, or empty."
+          },
+          "date": {
+            "type": "string",
+            "maxLength": 6,
+            "description": "short, medium, long, iso or empty."
+          },
+          "hours": {
+            "type": "string",
+            "maxLength": 2,
+            "description": "12, 24 or empty."
+          },
+          "weekStart": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 7,
+            "description": "1 is Monday, 7 Sunday, 0 the region's own."
+          },
+          "numbers": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "point, comma, space or empty."
+          },
+          "size": {
+            "type": "string",
+            "maxLength": 7,
+            "description": "decimal, binary or empty."
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A zone such as Europe/London, or empty for each device's own."
           }
         }
       },

@@ -8,10 +8,17 @@ import { BASE, Failed, noteRefusal } from './http.ts'
 
 export const uploadPath = (screen: string, name: string) => `${BASE}/uploads?action=${encodeURIComponent(screen)}/${encodeURIComponent(name)}`
 
-export function sendUpload(screen: string, name: string, file: Blob, told: { progress?: (part: number) => void; signal?: AbortSignal } = {}): Promise<string> {
+export function sendUpload(screen: string, name: string, file: Blob, told: Told = {}): Promise<string> {
+  return sendFile(uploadPath(screen, name), file, told)
+}
+
+type Told = { progress?: (part: number) => void; signal?: AbortSignal }
+
+/** A file posted as it is to an address that answers `{ id }`, saying how much has gone. */
+export function sendFile(path: string, file: Blob, told: Told = {}): Promise<string> {
   return new Promise((done, fail) => {
     const x = new XMLHttpRequest()
-    x.open('POST', uploadPath(screen, name))
+    x.open('POST', path)
     x.setRequestHeader('Accept', 'application/json')
     x.setRequestHeader('Content-Type', 'application/octet-stream')
     x.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) told.progress?.(e.loaded / e.total) }

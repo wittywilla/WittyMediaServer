@@ -331,7 +331,7 @@ fn file_name(sent: &str) -> Option<String> {
 }
 
 /// Whether these are the first bytes of a picture of a kind a photo library shows.
-fn is_picture(b: &[u8]) -> bool {
+pub(crate) fn is_picture(b: &[u8]) -> bool {
     const STARTS: [&[u8]; 24] = [
         &[0xFF, 0xD8, 0xFF],
         b"\x89PNG\r\n\x1a\n",

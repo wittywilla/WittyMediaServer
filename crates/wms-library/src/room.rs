@@ -88,7 +88,8 @@ pub struct Moved {
 /// The whole of a title: what is in it, and the extras that are filed with it.
 const WHOLE: &str =
     "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id
-     UNION SELECT l.item_id FROM item_links l JOIN under u ON l.main_id = u.id WHERE l.link = 'extra')";
+     UNION SELECT l.item_id FROM item_links l JOIN under u ON l.main_id = u.id JOIN items x ON x.id = l.item_id
+       WHERE l.link = 'extra' AND coalesce(json_extract(x.extra, '$.special.outside'), 0) = 0)";
 
 fn only_admins(viewer: &Viewer) -> Result<(), Error> {
     if viewer.is_admin() { Ok(()) } else { Err(Error::NotFound) }

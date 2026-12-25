@@ -626,7 +626,7 @@ fn old_items(tx: &Connection, library: i64) -> Result<HashMap<String, Old>, Erro
     let sql = format!(
         "SELECT i.key, i.id, {TOLD_KIND}, i.sources, i.locks, i.content_rating, i.min_age, i.extra ->> '$.ratedAs',
            i.extra -> '$.moduleRating', i.extra ->> '$.moduleRating.own', i.extra
-         FROM items i WHERE i.library_id = ?1 AND {HELD_ENTRY}"
+         FROM items i WHERE i.library_id = ?1 AND {HELD_ENTRY} AND i.extra ->> '$.special' IS NULL"
     );
     let row = |r: &Row<'_>| {
         let chosen = module_rating::chosen(&r.get::<_, String>(3)?, &r.get::<_, String>(4)?);

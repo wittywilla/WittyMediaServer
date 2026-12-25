@@ -75,6 +75,7 @@ mod scan;
 mod search;
 mod sofa;
 mod songs;
+mod specials;
 mod stock;
 mod timeline;
 mod title_cast;
@@ -183,6 +184,10 @@ pub use scan::{
 };
 pub use search::fts_query;
 pub use sofa::SofaWish;
+pub use specials::{
+    Addition, Guess, How, MOST_AT_ONCE, SPECIAL_GROUPS, Special, SpecialUpload, allowed_file, is_special_file,
+    special_kind,
+};
 pub use stock::TitleExtras;
 pub use timeline::{TimelineCard, TimelinePart};
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
@@ -267,6 +272,8 @@ pub struct Library {
     pub(crate) events: events::Sender,
     /// The folder the pictures modules give are kept in (`module_covers.rs`).
     module_pictures: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>>,
+    /// The server's own folder for special features that can't go beside their title (`specials.rs`).
+    pub(crate) specials: std::sync::Arc<std::sync::OnceLock<std::path::PathBuf>>,
 }
 
 impl Library {
@@ -285,6 +292,7 @@ impl Library {
             uploads: std::sync::Arc::default(),
             events: events::channel(),
             module_pictures: std::sync::Arc::default(),
+            specials: std::sync::Arc::default(),
         })
     }
 
@@ -379,6 +387,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0054_collection_proposals.sql"),
     include_str!("../migrations/0055_podcasts.sql"),
     include_str!("../migrations/0056_wild_lengths.sql"),
+    include_str!("../migrations/0057_specials.sql"),
 ];
 
 /// Seconds since 1970.

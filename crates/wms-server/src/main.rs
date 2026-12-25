@@ -255,6 +255,7 @@ async fn start(
         }
     });
     let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    library.keep_specials_in(&config.data_dir);
     let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), config.metadata_dir.clone())
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -478,6 +479,7 @@ async fn start(
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
         .allow_network_paths(config.allow_network_paths)
+        .import_folders(config.import_folders.clone())
         .folder_picker(commands::pick_folder)
         .web_folder(config.dev.then(|| "web/dist-app".into()))
         .repair(doctor)

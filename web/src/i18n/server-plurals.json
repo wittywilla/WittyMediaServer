@@ -26,6 +26,7 @@
   "{count} leftover from an install or update that didn't finish. The module itself carries on with the version it had.": "{count} leftovers from an install or update that didn't finish. The module itself carries on with the version it had.",
   "{count} leftover was moved to the safety copy.": "{count} leftovers were moved to the safety copy.",
   "{count} library": "{count} libraries",
+  "{count} min": "{count} min",
   "{count} minute": "{count} minutes",
   "{count} module follows this choice and changes with it.": "{count} modules follow this choice and change with it.",
   "{count} module needs your choice": "{count} modules need your choice",

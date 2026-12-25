@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { t } from '../../i18n'
+import { t, tk } from '../../i18n'
 import { Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import { getMyLimits, getMyStreaming, setMyStreaming, type StreamingChoice } from '../api/client.generated'
@@ -12,6 +11,7 @@ import { forgetStreaming, limitWords, qualityOptions } from '../player/streaming
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
+import { sentenceLink } from '../../ui/sentenceLink'
 
 // The size and data rate videos play at: for the account, which every device and app follows, and for this browser alone.
 function Choice({ label, value, auto, custom, here, onChange }: { label: string; value: string; auto: string; custom?: StreamingChoice; here?: boolean; onChange: (v: string) => void }) {
@@ -30,7 +30,7 @@ function OwnCap({ admin }: { admin: boolean }) {
   const cap = value.stream
   const words = (c?: { maxHeight?: number; maxBitrateKbps?: number }) => limitWords({ maxHeight: c?.maxHeight ?? 0, maxKbps: c?.maxBitrateKbps ?? 0 })
   return (
-    <Row label={t('Your profile')} desc={admin ? <>{t('Each account’s own limit is set under')} <Link to="/settings/people">{t('People')}</Link>.</> : undefined}>
+    <Row label={t('Your profile')} desc={admin ? <>{sentenceLink(tk('Each account’s own limit is set under {link}.'), "/settings/people", tk('People'))}</> : undefined}>
       {cap?.maxHeight || cap?.maxBitrateKbps ? words(cap) : t('No limit')}
       {cap?.away && <> · {t('Away from home: {limit}', { limit: words(cap.away) })}</>}
     </Row>

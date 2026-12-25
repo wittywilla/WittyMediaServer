@@ -3,7 +3,7 @@
 // Trying a file, checking and converting a whole library, what came of it, and the originals that were kept.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { date, num, t } from '../../../i18n'
+import { date, num, t, tn } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { Field, Input, Select } from '../../../ui/Field'
 import { ask } from '../../../ui/Overlay'
@@ -22,7 +22,7 @@ import { cantStart } from './convertModel'
 import './server.css'
 
 const gb = (n: number) => (n >= 1e9 ? t('{n} GB', { n: num(n / 1e9, { maximumFractionDigits: 1 }) }) : t('{n} MB', { n: num(n / 1e6, { maximumFractionDigits: 0 }) }))
-const minutes = (s: number) => t('{n} minutes', { n: num(Math.max(1, Math.round(s / 60))) })
+const minutes = (s: number) => tn('{count} minute', '{count} minutes', Math.max(1, Math.round(s / 60)))
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path
 
 function Plan({ plan }: { plan: ConversionPlan }) {
@@ -78,7 +78,7 @@ export function TryOneFile({ lib, rule }: { lib: ConversionLibrary; rule: Conver
       </div>
       {error && <p className="set-note bad" role="alert">{error}</p>}
       <div role="status">
-        {sample && <p className="set-note ok">{t('{seconds} seconds took {took}, or {speed} times real time. The whole film would take about {time} and come to about {size}.', { seconds: num(Math.round(sample.seconds)), took: t('{n} seconds', { n: num(Math.max(1, Math.round(sample.took))) }), speed: num(sample.speed, { maximumFractionDigits: 1 }), time: minutes(sample.estFileSeconds), size: gb(sample.estFileBytes) })}</p>}
+        {sample && <p className="set-note ok">{t('{seconds} seconds took {took}, or {speed} times real time. The whole film would take about {time} and come to about {size}.', { seconds: num(Math.round(sample.seconds)), took: tn('{count} second', '{count} seconds', Math.max(1, Math.round(sample.took))), speed: num(sample.speed, { maximumFractionDigits: 1 }), time: minutes(sample.estFileSeconds), size: gb(sample.estFileBytes) })}</p>}
         {preview?.parts.map((p, i) => <div key={p.path}>{preview.parts.length > 1 && <h3>{t('Part {n}', { n: i + 1 })}</h3>}<Plan plan={p.plan} /></div>)}
       </div>
     </Section>
@@ -101,7 +101,7 @@ export function WholeLibrary({ lib, rule, enabled, dirty, onFinished }: { lib: C
       const after = { keep: t('Old files then move to a hidden folder beside them, until you decide.'), replace: t('Old files are then deleted for good.'), beside: t('Old files stay in use, with a copy written beside each one.') }[lib.output as string] ?? ''
       if (!await ask({
         title: t('Convert {name}?', { name: lib.name }), confirm: t('Start converting'), danger: lib.output === 'replace',
-        body: [s ? t('The last check found {count} files to change.', { count: num(s.convert + s.remux) }) : t('You haven’t checked this library yet, so there’s no estimate.'), after].filter(Boolean).join(' '),
+        body: [s ? tn('The last check found {count} file to change.', 'The last check found {count} files to change.', s.convert + s.remux) : t('You haven’t checked this library yet, so there’s no estimate.'), after].filter(Boolean).join(' '),
       })) return
     }
     setBusy(dry ? 'dry' : 'start')

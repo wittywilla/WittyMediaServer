@@ -6,10 +6,8 @@
   "At the end": "Am Ende",
   "Away from home: {limit}": "Unterwegs: {limit}",
   "Choose": "Auswählen",
-  "Each account’s own limit is set under": "Das Limit jedes Kontos wird unter",
   "Edit “{name}”": "„{name}“ bearbeiten",
   "Look up anime on AniList": "Anime bei AniList suchen",
-  "Modules that don’t run on this version of the server stay off until you update or remove them.": "Module, die auf dieser Serverversion nicht laufen, bleiben aus, bis du sie aktualisierst oder entfernst.",
   "No key needed.": "Kein Schlüssel nötig.",
   "Playing on this device": "Wird auf diesem Gerät abgespielt",
   "Shown on": "Anzeigen auf",
@@ -30,9 +28,5 @@
   "{n} lines were left out because the disk was nearly full.": {
     "one": "{n} Zeile wurde ausgelassen, weil die Festplatte fast voll war.",
     "other": "{n} Zeilen wurden ausgelassen, weil die Festplatte fast voll war."
-  },
-  "{n} modules need your choice": {
-    "one": "{n} Modul braucht deine Auswahl",
-    "other": "{n} Module brauchen deine Auswahl"
   }
 }

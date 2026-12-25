@@ -41,7 +41,7 @@ export const FX_GROUPS: FxGroup[] = [
     { id: 'reverb', label: tk('Reverb'), min: 0, max: 100, step: 5, unit: '%', help: tk('The sound of a room') },
     { id: 'room', label: tk('Room size'), min: 0.3, max: 5, step: 0.1, unit: 's', help: tk('From a small room to a hall') },
   ] },
-  { title: tk('Background Music'), controls: [
+  { title: tk('Background music'), controls: [
     { id: 'musicBass', label: tk('Bass'), min: -12, max: 12, step: 1, unit: 'dB', help: tk('The low end of the music') },
     { id: 'musicTreble', label: tk('Treble'), min: -12, max: 12, step: 1, unit: 'dB', help: tk('The top of the music') },
     { id: 'pocket', label: tk('Room for the voice'), min: 0, max: 12, step: 1, unit: 'dB', help: tk('Dips the music where voices sit, so the voice comes through') },

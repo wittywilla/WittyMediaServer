@@ -10,6 +10,7 @@ import { getItem, getLyrics, getSongExtra, getSongExtraPath, listAlbumExtras, li
 import { BASE, type Http } from '../api/http'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { linked } from '../../ui/linked'
 
 export function ReadPanel({ http, songId, close }: { http: Http; songId: string; close: () => void }) {
   const [files, setFiles] = useState<MusicExtra[] | null>(null)
@@ -55,7 +56,7 @@ export function ReadPanel({ http, songId, close }: { http: Http; songId: string;
         {!!words?.plain && <>
           <h3>{t('Words')}</h3>
           <pre className="mu-big-plain" tabIndex={0} dir="auto">{words.plain}</pre>
-          {words.creditName && <p className="mu-none">{t('Words from')} {source ? <a href={source} target="_blank" rel="noreferrer"><bdi>{words.creditName}</bdi></a> : <bdi>{words.creditName}</bdi>}</p>}
+          {words.creditName && <p className="mu-none">{linked(t('Words from {name}'), { name: source ? <a href={source} target="_blank" rel="noreferrer"><bdi>{words.creditName}</bdi></a> : <bdi>{words.creditName}</bdi> })}</p>}
         </>}
       </>}
     </section>

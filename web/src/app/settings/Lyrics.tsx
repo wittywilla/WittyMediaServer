@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { num, t, tn, tx } from '../../i18n'
 import { IconCheck } from '../../icons'
 import { Button, LinkButton } from '../../ui/Button'
@@ -17,6 +17,7 @@ import { useSession } from '../session'
 import { LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { waysOf, type VoiceWay } from '../music/ways'
+import { linked } from '../../ui/linked'
 
 // Lyrics from online, and what karaoke is made with. Looking anything up is off until the owner agrees, here or in
 // first-time setup, and this is where it says exactly what goes where. What is beside the music and in its tags works
@@ -54,11 +55,6 @@ const KEY_MAX = 500
 const oneDecimal = (n: number) => num(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const bytes = (n: number) => (n >= 1 << 30 ? t('{size} GB', { size: oneDecimal(n / (1 << 30)) }) : t('{size} MB', { size: Math.round(n / (1 << 20)) }))
 
-// A translated sentence with links in it: each {name} in the text is replaced by links[name].
-const linked = (text: string, links: Record<string, ReactNode>) => text.split(/(\{\w+\})/).map((part, i) => {
-  const m = /^\{(\w+)\}$/.exec(part)
-  return m && links[m[1]] !== undefined ? <Fragment key={i}>{links[m[1]]}</Fragment> : part
-})
 const out = (href: string, name: string) => <a href={href} target="_blank" rel="noreferrer">{name}</a>
 
 export function LyricsAndKaraoke() {
@@ -146,7 +142,7 @@ export function LyricsAndKaraoke() {
             ? <div className="saved-key">
                 <span className="saved-key-mark"><IconCheck size={16} /> {t('Key saved')}</span>
                 <Button size="sm" disabled={!online} aria-label={t('Change the {name} key', { name: 'Musixmatch' })} onClick={() => setKey('')}>{t('Change')}</Button>
-                <Button size="sm" variant="ghost" aria-label={t('Remove {name}', { name: t('Musixmatch key') })} onClick={() => void takeKeyAway()}>{t('Remove')}</Button>
+                <Button size="sm" variant="ghost" aria-label={t('Remove the Musixmatch key')} onClick={() => void takeKeyAway()}>{t('Remove')}</Button>
               </div>
             : <div className="set-key">
                 <Input aria-label={t('Musixmatch key')} disabled={!online} placeholder={t('API key')} value={key ?? ''} spellCheck={false} autoComplete="off" autoFocus={key !== null && draft.keySet} dir="ltr"

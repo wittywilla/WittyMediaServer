@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState } from 'react'
-import { t } from '../../i18n'
+import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { getItem, listCollections, listItems, type Item } from '../api/client.generated'
@@ -57,7 +57,7 @@ export function ExceptionRows({ value, set }: { value: Exceptions; set: (x: Exce
         <Input type="search" value={query} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       </Field>
       {failure && <div className="error" role="alert">{failure}</div>}
-      <p className="sr-only" role="status">{query.trim().length >= 2 ? t('{n} titles found', { n: found.length }) : ''}</p>
+      <p className="sr-only" role="status">{query.trim().length >= 2 ? tn('{count} title found', '{count} titles found', found.length) : ''}</p>
       {found.map((item) => (
         <Field key={item.id} label={titleOf(item)}>
           <Select value={ruleOf(value, listOf(item), item.id)} onChange={(e) => choose(item, e.target.value as Rule)} options={rules} />

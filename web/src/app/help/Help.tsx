@@ -10,8 +10,9 @@ import { IconLeft, IconRight, IconSearch } from '../../icons'
 import { useSession } from '../session'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Spinner } from '../ui/parts'
-import { t, tg, tk, tn, tx } from '../../i18n'
+import { t, tk, tn, tx } from '../../i18n'
 import '../../help/help.css'
+import { sentenceLink } from '../../ui/sentenceLink'
 
 // Help: the guides from docs/, built into the web app, so it all works with no internet and
 // with no module installed. Anyone can read it, signed in or not, since the guides are public.
@@ -141,11 +142,10 @@ function Results({ q }: { q: string }) {
 
 function NotFound() {
   useTitle(t('There’s no guide here'))
-  const [seeAll, orSearch] = tg(tk('See all the guides'), tk(', or search above.'))
   return (
     <>
       <h1>{t('There’s no guide here')}</h1>
-      <p>{t('It may have moved.')} <Link to="/help">{seeAll}</Link>{orSearch}</p>
+      <p>{t('It may have moved.')} {sentenceLink(tk('{link}, or search above.'), '/help', tk('See all the guides'))}</p>
     </>
   )
 }

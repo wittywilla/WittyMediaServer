@@ -2,9 +2,9 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The search page's best result, under the box, and the pages of Settings it found. */
 .search-after:empty { display: none; }
-/* Where the box stands in the title's row the page is a grid: the result takes the row under it, filters the next. */
-.search-after { grid-area: 2 / 1; min-inline-size: 0; }
-.sdui.kind-search:has(> .search-after > .search-top) { --found-row: 3; }
+/* After the filters, before the results. */
+.search-after { grid-column: 1 / -1; min-inline-size: 0; }
+.search-before-ask:empty { display: none; }
 .search-top { display: flex; gap: var(--sp-4); align-items: center; inline-size: 100%; max-inline-size: 44rem; margin-inline: auto; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
 .search-top-art { position: relative; flex: 0 0 6rem; aspect-ratio: 2 / 3; border-radius: var(--r-md); overflow: hidden; display: grid; place-items: center; background: var(--bg-3); }
 .search-top-art:is(.kind-album, .kind-track, .kind-artist, .kind-settings) { aspect-ratio: 1; }
@@ -30,6 +30,7 @@
 .search-settings small { color: var(--fg-2); }
 /* The page's own "nothing found" row is not true beside a result of the app's. */
 .sdui.found-nothing:has(.search-top) :is(.sdui-empty-state, .hub-head),
-.sdui.found-nothing:has(~ .search-settings) :is(.sdui-empty-state, .hub-head) { display: none; }
+.sdui.found-nothing:has(~ .search-settings) :is(.sdui-empty-state, .hub-head),
+.sdui.found-nothing:has(.search-settings) :is(.sdui-empty-state, .hub-head) { display: none; }
 html.tv-mode .search-top { max-inline-size: none; }
 html.tv-mode .search-top-art { flex-basis: 9rem; }

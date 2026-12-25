@@ -22,7 +22,7 @@ import { MusicSide } from './MusicSide'
 import { MoreFilters, SHELVED, type BarFilter } from './MoreFilters'
 import { PageSkeleton } from './PageSkeleton'
 import { emptyHome, emptyLibrary, noResults } from './outcome'
-import { AfterSearch } from '../../sdui/render/context'
+import { AfterSearch, BeforeAsk } from '../../sdui/render/context'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
@@ -189,6 +189,7 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const [byHand, setByHand] = useState<string | null>(null)
   // The search page: where the best result stands, and whether anything of the app's own was found.
   const [underBox, setUnderBox] = useState<HTMLElement | null>(null)
+  const [beforeAsk, setBeforeAsk] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState(false)
   const [sending, setSending] = useState<{ name: string; part: number; stop: () => void } | null>(null)
   const running = useRef(false)
@@ -610,12 +611,12 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {about?.page === 'library' && about.kind === 'music' && !loc.search && <Greeting />}
       {home && !!allLibraries?.length && !emptyHome(doc.root) && <ScanningLine libraries={allLibraries.map((l) => l.id)} />}
       <ControlSets.Provider value={sets}>
-        <AfterSearch.Provider value={!place && page === 'search' ? setUnderBox : null}>
+        <AfterSearch.Provider value={!place && page === 'search' ? setUnderBox : null}><BeforeAsk.Provider value={!place && page === 'search' ? setBeforeAsk : null}>
         <PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{!shelved && shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}
-        </AfterSearch.Provider>
+        </BeforeAsk.Provider></AfterSearch.Provider>
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
-      {!place && page === 'search' && searched(params) && <Suspense fallback={null}><SearchExtras q={params.q.trim()} under={underBox} found={setExtras} act={act} page={(of) => fetchPage('detail', device, of)} /></Suspense>}
+      {!place && page === 'search' && searched(params) && <Suspense fallback={null}><SearchExtras q={params.q.trim()} under={underBox} before={beforeAsk} found={setExtras} act={act} page={(of) => fetchPage('detail', device, of)} /></Suspense>}
       {!place && page === 'search' && !(extras && searched(params)) && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}
       {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <CheckFolders />}
       {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}

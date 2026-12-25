@@ -114,6 +114,8 @@ type Props = {
   q: string
   /** Where the best result stands: right under the search box. */
   under: HTMLElement | null
+  /** Where the settings found stand: after all the results. Null where the page has nothing after them. */
+  before: HTMLElement | null
   /** Whether anything of the app's own is showing, so the page doesn't also say it found nothing. */
   found: (any: boolean) => void
   act: (a: Action) => unknown
@@ -121,7 +123,7 @@ type Props = {
   page: (of: Record<string, string>) => Promise<Document>
 }
 
-export default function SearchExtras({ q, under, found, act, page }: Props) {
+export default function SearchExtras({ q, under, before, found, act, page }: Props) {
   const hit = useHit(q)
   const settings = useSettingsFound(q)
   const [starting, setStarting] = useState(false)
@@ -154,6 +156,12 @@ export default function SearchExtras({ q, under, found, act, page }: Props) {
     ? <IconSettings />
     : <><Placeholder title={of.title} />{of.picture && <img src={of.picture} alt="" decoding="async" onError={(e) => { e.currentTarget.hidden = true }} />}</>
   const does = top && verb(top)
+  const settingsList = rest.length > 0 && <section className="search-settings" aria-labelledby="search-settings-h">
+    <h2 id="search-settings-h">{t('Settings')}</h2>
+    <ul>
+      {rest.map((s) => <li key={s.line.to}><Link to={s.line.to}><IconSettings /><span><b>{s.line.title}</b>{s.group && <small>{s.group}</small>}</span></Link></li>)}
+    </ul>
+  </section>
   return <>
     {under && top && createPortal(
       <section className="search-top" aria-label={t('Top result')}>
@@ -168,11 +176,6 @@ export default function SearchExtras({ q, under, found, act, page }: Props) {
           </div>
         </div>
       </section>, under)}
-    {rest.length > 0 && <section className="search-settings" aria-labelledby="search-settings-h">
-      <h2 id="search-settings-h">{t('Settings')}</h2>
-      <ul>
-        {rest.map((s) => <li key={s.line.to}><Link to={s.line.to}><IconSettings /><span><b>{s.line.title}</b>{s.group && <small>{s.group}</small>}</span></Link></li>)}
-      </ul>
-    </section>}
+    {settingsList && (before ? createPortal(settingsList, before) : settingsList)}
   </>
 }

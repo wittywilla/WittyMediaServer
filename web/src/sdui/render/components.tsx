@@ -34,7 +34,7 @@ import { FORMS, GameForm } from './GameForm'
 import { arrangeTabs, consolesOf, dotFor, focusedOf, foundNothing } from '../playModel'
 import { plan } from '../routes'
 import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
-import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch } from './context'
+import { drawn, focusOf, px, stop, usePage, usePress, AfterSearch, BeforeAsk } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
 import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
@@ -1414,6 +1414,7 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
             data: { ...drawn(t), ...focusOf(t.node) } })))} />
         {mine && extra?.end}
       </div>
+      {view.type === 'Tabs' && depth === 1 && <SearchSpot at={AfterSearch} className="search-after" />}
       <div id={panel} role="tabpanel" aria-label={selected.text.title} className="sdui-stack" aria-busy={page.busy('page') || undefined}
         onFocus={cross ? aim : undefined} onMouseOver={cross ? aim : undefined}>
         {selected.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}
@@ -1458,12 +1459,17 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
 
 const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'.split('')
 
+// A place the app fills on the search page (app/screens/SearchExtras).
+function SearchSpot({ at, className }: { at: typeof AfterSearch; className: string }) {
+  const page = usePage()
+  const take = useContext(at)
+  return page.doc.page.kind === 'search' && take ? <div className={className} ref={take} /> : null
+}
+
 function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const page = usePage()
   const p = view.node.props || {}
   const onSearch = page.doc.page.kind === 'search'
-  const under = useContext(AfterSearch)
-  const after = onSearch && under ? <div className="search-after" ref={under} /> : null
   // It searches here, as the person types: the search page's own search, or the grid it names on any other page.
   const here = onSearch || !!p.target
   const param = p.target ? p.param || 'search' : 'q'
@@ -1535,7 +1541,7 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
       )}
     </form>
   )
-  if (!page.tv || !onSearch) return <><div data-sdui-section={view.id}>{input}</div>{after}</>
+  if (!page.tv || !onSearch) return <div data-sdui-section={view.id}>{input}</div>
   // A television: letters a remote can reach, under the field a real keyboard types in.
   return (<>
     <div className="sdui-tv-search" data-sdui-section={view.id} data-sdui-stop={view.id} {...focusOf(view.node)}>
@@ -1547,7 +1553,6 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
         <button type="button" className="tvm-key wide" onClick={() => setText('')}>{t('Clear')}</button>
       </div>
     </div>
-    {after}
   </>)
 }
 
@@ -1782,7 +1787,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'Stack': return <StackView view={view} depth={depth} />
     case 'Split': return <SplitView view={view} depth={depth} />
     case 'Form': return <FormView view={view}><Inside view={view} depth={depth} /></FormView>
-    case 'Button': return <ButtonView view={view} />
+    case 'Button': return <>{depth === 1 && view.node.props?.icon === 'star' && <SearchSpot at={BeforeAsk} className="search-before-ask" />}<ButtonView view={view} /></>
     case 'Image': return <ImageView view={view} />
     case 'SearchBox': return <SearchBoxView view={view} />
     case 'NativeView': return (

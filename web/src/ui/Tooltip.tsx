@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { usableHeight } from './overlayFoot'
+import { overlayHost, usableHeight } from './overlayFoot'
 
 // A short hint for a control, shown on hover and on keyboard or remote focus.
 // It never holds anything you need in order to act: on touch it doesn't appear,
@@ -60,7 +60,7 @@ export function Tooltip({ text, side = 'top', describes = true, children }: { te
       {trigger}
       {anchor && createPortal(
         <div ref={tip} id={id} role="tooltip" className="ui-tooltip" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
-          onPointerEnter={clear} onPointerLeave={hideSoon}>{text}</div>, document.body)}
+          onPointerEnter={clear} onPointerLeave={hideSoon}>{text}</div>, overlayHost())}
     </>
   )
 }

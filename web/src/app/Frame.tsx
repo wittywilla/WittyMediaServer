@@ -56,6 +56,8 @@ const ModulePageRoute = lazy(() => import('./modules/ModulePageRoute').then((m) 
 // An address the server's table doesn't have: a module's own, or nobody's.
 const ModuleAddress = lazy(() => import('./modules/ModuleAddress').then((m) => ({ default: m.ModuleAddress })))
 const CanvasStudioPage = lazy(() => import('./canvas/CanvasStudio').then((m) => ({ default: m.CanvasStudioPage })))
+const DailyMixPage = lazy(() => import('./music/DailyMix').then((m) => ({ default: m.DailyMixPage })))
+const KaraokeAheadPage = lazy(() => import('./music/KaraokeAhead').then((m) => ({ default: m.KaraokeAheadPage })))
 const MusicVideosPage = lazy(() => import('./music/MusicVideos').then((m) => ({ default: m.MusicVideosPage })))
 const PartyPage = lazy(() => import('./together/PartyPage').then((m) => ({ default: m.PartyPage })))
 const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
@@ -192,6 +194,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="review" element={<Navigate to="/settings/year" replace />} />
               <Route path="canvas/:item" element={<CanvasStudioPage />} />
               <Route path="music/videos" element={<MusicVideosPage />} />
+              <Route path="music/karaoke" element={<KaraokeAheadPage />} />
+              <Route path="music/daily/:library/:number" element={<DailyMixPage />} />
               <Route path="party" element={<PartyPage />} />
               <Route path="party/:code" element={<PartyPage />} />
               <Route path="design" element={<DesignPage />} />

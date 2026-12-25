@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { isBackKey } from './spatial'
 import { movedAway, placeMenu, type Box } from './menuPlace'
-import { usableHeight } from './overlayFoot'
+import { overlayHost, usableHeight } from './overlayFoot'
 
 // A menu that opens from a button. It renders into <body> at a place worked out
 // from the button, so a bar, a scrolling panel or a player beside it can never
@@ -129,7 +129,7 @@ export function Menu({ trigger, items, label, head, align = 'end', className }: 
               ? <Link key={it.key} to={it.to} {...shared} onClick={choose}>{body}</Link>
               : <button key={it.key} type="button" {...shared} onClick={choose}>{body}</button>
           })}
-        </div>, document.body)}
+        </div>, overlayHost())}
     </>
   )
 }

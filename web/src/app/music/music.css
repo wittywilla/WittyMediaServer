@@ -77,19 +77,28 @@ html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixe
 
 .mu-panel { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: var(--sp-3); min-block-size: 0; overflow: auto; margin: 0 var(--sp-3) var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
 .mu-panel-head { display: flex; align-items: center; gap: var(--sp-2); }
-.mu-panel-head h2 { flex: 1; margin: 0; font-size: var(--text-md); }
+.mu-panel-head h2 { flex: 1; margin: 0; font-size: var(--text-xl); }
 .mu-none { margin: 0; color: var(--fg-3); }
 
-.mu-queue { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); }
-.mu-queue li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); border-radius: var(--r-md); content-visibility: auto; contain-intrinsic-block-size: auto 3.5rem; }
+.mu-panel h3, .mu-before summary { margin: var(--sp-1) 0 0; font-size: var(--text-md); font-weight: 700; }
+.mu-panel :is(h3, summary) small { margin-inline-start: var(--sp-2); color: var(--fg-2); font-size: var(--text-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+.mu-before summary { min-block-size: 2.75rem; align-content: center; cursor: pointer; }
+.mu-queue { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.mu-queue li { display: flex; align-items: center; gap: var(--sp-1); border-radius: var(--r-md); content-visibility: auto; contain-intrinsic-block-size: auto 3.5rem; }
+.mu-queue li:hover { background: var(--hover); }
 .mu-queue li[aria-current="true"] { background: var(--accent-soft); }
+.mu-queue li[aria-current="true"] .mu-title { color: var(--accent-text); }
 .mu-queue li[data-dragged] { opacity: .5; }
-.mu-grip { display: inline-flex; color: var(--fg-3); cursor: grab; }
-.mu-entry { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; padding: var(--sp-1); border: 0; border-radius: var(--r-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.mu-entry img, .mu-entry .mu-noart { inline-size: 2.75rem; block-size: 2.75rem; flex: none; object-fit: cover; border-radius: var(--r-sm); }
+/* Dragged with a mouse; a finger, a remote and the keys move a song from its "..." menu. */
+.mu-grip { display: none; }
+@media (hover: hover) and (pointer: fine) { html:not(.tv-mode) .mu-grip { display: inline-flex; color: var(--fg-3); cursor: grab; } }
+.mu-entry { flex: 1; display: flex; align-items: center; gap: var(--sp-3); min-inline-size: 0; padding-block: var(--sp-1); padding-inline: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.mu-entry :is(img, .mu-noart) { inline-size: 2.75rem; block-size: 2.75rem; flex: none; object-fit: cover; border-radius: var(--r-sm); }
 .mu-entry .mu-words { flex: 1; }
-.mu-len { color: var(--fg-3); font-variant-numeric: tabular-nums; }
-.mu-acts { display: flex; align-items: center; margin-inline-start: auto; }
+.mu-entry .mu-sub { font-size: var(--text-sm); }
+.mu-len { color: var(--fg-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.mu-panel .mu-row-more { flex: none; min-inline-size: 2.75rem; min-block-size: 2.75rem; border-color: transparent; background: transparent; }
+.mu-elsewhere { margin-block-start: auto; padding-block-start: var(--sp-2); }
 .mu-elsewhere ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
 
 /* The words are the video player's panel, standing straight on the view with no card: large, and what is beside them
@@ -304,3 +313,50 @@ html.tv-mode:has(.mu-bar) .app:not([data-r-dock]) .dock.sdui-dock:has(.dock-btn)
   .mu-full:has(> .mu-lyrics) > .mu-main { display: flex; grid-area: 3 / 1; container-type: normal; min-block-size: auto; padding-block: var(--sp-2) calc(var(--sp-2) + env(safe-area-inset-bottom)); }
   .mu-full:has(> .mu-lyrics) > .mu-main > :not(.mu-under), .mu-full:has(> .mu-lyrics) .mu-under > :not(.mu-controls) { display: none; }
 }
+
+/* The words start near the top and fade out at both ends of their room. */
+.mu-full .mu-lyrics ol.ap-lines::before { block-size: 6cqh; }
+.mu-full .mu-lyrics ol.ap-lines { -webkit-mask-image: linear-gradient(transparent, #000 5%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 5%, #000 88%, transparent); } /* design-ok: a mask's black is only how much shows */
+.mu-small { display: none; }
+@media (max-width: 760px) {
+  .mu-lyrics { position: relative; }
+  .mu-small { display: flex; align-items: center; gap: var(--sp-3); min-block-size: 3.5rem; padding-inline-end: 3.5rem; }
+  .mu-small .mu-art { inline-size: 3.5rem; block-size: 3.5rem; flex: none; }
+  .mu-small .mu-title { font-size: var(--text-lg); font-weight: 700; }
+  .mu-full .mu-lyrics .ap-lyrics { padding: 0; }
+  .mu-full > .mu-lyrics .ap-lyrics-head { position: absolute; inset-block-start: .375rem; inset-inline-end: 0; }
+  .mu-full .mu-lyrics .ap-timing { justify-content: center; }
+}
+
+/* A very wide screen: the song and what is open beside it stand together in the middle, not at its two ends. */
+@media (min-width: 2200px) and (min-aspect-ratio: 2 / 1) {
+  html:not(.tv-mode) .mu-full:not([data-layout="big"]):has(> .mu-panel) { grid-template-columns: minmax(0, 60rem) minmax(18rem, 34rem); justify-content: center; column-gap: var(--sp-8); }
+  html:not(.tv-mode) .mu-full:not([data-layout="big"]):has(> .mu-lyrics) { grid-template-columns: minmax(0, 54rem) minmax(18rem, 50rem); }
+  html:not(.tv-mode) .mu-full:not([data-layout="big"]) .mu-under { inline-size: min(100%, 44rem); }
+  /* The shade behind the words and the buttons goes to the screen's edges, not only to the column's. */
+  .mu.mu-full[data-layout="big"] :is(.mu-top, .mu-under) { isolation: isolate; background: none; }
+  .mu.mu-full[data-layout="big"] .mu-top { position: relative; }
+  .mu.mu-full[data-layout="big"] :is(.mu-top, .mu-under)::before { content: ''; position: absolute; z-index: -1; inset-block: 0; inset-inline: calc(50% - 50vw); background: linear-gradient(transparent, color-mix(in srgb, var(--picture-bg) 76%, transparent) 6rem, color-mix(in srgb, var(--picture-bg) 92%, transparent)); }
+  .mu.mu-full[data-layout="big"] .mu-top::before { background: linear-gradient(color-mix(in srgb, var(--picture-bg) 80%, transparent), transparent); }
+  html:not(.tv-mode) .mu-full .mu-lyrics .ap-lines li button { font-size: var(--text-4xl); }
+}
+
+/* On a TV, clear of the edges a set may cut off, and read from the sofa. */
+html.tv-mode .mu-full > .mu-top { padding: calc(var(--tvu) * 32) calc(var(--tvu) * 60) calc(var(--tvu) * 8); }
+html.tv-mode .mu-full > .mu-main { padding-block-end: calc(var(--tvu) * 40); }
+html.tv-mode .mu-full > .mu-panel { margin: 0 calc(var(--tvu) * 60) calc(var(--tvu) * 40) 0; }
+html.tv-mode[dir="rtl"] .mu-full > .mu-panel { margin: 0 0 calc(var(--tvu) * 40) calc(var(--tvu) * 60); }
+html.tv-mode .mu-full > .mu-panel:not(.mu-lyrics) { font-size: var(--tvm-label); padding: calc(var(--tvu) * 24); }
+html.tv-mode .mu-full:has(> .mu-panel) { grid-template-columns: minmax(0, 1fr) minmax(0, 40vw); }
+html.tv-mode .mu-full .mu-panel :is(h2, h3) { font-size: var(--tvm-secondary); }
+html.tv-mode .mu-full .mu-panel :is(.mu-sub, .mu-len, small) { font-size: var(--tvm-caption); }
+html.tv-mode .mu-full .mu-entry :is(img, .mu-noart) { inline-size: calc(var(--tvu) * 64); block-size: calc(var(--tvu) * 64); }
+html.tv-mode .mu-full :is(.mu-under > .mu-sub, .mu-seek .mu-num, .ap-timing) { font-size: var(--tvm-label); }
+html.tv-mode .mu-full .mu-lyrics .ap-lines li button { font-size: calc(var(--tvu) * 44); }
+html.tv-mode .mu-full .mu-entry:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
+/* The player's menus, on a TV, in the size of its lists. */
+html.tv-mode .ui-menu { min-width: calc(var(--tvu) * 420); max-width: calc(var(--tvu) * 640); }
+html.tv-mode .ui-menu-item { min-height: calc(var(--tvu) * 64); font-size: var(--tvm-caption); }
+/* The big cover's shade reaches the foot of the screen; its buttons stand clear of the edge inside it. */
+html.tv-mode .mu-full[data-layout="big"] > .mu-main { padding-block-end: 0; }
+html.tv-mode .mu-full[data-layout="big"] .mu-under { padding-block-end: calc(var(--tvu) * 40); }

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // What a list of songs on a server's page can ask of the app (sdui/host.tsx, useSongs): the hearts, a station from a
 // song, a shuffle of what is listed and playing on another device.
+import { AHEAD_PATH, prepareAhead, useMayPrepare } from '../music/ahead'
+import { onQueue } from '../music/queueVersion'
 import { playQueued } from '../music/request'
 import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -49,11 +51,11 @@ export function useSongs({ music, library }: { music: boolean; library: string }
       }
     })()
   }, [http, liked, failed])
-  const play = useCallback((items: string[], shuffle: boolean) => { void startQueue(http, { items, shuffle }).then(() => playQueued(nav), failed) }, [http, nav, failed])
+  const play = useCallback((items: string[], shuffle: boolean) => { void onQueue(http, (q) => startQueue(http, { items, shuffle }, q)).then(() => playQueued(nav), failed) }, [http, nav, failed])
   // A collection is shuffled whole by the server: the page may show only the first of it.
   const shuffle = useCallback((ids: string[]) => {
     if (!collection) return play(ids, true)
-    void queueCollection(http, { collectionId: decodeURIComponent(collection), how: 'replace', shuffle: true }).then(() => playQueued(nav), failed)
+    void onQueue(http, (q) => queueCollection(http, { collectionId: decodeURIComponent(collection), how: 'replace', shuffle: true }, q)).then(() => playQueued(nav), failed)
   }, [http, collection, play, nav, failed])
   const station = useCallback((id: string) => {
     void getSongRadio(http, id).then((r) => {
@@ -62,11 +64,13 @@ export function useSongs({ music, library }: { music: boolean; library: string }
     }, failed)
   }, [http, play, failed])
   const playOn = useCallback((id: string, title: string) => { void getItem(http, id).then((i) => remote.open({ item: i.id, title: i.title || title, kind: mediaKind(i.kind) }), failed) }, [http, remote, failed])
-  const playNext = useCallback((id: string) => { void addToQueue(http, { items: [id], at: 'next' }).then(() => toast(t('Plays next'), { tone: 'ok' }), failed) }, [http, failed])
+  const playNext = useCallback((id: string) => { void onQueue(http, (q) => addToQueue(http, { items: [id], at: 'next' }, q)).then(() => toast(t('Plays next'), { tone: 'ok' }), failed) }, [http, failed])
+  const mayPrepare = useMayPrepare(http, music)
+  const prepare = useCallback((id: string) => { void prepareAhead(http, [id], () => nav(AHEAD_PATH)) }, [http, nav])
   const lyrics = useCallback((id: string, title: string) => setTiming({ id, title }), [])
   const open = adding ? createElement(AddToPlaylist, { http, items: [adding], close: () => setAdding(null) })
     : timing ? createElement(LyricTiming, { http, songId: timing.id, title: timing.title, close: () => setTiming(null), saved: bump })
       : editing ? createElement(MusicEdit, { kind: 'song', ids: [editing], close: () => setEditing(null), onChanged: bump }) : null
   const dialog = open && createElement(Suspense, { fallback: null }, open)
-  return { liked: music ? liked : null, like, shuffle, station, playNext, dialog, ...(remote.allowed ? { playOn } : {}), ...(maySave(me) ? { addTo: setAdding } : {}), ...(me?.role === 'admin' ? { lyrics, edit: setEditing } : {}) }
+  return { liked: music ? liked : null, like, shuffle, station, playNext, dialog, ...(remote.allowed ? { playOn } : {}), ...(mayPrepare ? { prepare } : {}), ...(maySave(me) ? { addTo: setAdding } : {}), ...(me?.role === 'admin' ? { lyrics, edit: setEditing } : {}) }
 }

@@ -791,7 +791,9 @@ async fn mixes_are_made_ahead_and_held_to_the_persons_limits() {
         assert_eq!(ids.len(), ids.iter().collect::<std::collections::HashSet<_>>().len(), "no song twice");
         assert_eq!(w.library.daily_mix(viewer, library, 1).await.unwrap(), all[0]);
     }
-    let theirs = |all: Vec<wms_library::DailyMix>| all.into_iter().flat_map(|m| m.songs).any(|s| s.artist_id == Some(grown.artist));
+    let theirs = |all: Vec<wms_library::DailyMix>| {
+        all.into_iter().flat_map(|m| m.songs).any(|s| s.artist_id == Some(grown.artist))
+    };
     assert!(theirs(w.library.daily_mixes(&w.admin, None).await.unwrap()));
     assert!(!theirs(w.library.daily_mixes(&little, None).await.unwrap()));
     // A mix made before a limit came is held to the limit too.

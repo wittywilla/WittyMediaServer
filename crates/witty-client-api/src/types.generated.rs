@@ -20843,6 +20843,14 @@ impl Validate for MusicArtistPage {
 pub struct MusicHome {
     /// For quick tiles: the albums played lately, then those played most; at most eight.
     pub quick: Vec<MusicAlbum>,
+    /// Up to three mixes in each library, made ahead in the night from what you play. The songs come from getDailyMix.
+    pub daily: Vec<MusicDaily>,
+    /// Albums you played and have not heard for three months, the most played first.
+    #[serde(rename = "backTo")]
+    pub back_to: Vec<MusicAlbum>,
+    /// Albums you never played, by the artists you play most.
+    #[serde(rename = "moreByArtists")]
+    pub more_by_artists: Vec<MusicAlbum>,
     /// Made for you, from your own plays.
     pub mixes: Vec<MusicMix>,
     /// `newest`
@@ -20876,6 +20884,30 @@ impl Validate for MusicHome {
         let v = &self.quick;
         {
             let at = &format!("{at}/quick");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.daily;
+        {
+            let at = &format!("{at}/daily");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.back_to;
+        {
+            let at = &format!("{at}/backTo");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.more_by_artists;
+        {
+            let at = &format!("{at}/moreByArtists");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -20924,6 +20956,68 @@ impl Validate for MusicHome {
         let v = &self.your_artists;
         {
             let at = &format!("{at}/yourArtists");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A mix for the day. Name it by its number, such as Daily mix 1.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicDaily {
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// `number`
+    pub number: i32,
+    /// The day it was made for, such as 2026-12-25.
+    pub day: String,
+    /// Up to three artists in it.
+    pub artists: Vec<String>,
+    /// How many songs.
+    pub songs: i32,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    pub runtime_ms: i64,
+    /// The covers of up to four albums in it, for a picture made of them.
+    pub covers: Vec<Pictures>,
+}
+
+impl Validate for MusicDaily {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.covers;
+        check::count(v.len(), None, Some(4), &format!("{at}/covers"))?;
+        {
+            let at = &format!("{at}/covers");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MusicDailyMix`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicDailyMix {
+    /// `mix`
+    pub mix: MusicDaily,
+    /// `items`
+    pub items: Vec<MusicSong>,
+}
+
+impl Validate for MusicDailyMix {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mix;
+        v.validate(&format!("{at}/mix"))?;
+
+        let v = &self.items;
+        {
+            let at = &format!("{at}/items");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }

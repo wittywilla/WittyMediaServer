@@ -9,7 +9,9 @@ use std::collections::{HashMap, HashSet};
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
-use super::{Album, Plan, Song, Sql, album_seen, albums, down, libraries, mixes, played_albums, radio, song_seen, songs};
+use super::{
+    Album, Plan, Song, Sql, album_seen, albums, down, libraries, mixes, played_albums, radio, song_seen, songs,
+};
 use crate::{Error, Library, items};
 
 /// The most mixes a day for one person in one library.
@@ -215,7 +217,8 @@ impl Library {
             // With too little played for one, that is noted too, so that it isn't tried again until tomorrow.
             let made = if made.is_empty() { vec![Vec::new()] } else { made };
             for (n, songs) in (1_i64..).zip(made) {
-                let sql = "INSERT INTO daily_mixes (account_id, library_id, number, day, songs) VALUES (?1, ?2, ?3, ?4, ?5)";
+                let sql =
+                    "INSERT INTO daily_mixes (account_id, library_id, number, day, songs) VALUES (?1, ?2, ?3, ?4, ?5)";
                 tx.execute(sql, params![account, library, n, day, serde_json::json!(songs).to_string()])?;
             }
             Ok(())

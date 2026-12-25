@@ -2575,6 +2575,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["music", "songs", song_id, "loudness"])?, None::<&()>).await
     }
 
+    /// One of your mixes for the day, with its songs in the order they play.
+    pub async fn get_daily_mix(&self, library_id: &str, number: &str) -> Result<MusicDailyMix, Error> {
+        self.send(Method::GET, path(&["music", "libraries", library_id, "daily", number])?, None::<&()>).await
+    }
+
     /// A song and others like it.
     pub async fn get_song_radio(&self, song_id: &str, query: &GetSongRadioQuery) -> Result<MusicSongList, Error> {
         self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await

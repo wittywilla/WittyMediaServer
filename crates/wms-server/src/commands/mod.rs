@@ -8,6 +8,7 @@
 mod account;
 pub mod areas;
 mod config;
+pub mod daily_mixes;
 pub mod diag;
 pub mod drives;
 pub mod features;
@@ -15,7 +16,6 @@ mod metadata;
 pub mod morning;
 mod update;
 pub mod watch;
-pub mod daily_mixes;
 pub mod weekly;
 
 use wms_config::{Config, Options};

@@ -92,8 +92,8 @@ pub use browse::{
     credit_group, credit_in_part,
 };
 pub use browse_music::{
-    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, DailyMix, FrontMix, Listing, Mix, MusicHome, Song, SongQuery, SongSort,
-    SongView,
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, DailyMix, FrontMix, Listing, Mix, MusicHome, Song, SongQuery,
+    SongSort, SongView,
 };
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};

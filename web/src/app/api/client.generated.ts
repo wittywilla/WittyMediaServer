@@ -5587,6 +5587,12 @@ export interface MusicArtistPage {
 export interface MusicHome {
   /** For quick tiles: the albums played lately, then those played most; at most eight. */
   quick: MusicAlbum[]
+  /** Up to three mixes in each library, made ahead in the night from what you play. The songs come from getDailyMix. */
+  daily: MusicDaily[]
+  /** Albums you played and have not heard for three months, the most played first. */
+  backTo: MusicAlbum[]
+  /** Albums you never played, by the artists you play most. */
+  moreByArtists: MusicAlbum[]
   /** Made for you, from your own plays. */
   mixes: MusicMix[]
   newest: MusicAlbum[]
@@ -5601,6 +5607,26 @@ export interface MusicHome {
   artistCount: number
   songCount: number
   likedCount: number
+}
+
+/** A mix for the day. Name it by its number, such as Daily mix 1. */
+export interface MusicDaily {
+  libraryId: string
+  number: number
+  /** The day it was made for, such as 2026-12-25. */
+  day: string
+  /** Up to three artists in it. */
+  artists: string[]
+  /** How many songs. */
+  songs: number
+  runtimeMs: number
+  /** The covers of up to four albums in it, for a picture made of them. */
+  covers: Pictures[]
+}
+
+export interface MusicDailyMix {
+  mix: MusicDaily
+  items: MusicSong[]
 }
 
 /** To play it, ask getSongRadio for seedSongId and queue what it answers. */
@@ -10206,6 +10232,9 @@ export const LIMITS = {
   StorageValue: {
     json: { minLength: 1, maxLength: 65536 },
   },
+  MusicDaily: {
+    covers: { maxItems: 4 },
+  },
   MusicEdit: {
     ids: { minItems: 1, maxItems: 500 },
     set: { maxItems: 20 },
@@ -13556,6 +13585,9 @@ export const getSongExtra = (http: Http, songId: string, query: GetSongExtraQuer
 
 /** How to play a song at the same level as others. */
 export const getSongLoudness = (http: Http, songId: string, options?: Options): Promise<MusicLoudness> => http.json('GET', `/music/songs/${segment(songId)}/loudness`, undefined, options)
+
+/** One of your mixes for the day, with its songs in the order they play. */
+export const getDailyMix = (http: Http, libraryId: string, number: string, options?: Options): Promise<MusicDailyMix> => http.json('GET', `/music/libraries/${segment(libraryId)}/daily/${segment(number)}`, undefined, options)
 
 /** A song and others like it. */
 export const getSongRadio = (http: Http, songId: string, query?: GetSongRadioQuery, options?: Options): Promise<MusicSongList> => http.json('GET', `/music/songs/${segment(songId)}/radio${search(query)}`, undefined, options)

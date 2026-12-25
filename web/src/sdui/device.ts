@@ -38,8 +38,14 @@ export function describe(f: DeviceFacts, name = ''): Device {
   return { ...base, formFactor, viewport }
 }
 
+// Upright or ultrawide: the server draws the guide's preview and its hours for them.
+function shape(viewport = ''): string {
+  const [w, h] = viewport.split('x').map(Number)
+  return !w || !h ? '' : h > w ? 'upright' : w > 2200 && w >= 2 * h ? 'ultrawide' : ''
+}
+
 // The part of the device a rendered page depends on: when it changes, ask again.
-export const deviceKey = (d: Device, width: number) => [d.platform, d.formFactor, d.deviceClass || '', d.formFactor === 'tv' ? '' : breakpoint(width), d.capabilities.includes('reducedMotion') ? 'rm' : '', d.views.join(','), d.locale].join('|')
+export const deviceKey = (d: Device, width: number) => [d.platform, d.formFactor, d.deviceClass || '', d.formFactor === 'tv' ? '' : breakpoint(width), shape(d.viewport), d.capabilities.includes('reducedMotion') ? 'rm' : '', d.views.join(','), d.locale].join('|')
 
 export function query(d: Device, extra: Record<string, string | undefined> = {}): string {
   const q = new URLSearchParams()

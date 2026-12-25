@@ -1225,8 +1225,8 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     assert!(still.session.is_none() && still.url.ends_with("/still.jpg"), "{}", still.url);
     let id = still.url.rsplit('/').nth(1).unwrap();
     let who = Watcher::Session { account: 1, session: 7 };
-    let Served::File(picture) = m.transcode_file(id, "still.jpg", who).await.unwrap() else { panic!("no picture") };
-    assert_eq!(std::fs::read(picture).unwrap()[..2], [0xff, 0xd8]);
+    let Served::File(frame) = m.transcode_file(id, "still.jpg", who).await.unwrap() else { panic!("no picture") };
+    assert_eq!(std::fs::read(frame).unwrap()[..2], [0xff, 0xd8]);
     let other = Watcher::Session { account: 2, session: 8 };
     assert!(m.transcode_file(id, "still.jpg", other).await.is_err());
 

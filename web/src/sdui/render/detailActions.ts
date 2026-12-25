@@ -7,7 +7,7 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import type { ActionButton } from '../screens'
 
 /** The titles whose header is drawn this way. Albums, books, discs and people keep the page's own order (menuAfter). */
-const TITLE_KINDS = ['movie', 'show', 'season', 'episode', 'video', 'disc']
+const TITLE_KINDS = ['movie', 'show', 'season', 'episode', 'video', 'disc', 'collection']
 export const titleBar = (kind: string | undefined): boolean => TITLE_KINDS.includes(kind ?? '')
 
 /** The actions that stand beside Play, in this order, by the id the server gives them. Everything else is in "…". */
@@ -16,10 +16,11 @@ export const BESIDE_PLAY = ['watchLater', 'watched', 'share']
 export const menuPlace = (id: string): number => { const n = MENU_FIRST.indexOf(id); return n < 0 ? MENU_FIRST.length : n }
 const MENU_FIRST = ['restart', 'playOn', 'watchParty', 'download']
 
-export function splitActions(buttons: ActionButton[]): { main: ActionButton | undefined; beside: ActionButton[]; rest: ActionButton[] } {
+export function splitActions(buttons: ActionButton[], kind?: string): { main: ActionButton | undefined; beside: ActionButton[]; rest: ActionButton[] } {
   const main = buttons.find((b) => b.primary) ?? buttons.find((b) => b.id === 'play')
   const others = buttons.filter((b) => b !== main)
-  const beside = BESIDE_PLAY.flatMap((id) => others.filter((b) => b.id === id))
+  // A collection is played in order or shuffled: both stay out.
+  const beside = (kind === 'collection' ? ['shuffle', ...BESIDE_PLAY] : BESIDE_PLAY).flatMap((id) => others.filter((b) => b.id === id))
   const rest = others.filter((b) => !beside.includes(b))
   return { main, beside, rest }
 }
@@ -29,7 +30,7 @@ const SAME: Record<string, string> = {
   edit: 'manage-edit', fixMatch: 'manage-match', markers: 'manage-markers', canvas: 'manage-canvas', findIntros: 'manage-intros', versions: 'manage-extras',
 }
 // What only an administrator has, about the title's upkeep: under a line of its own, last.
-const UPKEEP = ['manage-edit', 'manage-match', 'manage-refresh', 'manage-artwork', 'manage-canvas', 'manage-markers', 'manage-intros', 'edit', 'fixMatch', 'markers', 'canvas', 'findIntros', 'scan']
+const UPKEEP = ['collection-delete', 'manage-edit', 'manage-match', 'manage-refresh', 'manage-artwork', 'manage-canvas', 'manage-markers', 'manage-intros', 'edit', 'fixMatch', 'markers', 'canvas', 'findIntros', 'scan']
 
 /** One "…" menu of the server's entries (`rest`) and the app's (`own`): each thing once, in three groups. `beside` are
  *  the ids of the buttons that stand beside Play, which the menu doesn't repeat. */

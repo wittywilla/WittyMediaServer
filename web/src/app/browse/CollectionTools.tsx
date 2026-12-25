@@ -3,8 +3,9 @@
 // Over the server's Collections page and a collection's page: queueing all of one (the page's header plays it), making
 // one, changing it, deleting it (asked first).
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
+import { offerTitleActions, type OwnAction } from '../../sdui/render/detailActions'
 import { Button } from '../../ui/Button'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -70,22 +71,32 @@ export function CollectionTools({ id, onChanged, go }: { id?: string; onChanged:
   }
 
   const change = id ? mayChange(found, me) : mayCreate(me)
-  if (!change && !found?.count) return null
-  const byHand = !!found && change && found.kind === 'manual'
+  // A collection's own page: these are in its "…" beside Play, as a title's are, with Delete last.
+  const acts = useRef({ queue, take, remove })
+  acts.current = { queue, take, remove }
+  const count = found?.count ?? 0, byHand = found?.kind === 'manual'
+  const mine = !!found && change
+  useEffect(() => {
+    if (!id || !found) return
+    const list: OwnAction[] = []
+    if (count > 0) {
+      list.push({ key: 'collection-next', label: t('Play next'), onSelect: () => void acts.current.queue('next') })
+      list.push({ key: 'collection-end', label: t('Add to queue'), onSelect: () => void acts.current.queue('end') })
+    }
+    if (mine && byHand && count > 1) list.push({ key: 'collection-order', label: t('Put in order'), dialog: true, onSelect: () => setOrdering(true) })
+    if (count > 0) list.push({ key: 'collection-file', label: t('Save as a file'), onSelect: () => void acts.current.take(found) })
+    if (mine) {
+      list.push({ key: 'collection-edit', label: t('Edit collection'), dialog: true, onSelect: () => setOpen(true) })
+      list.push({ key: 'collection-delete', label: t('Delete'), danger: true, dialog: true, onSelect: () => void acts.current.remove(found) })
+    }
+    offerTitleActions('collection', list)
+    return () => offerTitleActions('collection', [])
+  }, [id, found, count, byHand, mine])
+  if (!id && !change) return null
   return (
-    <div className="br-tools br-own">
-      {found && found.count > 0 && <>
-        <Button size="sm" onClick={() => void queue('next')}>{t('Play next')}</Button>
-        <Button size="sm" onClick={() => void queue('end')}>{t('Add to queue')}</Button>
-      </>}
-      {!id && change && <Button size="sm" onClick={() => void bring()}>{t('Read a file in')}</Button>}
-      {!id && change && <Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('New collection')}</Button>}
-      {byHand && found.count > 1 && <Button size="sm" onClick={() => setOrdering(true)}>{t('Put in order')}</Button>}
-      {found && found.count > 0 && <Button size="sm" onClick={() => void take(found)}>{t('Save as a file')}</Button>}
-      {id && found && change && <>
-        <Button size="sm" onClick={() => setOpen(true)}>{t('Edit collection')}</Button>
-        <Button size="sm" variant="ghost" onClick={() => void remove(found)}>{t('Delete')}</Button>
-      </>}
+    <div className={id ? undefined : 'br-tools br-own'}>
+      {!id && <Button size="sm" onClick={() => void bring()}>{t('Read a file in')}</Button>}
+      {!id && <Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('New collection')}</Button>}
       {ordering && id && <CollectionOrder id={id} onClose={() => setOrdering(false)} onSaved={() => { setOrdering(false); onChanged() }} />}
       {open && <CollectionDialog collection={found ?? undefined} onClose={() => setOpen(false)}
         onSaved={(c) => { setOpen(false); setRead((n) => n + 1); if (id) onChanged(); else go('/collections/' + encodeURIComponent(c.id)) }} />}

@@ -239,8 +239,7 @@ impl App {
         if let Some(stream) = picture {
             spec.video_codec.clone_from(&stream.codec);
             if let Some(facts) = &stream.video {
-                spec.height = Some(facts.height);
-                spec.pix_fmt = facts.pixel_format.clone().unwrap_or_default();
+                spec.sized_as(facts);
             }
         }
         if !spec.copy_video {

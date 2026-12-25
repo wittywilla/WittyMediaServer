@@ -1534,8 +1534,7 @@ impl App {
             if let Some(v) = info.video() {
                 spec.video_codec = v.codec.clone();
                 if let Some(f) = &v.video {
-                    spec.height = Some(f.height);
-                    spec.pix_fmt = f.pixel_format.clone().unwrap_or_default();
+                    spec.sized_as(f);
                 }
             }
             if !spec.copy_video {

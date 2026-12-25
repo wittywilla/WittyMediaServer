@@ -36,7 +36,7 @@ use super::encoder::{
 use super::error::HlsError;
 use super::limit::{Load, capacity, fits, need};
 use super::names::{clean_root, session_dir_name, valid_id};
-use super::pace::{self, KEEP_BEHIND_SEGS, MAX_PACE_STEP, Meter, PACE_WINDOW, PRUNE_EVERY, Pace};
+use super::pace::{self, KEEP_BEHIND_SEGS, Meter, PACE_WINDOW, PRUNE_EVERY, Pace};
 use super::playlist::{
     LadderEntry, ladder_playlist, master_playlist, rewrite_growing, segment_count, subtitle_playlist, vod_playlist,
 };
@@ -550,10 +550,40 @@ impl Session {
     /// start: waiting to find out cost the first film after every start of the server.
     fn step(&self) -> u32 {
         let st = self.pace_step.load(Ordering::Relaxed);
+        if st < self.last_step() && self.known_too_much() {
+            return self.last_step();
+        }
         if st == 0 && self.small() && self.faster_helps() {
             return 1;
         }
         st
+    }
+
+    /// The last of the faster settings this stream has: a faster preset for libx264, then fewer pictures for a source with
+    /// many a second.
+    fn last_step(&self) -> u32 {
+        u32::from(self.faster_helps()) + u32::from(self.fewer().is_some())
+    }
+
+    /// The rate that is left of a source with many pictures a second when some are left out, where that may be done.
+    fn fewer(&self) -> Option<(u32, u32)> {
+        let s = &self.spec;
+        if s.copy_video || s.no_video || s.low_latency || !s.quality.video_args.is_empty() {
+            return None;
+        }
+        let (n, d) = s.frame_rate?;
+        pace::keep_every((n, d)).map(|every| (n, d * every))
+    }
+
+    /// Whether this machine is known not to convert this many pixels a second as fast as they play: Apple's chips by what
+    /// they can do, and any by a stream that fell behind a little while ago.
+    fn known_too_much(&self) -> bool {
+        let (Some(m), Some(pixels)) = (self.mgr.upgrade(), self.spec.pixels()) else { return false };
+        if lock(&m.too_much).is_some_and(|(most, at)| pixels >= most && at.elapsed() < pace::REMEMBER_SLOW) {
+            return true;
+        }
+        pixels > pace::APPLE_PIXELS
+            && self.choose(&m, self.spec.preset.clone()).encoder.codec.ends_with("_videotoolbox")
     }
 
     fn small(&self) -> bool {
@@ -570,7 +600,7 @@ impl Session {
     /// The libx264 preset this stream's next job uses: its own, or the profile's, made faster for a stream that couldn't
     /// keep up. None leaves it to the profile.
     pub fn preset(&self) -> Option<String> {
-        if self.step() == 0 {
+        if self.step() == 0 || !self.faster_helps() {
             return self.spec.preset.clone();
         }
         let p = self.spec.preset.clone().or_else(|| self.spec.quality.preset.clone()).unwrap_or_default();
@@ -592,7 +622,11 @@ impl Session {
                 || !s.holes.is_empty()
                 || !s.quality.video_args.is_empty(),
             target_codec: s.target_codec.clone(),
-            cap_rate: self.spec_now().cap_rate(),
+            // Not from `spec_now`, which asks what this chooses.
+            cap_rate: match lock(&self.bitrate).clone() {
+                Some(rate) => Spec { video_bitrate: Some(rate), ..self.spec.clone() }.cap_rate(),
+                None => self.spec.cap_rate(),
+            },
         }
     }
 
@@ -610,7 +644,8 @@ impl Session {
     pub fn pace(&self) -> Pace {
         let job = self.st().job.clone();
         let rate = self.rate();
-        let mut p = Pace { speed: 0.0, rate, lead_sec: 0.0, keeping_up: true, fastest: self.step() >= MAX_PACE_STEP };
+        let mut p =
+            Pace { speed: 0.0, rate, lead_sec: 0.0, keeping_up: true, fastest: self.step() >= self.last_step() };
         if self.spec.growing || self.spec.copy_video {
             return p;
         }
@@ -1168,11 +1203,17 @@ impl Session {
             }
         }
         let step = self.step();
-        if step >= MAX_PACE_STEP || !self.faster_helps() {
+        if step >= self.last_step() || self.pace_step.fetch_max(step + 1, Ordering::SeqCst) > step {
             return;
         }
-        if self.pace_step.compare_exchange(step, step + 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-            return;
+        if step + 1 == self.last_step()
+            && self.fewer().is_some()
+            && let (Some(m), Some(pixels)) = (self.mgr.upgrade(), self.spec.pixels())
+        {
+            // The next stream as big starts with fewer pictures instead of finding out.
+            let mut most = lock(&m.too_much);
+            let kept = most.filter(|(_, at)| at.elapsed() < pace::REMEMBER_SLOW).map_or(pixels, |(p, _)| p.min(pixels));
+            *most = Some((kept, now));
         }
         let from = (j.last() + 1).max(0) as u32;
         tracing::warn!(target: "transcode", session = %self.log_session(), speed = (speed * 100.0).round() / 100.0, rate, from_segment = from, preset = ?self.preset(), "the conversion can't keep up with the player: going on with a faster setting");
@@ -1186,10 +1227,15 @@ impl Session {
 
     /// What was asked for, with the bitrate as it is now.
     fn spec_now(&self) -> Cow<'_, Spec> {
-        match lock(&self.bitrate).clone() {
-            Some(rate) => Cow::Owned(Spec { video_bitrate: Some(rate), ..self.spec.clone() }),
-            None => Cow::Borrowed(&self.spec),
+        let bitrate = lock(&self.bitrate).clone();
+        let fewer = self.fewer().filter(|_| self.step() >= self.last_step());
+        if bitrate.is_none() && fewer.is_none() {
+            return Cow::Borrowed(&self.spec);
         }
+        let mut spec = self.spec.clone();
+        spec.video_bitrate = bitrate.or(spec.video_bitrate);
+        spec.keep_rate = fewer;
+        Cow::Owned(spec)
     }
 
     /// Holds the picture to another bitrate, in kilobits a second, from the segment after the one a player asked for last.
@@ -1373,6 +1419,8 @@ struct Manager {
     cfg: Config,
     map: Mutex<HashMap<String, Arc<Session>>>,
     dir_seq: AtomicU64,
+    /// Pixels a second that a stream fell behind with, and when.
+    too_much: Mutex<Option<(f64, Instant)>>,
     /// Conversions running outside the sessions.
     outside: Arc<AtomicUsize>,
     sweep_wake: Arc<Notify>,
@@ -1404,6 +1452,7 @@ impl Sessions {
             cfg,
             map: Mutex::new(HashMap::new()),
             dir_seq: AtomicU64::new(0),
+            too_much: Mutex::new(None),
             outside: Arc::default(),
             sweep_wake: Arc::new(Notify::new()),
         });

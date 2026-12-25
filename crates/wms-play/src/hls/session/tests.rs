@@ -442,6 +442,38 @@ async fn falling_behind_goes_faster() {
     );
 }
 
+/// A source with many pictures a second loses some of them when a faster preset isn't enough, and the next one as big
+/// starts that way.
+#[tokio::test(start_paused = true)]
+async fn a_picture_too_fast_to_convert_keeps_every_second_one() {
+    let rig = Rig::new(4);
+    let big = |id: &str, rate: u32| {
+        let mut spec = rig.spec(id, 600.0);
+        (spec.width, spec.height, spec.frame_rate) = (Some(3840), Some(2160), Some((rate, 1)));
+        spec
+    };
+    let s = rig.sessions.ensure(big("v-a", 60)).await.unwrap();
+    assert_eq!((s.last_step(), s.step(), s.spec_now().keep_rate), (2, 0, None));
+    let mut now = Instant::now();
+    for step in 1..=2 {
+        let j = Job::new(0, s.choose(&s.mgr().unwrap(), None), "libx264".into());
+        *lock(&j.meter) = Meter::new(now);
+        s.last_asked.store(10, Ordering::Relaxed);
+        lock(&j.meter).note(now + pace::PACE_SETTLE, 11, 4.0);
+        j.last_seg.store(14, Ordering::Relaxed);
+        now += pace::PACE_SETTLE + pace::PACE_WINDOW;
+        s.check_pace(&j, now);
+        s.check_pace(&j, now + pace::PACE_WINDOW / 2 + Duration::from_secs(1));
+        assert_eq!(s.step(), step);
+        assert_eq!(s.spec_now().keep_rate, (step == 2).then_some((60, 2)));
+    }
+    assert!(s.pace().fastest);
+    let next = rig.sessions.ensure(big("v-b", 60)).await.unwrap();
+    assert_eq!(next.spec_now().keep_rate, Some((60, 2)), "it is known by now");
+    let film = rig.sessions.ensure(big("v-c", 24)).await.unwrap();
+    assert_eq!((film.last_step(), film.spec_now().keep_rate), (1, None), "a film keeps all of its pictures");
+}
+
 /// Port of TestSmallMachineStartsFaster.
 #[tokio::test]
 async fn a_small_machine_starts_faster() {

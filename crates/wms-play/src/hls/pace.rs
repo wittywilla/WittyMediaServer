@@ -27,8 +27,20 @@ pub const PACE_SETTLE: Duration = Duration::from_secs(6);
 /// A job keeps up when it makes at least this much more than the player uses. Exactly the player's rate leaves no room
 /// for a moment's hiccup.
 pub const KEEP_UP_MARGIN: f64 = 1.1;
-/// The last of the faster settings: one step at a time, to the preset two steps faster.
-pub const MAX_PACE_STEP: u32 = 1;
+/// The most lines-times-columns a second that Apple's chips are sure to convert as fast as they play: 4K at 30 pictures a
+/// second is well inside it, at 60 not.
+pub const APPLE_PIXELS: f64 = 400e6;
+/// How long a stream that fell behind says what this machine can't do: it may only have been busy.
+pub const REMEMBER_SLOW: Duration = Duration::from_secs(30 * 60);
+/// The most pictures a second left when a stream keeps only some of its pictures.
+const EASED_RATE: f64 = 31.0;
+
+/// Every how many pictures one is kept, to ease a conversion of a source with this many a second. None when it has so few
+/// that each counts.
+pub fn keep_every(rate: (u32, u32)) -> Option<u32> {
+    let every = (f64::from(rate.0) / f64::from(rate.1.max(1)) / EASED_RATE).ceil() as u32;
+    (every > 1).then_some(every)
+}
 
 /// FFmpeg stops when it is this many segments ahead of the viewer (LIB2-047).
 pub const MAX_AHEAD_SEGS: u32 = 90;
@@ -297,7 +309,9 @@ mod tests {
             (PRUNE_EVERY, PACE_WINDOW, PACE_SETTLE),
             (Duration::from_secs(30), Duration::from_secs(20), Duration::from_secs(6))
         );
-        assert!((KEEP_UP_MARGIN - 1.1).abs() < f64::EPSILON && MAX_PACE_STEP == 1);
+        assert!((KEEP_UP_MARGIN - 1.1).abs() < f64::EPSILON);
+        let kept = [(24, 1), (30, 1), (48, 1), (60000, 1001), (120, 1)].map(keep_every);
+        assert_eq!(kept, [None, None, Some(2), Some(2), Some(4)]);
         assert!((MIN_RATE - 0.25).abs() < f64::EPSILON && (MAX_RATE - 16.0).abs() < f64::EPSILON);
     }
 }

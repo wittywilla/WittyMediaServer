@@ -2834,6 +2834,23 @@ async fn songs_on_home_play_and_lead_to_their_song_and_album() {
         let bare = cards.iter().find(|c| c["props"]["title"] == "Soft Lamps").expect("the song without one");
         assert!(!bare.to_string().contains("/api/v2/pictures/"), "{bare}");
     }
+    // A song without a picture of its own has its album's.
+    let (song, location) = (w.ids.tracks[0], "cache:cover.jpg");
+    let album = w
+        .server
+        .db
+        .write(move |tx| {
+            let album: i64 = tx.query_row("SELECT parent_id FROM items WHERE id = ?1", [song], |r| r.get(0))?;
+            tx.execute("DELETE FROM item_pictures WHERE item_id IN (?1, ?2)", [song, album])?;
+            let sql = "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'cover', 'made', ?2)";
+            tx.execute(sql, wms_db::rusqlite::params![album, location])?;
+            Ok::<_, wms_db::Error>(album)
+        })
+        .await
+        .unwrap();
+    let shown = ask_source(&w, &w.ask, json!({"type": "songs", "library": "3"})).await;
+    let shown = shown.items.iter().find(|i| i.id == song.to_string()).expect("the song");
+    assert_eq!(shown.images["square"], format!("/api/v2/pictures/{album}-poster"));
     assert_eq!(node(&home, "your-artists").unwrap()["props"]["title"], "Your artists");
     let made = node(&home, "made-for-you").expect("mixes of their own");
     assert_eq!(made["children"][0]["action"], made["children"][0]["props"]["actions"][0]["action"]);

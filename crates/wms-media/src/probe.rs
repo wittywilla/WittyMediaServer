@@ -124,6 +124,11 @@ fn fraction(text: &Option<String>) -> Option<(u32, u32)> {
     (n > 0 && d > 0).then_some((n, d))
 }
 
+/// Some files give the ticks of their clock as the pictures in a second.
+fn believable((n, d): (u32, u32)) -> bool {
+    n / d.max(1) <= 1000
+}
+
 fn side_data_type(sd: &Value) -> &str {
     sd.get("side_data_type").and_then(Value::as_str).unwrap_or("")
 }
@@ -229,7 +234,7 @@ fn video_facts(s: &RawStream, tags: &BTreeMap<String, String>, name_stereo: Opti
         width: s.width.unwrap_or(0),
         height: s.height.unwrap_or(0),
         sample_aspect: sar,
-        frame_rate: fraction(&s.avg_frame_rate).or_else(|| fraction(&s.r_frame_rate)),
+        frame_rate: fraction(&s.avg_frame_rate).filter(|r| believable(*r)).or_else(|| fraction(&s.r_frame_rate)),
         pixel_format: pix,
         bit_depth: Some(depth),
         interlaced: s.field_order.as_deref().is_some_and(is_interlaced),

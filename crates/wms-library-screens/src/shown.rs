@@ -55,6 +55,8 @@ struct Known {
     counts: HashMap<i64, Counts>,
     /// Whose picture shows an artist.
     faces: HashMap<i64, i64>,
+    /// The albums that have a cover, for their songs that have no picture of their own.
+    covers: std::collections::HashSet<i64>,
     kinds: HashMap<i64, LibraryKind>,
     /// Their screen time is over: nothing offers to play.
     no_play: bool,
@@ -97,6 +99,15 @@ impl Shown<'_> {
             homes: self.library.homes_of(&episodes).await?,
             counts: self.library.counts(viewer, &held).await?,
             faces: self.library.artist_pictures(viewer, &of_kind(&[ItemKind::Artist])).await?,
+            covers: {
+                let bare = |i: &&Item| i.kind == ItemKind::Track && i.pictures.is_empty();
+                let albums: Vec<i64> = list.iter().filter(bare).filter_map(|i| i.parent_id).collect();
+                if albums.is_empty() {
+                    std::collections::HashSet::new()
+                } else {
+                    self.library.picture_marks(albums).await?.into_keys().collect()
+                }
+            },
             kinds: self.library_kinds().await,
             no_play: false,
             send: viewer.is_admin() && self.library.manager_link().await.is_ok_and(|l| l.enabled && !l.url.is_empty()),
@@ -265,6 +276,9 @@ impl Shown<'_> {
                 out.artist = artist;
                 out.track = i.number.unwrap_or(0);
                 out.disc = i.disc_number.unwrap_or(0);
+                if let Some(album) = i.parent_id.filter(|a| i.pictures.is_empty() && known.covers.contains(a)) {
+                    out.images.insert("poster".into(), format!("/api/v2/pictures/{album}-poster"));
+                }
                 if let Some(p) = out.images.get("poster").cloned() {
                     out.images.insert("square".into(), p);
                 }

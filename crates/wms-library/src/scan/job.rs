@@ -1026,6 +1026,12 @@ impl Runner {
             return Ok(());
         } else {
             Box::pin(super::claims::scan(self)).await?;
+            if self.kind == wms_scan::names::LibraryKind::Commercials {
+                let (library, at) = (self.library, now());
+                let changed = self.write(move |tx| store::extras_to_clips(tx, library, at)).await?;
+                self.counted[1] += changed.len() as u64;
+                self.inner.library.emit_items(library, ItemChange::Changed, changed).await;
+            }
             Box::pin(self.walk_roots()).await?;
         }
         Box::pin(self.tidy()).await?;

@@ -940,6 +940,19 @@ pub(crate) fn mark_missing(
     Ok(n)
 }
 
+/// Makes the extras of a library of commercials clips like its others, as they are found now: the same items, so what
+/// a channel or a person has chosen of them stays. Gives those it changed.
+pub(crate) fn extras_to_clips(c: &Connection, library: i64, now: i64) -> Result<Vec<i64>, Error> {
+    let mut q = c.prepare(
+        "UPDATE OR IGNORE items SET kind = 'movie', parent_id = NULL, extra = json_remove(extra, '$.extraType'),
+           updated_at = ?2
+         WHERE library_id = ?1 AND kind = 'extra' AND json_extract(extra, '$.heldEntry') IS NULL
+         RETURNING id",
+    )?;
+    let changed = q.query_map(params![library, now], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(changed)
+}
+
 /// Queues every item of the library to be described again (a full rescan, LIB-003).
 pub(crate) fn queue_all(c: &Connection, library: i64) -> Result<(), Error> {
     c.execute(

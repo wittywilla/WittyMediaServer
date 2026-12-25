@@ -13,6 +13,8 @@ import { pictureRect } from '../stereo'
 
 /** Subtitles go above whatever of a graphic lies where they are shown, for as long as it does. */
 function liftCues(video: HTMLVideoElement, stage: HTMLElement, moved: Set<VTTCue>) {
+  // The channel player's panel is up: the graphic is out of sight, and the panel says where the subtitles go.
+  if (stage.closest('.ap')?.querySelector('.cb-panel, .cb-bar')) return
   const picture = video.getBoundingClientRect()
   const shown = pictureRect(video) ?? { top: 0, height: picture.height }
   let top = 100

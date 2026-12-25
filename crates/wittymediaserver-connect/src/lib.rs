@@ -34,4 +34,5 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The version of the line protocol the apps speak to this program (`version` prints it). 2: `join`, and `relayReady`
 /// in answers. 3: `give`, and a TV that shows a code can be set up from a phone nearby.
-pub const APP_PROTOCOL: u32 = 3;
+/// 4: `systemNearby`, for systems where the app itself has to announce and look.
+pub const APP_PROTOCOL: u32 = 4;

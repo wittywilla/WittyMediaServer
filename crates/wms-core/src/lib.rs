@@ -34,6 +34,7 @@ mod setup;
 mod stream;
 mod tasks;
 mod time_asked;
+mod title_asked;
 mod together;
 mod two_factor;
 mod update_channel;
@@ -71,7 +72,7 @@ pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing
 pub use play_settings::{EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile};
 pub use preferences::{AutoSkip, ContentAct, ContentFilter, ContentFilters, GameTitles, Preferences, Spoilers};
 pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
-pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
+pub use screen_time::{AwayStretch, Playing, Reason, Reported, TimeRules, Usage, Verdict, day_number};
 pub use security::{Finding, TwoFactorRules, TwoFactorRulesChange, Waiting, lift_two_factor_rules};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
@@ -84,6 +85,7 @@ pub use tasks::{
     Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
 };
 pub use time_asked::TimeAsked;
+pub use title_asked::{MAX_ASKED_WORDS, Standing, TitleAnswer, TitleAsked};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;

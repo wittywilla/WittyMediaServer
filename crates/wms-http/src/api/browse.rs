@@ -8,6 +8,7 @@ use wms_library as lib;
 use wms_pictures::logos::LogoRef;
 
 use super::*;
+use crate::api::not_a_letter;
 use crate::{App, Caller};
 
 fn values(all: Vec<lib::Facet>) -> Vec<BrowseValue> {
@@ -38,6 +39,7 @@ fn order(sort: Option<BrowseOrder>) -> lib::BrowseSort {
         Some(BrowseOrder::Rating) => lib::BrowseSort::Rating,
         Some(BrowseOrder::Quality) => lib::BrowseSort::Quality,
         Some(BrowseOrder::Shuffle) => lib::BrowseSort::Shuffle,
+        Some(BrowseOrder::Relevance) => lib::BrowseSort::Relevance,
         Some(BrowseOrder::Title | BrowseOrder::Unknown) | None => lib::BrowseSort::Title,
     }
 }
@@ -105,11 +107,16 @@ impl BrowseApi for App {
         if library.is_some_and(|l| !viewer.limits.allows_library(l)) {
             return Err(Problem::not_found());
         }
+        let ids_only = matches!(q.fields, Some(BrowseFields::Ids));
         let Some((kinds, on_disc)) = kinds_of(q.titles, q.disc) else {
-            return Ok(BrowsePage { items: Vec::new(), total: 0 }.into());
+            let offset = q.starts_at.map(|_| 0);
+            return Ok(BrowsePage { items: Vec::new(), total: 0, offset, ids: ids_only.then(Vec::new) }.into());
         };
         let some = |text: Option<String>| text.filter(|t| !t.trim().is_empty());
-        let query = lib::Browse {
+        let pictured = some(q.pictured);
+        let kinds = if pictured.is_some() { vec![lib::ItemKind::Photo] } else { kinds };
+        let sort = if pictured.is_some() && q.sort.is_none() { lib::BrowseSort::Taken } else { order(q.sort) };
+        let mut query = lib::Browse {
             library,
             kinds,
             on_disc,
@@ -132,13 +139,30 @@ impl BrowseApi for App {
             watched: q.watched,
             service: some(q.service),
             person: q.person.as_deref().map(number).transpose()?,
-            sort: order(q.sort),
+            pictured,
+            sort,
             descending: q.reverse.unwrap_or(false),
             seed: q.seed.map_or(1, i64::from),
             limit: q.limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(120),
             offset: q.offset.and_then(|o| usize::try_from(o).ok()).unwrap_or(0),
             ..Default::default()
         };
+        let mut began = None;
+        if let Some(text) = &q.starts_at {
+            let letter = lib::Letter::parse(text).ok_or_else(not_a_letter)?;
+            query.offset = self.library.starts_at(viewer, query.clone(), letter).await.map_err(library_problem)?;
+            began = Some(i64::try_from(query.offset).unwrap_or(i64::MAX));
+        }
+        if ids_only {
+            let (found, total) = self.library.browse_ids(viewer, query).await.map_err(library_problem)?;
+            return Ok(BrowsePage {
+                items: Vec::new(),
+                total: i64::try_from(total).unwrap_or(i64::MAX),
+                offset: began,
+                ids: Some(found.into_iter().map(|id| id.to_string()).collect()),
+            }
+            .into());
+        }
         let found = self.library.browse(viewer, query).await.map_err(library_problem)?;
         let told = self.told_modules(viewer);
         let ids: Vec<i64> = found.items.iter().map(|i| i.id).collect();
@@ -152,7 +176,8 @@ impl BrowseApi for App {
                 items::item(items::untold(i, started.as_ref(), secret), started, told.as_deref())
             })
             .collect();
-        Ok(BrowsePage { items, total: i64::try_from(found.total).unwrap_or(i64::MAX) }.into())
+        let total = i64::try_from(found.total).unwrap_or(i64::MAX);
+        Ok(BrowsePage { items, total, offset: began, ids: None }.into())
     }
 
     async fn get_browse_filters(&self, caller: Caller, q: GetBrowseFiltersQuery) -> Outcome<BrowseFilters> {

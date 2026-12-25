@@ -384,7 +384,7 @@ fn showing(a: ActivityPut) -> Showing {
 pub fn listen(core: &Core, modules: &Modules) {
     let m = modules.clone();
     core.listen(move |h| match h {
-        Happened::AccountChanged(id) => m.person_changed(*id),
+        Happened::AccountChanged(id) | Happened::LendingEnded { account: id, .. } => m.person_changed(*id),
         // Whose they are and nothing more: a module that needs to know what they are now asks.
         Happened::LimitsChanged(id) => {
             m.publish(events::USER_LIMITS_CHANGED, serde_json::json!({ "user": id.to_string() }));

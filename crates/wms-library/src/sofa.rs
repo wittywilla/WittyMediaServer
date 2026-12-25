@@ -67,7 +67,9 @@ fn picks(c: &Connection, people: &[Viewer], wish: &SofaWish) -> Result<Vec<i64>,
         .to_owned(),
     ];
     if !wish.home {
-        filters.push("i.library_id NOT IN (SELECT id FROM libraries WHERE kind IN ('videos', 'photos', 'commercials'))".into());
+        filters.push(
+            "i.library_id NOT IN (SELECT id FROM libraries WHERE kind IN ('videos', 'photos', 'commercials'))".into(),
+        );
     }
     if !wish.skip.is_empty() {
         filters.push(format!("i.id NOT IN ({})", vec!["?"; wish.skip.len()].join(", ")));

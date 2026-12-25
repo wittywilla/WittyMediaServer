@@ -511,6 +511,8 @@ pub struct EnrolEvent {
     pub device_sig: String,
     /// The address it came from.
     pub from: String,
+    /// Whether it came through a relay, so that `from` is the relay's address and not the device's.
+    pub relayed: bool,
 }
 
 /// Something went wrong.

@@ -246,6 +246,13 @@ impl CollectionsApi for App {
         Ok(CollectionAdded { added, collection_id: id.to_string() }.into())
     }
 
+    async fn list_titles_held(&self, caller: Caller, collection_id: String, body: TitlesAsked) -> Outcome<TitlesHeld> {
+        let id = number(&collection_id)?;
+        let asked: Vec<i64> = body.items.iter().filter_map(|t| title(t).ok()).collect();
+        let held = self.library.held_by_collection(caller.viewer()?, id, &asked).await.map_err(library_problem)?;
+        Ok(TitlesHeld { items: held.into_iter().map(|id| id.to_string()).collect() }.into())
+    }
+
     async fn order_collection(&self, caller: Caller, collection_id: String, body: CollectionTitles) -> Outcome<()> {
         let (id, titles) = (number(&collection_id)?, titles(body)?);
         self.library.order_collection(caller.viewer()?, id, &titles).await.map_err(library_problem)?;

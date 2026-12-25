@@ -17,6 +17,8 @@ use crate::{Answer, LibrarySources, failed};
 
 /// The fewest cards a row that needs no history is shown with.
 const FEWEST: usize = 4;
+/// The most albums in the row of those to come back to.
+const MOST_BACK: usize = 24;
 
 /// The source types this answers.
 pub(crate) const TYPES: &[&str] = &[
@@ -29,6 +31,7 @@ pub(crate) const TYPES: &[&str] = &[
     "liked",
     "recentlyAdded",
     "server.photos",
+    "server.photoPeople",
     "recentlyReleased",
     "topRated",
     "random",
@@ -75,6 +78,7 @@ pub(crate) const TYPES: &[&str] = &[
     "server.musicNewest",
     "server.musicSongs",
     "server.musicRediscover",
+    "server.musicMoreBy",
     "server.musicYourArtists",
     "server.commercials",
 ];
@@ -318,6 +322,7 @@ impl LibrarySources {
             "collections" => Box::pin(self.collections(ask, req)),
             "recentlyAdded" => Box::pin(self.recently_added(ask, req)),
             "server.photos" => Box::pin(self.photos(ask, req)),
+            "server.photoPeople" => Box::pin(self.photo_people(ask, req)),
             "recentlyReleased" | "topRated" | "random" | "liked" | "featured" => {
                 Box::pin(self.discover(ask, req, kind.clone()))
             }
@@ -348,7 +353,7 @@ impl LibrarySources {
             }
             "server.musicMixes" | "server.musicGenreMixes" => Box::pin(self.music_mixes(ask, req, kind.clone())),
             "server.musicSongs" => Box::pin(self.music_songs(ask, req)),
-            "server.musicRediscover" => Box::pin(self.music_row(ask, req, kind.clone())),
+            "server.musicRediscover" | "server.musicMoreBy" => Box::pin(self.music_row(ask, req, kind.clone())),
             // The server's own pages still ask by their names for these two.
             "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
             "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
@@ -544,6 +549,7 @@ impl LibrarySources {
             let query = Browse {
                 library,
                 kinds: vec![ItemKind::Photo],
+                pictured: Some(req.source.text("pictured").to_owned()).filter(|n| !n.is_empty()),
                 sort: BrowseSort::Taken,
                 offset: req.offset,
                 limit: want(&req),
@@ -561,15 +567,50 @@ impl LibrarySources {
         Ok(cut(shown, &req))
     }
 
+    /// The people named in a photo library's files. Pressing one shows the photos they are in.
+    async fn photo_people(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
+        let found = self.library.photo_people(&ask.viewer, Some(library)).await.map_err(failed)?;
+        let shown = found.into_iter().enumerate().map(|(n, person)| {
+            let name: String = person.name.bytes().map(|b| format!("%{b:02X}")).collect();
+            let mut item = ws::Item {
+                id: format!("photo-person-{n}"),
+                kind: "view".into(),
+                title: wms_words::isolate(&person.name),
+                subtitle: wms_words::counted("{count} photo", "{count} photos", person.photos.unsigned_abs()),
+                action: Some(ws::Action::navigate(format!("/library/{library}?pictured={name}"))),
+                ..ws::Item::default()
+            };
+            let url = format!("/api/v2/pictures/{}-poster", person.newest);
+            item.images.insert("square".into(), url.clone());
+            item.images.insert("poster".into(), url);
+            item
+        });
+        Ok(cut(shown.collect(), &req))
+    }
+
     pub(crate) async fn browsed(
         &self,
         ask: &Ask,
         query: Browse,
         req: &ws::SourceRequest,
     ) -> Result<ws::SourceResult, ws::SourceError> {
+        if self.looked_up(ask, &query).await? {
+            return Ok(ws::SourceResult::default());
+        }
         let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
         let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
         Ok(paged(&found, shown, req))
+    }
+
+    /// For a section asked to start at a letter: says how far into this list the letter begins, if the list is in order
+    /// of name and nobody said so yet. The section is then drawn again from there.
+    pub(crate) async fn looked_up(&self, ask: &Ask, query: &Browse) -> Result<bool, ws::SourceError> {
+        let Some(jump) = ask.kept.jump().filter(|j| j.offset().is_none()) else { return Ok(false) };
+        let letter = wms_library::Letter::parse(jump.letter.encode_utf8(&mut [0; 4]));
+        let (Some(letter), BrowseSort::Title) = (letter, query.sort) else { return Ok(false) };
+        jump.found_at(self.library.starts_at(&ask.viewer, query.clone(), letter).await.map_err(failed)?);
+        Ok(true)
     }
 
     /// The sources that are a browse with their own order: newest releases, best scored, a shuffle, what is liked, and
@@ -894,7 +935,19 @@ impl LibrarySources {
             "server.musicRediscover" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
                 let now = now.map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-                self.library.music_rediscover(&ask.viewer, Some(library), now).await
+                // What they played most and then left comes first.
+                let (back, _) = self.library.music_next(&ask.viewer, Some(library), now).await.map_err(failed)?;
+                let mut ids: Vec<i64> = back.into_iter().map(|a| a.id).collect();
+                self.library.music_rediscover(&ask.viewer, Some(library), now).await.map(|more| {
+                    let more: Vec<i64> = more.into_iter().filter(|id| !ids.contains(id)).collect();
+                    ids.extend(more);
+                    ids.truncate(MOST_BACK);
+                    ids
+                })
+            }
+            "server.musicMoreBy" => {
+                let next = self.library.music_next(&ask.viewer, Some(library), 0).await;
+                next.map(|(_, more)| more.into_iter().map(|a| a.id).collect())
             }
             _ => self.library.music_your_artists(&ask.viewer, Some(library)).await,
         }
@@ -929,36 +982,65 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         }
         let no_play = self.shown(ask).no_play().await;
-        let shown = mixes
-            .into_iter()
-            .map(|mix| {
-                let id = mix.seed.to_string();
-                let mut item = ws::Item {
-                    id: id.clone(),
-                    kind: "mix".into(),
-                    title: mix.title,
-                    subtitle: mix.artists.join(", "),
-                    ..ws::Item::default()
-                };
-                if let Some(picture) = mix.picture {
-                    let url = format!("/api/v2/pictures/{picture}-poster");
-                    item.images.insert("poster".into(), url.clone());
-                    item.images.insert("square".into(), url);
-                }
-                if !no_play {
-                    let action = ws::Action::play(id).with("radio", true);
-                    item.action = Some(action.clone());
-                    item.actions = vec![ws::ItemAction {
-                        id: "play".into(),
-                        label: "Play".into(),
-                        action: Some(action),
-                        ..ws::ItemAction::default()
-                    }];
-                }
-                item
-            })
-            .collect();
-        Ok(cut(shown, &req))
+        // The mixes made ahead for the day come first; pressing one plays its songs in their order.
+        let daily = match own {
+            true => self.library.daily_mixes(&ask.viewer, Some(library)).await.map_err(failed)?,
+            false => Vec::new(),
+        };
+        let daily = daily.into_iter().filter_map(|mix| {
+            let ids: Vec<String> = mix.songs.iter().map(|s| s.id.to_string()).collect();
+            let mut item = ws::Item {
+                id: format!("daily-{}", mix.number),
+                kind: "mix".into(),
+                title: format!("Daily mix {}", mix.number),
+                subtitle: mix.artists.join(", "),
+                ..ws::Item::default()
+            };
+            if let Some(picture) = mix.covers.first() {
+                let url = format!("/api/v2/pictures/{picture}-poster");
+                item.images.insert("poster".into(), url.clone());
+                item.images.insert("square".into(), url);
+            }
+            if !no_play {
+                let action = ws::Action::play(ids.first()?.clone()).with("queue", ids).with("start", 0);
+                item.action = Some(action.clone());
+                item.actions = vec![ws::ItemAction {
+                    id: "play".into(),
+                    label: "Play".into(),
+                    action: Some(action),
+                    ..ws::ItemAction::default()
+                }];
+            }
+            Some(item)
+        });
+        let daily: Vec<ws::Item> = daily.collect();
+        let shown = mixes.into_iter().map(|mix| {
+            let id = mix.seed.to_string();
+            let mut item = ws::Item {
+                id: id.clone(),
+                kind: "mix".into(),
+                title: mix.title,
+                subtitle: mix.artists.join(", "),
+                ..ws::Item::default()
+            };
+            if let Some(picture) = mix.picture {
+                let url = format!("/api/v2/pictures/{picture}-poster");
+                item.images.insert("poster".into(), url.clone());
+                item.images.insert("square".into(), url);
+            }
+            if !no_play {
+                let action = ws::Action::play(id).with("radio", true);
+                item.action = Some(action.clone());
+                item.actions = vec![ws::ItemAction {
+                    id: "play".into(),
+                    label: "Play".into(),
+                    action: Some(action),
+                    ..ws::ItemAction::default()
+                }];
+            }
+            item
+        });
+        Ok(cut(daily.into_iter().chain(shown).collect(), &req))
     }
 
     /// The songs of a front page's row. Pressing one plays it; its song and album pages are among its actions, and it
@@ -1086,6 +1168,9 @@ impl LibrarySources {
             limit: want(&req),
             ..Browse::default()
         };
+        if self.looked_up(ask, &query).await? {
+            return Ok(ws::SourceResult::default());
+        }
         let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
         let mut shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
         self.song_actions(ask, &mut shown).await?;
@@ -1528,7 +1613,7 @@ impl LibrarySources {
             &all,
             Browse {
                 search: Some(term.clone()),
-                sort: BrowseSort::Title,
+                sort: BrowseSort::Relevance,
                 offset: req.offset,
                 limit: want(&req),
                 ..Browse::default()

@@ -24,7 +24,7 @@ use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, snif
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered, ServerCan, words::answer_texts};
 use wms_words::counted;
 
-use crate::api::{library_problem, number, problem, signed::Holder};
+use crate::api::{library_problem, not_a_letter, number, problem, signed::Holder};
 use crate::{App, Caller};
 
 /// The biggest picture file sent whole.
@@ -162,6 +162,7 @@ impl ScreensApi for App {
         let viewer = caller.viewer()?.clone();
         let GetSectionItemsQuery {
             cursor,
+            starts_at,
             season,
             item,
             show,
@@ -222,6 +223,10 @@ impl ScreensApi for App {
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
+        if let Some(text) = starts_at {
+            let letter = wms_library::Letter::parse(&text).and_then(|_| text.chars().next());
+            ask.kept.jump_to(letter.ok_or_else(not_a_letter)?);
+        }
         let mut items =
             self.screens.section(ask, &screen_id, &section_id, offset, &season).await.map_err(screen_problem)?;
         self.mark_pictures(&mut items).await?;
@@ -1071,6 +1076,9 @@ pub(crate) fn screen_problem(error: Error) -> Problem {
         Error::NotFound => Problem::not_found(),
         Error::Core(e) => problem(e),
         Error::Failed(why) => Problem::internal(&why),
+        e @ Error::NotByName => Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+            .detail(e.to_string())
+            .field("/startsAt"),
         Error::Invalid(wrong) => wrong.into_iter().fold(
             Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right"),
             |p, (field, detail)| p.wrong(field, detail),

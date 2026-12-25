@@ -17,7 +17,45 @@ const RECYCLE: &str = "#recycle";
 /// The most photos of one year in [`Library::photos_then`].
 const OF_A_YEAR: usize = 12;
 
+/// Somebody named in photos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoPerson {
+    /// The name, as most of the photos write it.
+    pub name: String,
+    /// How many photos they are in, of those the viewer may see.
+    pub photos: i64,
+    /// The newest of them.
+    pub newest: i64,
+}
+
+/// The most people listed.
+const PEOPLE: i64 = 500;
+
 impl Library {
+    /// The people named in the photos the viewer may see, whoever is in the most first.
+    pub async fn photo_people(&self, viewer: &Viewer, library: Option<i64>) -> Result<Vec<PhotoPerson>, Error> {
+        let viewer = viewer.clone();
+        let named = move |c: &wms_db::rusqlite::Connection| -> Result<Vec<PhotoPerson>, Error> {
+            use wms_db::rusqlite::{params_from_iter, types::Value};
+            let (limits, mut args) = crate::items::limits(&viewer);
+            // The bare id goes with the greatest day: SQLite takes it from the same row.
+            let sql = format!(
+                "SELECT w.name, count(*), i.id, max(coalesce(f.taken_at, '')) FROM {} JOIN photo_people w ON w.item_id = i.id
+                   LEFT JOIN photo_facts f ON f.item_id = i.id
+                 WHERE i.missing = 0 AND i.hidden = 0 AND ({limits}) AND i.library_id = coalesce(?, i.library_id)
+                 GROUP BY w.name ORDER BY count(*) DESC, w.name LIMIT {PEOPLE}",
+                crate::items::FROM
+            );
+            args.push(library.map_or(Value::Null, Value::Integer));
+            let mut q = c.prepare(&sql)?;
+            let rows = q.query_map(params_from_iter(&args), |r| {
+                Ok(PhotoPerson { name: r.get(0)?, photos: r.get(1)?, newest: r.get(2)? })
+            })?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        };
+        self.db.read(named).await
+    }
+
     /// The photos the viewer may see that were taken in the week around `today` in past years, the latest year first, each
     /// with how many years ago that is. Of a year with many, the first few.
     pub async fn photos_then(

@@ -46,6 +46,8 @@ pub struct PhotoFacts {
     pub height: Option<i64>,
     /// Where it was taken: degrees north and east.
     pub place: Option<(f64, f64)>,
+    /// Who is in it, by the names a photo program wrote into the file.
+    pub people: Vec<String>,
     /// The size of its file.
     pub size_bytes: i64,
     /// How far clockwise the original is to be turned to be upright: 0, 90, 180 or 270, from its orientation tag and
@@ -96,6 +98,7 @@ fn read(path: &Path) -> std::io::Result<PhotoFacts> {
     let mut file = BufReader::new(File::open(path)?);
     let found = notes(&mut file)?;
     let mut facts = found.as_ref().map(noted).unwrap_or_default();
+    facts.people = super::photo_names::read(&mut file)?;
     // The picture's own header knows its size best; the notes are for what isn't read here (HEIF, RAW).
     file.seek(SeekFrom::Start(0))?;
     let own = wms_pictures::read_header(&mut file).ok().map(|h| (i64::from(h.width), i64::from(h.height)));
@@ -247,6 +250,12 @@ fn keep(c: &Connection, of: &Source, f: &PhotoFacts) -> Result<(), Error> {
             f.place.map(|p| p.1),
         ],
     )?;
+    c.execute("DELETE FROM photo_people WHERE item_id = ?1", [of.item])?;
+    let mut name =
+        c.prepare_cached("INSERT OR IGNORE INTO photo_people (item_id, name) SELECT id, ?2 FROM items WHERE id = ?1")?;
+    for person in &f.people {
+        name.execute(params![of.item, person])?;
+    }
     Ok(())
 }
 
@@ -264,6 +273,7 @@ fn kept(r: &Row<'_>) -> wms_db::rusqlite::Result<PhotoFacts> {
         width: r.get(8)?,
         height: r.get(9)?,
         place: north.zip(east),
+        people: Vec::new(),
         size_bytes: r.get(12)?,
         rotation: 0,
     })
@@ -349,6 +359,9 @@ impl Library {
                         kept,
                     )
                     .optional()?;
+                let mut names = c.prepare_cached("SELECT name FROM photo_people WHERE item_id = ?1 ORDER BY name")?;
+                let people = names.query_map([id], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+                let known = known.map(|k| PhotoFacts { people, ..k });
                 Ok::<_, Error>((source, known))
             })
             .await?;

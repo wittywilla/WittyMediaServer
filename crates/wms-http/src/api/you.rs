@@ -201,6 +201,11 @@ impl App {
                 self.request_extra_time(c, asked).await?;
                 Ok(done("Asked. You'll see the answer here."))
             }
+            "you.title.ask" => {
+                let asked: TitleAsk = body(json!({"words": form.typed("words").unwrap_or_default()}))?;
+                self.request_title(c, asked).await?;
+                Ok(done("Asked. You'll see the answer here."))
+            }
             "you.parent.limits" => {
                 let asked: MyLimitsChange = body(from_a_parent(&form, own_limits(&form)))?;
                 self.change_my_limits(c, asked).await?;
@@ -496,6 +501,26 @@ impl App {
             "profiles.noTime" => {
                 self.refuse_extra_time(c, id).await?;
                 Ok(done(&format!("{name} is told that the answer is no for now.")))
+            }
+            "profiles.answerTitle" => {
+                let answer = form.text("answer").unwrap_or_default();
+                let chosen: TitleRequestAnswer = body(json!({"answer": answer, "itemId": form.typed("title")}))?;
+                self.answer_title_request(c, id.clone(), form.text("request").unwrap_or_default(), chosen).await?;
+                let words = match answer.as_str() {
+                    "once" => format!("{name} can open it, for this once."),
+                    "today" => format!("{name} can open it today."),
+                    _ => format!("{name} is told that the answer is no for now."),
+                };
+                let back = super::title_requests::page_of(a.id.parse().unwrap_or_default());
+                Ok(Answer::go(Action::navigate(back)).with_message(words, "success"))
+            }
+            "profiles.askedFind" => {
+                let typed = form.0.keys().find_map(|k| Some((k.strip_prefix("asked-")?, form.typed(k)?)));
+                let (request, words) = typed.ok_or_else(|| {
+                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                        .detail("Type part of its name.")
+                })?;
+                Ok(Answer::go(Action::navigate(wms_admin_screens::asked_found_at(&id, request, &words))))
             }
             "profiles.remove" => {
                 self.delete_account(c, id).await?;

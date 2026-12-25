@@ -118,6 +118,7 @@ components:
       properties:
         rotation: { type: integer, format: int32, description: '0, 90, 180 or 270: how far clockwise the original file is to be turned to be upright: its orientation tag, plus any turn a person made. A viewer that goes by the tag itself (a browser does) adds only the rest. Mirroring isn''t said.' }
         takenAt: { type: string, description: 'By the camera''s own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone.' }
+        people: { type: array, items: { type: string }, description: 'Who is in it, by the names a photo program wrote into the file.' }
         cameraMake: { type: string }
         cameraModel: { type: string }
         lens: { type: string }

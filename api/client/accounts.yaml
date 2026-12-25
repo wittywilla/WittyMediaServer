@@ -681,6 +681,45 @@ paths:
       responses:
         '204': { description: It is told. }
         default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/title-requests:
+    get:
+      operationId: getTitleRequests
+      tags: [accounts]
+      summary: The titles an account asked for in the last day, the newest first, for whoever looks after it.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The requests, with the titles each may mean.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskedTitles' }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/title-requests/{requestId}/answer:
+    post:
+      operationId: answerTitleRequest
+      tags: [accounts]
+      summary: Say yes, for this once or for today, or no to a title an account asked for.
+      description: >-
+        The first answer stands: 409 after that, and once the request has ended. A no after a yes takes back what was
+        given, and ends what plays by it.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleRequestAnswer' }
+      responses:
+        '200':
+          description: The request as it stands now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleRequest' }
+        default: { $ref: '#/components/responses/Problem' }
   /accounts/{accountId}/activity:
     get:
       operationId: getActivity
@@ -1418,6 +1457,41 @@ components:
         time: { $ref: '#/components/schemas/TimeRules' }
         lastDay: { type: string, minLength: 10, maxLength: 10, description: 'The last day the account can be used, such as 2026-12-31, on the server''s calendar. After it, it is signed out everywhere and can''t sign in, until the day is moved. Left out, it doesn''t end.' }
         keptOnDevice: { type: boolean, description: 'Leaving the account on a device it''s signed in on takes the parents'' PIN, once one is set.' }
+    AskedTitles:
+      type: object
+      required: [requests]
+      properties:
+        requests: { type: array, items: { $ref: '#/components/schemas/AskedTitle' } }
+    AskedTitle:
+      type: object
+      required: [request, matches]
+      properties:
+        request: { $ref: '#/components/schemas/TitleRequest' }
+        given: { $ref: '#/components/schemas/AskedMatch' }
+        matches: { type: array, items: { $ref: '#/components/schemas/AskedMatch' }, description: 'While it waits: the titles here it may mean, the likeliest first. Empty when nothing here is called that.' }
+    AskedMatch:
+      type: object
+      required: [id, title, kind, onlyToday]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        year: { type: integer, format: int32 }
+        rating: { type: string, description: 'Its age rating, as written.' }
+        onlyToday: { type: boolean, description: 'Whether it can only be given for today: a show, with all its episodes.' }
+    TitleAnswerKind:
+      type: string
+      description: >-
+        no: not now, or no longer. once: for one viewing, to be started within a day. today: until midnight, for three
+        hours at least.
+      enum: ['no', once, today]
+    TitleRequestAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer: { $ref: '#/components/schemas/TitleAnswerKind' }
+        itemId: { type: string, maxLength: 40, description: 'Which title is given. Needed for once and today.' }
     ModuleSwitches:
       type: object
       required: [modules, gone]

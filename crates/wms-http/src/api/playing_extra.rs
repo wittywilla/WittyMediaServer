@@ -64,6 +64,7 @@ impl PlayingExtraApi for App {
         Ok(PhotoDetails {
             rotation: i32::try_from(f.rotation).unwrap_or(0),
             taken_at: f.taken_at,
+            people: Some(f.people).filter(|p| !p.is_empty()),
             camera_make: f.make,
             camera_model: f.model,
             lens: f.lens,

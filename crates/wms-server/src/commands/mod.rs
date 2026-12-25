@@ -8,6 +8,7 @@
 mod account;
 pub mod areas;
 mod config;
+pub mod daily_mixes;
 pub mod diag;
 pub mod drives;
 pub mod features;

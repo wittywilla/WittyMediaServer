@@ -2,6 +2,22 @@
 # Copyright (C) 2026 WittyWilla and contributors
 # What the photos screens change (deleting and turning), and the titles before and after one.
 paths:
+  /photos/people:
+    get:
+      operationId: listPhotoPeople
+      tags: [photos]
+      summary: Who is in the photos, by the names a photo program wrote into the files. The server looks for no faces.
+      description: Whoever is in the most photos comes first. Their photos come from browseTitles with pictured.
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: The people; none when no file names any.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoPeople' }
+        default: { $ref: '#/components/responses/Problem' }
   /photos/{itemId}/file:
     delete:
       operationId: deletePhotoFile
@@ -61,6 +77,20 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    PhotoPeople:
+      type: object
+      additionalProperties: false
+      required: [people]
+      properties:
+        people: { type: array, items: { $ref: '#/components/schemas/PhotoPerson' } }
+    PhotoPerson:
+      type: object
+      additionalProperties: false
+      required: [name, photos]
+      properties:
+        name: { type: string }
+        photos: { type: integer, format: int32 }
+        pictures: { $ref: '#/components/schemas/Pictures' }
     PhotoRotate:
       type: object
       required: [degrees]

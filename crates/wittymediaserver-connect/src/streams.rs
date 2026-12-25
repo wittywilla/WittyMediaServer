@@ -257,6 +257,7 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
         let _ = write_message(stream, &too_many, SMALL).await;
         return;
     }
+    let relayed = through_relay(&ctx, &peer);
     let event = EnrolEvent {
         kind: "invite".into(),
         id,
@@ -266,11 +267,17 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
         device: request.device,
         device_sig: request.device_sig,
         from,
+        relayed,
         ..EnrolEvent::default()
     };
     // The server holds a device that waits for a yes on the line for a while.
     let got = shared.ask_server(event, Duration::from_secs(18)).await;
     answer_enrol(stream, ctx, got, deadline).await;
+}
+
+/// Whether a peer reaches this server through a relay.
+fn through_relay(ctx: &Ctx, peer: &PeerId) -> bool {
+    ctx.handle.status.path_of(peer).is_some_and(|(way, _)| way == "relayed")
 }
 
 /// Takes a device's code.
@@ -335,6 +342,7 @@ async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Insta
     let got = STANDARD.decode(&answer.proof).unwrap_or_default();
     let want = join_proof(&proof_key, "device", &device_nonce, &server_nonce, &me, &peer);
     let proved = !want.is_empty() && bool::from(got.as_slice().ct_eq(want.as_slice()));
+    let relayed = through_relay(ctx, &peer);
     let event = EnrolEvent {
         kind: "code".into(),
         id,
@@ -345,6 +353,7 @@ async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Insta
         device: hello.device,
         device_sig: hello.device_sig,
         from,
+        relayed,
         ..EnrolEvent::default()
     };
     let got = shared.ask_server(event, Duration::from_secs(10)).await;

@@ -311,6 +311,22 @@ fn ways(ffmpeg: bool, own: bool) -> Vec<Way> {
     ]
 }
 
+/// What became of a song that was to be ready ahead of time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Made {
+    /// There is something to sing to, made now or before.
+    Ready,
+    /// Not now: making is turned off, or something else is being made.
+    Later,
+    /// The space for karaoke versions is used up.
+    Full,
+    /// It can't be made: the reason, as [`State::reason`] names it.
+    Failed(&'static str),
+}
+
+/// What is left free of the space for karaoke versions, so that a song made ahead doesn't push out one that is sung.
+const SPARE: u64 = 64 << 20;
+
 /// What Settings shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Status {
@@ -759,6 +775,80 @@ impl Karaoke {
             out.message = format!("{} {detail}", out.message);
         }
         Ok(out)
+    }
+
+    /// Makes a song ready ahead of time and waits until it is: by the program whoever runs the server named, where there
+    /// is one and the machine is up to it, else the quick way. Songs somebody waits for come first.
+    pub async fn make_ahead(&self, song: &Song) -> Result<Made> {
+        let settings = self.settings();
+        let have = self.current(song, false, None).await?.0;
+        let command = self.command().filter(|_| self.0.config.machine != MachineClass::Tiny);
+        if have == "stems" || (have == "approximate" && command.is_none()) {
+            return Ok(Made::Ready);
+        }
+        if settings.auto == Mode::Never || self.making() {
+            return Ok(Made::Later);
+        }
+        if wms_midi::is_midi_name(&song.path) {
+            return Ok(Made::Failed("no-voice"));
+        }
+        if !tokio::fs::metadata(&song.path).await.is_ok_and(|m| m.is_file()) {
+            return Ok(Made::Failed("not-a-file"));
+        }
+        let root = self.0.config.extras_dir.clone();
+        if blocking(move || cache::usage(&root)).await?.0 + SPARE > settings.cache_mb << 20 {
+            return Ok(Made::Full);
+        }
+        let key = stems::item_key(song.id, &song.path);
+        let job = match command {
+            Some(command) => {
+                self.start_real(song, command);
+                real_key(&key)
+            }
+            None => {
+                let Some(tools) = self.0.config.tools.clone() else { return Ok(Made::Failed("no-ffmpeg")) };
+                self.start_quick(song, tools, Strength::Normal);
+                quick_key(&key, Strength::Normal)
+            }
+        };
+        while self.0.queue.holds(&job) {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        if !self.current(song, false, None).await?.2.is_empty() {
+            return Ok(Made::Ready);
+        }
+        // Given up without a reason: the server is stopping.
+        Ok(self.failure(&job).map_or(Made::Later, |(reason, _)| Made::Failed(reason)))
+    }
+
+    /// Whether people may have songs made on this server: everybody, or only administrators.
+    pub fn may_make(&self, admin: bool) -> bool {
+        match self.settings().auto {
+            Mode::Auto => true,
+            Mode::Admin => admin,
+            Mode::Never => false,
+        }
+    }
+
+    /// How far a song is that is being separated, 0 to 100.
+    pub fn progress(&self, song: &Song) -> Option<u8> {
+        self.notes().progress.get(&real_key(&stems::item_key(song.id, &song.path))).copied()
+    }
+
+    /// Which of these songs have something to sing to.
+    pub async fn have(&self, songs: Vec<Song>) -> Result<HashSet<i64>> {
+        let all: Vec<_> = songs.into_iter().map(|s| (s.id, self.item_dir(&s), s.path)).collect();
+        blocking(move || {
+            let there = |dir: &Path, media: &Path| stems::list(dir, media).iter().any(|s| s.name != MULTITRACK);
+            all.into_iter().filter(|(_, dir, media)| there(dir, media)).map(|(id, _, _)| id).collect()
+        })
+        .await
+    }
+
+    /// The same words for people as [`State::message`] has.
+    #[must_use]
+    pub fn why(reason: &str) -> &'static str {
+        message(reason)
     }
 
     /// The parts a song has.

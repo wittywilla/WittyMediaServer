@@ -22,6 +22,7 @@ mod job;
 mod modules;
 pub(crate) mod music;
 mod photo_facts;
+mod photo_names;
 mod photos;
 mod schedule;
 mod sound;

@@ -103,6 +103,10 @@ pub enum Read {
     ScreenTime(String),
     /// The extra time an account asked for today, by its id.
     TimeAsked(String),
+    /// The titles an account asked for lately, by its id, with what each may mean.
+    TitlesAsked(String),
+    /// The titles this person asked for lately, and what came of it.
+    MyTitlesAsked,
     /// How many titles an account's age limit hides because their rating isn't known. Administrators only.
     HiddenByRating(String),
     /// What a profile watched and was refused in the last two weeks, by its id.

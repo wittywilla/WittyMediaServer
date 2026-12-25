@@ -36,6 +36,7 @@ mod settings;
 mod tasks;
 mod time_asked;
 mod title;
+mod title_asked;
 mod update;
 mod values;
 mod you;
@@ -53,6 +54,7 @@ pub use looking_after::found_at;
 pub use looks::{REQUIRED_KINDS, requirement};
 pub use people::People;
 pub use profiles::SWITCH;
+pub use title_asked::asked_found_at;
 pub use values::settings_form;
 
 use parts::{document, form, heading, item, list, notice, password, sign_in_code, text, with_control};

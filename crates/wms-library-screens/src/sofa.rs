@@ -116,7 +116,8 @@ pub(crate) fn page(id: &str, title: &str, icon: &str, sections: Vec<ws::Section>
 }
 
 /// Said where nobody else can be chosen, so that it isn't a riddle why.
-const HOUSE_EMPTY: &str = "The house's list is empty. It is what people here want to watch: add to it from any title's \u{22ef} menu.";
+const HOUSE_EMPTY: &str =
+    "The house's list is empty. It is what people here want to watch: add to it from any title's \u{22ef} menu.";
 
 const HOUSE_FIRST: &str = "What the house has voted for is suggested first.";
 
@@ -150,8 +151,11 @@ impl Pages for SofaPages {
             if !others.is_empty() {
                 let mut source = looking.props();
                 source["type"] = "server.sofaPeople".into();
-                let mut who =
-                    section("sofa-who", "Shelf", json!({"cardStyle": "person", "headingStyle": "plain", "empty": "hide"}));
+                let mut who = section(
+                    "sofa-who",
+                    "Shelf",
+                    json!({"cardStyle": "person", "headingStyle": "plain", "empty": "hide"}),
+                );
                 if let serde_json::Value::Object(source) = source {
                     who.source = source.into_iter().collect();
                 }
@@ -195,10 +199,7 @@ impl Pages for SofaPages {
             let home = Looking { home: !looking.home, draw: 0, ..looking.clone() };
             let words = if looking.home { "Leave home videos out" } else { "Include home videos" };
             let home = json!({"label": words, "variant": "ghost", "to": home.page()});
-            s.push(side_by_side(
-                "sofa-house",
-                vec![section("house", "Button", go), section("home", "Button", home)],
-            ));
+            s.push(side_by_side("sofa-house", vec![section("house", "Button", go), section("home", "Button", home)]));
             if others.is_empty() {
                 s.push(middle("sofa-nobody", NOBODY, "caption"));
             }
@@ -405,8 +406,7 @@ impl LibrarySources {
                                 ..ws::Item::default()
                             };
                             let on = looking.people.contains(&id);
-                            let mut people: Vec<i64> =
-                                looking.people.iter().copied().filter(|p| *p != id).collect();
+                            let mut people: Vec<i64> = looking.people.iter().copied().filter(|p| *p != id).collect();
                             if !on {
                                 people.push(id);
                             }

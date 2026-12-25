@@ -161,6 +161,7 @@ paths:
         - { name: screenId, in: path, required: true, schema: { type: string } }
         - { name: sectionId, in: path, required: true, schema: { type: string } }
         - { name: cursor, in: query, required: false, schema: { type: integer, format: int32, minimum: 0, maximum: 100000 } }
+        - { name: startsAt, in: query, required: false, schema: { type: string, minLength: 1, maxLength: 1 }, description: 'One letter, a to z, or # for what doesn''t start with a letter. Used instead of cursor, in a grid that is in order of name (400 otherwise): the items from the first title of that letter, else of the next one after it, or from the end. The answer then says replace, its cursor is where these items begin (ask with a smaller cursor for those before), and its next is where those after them are.' }
         - { name: season, in: query, required: false, schema: { type: string, maxLength: 40 } }
         - { name: item, in: query, required: false, schema: { type: string, maxLength: 40 } }
         - { name: show, in: query, required: false, schema: { type: string, maxLength: 40 } }

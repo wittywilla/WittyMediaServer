@@ -269,6 +269,22 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "screen-time", "request"])?, None::<&()>).await
     }
 
+    /// The titles an account asked for in the last day, the newest first, for whoever looks after it.
+    pub async fn get_title_requests(&self, account_id: &str) -> Result<AskedTitles, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "title-requests"])?, None::<&()>).await
+    }
+
+    /// Say yes, for this once or for today, or no to a title an account asked for.
+    pub async fn answer_title_request(
+        &self,
+        account_id: &str,
+        request_id: &str,
+        body: &TitleRequestAnswer,
+    ) -> Result<TitleRequest, Error> {
+        self.send(Method::POST, path(&["accounts", account_id, "title-requests", request_id, "answer"])?, Some(body))
+            .await
+    }
+
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
     pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
         self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await
@@ -692,6 +708,11 @@ impl<T: Transport> Client<T> {
     /// Delete a collection. What it held stays. Watch later can't be deleted.
     pub async fn delete_collection(&self, collection_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["collections", collection_id])?, None::<&()>).await
+    }
+
+    /// Which of these titles are in a collection.
+    pub async fn list_titles_held(&self, collection_id: &str, body: &TitlesAsked) -> Result<TitlesHeld, Error> {
+        self.send(Method::POST, path(&["collections", collection_id, "holds"])?, Some(body)).await
     }
 
     /// The title that follows another when a collection is played through.
@@ -1208,6 +1229,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
     }
 
+    /// Mark many titles watched or not watched at once. A show or an album by every title in it.
+    pub async fn mark_many_watched(&self, body: &ManyWatched) -> Result<ManyMarked, Error> {
+        self.send(Method::POST, path(&["items", "watched"])?, Some(body)).await
+    }
+
     /// The short clip of a live photo, for a page to play muted.
     ///
     /// This only makes the address, for the app to open with its own reader.
@@ -1344,6 +1370,26 @@ impl<T: Transport> Client<T> {
     /// Remove an uploaded part of a song.
     pub async fn delete_stem(&self, item_id: &str, stem: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "stems", stem])?, None::<&()>).await
+    }
+
+    /// The songs you chose to have ready to sing to, and how far they are.
+    pub async fn get_karaoke_ahead(&self) -> Result<KaraokeAhead, Error> {
+        self.send(Method::GET, path(&["me", "karaoke"])?, None::<&()>).await
+    }
+
+    /// Have songs made ready to sing to, one after another while nobody plays anything.
+    pub async fn choose_karaoke_ahead(&self, body: &KaraokeChoice) -> Result<KaraokeAhead, Error> {
+        self.send(Method::POST, path(&["me", "karaoke"])?, Some(body)).await
+    }
+
+    /// Empty your list. What was made stays until its space is needed.
+    pub async fn clear_karaoke_ahead(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "karaoke"])?, None::<&()>).await
+    }
+
+    /// Take a song off your list.
+    pub async fn remove_karaoke_ahead(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "karaoke", item_id])?, None::<&()>).await
     }
 
     /// The ways of taking the voice out, and what the karaoke made takes.
@@ -2172,9 +2218,24 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// Tell what was watched while the server couldn't be reached, so that it counts into screen time.
+    pub async fn report_offline_time(&self, body: &OfflineTime) -> Result<OfflineTimeCounted, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "offline"])?, Some(body)).await
+    }
+
     /// Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device.
     pub async fn request_extra_time(&self, body: &ExtraTime) -> Result<TimeAsked, Error> {
         self.send(Method::POST, path(&["me", "screen-time", "request"])?, Some(body)).await
+    }
+
+    /// The titles you asked a parent for in the last day, and what came of it, the newest first.
+    pub async fn get_my_title_requests(&self) -> Result<TitleRequests, Error> {
+        self.send(Method::GET, path(&["me", "title-requests"])?, None::<&()>).await
+    }
+
+    /// Ask a parent for one title. Whoever looks after this profile is told, and answers on their own device.
+    pub async fn request_title(&self, body: &TitleAsk) -> Result<TitleRequest, Error> {
+        self.send(Method::POST, path(&["me", "title-requests"])?, Some(body)).await
     }
 
     /// Your streaming quality choices, and what applies where you are now.
@@ -2589,6 +2650,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["music", "songs", song_id, "loudness"])?, None::<&()>).await
     }
 
+    /// One of your mixes for the day, with its songs in the order they play.
+    pub async fn get_daily_mix(&self, library_id: &str, number: &str) -> Result<MusicDailyMix, Error> {
+        self.send(Method::GET, path(&["music", "libraries", library_id, "daily", number])?, None::<&()>).await
+    }
+
     /// A song and others like it.
     pub async fn get_song_radio(&self, song_id: &str, query: &GetSongRadioQuery) -> Result<MusicSongList, Error> {
         self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
@@ -2691,6 +2757,15 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["me", "notifications", notification_id, "later"])?, Some(body)).await
     }
 
+    /// Answer what a notification asks, with one press. For an action of the kind answer.
+    pub async fn answer_notification(
+        &self,
+        notification_id: &str,
+        body: &NotificationAnswer,
+    ) -> Result<NotificationCount, Error> {
+        self.send(Method::POST, path(&["me", "notifications", notification_id, "answer"])?, Some(body)).await
+    }
+
     /// Remove one of your notifications.
     pub async fn remove_notification(&self, notification_id: &str) -> Result<NotificationCount, Error> {
         self.send(Method::DELETE, path(&["me", "notifications", notification_id])?, None::<&()>).await
@@ -2729,6 +2804,16 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_offline_file_path(&self, item_id: &str, quality: &str) -> Result<String, Error> {
         path(&["offline", "items", item_id, "copies", quality])
+    }
+
+    /// Give up a copy that waits or is being made.
+    pub async fn cancel_offline_copy(&self, item_id: &str, quality: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["offline", "items", item_id, "copies", quality])?, None::<&()>).await
+    }
+
+    /// How far a copy is, without asking for it.
+    pub async fn get_offline_copy(&self, item_id: &str, quality: &str) -> Result<OfflineCopy, Error> {
+        self.send(Method::GET, path(&["offline", "items", item_id, "copies", quality, "status"])?, None::<&()>).await
     }
 
     /// Extend the licence of the copies a device holds.
@@ -2899,6 +2984,11 @@ impl<T: Transport> Client<T> {
         with_query(path(&["people", person_id, "photo"])?, query)
     }
 
+    /// Who is in the photos, by the names a photo program wrote into the files. The server looks for no faces.
+    pub async fn list_photo_people(&self, query: &ListPhotoPeopleQuery) -> Result<PhotoPeople, Error> {
+        self.send(Method::GET, with_query(path(&["photos", "people"])?, query)?, None::<&()>).await
+    }
+
     /// Delete a photo, or a video in a photo library, with its files.
     pub async fn delete_photo_file(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["photos", item_id, "file"])?, None::<&()>).await
@@ -3066,6 +3156,27 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_speed_test_path(&self, query: &GetSpeedTestQuery) -> Result<String, Error> {
         with_query(path(&["playback", "speedtest"])?, query)
+    }
+
+    /// A title's sound tracks, subtitles and chapters, without starting a playback.
+    pub async fn get_title_tracks(&self, item_id: &str) -> Result<TitleTracks, Error> {
+        self.send(Method::GET, path(&["items", item_id, "tracks"])?, None::<&()>).await
+    }
+
+    /// The text of one subtitle track of a title as WebVTT (N.vtt), without a playback.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_title_subtitles_path(&self, item_id: &str, file: &str) -> Result<String, Error> {
+        path(&["items", item_id, "subtitles", file])
+    }
+
+    /// Whether this device can play the title's file as it is. Nothing is started.
+    pub async fn check_original_playable(
+        &self,
+        item_id: &str,
+        body: &OriginalPlayableRequest,
+    ) -> Result<OriginalPlayable, Error> {
+        self.send(Method::POST, path(&["items", item_id, "original-playable"])?, Some(body)).await
     }
 
     /// This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.

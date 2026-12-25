@@ -383,6 +383,48 @@ impl App {
     }
 }
 
+/// What someone who isn't let in yet calls itself, as far as it goes into a notification: short, and with nothing
+/// in it that is unseen or turns the words around.
+fn their_words(text: &str, most: usize) -> String {
+    let unseen = |c: &char| {
+        c.is_control()
+            || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    };
+    let kept: String = text.chars().filter(|c| !unseen(c)).take(most).collect();
+    kept.trim().to_owned()
+}
+
+/// Who waits to be let in: what sort of device it says it is, where it asks from as far as the server knows, and what
+/// to do about it.
+fn who_waits(news: &p2p::News, profile: &str) -> String {
+    let sort = match news.platform.as_str() {
+        "android" => Some("An Android device"),
+        "apple" | "ios" | "ipados" | "tvos" | "macos" => Some("An Apple device"),
+        "windows" => Some("A Windows computer"),
+        "linux" => Some("A Linux computer"),
+        "desktop" => Some("A computer"),
+        "web" | "browser" => Some("A web browser"),
+        _ => None,
+    };
+    let from = news.from.parse::<std::net::IpAddr>().ok().map(|a| a.to_canonical());
+    let whence = if news.relayed {
+        Some("Away from home, through a relay".to_owned())
+    } else {
+        from.map(|a| {
+            if a.is_loopback() || wms_remote::net::is_private(a) || wms_remote::net::is_link_local(a) {
+                "On your home network".to_owned()
+            } else {
+                format!("Away from home, from {}", isolate(&a.to_string()))
+            }
+        })
+    };
+    let about: Vec<String> = sort.map(str::to_owned).into_iter().chain(whence).collect();
+    let ask = format!(
+        "It has an invitation for {profile}. Ask whoever holds it for the number on its screen, then let it in."
+    );
+    if about.is_empty() { ask } else { format!("{}\n\n{ask}", about.join(" · ")) }
+}
+
 /// Tells the administrators, and whoever made an invitation, of what came of it.
 pub(crate) async fn tell_of_arrival(
     core: &core::Core,
@@ -395,14 +437,10 @@ pub(crate) async fn tell_of_arrival(
     let profile = accounts.iter().find(|a| a.id == news.account);
     let profile =
         isolate(&profile.map(|a| a.display_name.clone().unwrap_or_else(|| a.name.clone())).unwrap_or_default());
-    let device = isolate(if news.device.is_empty() { "A device" } else { &news.device });
+    let name = their_words(&news.device, 40);
+    let device = isolate(if name.is_empty() { "A device" } else { &name });
     let (title, body) = match news.what {
-        p2p::What::Waits => (
-            format!("{device} wants to come in"),
-            format!(
-                "It has an invitation for {profile}. Ask whoever holds it for the number on its screen, then let it in."
-            ),
-        ),
+        p2p::What::Waits => (format!("{device} wants to come in"), who_waits(&news, &profile)),
         p2p::What::CameIn => (
             format!("{device} came in with an invitation"),
             format!("It can now be used away from home as {profile}. If you don't know it, remove it."),
@@ -416,7 +454,9 @@ pub(crate) async fn tell_of_arrival(
     };
     let mut note = wms_notify::Note::new(wms_notify::Kind::Signins, title);
     note.body = body;
-    note.link = "/settings/p2p".into();
+    note.link = if news.what == p2p::What::Waits { super::notifications::WAITING } else { "/settings/p2p" }.into();
+    // Someone at the door, or one who has just come in: it may come over a film.
+    note.urgent = true;
     notes.notes().send(&to, note, "").await?;
     Ok(())
 }

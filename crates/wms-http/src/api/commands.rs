@@ -786,7 +786,7 @@ impl App {
             }
             _ => {
                 let item = number(&said.title()?)?;
-                let seen = wms_library::ProgressInput { position_ms: 0, watched: Some(true) };
+                let seen = wms_library::ProgressInput { position_ms: 0, watched: Some(true), made_at: None };
                 let title = self.library.item(viewer, item).await.map_err(super::library_problem)?;
                 self.library.save_progress(viewer, item, seen).await.map_err(super::library_problem)?;
                 self.core.tell(wms_core::Change::Progress { account: viewer.account.id });

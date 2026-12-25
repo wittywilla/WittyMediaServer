@@ -39,6 +39,7 @@ mod history;
 mod history_file;
 mod house;
 mod items;
+mod karaoke_ahead;
 mod links;
 mod list_file;
 mod logos;
@@ -94,12 +95,12 @@ pub use bring::{
     Unread, read_brought,
 };
 pub use browse::{
-    Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, OnlyBooks, Person, SeasonRow,
+    Browse, BrowseSort, Counts, Credit, Found, Home, Letter, MAX_BROWSE, Marker, OnDisc, OnlyBooks, Person, SeasonRow,
     credit_group, credit_in_part,
 };
 pub use browse_music::{
-    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, FrontMix, Listing, Mix, MusicHome, Song, SongQuery, SongSort,
-    SongView,
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, DailyMix, FrontMix, Listing, Mix, MusicHome, Song, SongQuery,
+    SongSort, SongView,
 };
 pub use canvases::{CanvasFrom, CanvasMark, CanvasPlace, CanvasRow};
 pub use categories::{Category, CategoryChange};
@@ -137,6 +138,7 @@ pub use history_file::{Kept, TakenIn};
 pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
+pub use karaoke_ahead::{Ahead, AheadSong, MAX_AHEAD};
 pub use links::{Attached, Link};
 pub use logos::LogoRows;
 pub use matching::{
@@ -154,6 +156,7 @@ pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use notes::{MAX_NOTE_LINE, MOST_WAITING, NotePerson, TitleNote};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
+pub use photos::PhotoPerson;
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
@@ -358,6 +361,10 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0046_read_aloud.sql"),
     include_str!("../migrations/0047_music_tidy.sql"),
     include_str!("../migrations/0048_brought.sql"),
+    include_str!("../migrations/0049_daily_mixes.sql"),
+    include_str!("../migrations/0050_karaoke_ahead.sql"),
+    include_str!("../migrations/0051_photo_people.sql"),
+    include_str!("../migrations/0052_names_in_order.sql"),
 ];
 
 /// Seconds since 1970.

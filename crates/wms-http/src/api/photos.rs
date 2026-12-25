@@ -43,6 +43,26 @@ fn order(sort: NeighbourSort) -> Option<lib::NeighbourOrder> {
 }
 
 impl PhotosApi for App {
+    async fn list_photo_people(&self, caller: Caller, query: ListPhotoPeopleQuery) -> Outcome<PhotoPeople> {
+        let viewer = caller.viewer()?;
+        let library = query.library.as_deref().map(number).transpose()?;
+        if library.is_some_and(|l| !viewer.limits.allows_library(l)) {
+            return Err(Problem::not_found());
+        }
+        let found = self.library.photo_people(viewer, library).await.map_err(library_problem)?;
+        let people = found.into_iter().map(|p| PhotoPerson {
+            name: p.name,
+            photos: i32::try_from(p.photos).unwrap_or(i32::MAX),
+            pictures: Some(Pictures {
+                poster: Some(format!("{}-poster", p.newest)),
+                backdrop: None,
+                logo: None,
+                thumbnail: None,
+            }),
+        });
+        Ok(PhotoPeople { people: people.collect() }.into())
+    }
+
     async fn delete_photo_file(&self, caller: Caller, item_id: String) -> Outcome<()> {
         let viewer = caller.viewer()?;
         if !viewer.account.role.is_adult() {

@@ -28,6 +28,8 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("../migrations/0015_view_season.sql"),
     include_str!("../migrations/0016_session_key.sql"),
     include_str!("../migrations/0017_time_asked.sql"),
+    include_str!("../migrations/0018_title_asked.sql"),
+    include_str!("../migrations/0019_offline_screen_time.sql"),
 ];
 
 /// Runs the steps of one area that the database hasn't had, each in one transaction. With `copy_to`, a copy of the

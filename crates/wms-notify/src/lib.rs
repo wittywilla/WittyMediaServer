@@ -33,6 +33,7 @@ pub const STEPS: &[&str] = &[
     include_str!("../migrations/0001_start.sql"),
     include_str!("../migrations/0002_devices.sql"),
     include_str!("../migrations/0003_home.sql"),
+    include_str!("../migrations/0004_asks.sql"),
 ];
 
 /// The name of this crate's tables in the database.

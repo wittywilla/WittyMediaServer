@@ -43,7 +43,7 @@ use witty_screens as ws;
 use wms_core::{Core, Viewer};
 use wms_words::{Words, isolate};
 
-pub use ask::{Ask, Kept, PersonClock, ServerCan};
+pub use ask::{Ask, Jump, Kept, PersonClock, ServerCan};
 pub use builtin::wish_address;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
@@ -180,6 +180,9 @@ pub enum Error {
     /// What someone sent isn't right: each wrong field as a JSON Pointer, and what's wrong with it.
     #[error("what was sent isn't right")]
     Invalid(Vec<(String, String)>),
+    /// Asked to start at a letter in a list that isn't in order of name.
+    #[error("You can jump to a letter only when the list is in order of name.")]
+    NotByName,
     /// Too many asked at once: try again after this long.
     #[error("too many at once")]
     Busy(Duration),
@@ -367,9 +370,16 @@ impl Screens {
         let setup = self.setup(&ask, id, vars, source).await?;
         fit(&mut page, &ask, &setup);
         let (node, season) = (node.to_owned(), season.to_owned());
-        let items = self
+        let jump = ask.kept.jump();
+        let (items, jumped) = self
             .rendering(ask, setup, move |ctx, words| {
                 words::page_texts(&mut page, &mut |s| words.put(s));
+                let mut offset = offset;
+                if let Some(jump) = &jump {
+                    // Drawn once from anywhere but the start, for its source to look the letter up.
+                    ws::render_section(&page, &node, 1, &season, ctx).map_err(render_error)?;
+                    offset = jump.offset().ok_or(Error::NotByName)?;
+                }
                 let mut items = ws::render_section(&page, &node, offset, &season, ctx).map_err(render_error)?;
                 if component_of(&page, &node) == Some(header::COMPONENT) {
                     header::time_left(&mut items.props, ctx.resolver);
@@ -384,10 +394,15 @@ impl Screens {
                     items.props = held.root.props;
                     items.items = held.root.children;
                 }
-                Ok(items)
+                Ok((items, jump.map(|_| offset)))
             })
             .await?;
-        let json = serde_json::to_value(&items).map_err(looks::failed)?;
+        let mut json = serde_json::to_value(&items).map_err(looks::failed)?;
+        if let Some(offset) = jumped {
+            // These take the place of what the app has, and it asks for what is before them from here.
+            json["replace"] = true.into();
+            json["cursor"] = offset.into();
+        }
         // The section's buttons, and its items', are the page's too.
         for screen in &screens {
             self.0.offered.add(session, screen, &json);
@@ -1076,6 +1091,9 @@ impl Screens {
             let mut page = ui.with_inserts(builtin::finished(page.clone()));
             builtin::on_tv_now(&mut page, &ui.set);
             builtin::to_watch_first(&mut page);
+            if modules::is_child(&ask.viewer) {
+                builtin::for_a_child(&mut page);
+            }
             if ask.viewer.account.role.is_adult() {
                 builtin::what_to_watch(&mut page);
             }
@@ -1087,6 +1105,9 @@ impl Screens {
             }
             if id == "library" {
                 self.shelve(ask, &mut page).await?;
+                if let Some(name) = vars.get("pictured").filter(|n| !n.trim().is_empty()) {
+                    builtin::only_pictured(&mut page, name);
+                }
                 let flags = match &self.0.titles {
                     Some(titles) => titles.flags(ask, id).await,
                     None => Vec::new(),

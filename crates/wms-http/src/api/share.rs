@@ -110,6 +110,36 @@ impl App {
     }
 }
 
+impl App {
+    /// What a link's page tells a messenger: only what the link shows anyone who opens it, and nothing for a link that
+    /// doesn't stand. Looking is not counted as opening it.
+    pub(crate) async fn share_preview(
+        &self,
+        from: std::net::IpAddr,
+        secret: &str,
+        site: Option<&str>,
+        languages: &str,
+    ) -> Option<crate::pages::Preview> {
+        let shares = self.shares.as_ref()?;
+        let link = shares.open(from, secret).await.ok()?;
+        let held = shares.contents(&link).await.ok()?;
+        let first = held.items.first()?;
+        let mut description = match held.kind {
+            Kind::Item if first.video => "A video shared with you.".to_owned(),
+            Kind::Item => "A picture shared with you.".to_owned(),
+            Kind::Photos => wms_words::counted(
+                "{count} picture or video shared with you.",
+                "{count} pictures and videos shared with you.",
+                held.items.len() as u64,
+            ),
+        };
+        wms_words::Words::of(wms_words::chosen(self.core.ui_language(), languages)).put(&mut description);
+        // The secret opened a link, so it holds nothing that needs escaping in an address.
+        let image = site.filter(|_| first.picture).map(|site| format!("{site}{}", url_of(secret, first.id, "picture")));
+        Some(crate::pages::Preview { title: held.title, description, image })
+    }
+}
+
 /// Everything a shared video's stream is made from.
 struct Convertible {
     files: Vec<MediaFile>,

@@ -102,3 +102,44 @@ async fn the_scan_reads_each_photo_and_only_who_may_see_it_is_told() {
     scan(&s, id).await;
     assert!(models(&db).await.contains(&Some("Another camera".into())));
 }
+
+#[tokio::test]
+async fn photos_are_found_by_who_is_named_in_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("data")).unwrap();
+    let core = Core::new(db.clone()).await.unwrap();
+    let signed =
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+    let me = core.viewer(&signed.token).await.unwrap().unwrap();
+    let library = Library::start(db.clone(), core.clone()).await.unwrap();
+    let root = dir.path().join("photos");
+    std::fs::create_dir_all(&root).unwrap();
+    for (file, names) in [("one.jpg", vec!["Ada", "Bo"]), ("two.jpg", vec!["ada"]), ("three.jpg", vec![])] {
+        photo(&root.join(file), "Lantern 3");
+        let mut bytes = std::fs::read(root.join(file)).unwrap();
+        let marked: String =
+            names.iter().map(|n| format!(r#"<rdf:li mwg-rs:Name="{n}" mwg-rs:Type="Face"/>"#)).collect();
+        bytes.extend_from_slice(format!("<x:xmpmeta>{marked}</x:xmpmeta>").as_bytes());
+        std::fs::write(root.join(file), bytes).unwrap();
+    }
+    let folders = vec![root.to_string_lossy().into_owned()];
+    let draft = LibraryDraft { name: "Photos".into(), kind: LibraryKind::Photos, folders };
+    let id = core.create_library(draft).await.unwrap().id;
+    scan(&Scanner::new(library.clone(), NoHooks, ScanConfig::default()), id).await;
+    let people = library.photo_people(&me, Some(id)).await.unwrap();
+    let said: Vec<_> = people.iter().map(|p| (p.name.to_lowercase(), p.photos)).collect();
+    assert_eq!(said, [("ada".to_owned(), 2), ("bo".to_owned(), 1)]);
+    let query = |name: &str| wms_library::Browse {
+        kinds: vec![wms_library::ItemKind::Photo],
+        pictured: Some(name.into()),
+        limit: 10,
+        ..wms_library::Browse::default()
+    };
+    assert_eq!(library.browse(&me, query("ADA")).await.unwrap().items.len(), 2);
+    assert_eq!(library.browse(&me, query("Bo")).await.unwrap().items.len(), 1);
+    assert_eq!(library.photo_details(&me, people[1].newest).await.unwrap().people, ["Ada", "Bo"]);
+    // Whoever may not see the photos isn't told who is in them.
+    let mut shut = me.clone();
+    shut.limits.libraries = Some([999].into_iter().collect());
+    assert!(library.photo_people(&shut, None).await.unwrap().is_empty());
+}

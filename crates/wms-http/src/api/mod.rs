@@ -117,6 +117,7 @@ pub use playback::StartedDisc;
 pub(crate) use remote_control::SignedInPlayers;
 mod tasks;
 mod title_media;
+mod title_requests;
 mod title_tools;
 mod transcode_manager;
 mod update;
@@ -244,6 +245,13 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
     }
 }
 
+/// What `startsAt` answers when it is neither a letter nor `#`.
+pub(crate) fn not_a_letter() -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        .detail("`startsAt` is one letter, a to z, or #.")
+        .field("/startsAt")
+}
+
 /// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
 fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
     serde_json::from_value(serde_json::to_value(a).ok()?).ok()
@@ -270,6 +278,13 @@ fn not_guest(viewer: &wms_core::Viewer) -> Result<(), Problem> {
 
 fn when(seconds: i64) -> String {
     Timestamp::from_second(seconds).unwrap_or(Timestamp::UNIX_EPOCH).to_string()
+}
+
+/// A time an app wrote, such as 2026-05-02T19:30:00Z, in Unix seconds.
+fn time_of(text: &str, field: &str) -> Result<i64, Problem> {
+    text.parse::<Timestamp>().map(Timestamp::as_second).map_err(|_| {
+        Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That isn't a time").field(field.to_owned())
+    })
 }
 
 fn role(r: core::Role) -> Role {

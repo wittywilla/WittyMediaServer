@@ -609,3 +609,55 @@ async fn a_shared_film_shows_its_poster() {
     // A title that isn't in the link stays unfound.
     assert_eq!(get(&w, &item(secret, w.photo, "picture")).await.0, StatusCode::NOT_FOUND);
 }
+
+/// A link's page as a messenger asks for it.
+async fn page_of(server: &Server, secret: &str) -> (StatusCode, http::HeaderMap, String) {
+    server.send("GET", &format!("/s/{secret}"), &[("host", "media.example:9797")]).await
+}
+
+#[tokio::test]
+async fn a_links_page_tells_a_messenger_what_it_is_only_while_it_stands() {
+    let web = tempfile::tempdir().unwrap();
+    let app_page = "<html><head><title>App</title></head><body></body></html>";
+    std::fs::write(web.path().join("index.html"), app_page).unwrap();
+    let folder = web.path().to_path_buf();
+    let server = Server::start_built(move |app| app.web_folder(Some(folder))).await;
+    let files = tempfile::tempdir().unwrap();
+    let file = files.path().join("harbour.jpg");
+    std::fs::write(&file, photo()).unwrap();
+    let odd = add(&server, "photo", "<Kites> & \"string\"", 0, &file, None).await;
+    let owner = server.owner().await;
+    let make = || async { owner.create_share(&new_share(ShareKind::Item, &[odd])).await.unwrap() };
+
+    let good = make().await;
+    let secret = good.secret.expose();
+    let (status, headers, page) = page_of(&server, secret).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["x-robots-tag"], "noindex");
+    assert!(page.contains(r#"<meta name="robots" content="noindex">"#), "{page}");
+    assert!(page.contains(r#"content="&lt;Kites&gt; &amp; &quot;string&quot;""#), "{page}");
+    assert!(!page.contains("<Kites>"), "{page}");
+    let picture = format!(r#"content="http://media.example:9797/api/v2/shared/{secret}/items/{odd}/picture""#);
+    assert!(page.contains(&picture), "{page}");
+    assert!(page.contains("og:description") && page.contains("summary_large_image"), "{page}");
+    assert_eq!(owner.list_shares(&Default::default()).await.unwrap().shares[0].opened, 0, "looking isn't opening");
+
+    let ended = make().await;
+    owner.end_share(&ended.share.id).await.unwrap();
+    let expired = make().await;
+    let id: i64 = expired.share.id.parse().unwrap();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE share_links SET expires_at = unixepoch() - 1 WHERE id = ?1", [id])
+                .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let (_, _, unknown) = page_of(&server, &"A".repeat(43)).await;
+    assert!(unknown.contains("noindex") && !unknown.contains("og:") && !unknown.contains("twitter:"), "{unknown}");
+    for gone in [ended.secret.expose(), expired.secret.expose()] {
+        let (status, _, page) = page_of(&server, gone).await;
+        assert_eq!((status, page), (StatusCode::OK, unknown.clone()));
+    }
+}

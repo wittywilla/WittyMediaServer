@@ -80,6 +80,7 @@ pub(super) fn by_module(
 /// An item as someone sees it who may be told of these modules ([`App::told_modules`]).
 pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[String]>) -> Item {
     let pictures = pictures(&i);
+    let poster_titled = i.poster_titled.then_some(true);
     let (module, module_kind) = by_module(i.module, i.module_kind, told);
     let tmdb_id = i.ids.get("tmdb").filter(|id| !id.is_empty()).cloned();
     let service_ids: Vec<ItemServiceId> =
@@ -101,6 +102,7 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>, told: Option<&[Stri
         added_at: when(i.added_at),
         progress,
         pictures,
+        poster_titled,
         attached: None,
         attached_to: None,
         source: None,
@@ -139,7 +141,7 @@ impl App {
     /// Marks a title, or everything under it, watched or not.
     async fn watched(&self, caller: &Caller, item_id: &str, watched: bool) -> Outcome<()> {
         let viewer = caller.viewer()?;
-        let input = lib::ProgressInput { position_ms: 0, watched: Some(watched) };
+        let input = lib::ProgressInput { position_ms: 0, watched: Some(watched), made_at: None };
         self.library.save_progress(viewer, number(item_id)?, input).await.map_err(library_problem)?;
         self.core.tell(Change::Progress { account: viewer.account.id });
         Ok(().into())
@@ -345,14 +347,39 @@ impl ItemsApi for App {
 
     async fn save_progress(&self, caller: Caller, item_id: String, body: ProgressInput) -> Outcome<()> {
         let (viewer, item) = (caller.viewer()?, number(&item_id)?);
-        let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched };
-        let what = wms_notify::Played::Item(item);
-        self.player_did(wms_notify::Heard::Goes { session: viewer.session, what, paused: body.paused });
+        let made_at = body.made_at.as_deref().map(|at| time_of(at, "/madeAt")).transpose()?;
+        let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched, made_at };
+        // One sent long after it was made, by a device that was away, is no sign that anything plays now.
+        let live = made_at.is_none_or(|at| jiff::Timestamp::now().as_second() - at < 90);
+        if live {
+            let what = wms_notify::Played::Item(item);
+            self.player_did(wms_notify::Heard::Goes { session: viewer.session, what, paused: body.paused });
+        }
         self.library.save_progress(viewer, item, input).await.map_err(library_problem)?;
         // Counted as watching, and never refused: where they got to is kept when their time is up.
-        self.core.still_watching(viewer).await;
+        if live {
+            self.core.still_watching(viewer).await;
+        }
         self.core.tell(Change::Progress { account: viewer.account.id });
         Ok(().into())
+    }
+
+    async fn mark_many_watched(&self, caller: Caller, body: ManyWatched) -> Outcome<ManyMarked> {
+        let viewer = caller.viewer()?;
+        // Each once; what isn't a number is the id of nothing.
+        let (mut ids, mut not_found) = (Vec::new(), Vec::new());
+        for text in &body.items {
+            match number(text) {
+                Ok(id) if !ids.contains(&id) => ids.push(id),
+                Ok(_) => {}
+                Err(_) => not_found.push(text.clone()),
+            }
+        }
+        let unknown = self.library.mark_many(viewer, &ids, body.watched).await.map_err(library_problem)?;
+        let marked = i32::try_from(ids.len() - unknown.len()).unwrap_or(i32::MAX);
+        not_found.extend(unknown.into_iter().map(|id| id.to_string()));
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(ManyMarked { marked, not_found }.into())
     }
 
     async fn set_watched(&self, caller: Caller, item_id: String) -> Outcome<()> {

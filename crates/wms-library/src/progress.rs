@@ -62,6 +62,8 @@ pub struct ProgressInput {
     pub position_ms: i64,
     /// Set to mark the title by hand.
     pub watched: Option<bool>,
+    /// When the device made this note, in Unix seconds, for one sent later. Left out, it is now.
+    pub made_at: Option<i64>,
 }
 
 fn write(
@@ -90,10 +92,18 @@ fn write(
         for child in children.into_iter().skip(1) {
             let child_item = items::get(tx, viewer, child);
             if matches!(child_item, Ok(ref c) if keeps_a_place(c.kind)) {
-                write(tx, core, viewer, child, ProgressInput { position_ms: 0, watched: Some(watched) }, now)?;
+                let mark = ProgressInput { position_ms: 0, watched: Some(watched), made_at: input.made_at };
+                write(tx, core, viewer, child, mark, now)?;
             }
         }
         return Ok(Progress { position_ms: 0, watched, play_count: 0, updated_at: now });
+    }
+    // A note a device kept while it was away says when it was made: what is kept from after that stands. A time still
+    // to come is taken as now.
+    let made = input.made_at.map_or(now, |at| at.min(now));
+    let before = read(tx, viewer.account.id, item.id)?;
+    if let Some(kept) = before.filter(|kept| input.made_at.is_some() && kept.updated_at > made) {
+        return Ok(kept);
     }
     // A mark made by hand holds for each of a disc's titles too.
     if let Some(mark) = input.watched {
@@ -102,7 +112,6 @@ fn write(
             params![viewer.account.id, item.id, mark],
         )?;
     }
-    let before = read(tx, viewer.account.id, item.id)?;
     let position = input.position_ms.max(0).min(item.runtime_ms.unwrap_or(i64::MAX));
     let watched = input.watched.unwrap_or_else(|| counts_as_watched(position, item.runtime_ms));
     let was_watched = before.is_some_and(|b| b.watched);
@@ -123,7 +132,7 @@ fn write(
          ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = excluded.position_ms,
            runtime_ms = excluded.runtime_ms, watched = excluded.watched, play_count = excluded.play_count,
            updated_at = excluded.updated_at",
-        params![viewer.account.id, item.id, position, item.runtime_ms, watched, play_count, now],
+        params![viewer.account.id, item.id, position, item.runtime_ms, watched, play_count, made],
     )?;
     // Playing on from the last place is time watched. A jump, or a mark made by hand, isn't.
     if input.watched.is_none() {
@@ -133,7 +142,7 @@ fn write(
         let ms = if ms > MOST_BETWEEN_MS { 0 } else { ms };
         core.note_watched(tx, viewer, Watching { item: item.id, title: &item.title, show: show.as_deref(), ms })?;
     }
-    Ok(Progress { position_ms: position, watched, play_count, updated_at: now })
+    Ok(Progress { position_ms: position, watched, play_count, updated_at: made })
 }
 
 /// Marks a disc watched because each of its titles is. Their own places and marks are left as they are.
@@ -164,6 +173,27 @@ impl Library {
         let now = crate::now();
         let core = self.core.clone();
         self.db.write(move |tx| write(tx, &core, &viewer, item, input, now)).await
+    }
+
+    /// Marks each of these titles watched or not, in one go; a show or an album by all it holds. Gives back the ids
+    /// nothing was done for: there is no such title, or this viewer may not see it, which is answered the same.
+    pub async fn mark_many(&self, viewer: &Viewer, items: &[i64], watched: bool) -> Result<Vec<i64>, Error> {
+        let (viewer, items, now) = (viewer.clone(), items.to_vec(), crate::now());
+        let core = self.core.clone();
+        self.db
+            .write(move |tx| {
+                let mut unknown = Vec::new();
+                let mark = ProgressInput { position_ms: 0, watched: Some(watched), made_at: None };
+                for id in items {
+                    match write(tx, &core, &viewer, id, mark, now) {
+                        Ok(_) => {}
+                        Err(Error::NotFound) => unknown.push(id),
+                        Err(error) => return Err(error),
+                    }
+                }
+                Ok(unknown)
+            })
+            .await
     }
 
     /// Where the viewer got to in each of these titles, for a list. Titles they have not started are left out. The

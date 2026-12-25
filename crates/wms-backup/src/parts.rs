@@ -190,6 +190,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("notify_channels", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
+    // The titles a child asked a parent for, and when it asked.
+    ("title_asked", HISTORY),
+    ("asked_lately", HISTORY),
+    // Which stretches watched away were counted, so that a restore doesn't count one twice.
+    ("screen_time_reports", HISTORY),
     // What each child watched and was refused, for whoever looks after them.
     ("profile_watched", HISTORY),
     ("profile_refused", HISTORY),
@@ -247,6 +252,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("library_categories", LIBRARY),
     ("creator_items", LIBRARY),
     ("photo_facts", LIBRARY),
+    ("photo_people", LIBRARY),
     // What each account watched and looked for.
     ("progress", HISTORY),
     ("play_log", HISTORY),
@@ -280,6 +286,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("morning_music", HISTORY),
     // The books each account read aloud. Their sound is in the read-aloud folder.
     ("read_alouds", HISTORY),
+    // Mixes made from what each person played.
+    ("daily_mixes", HISTORY),
+    // The songs people chose to have ready to sing to.
+    ("karaoke_ahead", HISTORY),
     ("item_comments", HISTORY),
     ("creator_subs", HISTORY),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.

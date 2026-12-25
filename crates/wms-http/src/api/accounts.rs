@@ -147,6 +147,8 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         blocked_tags: l.blocked_tags.unwrap_or_default(),
         allowed: titles(l.allowed, "/allowed")?,
         blocked: titles(l.blocked, "/blocked")?,
+        // Only an answer to what was asked for lends anything.
+        lent: core::Titles::default(),
         channels: l.channels.map(|c| core::Channels { library: c.library, tuner: c.tuner }),
         off,
         // The core keeps the ones there are: they are changed with setModuleSwitches.
@@ -627,6 +629,26 @@ impl AccountsApi for App {
         self.core.refuse_time(caller.viewer()?, account).await.map_err(problem)?;
         self.tell_of_time_answer(account, 0).await;
         Ok(().into())
+    }
+
+    async fn get_title_requests(&self, caller: Caller, account_id: String) -> Outcome<AskedTitles> {
+        self.title_requests_of(&caller, number(&account_id)?).await
+    }
+
+    async fn answer_title_request(
+        &self,
+        caller: Caller,
+        account_id: String,
+        request_id: String,
+        body: TitleRequestAnswer,
+    ) -> Outcome<TitleRequest> {
+        let item = body.item_id.as_deref().map(number).transpose()?;
+        let answer = match body.answer {
+            TitleAnswerKind::Once => "once",
+            TitleAnswerKind::Today => "today",
+            TitleAnswerKind::No | TitleAnswerKind::Unknown => "no",
+        };
+        self.answer_title_of(&caller, number(&account_id)?, number(&request_id)?, answer, item).await
     }
 
     async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {

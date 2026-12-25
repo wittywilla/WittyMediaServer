@@ -9,6 +9,7 @@ use witty_screens as ws;
 use witty_screens::catalogue::{PropSpec, SourceSpec};
 
 /// What a search that found nothing says.
+const PHOTO_PEOPLE: &str = "People";
 const THIS_WEEK_THEN: &str = "This week in past years";
 const NOTHING_FOUND: &str = "Nothing here matches that.";
 /// What to try then.
@@ -75,6 +76,7 @@ const YOUR_ARTISTS: &str = "Your artists";
 pub(crate) const ARTISTS: &str = "Artists";
 const MIXES: &str = "Mixes";
 const REDISCOVER: &str = "Rediscover";
+const MORE_BY: &str = "More by artists you play";
 const HOME_TAB: &str = "Home";
 /// What a song's card offers besides playing it.
 const GO_TO_SONG: &str = "Go to song";
@@ -165,6 +167,7 @@ pub(crate) const WORDS: &[&str] = &[
     ARTISTS,
     MIXES,
     REDISCOVER,
+    MORE_BY,
     HOME_TAB,
     GO_TO_SONG,
     GO_TO_ALBUM,
@@ -174,6 +177,7 @@ pub(crate) const WORDS: &[&str] = &[
     HOUSE_LIST,
     COMING_UP,
     THIS_WEEK_THEN,
+    PHOTO_PEOPLE,
     EMPTY_MUSIC,
     EMPTY_BOOKS,
     EMPTY_PODCASTS,
@@ -229,6 +233,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         sources: vec![
             source("ruleChoices", "A smart playlist's choices", "view", "tile", &["part", "page"]),
             source("photos", "Photos by the day they were taken", "photo", "photo", &["library", "part"]),
+            source("photoPeople", "People named in photos", "view", "circle", &["library"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
             source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
             source("musicQuick", QUICK, "album", "tile", &["library"]),
@@ -247,6 +252,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
                 ..source("musicYourArtists", YOUR_ARTISTS, "artist", "circle", &["library"])
             },
             source("musicRediscover", REDISCOVER, "album", "album", &["library"]),
+            source("musicMoreBy", MORE_BY, "album", "album", &["library"]),
             source("artistTop", TOP_SONGS, "track", "square", &["library", "artist"]),
             source(
                 "artistAlbums",
@@ -519,6 +525,26 @@ fn photos_then(page: &mut ws::Page) {
         let at =
             if home { sections.iter().position(|s| s.id == "recent").map_or(sections.len(), |n| n + 1) } else { 0 };
         sections.insert(at, row.clone());
+        if !home {
+            let props = json!({"title": PHOTO_PEOPLE, "cardStyle": "circle", "empty": "hide", "seeAll": "never"});
+            let source = json!({"type": format!("{}.photoPeople", crate::SERVER), "library": "$library"});
+            sections.insert(at + 1, section("photo-people", "Shelf", props, source));
+        }
+    }
+}
+
+/// A photo library with only the photos of one person, by the name in their files.
+pub(crate) fn only_pictured(page: &mut ws::Page, name: &str) {
+    let kind = format!("{}.photos", crate::SERVER);
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        if !sections.iter().any(|s| s.id == "all" && s.source_type() == kind) {
+            continue;
+        }
+        sections.retain(|s| !matches!(s.id.as_str(), "photos-then" | "photo-people"));
+        for all in sections.iter_mut().filter(|s| s.id == "all") {
+            all.props.insert("title".into(), wms_words::isolate(name).into());
+            all.source.insert("pictured".into(), name.into());
+        }
     }
 }
 
@@ -550,6 +576,23 @@ pub(crate) fn to_watch_first(page: &mut ws::Page) {
             None if matches!(s.component.as_str(), "Notice" | "Banner") => greeting,
             None => ORDER.len(),
         });
+    }
+}
+
+/// Home as a child has it: a few rows of large pictures. What is read rather than looked at, such as notes and offers of
+/// something to press, isn't there; what modules offer a child stays, below what is new.
+pub(crate) fn for_a_child(page: &mut ws::Page) {
+    if page.id != "home" {
+        return;
+    }
+    const GONE: [&str; 6] = ["left-for-you", "photos-then", "foryou", "shuffle", "view", "new-music-videos"];
+    for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
+        sections.retain(|s| !GONE.contains(&s.id.as_str()) && !(s.component == "List" && !s.source.is_empty()));
+        for row in sections.iter_mut().filter(|s| s.component == "Shelf") {
+            row.props.insert("cardSize".into(), "l".into());
+            // The way to a whole library is its own large card.
+            row.props.insert("seeAll".into(), "never".into());
+        }
     }
 }
 
@@ -656,6 +699,7 @@ fn music_rows(page: &mut ws::Page) {
         row("liked", LIKED_SONGS, "square", songs("liked", "liked-songs")),
         row("your-artists", YOUR_ARTISTS, "circle", own("musicYourArtists")),
         row("rediscover", REDISCOVER, "album", own("musicRediscover")),
+        row("more-by", MORE_BY, "album", own("musicMoreBy")),
     ];
     // A library with nothing in it says so.
     says_when_empty(&mut rows[0], EMPTY_MUSIC, FILL_AND_SCAN);
@@ -981,6 +1025,14 @@ fn opens_on_the_season(page: &mut ws::Page) {
     }
 }
 
+/// The button that clears the recent searches is there only with their list, never among what a search found.
+fn clearing_goes_with_the_list(page: &mut ws::Page) {
+    for button in page.sections.iter_mut().filter(|s| s.id == "forget") {
+        button.when =
+            serde_json::from_value(json!({"all": [{"flag": "hasRecentSearches"}, {"not": {"flag": "hasQuery"}}]})).ok();
+    }
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
@@ -1019,6 +1071,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         "detail-artist" => artist_rows(&mut page),
         "detail-album" => album_rows(&mut page),
         "library-audiobooks" => audiobook_tabs(&mut page),
+        "search" => clearing_goes_with_the_list(&mut page),
         "library-podcasts" => {
             for shows in page.sections.iter_mut().filter(|s| s.id == "all") {
                 says_when_empty(shows, EMPTY_PODCASTS, FOLLOW_A_PODCAST);

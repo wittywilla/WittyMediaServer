@@ -144,6 +144,7 @@ impl App {
             time: shown.time,
             features,
             screen_time: screen_time(verdict),
+            may_ask_for_titles: self.core.limits(&viewer, viewer.account.id).await.map_err(problem)?.keeps_titles(),
             time_asked: self.core.time_asked(&viewer, viewer.account.id).await.map_err(problem)?.map(time_asked),
             parents_pin_set,
             pin_to_leave,
@@ -191,12 +192,49 @@ impl MeApi for App {
         Ok(screen_time(given.await.map_err(problem)?).into())
     }
 
+    async fn report_offline_time(&self, caller: Caller, body: OfflineTime) -> Outcome<OfflineTimeCounted> {
+        let viewer = caller.viewer()?;
+        let mut stretches = Vec::with_capacity(body.sessions.len());
+        for s in &body.sessions {
+            stretches.push(core::AwayStretch {
+                id: s.id.clone(),
+                started: time_of(&s.started_at, "/sessions")?,
+                ended: time_of(&s.ended_at, "/sessions")?,
+                seconds: u32::try_from(s.seconds).map_err(|e| Problem::internal(&e))?,
+            });
+        }
+        let came = self.core.report_away(viewer, &stretches).await.map_err(problem)?;
+        let words = caller.words(&self.core);
+        let sessions = stretches
+            .into_iter()
+            .zip(came)
+            .map(|(s, came)| {
+                let (result, seconds, reason) = match came {
+                    core::Reported::Counted(n) => (OfflineTimeResult::Counted, n, None),
+                    core::Reported::Before => (OfflineTimeResult::Already, 0, None),
+                    core::Reported::Refused(why) => (OfflineTimeResult::Refused, 0, Some(words.say(why).into_owned())),
+                };
+                OfflineSessionCounted { id: s.id, result, seconds: i64::from(seconds), reason }
+            })
+            .collect();
+        let verdict = self.core.screen_time(viewer, viewer.account.id).await.map_err(problem)?;
+        Ok(OfflineTimeCounted { sessions, screen_time: screen_time(verdict) }.into())
+    }
+
     async fn request_extra_time(&self, caller: Caller, body: ExtraTime) -> Outcome<TimeAsked> {
         let viewer = caller.viewer()?;
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
         let (asked, told) = self.core.request_time(viewer, minutes).await.map_err(problem)?;
         self.tell_of_time_asked(viewer, &asked, &told).await;
         Ok(time_asked(asked).into())
+    }
+
+    async fn get_my_title_requests(&self, caller: Caller) -> Outcome<TitleRequests> {
+        self.my_title_requests(&caller).await
+    }
+
+    async fn request_title(&self, caller: Caller, body: TitleAsk) -> Outcome<TitleRequest> {
+        self.ask_for_title(&caller, body).await
     }
 
     async fn get_my_streaming(&self, caller: Caller) -> Outcome<MyStreaming> {

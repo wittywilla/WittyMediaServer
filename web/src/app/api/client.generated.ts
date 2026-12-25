@@ -674,6 +674,37 @@ export interface Limits {
   keptOnDevice?: boolean
 }
 
+export interface AskedTitles {
+  requests: AskedTitle[]
+}
+
+export interface AskedTitle {
+  request: TitleRequest
+  given?: AskedMatch
+  /** While it waits: the titles here it may mean, the likeliest first. Empty when nothing here is called that. */
+  matches: AskedMatch[]
+}
+
+export interface AskedMatch {
+  id: string
+  title: string
+  kind: ItemKind
+  year?: number
+  /** Its age rating, as written. */
+  rating?: string
+  /** Whether it can only be given for today: a show, with all its episodes. */
+  onlyToday: boolean
+}
+
+/** no: not now, or no longer. once: for one viewing, to be started within a day. today: until midnight, for three hours at least. */
+export type TitleAnswerKind = 'no' | 'once' | 'today' | (string & {})
+
+export interface TitleRequestAnswer {
+  answer: TitleAnswerKind
+  /** Which title is given. Needed for once and today. */
+  itemId?: string
+}
+
 export interface ModuleSwitches {
   /** The installed modules that have switches, on or off. */
   modules: ModuleSwitchGroup[]
@@ -1339,16 +1370,22 @@ export interface BringUndone {
 /** video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series. */
 export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (string & {})
 
+export type BrowseFields = 'ids' | (string & {})
+
 export type BrowseDisc = 'movie' | 'tv' | 'music' | (string & {})
 
-/** title is by name. added, newest, rating and quality (the size of the picture) put the most first. */
-export type BrowseOrder = 'title' | 'added' | 'newest' | 'oldest' | 'rating' | 'quality' | 'shuffle' | (string & {})
+/** title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest. */
+export type BrowseOrder = 'title' | 'added' | 'newest' | 'oldest' | 'rating' | 'quality' | 'shuffle' | 'relevance' | (string & {})
 
 export type BrandKind = 'studio' | 'network' | (string & {})
 
 export interface BrowsePage {
   items: Item[]
   total: number
+  /** Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset. */
+  offset?: number
+  /** Only when fields is ids. */
+  ids?: string[]
 }
 
 export interface BrowseValue {
@@ -1453,6 +1490,15 @@ export interface PortCheck {
   problems: string[]
   /** Worth knowing, though it would work. */
   warnings: string[]
+}
+
+export interface TitlesAsked {
+  /** Ids of titles. */
+  items: string[]
+}
+
+export interface TitlesHeld {
+  items: string[]
 }
 
 export interface CollectionFile {
@@ -2932,6 +2978,18 @@ export interface HouseCleared {
   removed: number
 }
 
+export interface ManyWatched {
+  /** Ids of titles. */
+  items: string[]
+  watched: boolean
+}
+
+export interface ManyMarked {
+  marked: number
+  /** The ids there is nothing to mark for. */
+  notFound: string[]
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -2993,6 +3051,8 @@ export interface ProgressInput {
   watched?: boolean
   /** Whether the player is paused. It isn't kept: home automation is told. */
   paused?: boolean
+  /** When this was made, for one kept while away and sent later. One older than what is kept changes nothing; a time still to come is taken as now. Left out, it is now. */
+  madeAt?: string
 }
 
 export interface DiscTitle {
@@ -3040,6 +3100,8 @@ export interface Item {
   addedAt: string
   progress?: Progress
   pictures?: Pictures
+  /** true when the server painted the title into the poster, so that the name is not written again below it. Left out otherwise. */
+  posterTitled?: boolean
   /** The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some. */
   attached?: Attached[]
   attachedTo?: AttachedTo
@@ -3148,6 +3210,35 @@ export interface ItemPage {
   total: number
   /** Left out on the last page. */
   nextCursor?: string
+}
+
+export interface KaraokeChoice {
+  /** Songs, albums or artists. */
+  itemIds: string[]
+}
+
+export interface KaraokeAhead {
+  /** In the order they are made. */
+  songs: KaraokeAheadSong[]
+  waiting: number
+  ready: number
+  failed: number
+  /** How many songs can wait at once. */
+  most: number
+  /** The space for karaoke versions is used up. The songs that wait go on when there is room again. */
+  full: boolean
+  /** False where only an administrator may, or nobody. */
+  mayChoose: boolean
+}
+
+export interface KaraokeAheadSong {
+  song: MusicSong
+  /** waiting, making, ready, cleared (made, and removed since to make room) or failed. */
+  state: string
+  /** Of the song being made, 0 to 100, when known. */
+  progress?: number
+  /** Why it could not be made; empty otherwise. */
+  message: string
 }
 
 /** One thing to play. */
@@ -4676,6 +4767,36 @@ export interface LeaveProfile {
   parentsPin: string
 }
 
+export interface OfflineSession {
+  /** The app's own id for this stretch of watching, the same each time it is sent. */
+  id: string
+  startedAt: string
+  endedAt: string
+  /** How long was watched between them, without pauses. */
+  seconds: number
+}
+
+export interface OfflineTime {
+  sessions: OfflineSession[]
+}
+
+/** counted: added. already: this id was counted before. refused: not counted; reason says why. Don't send any of them again. */
+export type OfflineTimeResult = 'counted' | 'already' | 'refused' | (string & {})
+
+export interface OfflineSessionCounted {
+  id: string
+  result: OfflineTimeResult
+  /** The seconds added. */
+  seconds: number
+  /** Why it was refused, in plain words. */
+  reason?: string
+}
+
+export interface OfflineTimeCounted {
+  sessions: OfflineSessionCounted[]
+  screenTime: ScreenTime
+}
+
 export interface MyLimits {
   /** Whether there is any limit at all. */
   limited: boolean
@@ -4686,10 +4807,43 @@ export interface MyLimits {
   features: MyFeatures
   screenTime: ScreenTime
   timeAsked?: TimeAsked
+  /** Whether titles are kept from this profile that it can ask a parent for, with requestTitle. */
+  mayAskForTitles: boolean
   stream?: MyStreamCap
   parentsPinSet: boolean
   /** Whether leaving this profile on a device takes the parents' PIN. */
   pinToLeave: boolean
+}
+
+export interface TitleAsk {
+  /** What the title is called, as the person writes it or as their screen shows it. At most 100 letters are allowed. */
+  words: string
+  /** The title the app means, when it knows one, such as what a watch party plays. It helps the parent find it. Whether it exists is never said. */
+  itemId?: string
+}
+
+/** waiting: nobody has answered. yes: it can be opened now. no: not now. ended: nobody answered in time, or what was given is over. */
+export type TitleRequestState = 'waiting' | 'yes' | 'no' | 'ended' | (string & {})
+
+/** A request for one title. */
+export interface TitleRequest {
+  id: string
+  /** What was asked for. */
+  words: string
+  askedAt: string
+  /** Until when it waits for an answer. */
+  endsAt: string
+  state: TitleRequestState
+  /** The title a parent gave, while state is yes. */
+  itemId?: string
+  /** Whether that is for one viewing, to be started within a day. */
+  once?: boolean
+  /** Until when it can be opened, while state is yes. For one viewing it moves once, when it is started. */
+  until?: string
+}
+
+export interface TitleRequests {
+  requests: TitleRequest[]
 }
 
 /** A request for more screen time today. */
@@ -5646,6 +5800,12 @@ export interface MusicArtistPage {
 export interface MusicHome {
   /** For quick tiles: the albums played lately, then those played most; at most eight. */
   quick: MusicAlbum[]
+  /** Up to three mixes in each library, made ahead in the night from what you play. The songs come from getDailyMix. */
+  daily: MusicDaily[]
+  /** Albums you played and have not heard for three months, the most played first. */
+  backTo: MusicAlbum[]
+  /** Albums you never played, by the artists you play most. */
+  moreByArtists: MusicAlbum[]
   /** Made for you, from your own plays. */
   mixes: MusicMix[]
   newest: MusicAlbum[]
@@ -5660,6 +5820,26 @@ export interface MusicHome {
   artistCount: number
   songCount: number
   likedCount: number
+}
+
+/** A mix for the day. Name it by its number, such as Daily mix 1. */
+export interface MusicDaily {
+  libraryId: string
+  number: number
+  /** The day it was made for, such as 2026-12-25. */
+  day: string
+  /** Up to three artists in it. */
+  artists: string[]
+  /** How many songs. */
+  songs: number
+  runtimeMs: number
+  /** The covers of up to four albums in it, for a picture made of them. */
+  covers: Pictures[]
+}
+
+export interface MusicDailyMix {
+  mix: MusicDaily
+  items: MusicSong[]
 }
 
 /** To play it, ask getSongRadio for seedSongId and queue what it answers. */
@@ -5841,8 +6021,8 @@ export type NotificationKind = 'titles' | 'episodes' | 'recordings' | 'downloads
 /** How this device is to show it now, after its person's choices and quiet hours. alert: as the system shows something new. While something plays, a small card without a sound. quiet: shown without a sound, a vibration or a card. list: only in the bell's list and its count. */
 export type NotificationShow = 'alert' | 'quiet' | 'list' | (string & {})
 
-/** open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. */
-export type NotificationActionKind = 'open' | 'play' | 'later' | 'accept' | 'dismiss' | (string & {})
+/** open: go to link. play: start item. later: remindNotificationLater. accept: go to link, which joins. dismiss: removeNotification. answer: answerNotification with the action's answer. */
+export type NotificationActionKind = 'open' | 'play' | 'later' | 'accept' | 'dismiss' | 'answer' | (string & {})
 
 export interface NotificationAction {
   kind: NotificationActionKind
@@ -5852,6 +6032,13 @@ export interface NotificationAction {
   link?: string
   /** The title to start, for play. */
   item?: string
+  /** What to send with answerNotification, for answer. */
+  answer?: string
+}
+
+export interface NotificationAnswer {
+  /** The answer of the action that was pressed. */
+  answer: string
 }
 
 export interface Notification {
@@ -5873,7 +6060,7 @@ export interface Notification {
   /** How many things it stands for. A second one about the same is joined to the first, under the same id, while it is unread. */
   count: number
   show: NotificationShow
-  /** Whether it may come over a film: an invitation, or a sign-in that may not be yours. */
+  /** How pressing it is. True is urgent: a TV or a player shows it over what plays. False is normal: it waits in the bell until nothing plays. Urgent are a recording that failed, a drive nearly full, a child asking for more time, a device asking to come in and a new sign-in. show says whether it makes a sound. */
   urgent: boolean
   /** What can be done from the notification, the main one first. */
   actions: NotificationAction[]
@@ -5961,7 +6148,7 @@ export interface QuietHours {
   timeZone: string
   /** The days they begin on, 1 for Monday. Every day when left out. */
   days?: number[]
-  /** Whether invitations and new sign-ins still make a sound. Off when left out. */
+  /** Whether the urgent ones still make a sound (see Notification.urgent). Off when left out. */
   letUrgent?: boolean
 }
 
@@ -6078,8 +6265,8 @@ export interface KeepOffline {
   quality: string
 }
 
-/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. */
-export type OfflineState = 'ready' | 'making' | 'queued' | (string & {})
+/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. failed: it couldn't be made; reason says why. */
+export type OfflineState = 'ready' | 'making' | 'queued' | 'failed' | (string & {})
 
 export interface OfflineCopy {
   state: OfflineState
@@ -6093,6 +6280,8 @@ export interface OfflineCopy {
   bytes?: number
   /** When the copy stops being valid unless renewed. Given when ready. */
   licenceEndsAt?: string
+  /** Why it couldn't be made, in plain words. Given when failed. */
+  reason?: string
 }
 
 export interface RenewOffline {
@@ -6674,6 +6863,16 @@ export interface PersonServiceId {
   id: string
 }
 
+export interface PhotoPeople {
+  people: PhotoPerson[]
+}
+
+export interface PhotoPerson {
+  name: string
+  photos: number
+  pictures?: Pictures
+}
+
 export interface PhotoRotate {
   /** How far to turn it from how it stands, clockwise: a multiple of 90. */
   degrees: number
@@ -6689,6 +6888,22 @@ export type NeighbourSort = 'title' | 'added' | 'released' | 'rating' | 'runtime
 export interface ItemNeighbours {
   previous?: Item
   next?: Item
+}
+
+export interface TitleTracks {
+  audioTracks: Track[]
+  subtitleTracks: Track[]
+  chapters: PlaybackChapter[]
+}
+
+export interface OriginalPlayableRequest {
+  device: PlaybackDevice
+}
+
+export interface OriginalPlayable {
+  canPlay: boolean
+  /** Why not. Empty when it can. */
+  reasons: PlaybackReason[]
 }
 
 export interface PlaybackRequest {
@@ -7133,6 +7348,8 @@ export interface PhotoDetails {
   rotation: number
   /** By the camera's own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone. */
   takenAt?: string
+  /** Who is in it, by the names a photo program wrote into the file. */
+  people?: string[]
   cameraMake?: string
   cameraModel?: string
   lens?: string
@@ -9840,6 +10057,9 @@ export const LIMITS = {
     off: { maxItems: 20 },
     lastDay: { minLength: 10, maxLength: 10 },
   },
+  TitleRequestAnswer: {
+    itemId: { maxLength: 40 },
+  },
   ModuleSwitchesChange: {
     switches: { minItems: 1, maxItems: 500 },
   },
@@ -9925,6 +10145,9 @@ export const LIMITS = {
     person: { minimum: 0 },
     account: { maxLength: 20 },
   },
+  BrowsePage: {
+    ids: { maxItems: 20000 },
+  },
   CategoryChange: {
     key: { minLength: 1, maxLength: 120 },
     name: { maxLength: 60 },
@@ -9933,6 +10156,9 @@ export const LIMITS = {
   CategoryArrangement: {
     changes: { maxItems: 500 },
     order: { maxItems: 1000 },
+  },
+  TitlesAsked: {
+    items: { minItems: 1, maxItems: 500 },
   },
   CollectionFile: {
     name: { maxLength: 200 },
@@ -10062,6 +10288,9 @@ export const LIMITS = {
     url: { maxLength: 500 },
     secret: { maxLength: 200 },
   },
+  ManyWatched: {
+    items: { minItems: 1, maxItems: 500 },
+  },
   Reading: {
     pages: { minimum: 0 },
   },
@@ -10087,6 +10316,9 @@ export const LIMITS = {
   },
   LinkInput: {
     label: { maxLength: 80 },
+  },
+  KaraokeChoice: {
+    itemIds: { minItems: 1, maxItems: 500 },
   },
   Library: {
     titles: { minimum: 0 },
@@ -10214,6 +10446,17 @@ export const LIMITS = {
   LeaveProfile: {
     parentsPin: { minLength: 4, maxLength: 12 },
   },
+  OfflineSession: {
+    id: { minLength: 1, maxLength: 64 },
+    seconds: { minimum: 0, maximum: 86400 },
+  },
+  OfflineTime: {
+    sessions: { minItems: 1, maxItems: 100 },
+  },
+  TitleAsk: {
+    words: { minLength: 1, maxLength: 200 },
+    itemId: { maxLength: 40 },
+  },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
     parentsPin: { minLength: 4, maxLength: 12 },
@@ -10329,6 +10572,9 @@ export const LIMITS = {
   StorageValue: {
     json: { minLength: 1, maxLength: 65536 },
   },
+  MusicDaily: {
+    covers: { maxItems: 4 },
+  },
   MusicEdit: {
     ids: { minItems: 1, maxItems: 500 },
     set: { maxItems: 20 },
@@ -10340,6 +10586,9 @@ export const LIMITS = {
   },
   TidyLeave: {
     key: { maxLength: 64 },
+  },
+  NotificationAnswer: {
+    answer: { minLength: 1, maxLength: 20 },
   },
   Notification: {
     actions: { maxItems: 3 },
@@ -10949,6 +11198,8 @@ export interface BrowseTitlesQuery {
   service?: string
   /** Someone in it, or in one of its episodes. */
   person?: string
+  /** Only photos with this person in them, by a name listPhotoPeople gives. Photos are looked in, the last taken first, unless another sort is asked for. */
+  pictured?: string
   sort?: BrowseOrder
   /** The other way round. */
   reverse?: boolean
@@ -10957,6 +11208,10 @@ export interface BrowseTitlesQuery {
   /** 120 when left out. */
   limit?: number
   offset?: number
+  /** One letter, a to z, or # for what doesn't start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer's offset says where it began. */
+  startsAt?: string
+  /** ids: only the ids of what is found, in ids, for choosing all of it: up to 20,000 from offset, and limit doesn't count. items is then empty. */
+  fields?: BrowseFields
 }
 
 /** What `getBrowseFilters` can be asked. */
@@ -11749,6 +12004,11 @@ export interface GetPersonPhotoQuery {
   w?: number
 }
 
+/** What `listPhotoPeople` can be asked. */
+export interface ListPhotoPeopleQuery {
+  library?: string
+}
+
 /** What `getItemNeighbours` can be asked. */
 export interface GetItemNeighboursQuery {
   /** library (when left out): what lies beside it in its library. album: and an id: what that title holds. collection: and an id: that collection, in its own order, where sort and descending count for nothing. */
@@ -11894,6 +12154,8 @@ export interface ResetMenuPersonalQuery {
 /** What `getSectionItems` can be asked. */
 export interface GetSectionItemsQuery {
   cursor?: number
+  /** One letter, a to z, or # for what doesn't start with a letter. Used instead of cursor, in a grid that is in order of name (400 otherwise): the items from the first title of that letter, else of the next one after it, or from the end. The answer then says replace, its cursor is where these items begin (ask with a smaller cursor for those before), and its next is where those after them are. */
+  startsAt?: string
   season?: string
   item?: string
   show?: string
@@ -12195,6 +12457,12 @@ export const getTimeRequest = (http: Http, accountId: string, options?: Options)
 /** Say no to the extra time an account asked for. Giving it time with giveExtraTime is the other answer. */
 export const refuseExtraTime = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/screen-time/request`, undefined, options)
 
+/** The titles an account asked for in the last day, the newest first, for whoever looks after it. */
+export const getTitleRequests = (http: Http, accountId: string, options?: Options): Promise<AskedTitles> => http.json('GET', `/accounts/${segment(accountId)}/title-requests`, undefined, options)
+
+/** Say yes, for this once or for today, or no to a title an account asked for. */
+export const answerTitleRequest = (http: Http, accountId: string, requestId: string, body: TitleRequestAnswer, options?: Options): Promise<TitleRequest> => http.json('POST', `/accounts/${segment(accountId)}/title-requests/${segment(requestId)}/answer`, body, options)
+
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
 
@@ -12472,6 +12740,9 @@ export const updateCollection = (http: Http, collectionId: string, body: Collect
 
 /** Delete a collection. What it held stays. Watch later can't be deleted. */
 export const deleteCollection = (http: Http, collectionId: string, options?: Options): Promise<void> => http.none('DELETE', `/collections/${segment(collectionId)}`, undefined, options)
+
+/** Which of these titles are in a collection. */
+export const listTitlesHeld = (http: Http, collectionId: string, body: TitlesAsked, options?: Options): Promise<TitlesHeld> => http.json('POST', `/collections/${segment(collectionId)}/holds`, body, options)
 
 /** The title that follows another when a collection is played through. */
 export const getNextInCollection = (http: Http, collectionId: string, query: GetNextInCollectionQuery, options?: Options): Promise<NextInCollection> => http.json('GET', `/collections/${segment(collectionId)}/next${search(query)}`, undefined, options)
@@ -12836,6 +13107,9 @@ export const voteOnHouseList = (http: Http, itemId: string, body: HouseVote, opt
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
 
+/** Mark many titles watched or not watched at once. A show or an album by every title in it. */
+export const markManyWatched = (http: Http, body: ManyWatched, options?: Options): Promise<ManyMarked> => http.json('POST', '/items/watched', body, options)
+
 /**
  * The short clip of a live photo, for a page to play muted.
  *
@@ -12949,6 +13223,18 @@ export const uploadStem = (http: Http, itemId: string, stem: string, body: Blob 
 
 /** Remove an uploaded part of a song. */
 export const deleteStem = (http: Http, itemId: string, stem: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/stems/${segment(stem)}`, undefined, options)
+
+/** The songs you chose to have ready to sing to, and how far they are. */
+export const getKaraokeAhead = (http: Http, options?: Options): Promise<KaraokeAhead> => http.json('GET', '/me/karaoke', undefined, options)
+
+/** Have songs made ready to sing to, one after another while nobody plays anything. */
+export const chooseKaraokeAhead = (http: Http, body: KaraokeChoice, options?: Options): Promise<KaraokeAhead> => http.json('POST', '/me/karaoke', body, options)
+
+/** Empty your list. What was made stays until its space is needed. */
+export const clearKaraokeAhead = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/karaoke', undefined, options)
+
+/** Take a song off your list. */
+export const removeKaraokeAhead = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/me/karaoke/${segment(itemId)}`, undefined, options)
 
 /** The ways of taking the voice out, and what the karaoke made takes. */
 export const getKaraokeStatus = (http: Http, options?: Options): Promise<KaraokeStatus> => http.json('GET', '/karaoke/status', undefined, options)
@@ -13440,8 +13726,17 @@ export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Optio
 /** Get more screen time today, on your own device, with a parent's consent. */
 export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
 
+/** Tell what was watched while the server couldn't be reached, so that it counts into screen time. */
+export const reportOfflineTime = (http: Http, body: OfflineTime, options?: Options): Promise<OfflineTimeCounted> => http.json('POST', '/me/screen-time/offline', body, options)
+
 /** Ask for more screen time today. Whoever looks after this profile is told, and answers on their own device. */
 export const requestExtraTime = (http: Http, body: ExtraTime, options?: Options): Promise<TimeAsked> => http.json('POST', '/me/screen-time/request', body, options)
+
+/** The titles you asked a parent for in the last day, and what came of it, the newest first. */
+export const getMyTitleRequests = (http: Http, options?: Options): Promise<TitleRequests> => http.json('GET', '/me/title-requests', undefined, options)
+
+/** Ask a parent for one title. Whoever looks after this profile is told, and answers on their own device. */
+export const requestTitle = (http: Http, body: TitleAsk, options?: Options): Promise<TitleRequest> => http.json('POST', '/me/title-requests', body, options)
 
 /** Your streaming quality choices, and what applies where you are now. */
 export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)
@@ -13696,6 +13991,9 @@ export const getSongExtra = (http: Http, songId: string, query: GetSongExtraQuer
 /** How to play a song at the same level as others. */
 export const getSongLoudness = (http: Http, songId: string, options?: Options): Promise<MusicLoudness> => http.json('GET', `/music/songs/${segment(songId)}/loudness`, undefined, options)
 
+/** One of your mixes for the day, with its songs in the order they play. */
+export const getDailyMix = (http: Http, libraryId: string, number: string, options?: Options): Promise<MusicDailyMix> => http.json('GET', `/music/libraries/${segment(libraryId)}/daily/${segment(number)}`, undefined, options)
+
 /** A song and others like it. */
 export const getSongRadio = (http: Http, songId: string, query?: GetSongRadioQuery, options?: Options): Promise<MusicSongList> => http.json('GET', `/music/songs/${segment(songId)}/radio${search(query)}`, undefined, options)
 
@@ -13753,6 +14051,9 @@ export const testNotificationDevice = (http: Http, options?: Options): Promise<v
 /** Put a notification away on all your devices, and bring it back as new after a while. */
 export const remindNotificationLater = (http: Http, notificationId: string, body: NotificationLater, options?: Options): Promise<NotificationCount> => http.json('POST', `/me/notifications/${segment(notificationId)}/later`, body, options)
 
+/** Answer what a notification asks, with one press. For an action of the kind answer. */
+export const answerNotification = (http: Http, notificationId: string, body: NotificationAnswer, options?: Options): Promise<NotificationCount> => http.json('POST', `/me/notifications/${segment(notificationId)}/answer`, body, options)
+
 /** Remove one of your notifications. */
 export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)
 
@@ -13780,6 +14081,12 @@ export const getOfflineFilePath = (itemId: string, quality: string): string => `
 
 /** The file of a copy that is ready. Range requests are answered, so a download can carry on. */
 export const getOfflineFile = (http: Http, itemId: string, quality: string, options?: Options): Promise<Response> => http.raw('GET', getOfflineFilePath(itemId, quality), undefined, options)
+
+/** Give up a copy that waits or is being made. */
+export const cancelOfflineCopy = (http: Http, itemId: string, quality: string, options?: Options): Promise<void> => http.none('DELETE', `/offline/items/${segment(itemId)}/copies/${segment(quality)}`, undefined, options)
+
+/** How far a copy is, without asking for it. */
+export const getOfflineCopy = (http: Http, itemId: string, quality: string, options?: Options): Promise<OfflineCopy> => http.json('GET', `/offline/items/${segment(itemId)}/copies/${segment(quality)}/status`, undefined, options)
 
 /** Extend the licence of the copies a device holds. */
 export const renewOffline = (http: Http, body: RenewOffline, options?: Options): Promise<OfflineRenewals> => http.json('POST', '/offline/renew', body, options)
@@ -13886,6 +14193,9 @@ export const getPersonPhotoPath = (personId: string, query?: GetPersonPhotoQuery
 
 /** A person's picture. */
 export const getPersonPhoto = (http: Http, personId: string, query?: GetPersonPhotoQuery, options?: Options): Promise<Response> => http.raw('GET', getPersonPhotoPath(personId, query), undefined, options)
+
+/** Who is in the photos, by the names a photo program wrote into the files. The server looks for no faces. */
+export const listPhotoPeople = (http: Http, query?: ListPhotoPeopleQuery, options?: Options): Promise<PhotoPeople> => http.json('GET', `/photos/people${search(query)}`, undefined, options)
 
 /** Delete a photo, or a video in a photo library, with its files. */
 export const deletePhotoFile = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/photos/${segment(itemId)}/file`, undefined, options)
@@ -14010,6 +14320,22 @@ export const getSpeedTestPath = (query?: GetSpeedTestQuery): string => `/playbac
 
 /** Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps. */
 export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', getSpeedTestPath(query), undefined, options)
+
+/** A title's sound tracks, subtitles and chapters, without starting a playback. */
+export const getTitleTracks = (http: Http, itemId: string, options?: Options): Promise<TitleTracks> => http.json('GET', `/items/${segment(itemId)}/tracks`, undefined, options)
+
+/**
+ * The text of one subtitle track of a title as WebVTT (N.vtt), without a playback.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getTitleSubtitlesPath = (itemId: string, file: string): string => `/items/${segment(itemId)}/subtitles/${segment(file)}`
+
+/** The text of one subtitle track of a title as WebVTT (N.vtt), without a playback. */
+export const getTitleSubtitles = (http: Http, itemId: string, file: string, options?: Options): Promise<Response> => http.raw('GET', getTitleSubtitlesPath(itemId, file), undefined, options)
+
+/** Whether this device can play the title's file as it is. Nothing is started. */
+export const checkOriginalPlayable = (http: Http, itemId: string, body: OriginalPlayableRequest, options?: Options): Promise<OriginalPlayable> => http.json('POST', `/items/${segment(itemId)}/original-playable`, body, options)
 
 /**
  * This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.

@@ -30,7 +30,8 @@ paths:
       description: >-
         Copies are made one at a time, in the order asked, and the server keeps what it made for a while so asking
         again is quick. Asking for a size that is ready answers at once. The licence on the copy lasts 30 days;
-        renewOffline extends it. When a copy becomes ready the live event offline is sent, with the title's id.
+        renewOffline extends it. When a copy becomes ready, or can't be made, the live event offline is sent, with the
+        title's id. Asking again after one failed starts it again.
       x-witty-auth: user
       x-witty-max-body: 4096
       parameters:
@@ -85,6 +86,41 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: cancelOfflineCopy
+      tags: [offline]
+      summary: Give up a copy that waits or is being made.
+      description: >-
+        For whoever asked for it, or an administrator. When nobody else waits for it, it stops and what was made so far
+        is deleted. When someone else asked for the same copy, it goes on for them. An administrator stops it for
+        everyone. 404 when no copy of yours is waiting or being made; one that is ready stays.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: quality, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Given up. }
+        default: { $ref: '#/components/responses/Problem' }
+  /offline/items/{itemId}/copies/{quality}/status:
+    get:
+      operationId: getOfflineCopy
+      tags: [offline]
+      summary: How far a copy is, without asking for it.
+      description: >-
+        queued or making while it is prepared (progress says how far), ready with its url, or failed with the reason.
+        Ask for it again with keepOffline to try once more. 404 when nobody has asked for that size since the server
+        started and no copy of it is kept.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: quality, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Where the copy is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfflineCopy' }
+        default: { $ref: '#/components/responses/Problem' }
   /offline/renew:
     post:
       operationId: renewOffline
@@ -132,8 +168,8 @@ components:
         quality: { type: string, minLength: 1, maxLength: 40, description: 'One of the qualities getOfflineSizes gave.' }
     OfflineState:
       type: string
-      description: 'ready: the file can be fetched. making: it is being made now. queued: it waits for its turn.'
-      enum: [ready, making, queued]
+      description: 'ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. failed: it couldn''t be made; reason says why.'
+      enum: [ready, making, queued, failed]
     OfflineCopy:
       type: object
       required: [state]
@@ -144,6 +180,7 @@ components:
         url: { type: string, description: 'Where to fetch the file, in this API; answers Range requests. Given when ready.' }
         bytes: { type: integer, format: int64, minimum: 0, description: 'The size of the file. Given when ready.' }
         licenceEndsAt: { type: string, format: date-time, description: 'When the copy stops being valid unless renewed. Given when ready.' }
+        reason: { type: string, description: 'Why it couldn''t be made, in plain words. Given when failed.' }
     RenewOffline:
       type: object
       additionalProperties: false

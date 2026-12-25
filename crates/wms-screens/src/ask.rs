@@ -5,7 +5,7 @@
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use tokio::sync::OnceCell;
 use witty_screens as ws;
@@ -72,6 +72,47 @@ impl Kept {
             .get_or_try_init(|| async move { work.await.map(|v| Arc::new(v) as Arc<dyn Any + Send + Sync>) })
             .await?;
         Ok(kept.clone().downcast().expect("a name stands for one type"))
+    }
+}
+
+impl Kept {
+    /// Has this request's section start at a letter.
+    pub fn jump_to(&self, letter: char) {
+        let jump: Arc<dyn Any + Send + Sync> = Arc::new(Jump { letter, found: OnceLock::new() });
+        let slot = self.0.lock().unwrap_or_else(PoisonError::into_inner).entry(JUMP.into()).or_default().clone();
+        // The first letter asked stands: there is one in a request.
+        let _ = slot.set(jump);
+    }
+
+    /// The letter this request's section is to start at, when it was asked to.
+    pub fn jump(&self) -> Option<Arc<Jump>> {
+        let slot = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(JUMP).cloned()?;
+        slot.get()?.clone().downcast().ok()
+    }
+}
+
+/// The name a request's [`Jump`] is kept under.
+const JUMP: &str = "jump";
+
+/// A section that is to start at a letter. How far into the list that is, only the source of its items can say, so the
+/// section is drawn twice: the first time its source looks the letter up and gives nothing.
+#[derive(Debug)]
+pub struct Jump {
+    /// One letter, a to z, or `#`.
+    pub letter: char,
+    found: OnceLock<usize>,
+}
+
+impl Jump {
+    /// How far into the list the letter begins, once a source has said. None for good when the list isn't in order of
+    /// name.
+    pub fn offset(&self) -> Option<usize> {
+        self.found.get().copied()
+    }
+
+    /// Says how far into the list the letter begins.
+    pub fn found_at(&self, offset: usize) {
+        let _ = self.found.set(offset);
     }
 }
 

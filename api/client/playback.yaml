@@ -436,8 +436,88 @@ paths:
           content:
             application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/tracks:
+    get:
+      operationId: getTitleTracks
+      tags: [playback]
+      summary: A title's sound tracks, subtitles and chapters, without starting a playback.
+      description: >-
+        For keeping a title on a device. The same numbers as a playback gives. A subtitle track with a url is text,
+        fetched from getTitleSubtitles; one without is a picture, which only a playback can draw. Empty for a disc and a
+        MIDI song. 404 for a title the profile may not see.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: What the title has.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleTracks' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/subtitles/{file}:
+    get:
+      operationId: getTitleSubtitles
+      tags: [playback]
+      summary: The text of one subtitle track of a title as WebVTT (N.vtt), without a playback.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The subtitles.
+          content:
+            text/vtt:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/original-playable:
+    post:
+      operationId: checkOriginalPlayable
+      tags: [playback]
+      summary: Whether this device can play the title's file as it is. Nothing is started.
+      description: >-
+        Decided as startPlayback decides it, from what the device says it can play alone: no limit of a connection or of
+        the owner counts, and subtitles are left out. false also for a disc. reasons says in plain words what stands in
+        the way.
+      x-witty-auth: user
+      x-witty-max-body: 65536
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OriginalPlayableRequest' }
+      responses:
+        '200':
+          description: The answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OriginalPlayable' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    TitleTracks:
+      type: object
+      required: [audioTracks, subtitleTracks, chapters]
+      properties:
+        audioTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
+        subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
+        chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
+    OriginalPlayableRequest:
+      type: object
+      additionalProperties: false
+      required: [device]
+      properties:
+        device: { $ref: '#/components/schemas/PlaybackDevice' }
+    OriginalPlayable:
+      type: object
+      required: [canPlay, reasons]
+      properties:
+        canPlay: { type: boolean }
+        reasons: { type: array, items: { $ref: '#/components/schemas/PlaybackReason' }, description: Why not. Empty when it can. }
     PlaybackRequest:
       type: object
       additionalProperties: false

@@ -22,7 +22,7 @@ use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
     AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, HomeAutomationApi, ItemsApi, LibrariesApi,
-    LogsApi, LooksApi, MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi,
+    LogsApi, LooksApi, MeApi, MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, ServerApi,
     SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi, UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
@@ -266,6 +266,8 @@ impl App {
             Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
             Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::TitlesAsked(id) => value(self.get_title_requests(c, id).await),
+            Read::MyTitlesAsked => value(self.get_my_title_requests(c).await),
             Read::TimeAsked(id) => value(self.get_time_request(c, id).await),
             Read::HiddenByRating(id) => {
                 if !viewer.is_admin() {

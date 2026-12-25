@@ -31,11 +31,14 @@ paths:
         - { name: watched, in: query, schema: { type: boolean }, description: 'Finished by this account, or not. A show is finished when every episode is.' }
         - { name: service, in: query, schema: { type: string, maxLength: 80 }, description: 'A streaming service that lists it, by its key. Nothing is found while listings are off.' }
         - { name: person, in: query, schema: { type: string }, description: 'Someone in it, or in one of its episodes.' }
+        - { name: pictured, in: query, schema: { type: string, maxLength: 120 }, description: 'Only photos with this person in them, by a name listPhotoPeople gives. Photos are looked in, the last taken first, unless another sort is asked for.' }
         - { name: sort, in: query, schema: { $ref: '#/components/schemas/BrowseOrder' } }
         - { name: reverse, in: query, schema: { type: boolean }, description: The other way round. }
         - { name: seed, in: query, schema: { type: integer, format: int32, minimum: 0 }, description: 'What a shuffle follows: the same seed gives the same order, so each page goes on from the last.' }
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 120 when left out. }
         - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+        - { name: startsAt, in: query, schema: { type: string, minLength: 1, maxLength: 1 }, description: 'One letter, a to z, or # for what doesn''t start with a letter: the page begins at the first title of it, else at the next one after it, or at the end. Used instead of offset, and only when the list is in order of name (400 otherwise). The answer''s offset says where it began.' }
+        - { name: fields, in: query, schema: { $ref: '#/components/schemas/BrowseFields' }, description: 'ids: only the ids of what is found, in ids, for choosing all of it: up to 20,000 from offset, and limit doesn''t count. items is then empty.' }
       responses:
         '200':
           description: One page.
@@ -131,13 +134,16 @@ components:
       type: string
       description: 'video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.'
       enum: [video, dvd, bluray, disc, show]
+    BrowseFields:
+      type: string
+      enum: [ids]
     BrowseDisc:
       type: string
       enum: [movie, tv, music]
     BrowseOrder:
       type: string
-      description: 'title is by name. added, newest, rating and quality (the size of the picture) put the most first.'
-      enum: [title, added, newest, oldest, rating, quality, shuffle]
+      description: 'title is by name. added, newest, rating and quality (the size of the picture) put the most first. relevance is for a search: the words themselves first, then names beginning with them, then names with a word beginning with them, then the rest.'
+      enum: [title, added, newest, oldest, rating, quality, shuffle, relevance]
     BrandKind:
       type: string
       enum: [studio, network]
@@ -147,6 +153,8 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Item' } }
         total: { type: integer, format: int64 }
+        offset: { type: integer, format: int64, description: 'Where this page begins. Only said when startsAt was asked, so that the pages before and after it can be asked for by offset.' }
+        ids: { type: array, maxItems: 20000, items: { type: string }, description: 'Only when fields is ids.' }
     BrowseValue:
       type: object
       required: [value, label, count]

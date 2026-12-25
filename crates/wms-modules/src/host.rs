@@ -449,12 +449,14 @@ impl HostApi for Api {
         // The module's own words, which the server has no translation of.
         let theirs = |text: &str| wms_words::isolate(&wms_words::plain(text.trim()));
         // A module that records says so by the name of the server's own kind, so that a person chooses once.
+        // One that failed has a kind of its own, as it may come over a film.
         let kind = match b.kind.as_str() {
-            "recording" => wms_notify::Kind::Recordings,
+            "recording" | "recording-failed" => wms_notify::Kind::Recordings,
             _ => wms_notify::Kind::Messages,
         };
         let mut note = wms_notify::Note::new(kind, theirs(&b.title));
         note.body = theirs(&b.body.unwrap_or_default());
+        note.urgent = b.kind == "recording-failed";
         // A page of the module's own.
         note.link = b.link.map(|l| format!("/modules/{}/{}", c.module, l.trim_start_matches('/'))).unwrap_or_default();
         inner.notes.send(&to, note, "").await.map_err(|e| {

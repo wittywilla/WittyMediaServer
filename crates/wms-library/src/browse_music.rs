@@ -14,7 +14,10 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params_from_iter, types::V
 
 use crate::{Error, Library, canvases, items, loudness};
 
+mod daily;
 mod front;
+pub use daily::DailyMix;
+pub(crate) use daily::heard;
 pub use front::FrontMix;
 
 /// The most songs, albums or artists one page holds.

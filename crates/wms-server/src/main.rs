@@ -363,6 +363,8 @@ async fn start(
         let (core, db, notify, data) = (core.clone(), db.clone(), notify.clone(), config.data_dir.clone());
         async move { commands::drives::watch(core, db, notify, data).await }
     });
+    // Each person's mixes for the day, made in the night.
+    tokio::spawn(commands::daily_mixes::watch(core.clone(), library.clone()));
     // Once a week, a letter for each person who chose it.
     tokio::spawn(commands::weekly::watch(core.clone(), library.clone(), notify.clone(), config.data_dir.clone()));
     p2p.set_http_port(address.port());
@@ -563,6 +565,11 @@ async fn start(
             };
             app.enable_karaoke(wms_http::KaraokeSetup { tools: found, ..karaoke });
             app.karaoke_sweep().await;
+            // Songs chosen to be ready to sing to, one after another while nobody plays anything.
+            loop {
+                let more = app.karaoke_ahead_step().await;
+                tokio::time::sleep(std::time::Duration::from_secs(if more { 2 } else { 30 })).await;
+            }
         }
     });
     let hearing = tokio::spawn(tell_home(home, app.playback_events()));

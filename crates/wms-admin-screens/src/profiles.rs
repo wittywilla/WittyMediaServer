@@ -156,6 +156,10 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     if let Some(id) = rest.strip_suffix("/time") {
         return crate::time_asked::page(backend, ask, id).await;
     }
+    if let Some((id, found)) = rest.split_once("/asked") {
+        let found = found.strip_prefix('/');
+        return crate::title_asked::page(backend, ask, id, found).await;
+    }
     // The page itself, or what was found to choose for it.
     let (rest, find) = rest.split_once("/find/").map_or((rest, None), |(id, words)| (id, Some(words)));
     Some(match looked_after(backend, ask, rest).await {
@@ -698,6 +702,9 @@ pub(crate) async fn items(
     let role = word(&a.role);
     let young = role == "kids" || role == "guest";
     Ok(match kind {
+        "server.profileAsked" | "server.profileAskedFind" | "server.profileAskedFound" => {
+            crate::title_asked::items(backend, ask, kind, &a.id, words).await?.into()
+        }
         "server.profileName" => {
             let mut display = field("displayName", a.display_name.as_deref().unwrap_or(""), "text", &isolate(&a.name));
             display.max_length = 60;

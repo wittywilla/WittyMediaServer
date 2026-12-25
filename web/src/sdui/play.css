@@ -120,3 +120,15 @@ html.tv-mode .sdui .sdui-control-row .select { padding-inline-end: calc(var(--tv
 .sdui-ask { display: grid; gap: var(--sp-3); }
 .sdui-problem { display: grid; gap: var(--sp-1); margin-block-end: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .sdui-problem p { margin: 0; }
+
+/* A list row's buttons stand at its end where there is room, so more rows are in view; a narrow screen lets a long
+   title take a second line instead of cutting it. */
+@media (min-width: 48rem) {
+  .sdui-list > li:has(> .sdui-item-actions:not(.is-song)) { display: flex; align-items: center; gap: var(--sp-3); }
+  .sdui-list > li:has(> .sdui-item-actions:not(.is-song)) > .sdui-row { flex: 1; min-width: 0; }
+  .sdui-list > li > .sdui-item-actions:not(.is-song) { flex: none; flex-wrap: nowrap; padding-block: 0; container-type: normal; }
+  .sdui-list > li > .sdui-item-actions:not(.is-song) .btn:first-child:not(:only-child, [data-icon^="heart"]) { flex: none; padding-inline: var(--sp-4); }
+}
+@media (max-width: 40rem) {
+  .sdui-list-section:not(.dense) .sdui-row-text > b.sdui-clamp { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ white-space: normal; }
+}

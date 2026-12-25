@@ -97,12 +97,15 @@ async fn an_administrator_follows_a_podcast_and_its_episodes_play_from_its_site(
     assert_eq!(owner.refresh_podcast(&made.id).await.unwrap().episodes, 2);
 
     let token = server.token("sam").await;
-    let (_, _, all) = server.raw("GET", "/api/v2/items?kind=track", Some(token.expose()), None).await;
+    let (_, _, all) = server.raw("GET", "/api/v2/items?kind=track&search=for", Some(token.expose()), None).await;
     assert!(!all.contains(&site), "where an episode comes from is told to nobody else: {all}");
     let all: serde_json::Value = serde_json::from_str(&all).unwrap();
     let named = |title: &str| {
         let items = all["items"].as_array().unwrap();
-        items.iter().find(|i| i["title"] == title).unwrap_or_else(|| panic!("no {title}: {all}"))["id"].as_str().unwrap().to_owned()
+        items.iter().find(|i| i["title"] == title).unwrap_or_else(|| panic!("no {title}: {all}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     };
     let (one, two) = (named("For all"), named("For grown-ups"));
 

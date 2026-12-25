@@ -3663,6 +3663,8 @@ export interface WittyInfo {
   defaults?: Record<string, unknown>
   /** The video file's own chapters, to copy into the file's. */
   chapters?: WittyInfoChapter[]
+  /** For an item or a show: title, overview and tagline as the server has them in the title's own language, with no translation, to translate from. */
+  own?: Record<string, unknown>
 }
 
 export interface WittyInfoSubtitles {

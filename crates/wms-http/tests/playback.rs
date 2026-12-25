@@ -3120,19 +3120,24 @@ async fn a_titles_translations_are_shown_in_the_readers_language_to_whoever_may_
     let item = format!("/api/v2/items/{film}");
     let play = format!("{item}/playback");
     let bearer = format!("Bearer {token}");
-    for (reads, title, dream, gate) in
-        [("de-AT,en;q=0.5", "Laternenberg", "Traum", "Das Tor"), ("fr,en;q=0.5,de;q=0.1", "Test Film", "Dream", "The gate")]
-    {
+    for (reads, title, dream, gate) in [
+        ("de-AT,en;q=0.5", "Laternenberg", "Traum", "Das Tor"),
+        ("fr,en;q=0.5,de;q=0.1", "Test Film", "Dream", "The gate"),
+    ] {
         let headers = [("authorization", bearer.as_str()), ("accept-language", reads)];
         let (status, _, body) = server.send("GET", &item, &headers).await;
         assert_eq!(status, 200, "{body}");
         let shown: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(shown["title"], title, "{reads}");
 
-        let (status, _, body) = server.send_json("POST", &play, &headers, &json!({ "device": device }).to_string()).await;
+        let (status, _, body) =
+            server.send_json("POST", &play, &headers, &json!({ "device": device }).to_string()).await;
         assert_eq!(status, 201, "{body}");
         let played: Value = serde_json::from_str(&body).unwrap();
-        assert_eq!((played["segments"][0]["label"].as_str(), played["chapters"][0]["title"].as_str()), (Some(dream), Some(gate)));
+        assert_eq!(
+            (played["segments"][0]["label"].as_str(), played["chapters"][0]["title"].as_str()),
+            (Some(dream), Some(gate))
+        );
         // What the translation leaves out stays as it is.
         assert_eq!(played["chapters"][1]["title"], "Rain");
     }

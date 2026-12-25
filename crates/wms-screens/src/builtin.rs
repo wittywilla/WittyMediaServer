@@ -499,7 +499,7 @@ fn left_for_you(page: &mut ws::Page) {
 /// the day a photo was taken.
 fn photos_then(page: &mut ws::Page) {
     let kind = format!("{}.photos", crate::SERVER);
-    let props = json!({"title": THIS_WEEK_THEN, "cardStyle": "photo", "empty": "hide", "seeAll": "never"});
+    let props = json!({"title": THIS_WEEK_THEN, "cardStyle": "square", "empty": "hide", "seeAll": "never"});
     let home = page.id == "home";
     let library = json!(if home { "" } else { "$library" });
     let mut source = json!({"type": kind.clone(), "part": "then"});
@@ -510,6 +510,8 @@ fn photos_then(page: &mut ws::Page) {
     for sections in std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections)) {
         for all in sections.iter_mut().filter(|s| !home && s.id == "all" && s.source_type() == "recentlyAdded") {
             all.source = section("all", "Grid", json!({}), json!({"type": kind.clone(), "library": library})).source;
+            // The row above it is of photos too, so this one says what it is.
+            all.props.entry("title").or_insert_with(|| json!("All photos"));
         }
         let at =
             if home { sections.iter().position(|s| s.id == "recent").map_or(sections.len(), |n| n + 1) } else { 0 };

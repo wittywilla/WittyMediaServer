@@ -14,6 +14,7 @@ use wms_media::{StreamInfo, StreamKind, audio_format_name, dynamic_range_name, l
 use wms_screens::{Ask, SourceError};
 use wms_words::{counted, isolate};
 
+use crate::about::with_fields;
 use crate::sofa::{asks, page, section, side_by_side};
 use crate::{LibrarySources, failed};
 
@@ -105,15 +106,28 @@ fn facts(file: &ItemFile) -> Vec<(&'static str, &'static str, String)> {
     out
 }
 
+/// In one sentence, what isn't the same in both files.
+fn differences(a: &ItemFile, b: &ItemFile) -> String {
+    let (a, b) = (facts(a), facts(b));
+    let value = |of: &[(&str, &str, String)], id: &str| of.iter().find(|(i, ..)| *i == id).map(|(.., v)| v.clone());
+    let mut names: Vec<&str> = Vec::new();
+    for (id, name, _) in a.iter().chain(&b) {
+        if value(&a, id) != value(&b, id) && !names.contains(name) {
+            names.push(name);
+        }
+    }
+    match names.as_slice() {
+        [] => "Both files hold the same: compare the pictures, or keep either one.".into(),
+        names => format!("Not the same in both: {}.", names.join(", ")),
+    }
+}
+
 fn fact_rows(file: &ItemFile) -> Vec<ws::Item> {
     facts(file)
         .into_iter()
-        .map(|(id, title, value)| ws::Item {
-            id: id.into(),
-            kind: "view".into(),
-            title: title.into(),
-            subtitle: value,
-            ..ws::Item::default()
+        .map(|(id, title, value)| {
+            let row = ws::Item { id: id.into(), kind: "view".into(), title: title.into(), ..ws::Item::default() };
+            with_fields(row, json!({"cells": {"name": title, "value": value}}))
         })
         .collect()
 }
@@ -134,16 +148,19 @@ impl LibrarySources {
         }
         let at = f64::from(*MOMENTS.get(moment)?) / 100.0;
         let picked = self.library.room(&ask.viewer, wms_library::RoomView::Picked).await.ok()?;
+        let (item, one) = self.copy(&ask.viewer, a).await?;
+        let (_, two) = self.copy(&ask.viewer, b).await?;
+        let differs = differences(&one, &two);
         let mut sides = Vec::new();
-        let mut title = String::new();
-        for (side, id) in [("a", a), ("b", b)] {
-            let (item, file) = self.copy(&ask.viewer, id).await?;
-            let name = std::path::Path::new(&file.path).file_name().map(|n| n.to_string_lossy().into_owned());
-            let name = isolate(&name.unwrap_or_default());
+        for (side, id, file) in [("a", a, &one), ("b", b, &two)] {
+            let path = std::path::Path::new(&file.path);
+            let named = |part: Option<&std::ffi::OsStr>| part.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = isolate(&named(path.file_name()));
+            let folder = isolate(&named(path.parent().and_then(|p| p.file_name())));
             let part = |what: &str| format!("{side}-{what}");
             // Each at the same share of its own length, as one may have a longer beginning.
             let second = file.runtime_sec * at;
-            let frame = json!({"src": format!("/api/v2/items/{id}/frame?at={second:.1}&width=960"),
+            let frame = json!({"src": format!("/api/v2/items/{id}/frame?at={second:.1}"),
                 "alt": format!("A moment of {name}"), "aspect": "16/9", "fit": "contain"});
             let is_picked = picked.iter().any(|t| t.id == id);
             let pick = if is_picked {
@@ -152,10 +169,15 @@ impl LibrarySources {
                 json!({"label": "Pick this one to go", "op": "room.pick", "item": id.to_string(), "variant": "secondary"})
             };
             let watch = json!({"label": "Open", "to": format!("/item/{id}"), "variant": "secondary"});
-            let facts = section(&part("facts"), "List", json!({"headingStyle": "plain"}));
+            let facts = section(
+                &part("facts"),
+                "Table",
+                json!({"look": "facts", "columns": [{"key": "name", "label": "Fact"}, {"key": "value", "label": "What it is"}]}),
+            );
             sides.push(ws::Section {
                 children: vec![
                     section(&part("name"), "Text", json!({"text": name, "role": "heading", "format": "plain"})),
+                    section(&part("folder"), "Text", json!({"text": format!("In the folder {folder}"), "role": "caption", "format": "plain"})),
                     section(&part("frame"), "Image", frame),
                     side_by_side(
                         &part("buttons"),
@@ -165,7 +187,6 @@ impl LibrarySources {
                 ],
                 ..section(side, "Stack", json!({"gap": "m"}))
             });
-            title = item.title;
         }
         let next = (moment + 1) % MOMENTS.len();
         let mut bar = vec![section(
@@ -179,11 +200,16 @@ impl LibrarySources {
             bar.push(section("make", "Button", go));
         }
         let sections = vec![
-            section("about", "Text", json!({"text": "The same moment of both copies, and what is in their files.", "role": "body", "format": "plain"})),
-            side_by_side("compare-bar", bar),
+            ws::Section {
+                children: vec![
+                    section("about", "Text", json!({"text": differs, "role": "body", "format": "plain"})),
+                    side_by_side("compare-bar", bar),
+                ],
+                ..section("top", "Stack", json!({"gap": "m"}))
+            },
             ws::Section { children: sides, ..section("copies", "Split", json!({"ratio": "1:1", "gap": "l"})) },
         ];
-        Some(page(id, &format!("Two copies of {}", isolate(&title)), "folder", sections))
+        Some(page(id, &format!("Two copies of {}", isolate(&item.title)), "folder", sections))
     }
 
     /// The rows of one copy's facts.

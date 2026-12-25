@@ -42,13 +42,15 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     let mut s = Vec::new();
     match asked {
         Some(TimeAsked { minutes, given: None, .. }) => {
-            s.push(text("asked", "title", &format!("{name} asks for {} more today", allowance(minutes))));
+            let mut words = vec![text("asked", "title", &format!("{name} asks for {} more today", allowance(minutes)))];
             if let Ok(now) = get::<ScreenTime>(backend, &ask.viewer, Read::ScreenTime(id.to_owned())).await {
-                s.push(text("today", "body", &format!("Played today: {}", span(now.used_seconds))));
+                words.push(text("today", "body", &format!("Played today: {}", span(now.used_seconds))));
             }
-            s.push(text("give", "body", "Give more time today:"));
-            s.push(choices("extra", "profiles.extra", Some(id)));
-            s.push(button("no", "Not now", "profiles.noTime", json!({"account": id}), "", "secondary"));
+            s.push(holding("ask", "Stack", json!({"gap": "xs"}), words));
+            let mut answers = choices("extra", "profiles.extra", Some(id));
+            answers.children.push(button("no", "Not now", "profiles.noTime", json!({"account": id}), "", "ghost"));
+            let give = text("give", "body", "Give more time today:");
+            s.push(holding("answer", "Stack", json!({"gap": "s"}), vec![give, answers]));
         }
         Some(TimeAsked { given: Some(0), .. }) => {
             s.push(notice("answered", "info", "The answer was no", &format!("{name} can ask again in half an hour.")));

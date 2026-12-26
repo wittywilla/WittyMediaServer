@@ -70,7 +70,7 @@ export const SETTINGS_MENU: MenuGroup[] = [
     {"id":"help","key":"rowHelp","title":"Help","icon":"Help","tint":"#99690a","path":"/help"},
     {"id":"aboutServer","key":"rowAboutServer","title":"About this server","icon":"Info","tint":"#5d6474","path":"/settings/about","value":"version"},
     {"id":"legal","key":"rowLegal","title":"Legal","icon":"Shield","tint":"#5d6474","path":"/legal"},
-    {"id":"licences","key":"rowLicences","title":"Licences","icon":"Book","tint":"#5d6474","native":"licences","path":"/settings/about#licenses"},
+    {"id":"licences","key":"rowLicences","title":"Licenses","icon":"Book","tint":"#5d6474","native":"licences","path":"/settings/about#licenses"},
     {"id":"appLog","key":"rowAppLog","title":"This app's log","icon":"File","tint":"#5d6474","native":"appLog","when":["app"]},
   ] },
 ]

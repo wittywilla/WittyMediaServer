@@ -27,15 +27,16 @@ export function ModuleIcon({ item, big }: { item: { id: string; name: string; he
 
 export const megabytes = (bytes: number) => fileSizeText(bytes)
 
+/** Stopped only for want of anything to do: it starts again by itself, so there is nothing to tell. */
+export const asleep = (m: Module): boolean => m.state === 'stopped' && m.why === 'idle'
+
+/** A badge only for what a person should know. An enabled module that runs, or rests until it is needed, has none:
+ * its switch already says that it is on. */
 export function StatePill({ m }: { m: Module }) {
   if (!m.enabled) return <span className="set-pill">{t('Off')}</span>
-  switch (m.state) {
-    case 'running': return <span className="set-pill live">{t('On')}</span>
-    case 'starting': return <span className="set-pill">{t('Starting')}</span>
-    case 'waiting': return <span className="set-pill">{t('Ready when needed')}</span>
-    case 'disabled': return <span className="set-pill warn">{t('Not working')}</span>
-    default: return <span className="set-pill">{t('Stopped')}</span>
-  }
+  if (m.state === 'starting') return <span className="set-pill">{t('Starting')}</span>
+  if (m.state === 'disabled' || (m.state === 'stopped' && m.why && !asleep(m))) return <span className="set-pill warn">{t('Has a problem')}</span>
+  return null
 }
 
 /** Something to know about a module, or to do about it. */
@@ -149,6 +150,20 @@ function WarningWords({ warning: { risk, detail }, fingerprint }: { warning: Mod
 }
 
 /** What has to be accepted before something is installed. Each has its own tick, so none is passed over. */
+/** A risk someone accepted for a module, said in the past: what they accepted it in spite of. */
+export function riskWords(risk: string): string {
+  switch (risk) {
+    case 'unfinished': return t('Its makers said it isn’t finished.')
+    case 'broken': return t('Its makers took this version back.')
+    case 'failed': return t('This version kept failing on this server.')
+    case 'older': return t('It is older than a version this server had.')
+    case 'server': return t('It was made for another version of the server.')
+    case 'key': return t('It is signed by someone else than before, and gets the data kept here.')
+    case 'publisher': return t('This server didn’t know its publisher yet.')
+    default: return risk
+  }
+}
+
 export function Warnings({ warnings, fingerprint, accepted, accept }: { warnings: ModuleWarning[]; fingerprint: string; accepted: string[]; accept: (now: string[]) => void }) {
   return (
     <div className="mod-asks">

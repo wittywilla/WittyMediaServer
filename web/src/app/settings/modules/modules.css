@@ -32,6 +32,10 @@
 .mod-channel-about { display: grid; gap: var(--sp-1); }
 .mod-channel-about b + .set-pill { margin-inline-start: var(--sp-2); }
 .mod-secret { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* A finger has more than the word to aim at, and the line stays as it is. */
+.mod-tap { position: relative; }
+@media (pointer: coarse) { .mod-tap::after { content: ''; position: absolute; inset: -12px -4px; } }
+.mod-risk { display: block; }
 .mod-name .muted { font-size: var(--text-xs); }
 .mod-shots { display: flex; gap: var(--sp-3); margin: 0; padding: var(--sp-1); list-style: none; overflow-x: auto; }
 .mod-shots li { flex: none; }

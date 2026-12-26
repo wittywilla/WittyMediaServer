@@ -40,7 +40,7 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
   router compiling one axum handler per route. The SDK is making it dispatch through non-generic code
   (`sdk/thin-router`). Pin that rev, together with 0f903c4's host-only routes, feature source and pictures; measure;
   merge.
-- **#1166 (RS5, pages, `rs5-screens`, stacked on #1129; clone `/Volumes/WittyDev2/Github/core/rs5`):** the new
+- **#1166 (RS5, pages, `rs5-screens`, stacked on #1129):** the new
   crate `wms-screens` renders the catalogue's pages and menu with witty-screens (no `scene` feature).
   - renderScreen and renderMenu send an ETag and answer 304.
   - runCommand checks that the session's last page offered the op (403 `not_offered`), then dispatches it in
@@ -716,7 +716,7 @@ winget install Rustlang.Rustup
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 git clone -b rust-server-0.10 https://github.com/wittywilla/WittyMediaServer
 cd WittyMediaServer
-$env:CARGO_TARGET_DIR = "D:\WittyDev\target\server"
+$env:CARGO_TARGET_DIR = "target\server"
 ```
 
 `rust-toolchain.toml` makes rustup fetch the right compiler by itself.
@@ -738,7 +738,7 @@ cargo run -p wms-contract
 To run the server, in a folder of its own and never on 9797, which is the owner's own server:
 
 ```powershell
-cargo run -p wms-server -- --data D:\WittyDev\data\rust-server --listen 127.0.0.1:9890
+cargo run -p wms-server -- --data target\test-data --listen 127.0.0.1:9890
 ```
 
 The web app is only in the program if it was built first. Without it, the server says so at its address, and the API works all the same:

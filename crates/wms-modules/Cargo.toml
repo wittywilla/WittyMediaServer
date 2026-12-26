@@ -57,6 +57,9 @@ wms-pictures.workspace = true
 wms-play.workspace = true
 wms-sandbox.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [target.'cfg(windows)'.dependencies]
 witty-sandbox.workspace = true
 

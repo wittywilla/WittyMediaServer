@@ -14,6 +14,7 @@ pub mod archive;
 pub mod audio;
 pub mod check;
 pub mod convert;
+pub mod cut;
 pub mod edit;
 pub mod file;
 pub mod fit;
@@ -22,8 +23,10 @@ pub mod json;
 pub mod lang;
 pub mod limits;
 pub mod names;
+pub mod picture;
 pub mod record;
 mod schema;
+pub mod share;
 pub mod time;
 
 use std::fmt;

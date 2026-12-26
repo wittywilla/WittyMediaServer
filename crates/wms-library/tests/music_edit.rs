@@ -459,7 +459,7 @@ async fn the_wittyaudio_beside_a_song_says_it_too() {
     let before = std::fs::read(w.root().join("Ada Lowe/First Light/01 Dawn.mp3")).unwrap();
     let keep = async |batch: &str| {
         let touched = w.library.music_touched(batch).await.unwrap();
-        w.library.save_music_info(&touched, "Owner", "1", "2026-12-25T00:00:00Z", &w.s).await.unwrap()
+        w.library.save_music_info(&touched, "1", "2026-12-25T00:00:00Z", &w.s).await.unwrap()
     };
     let set = [("title", "The Dawn"), ("artist", "Ada Lowe; Bea Quill"), ("composer", "Bea Quill"), ("year", "1987")];
     let done = w.edit(MusicKind::Song, &[dawn], &set).await.unwrap();

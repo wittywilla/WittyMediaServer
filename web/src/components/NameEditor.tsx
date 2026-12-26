@@ -108,7 +108,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
   const markText = draft.mark.kind === 'text' && !draft.mark.text ? markShown(shown, { kind: 'initials' }) : markShown(shown, draft.mark)
   const mst = choice !== 'letters' ? undefined : markStyle(parts)
   const Badge = ({ big }: { big?: boolean }) => (
-    <span className={'ne-badge' + (big ? ' big' : '')} aria-hidden="true" style={mst as CSSProperties}>
+    <span className={'ne-badge' + (big ? ' big' : '') + (choice === 'letters' && Array.from(markText).length > 2 ? ' long' : '')} aria-hidden="true" style={mst as CSSProperties}>
       {choice === 'letters' ? markText : <img src={(choice === 'picture' && logoUrl) || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} />}
     </span>
   )
@@ -132,11 +132,11 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
     <div className="ne">
       <div className="ne-form">
         <label className="ne-lab" htmlFor="ne-name">{t('Name')}</label>
-        <Input id="ne-name" className="ne-name" value={draft.name} maxLength={maxName} placeholder={DEFAULT_NAME} onChange={(e) => onChange(renameDraft(draft, e.target.value))} />
-        <span className="ne-hint">{t('Leave empty to use “{name}”.', { name: DEFAULT_NAME })}</span>
+        <Input id="ne-name" className="ne-name" dir="auto" value={draft.name} maxLength={maxName} placeholder={DEFAULT_NAME} onChange={(e) => onChange(renameDraft(draft, e.target.value))} />
+        <span className="ne-hint" dir="auto">{t('Leave empty to use “{name}”.', { name: DEFAULT_NAME })}</span>
 
         <div className="ne-lab">{t('Server icon')}</div>
-        <p className="ne-hint">{t('Beside the name in every app and in the browser tab')}</p>
+        <p className="ne-hint" dir="auto">{t('Beside the name in every app and in the browser tab')}</p>
         <div className="ne-row wrap ne-icon">
           <Badge big />
           <Segmented<IconChoice> label={t('Server icon')} value={choice} onChange={choose} options={[
@@ -148,7 +148,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
         {choice === 'letters' && <div className="ne-row wrap"><Input className="ne-own" aria-label={t('Your own one or two characters')} maxLength={2} placeholder={markShown(shown, { kind: 'initials' })} value={draft.mark.kind === 'text' ? draft.mark.text || '' : ''} onChange={(e) => set({ mark: e.target.value ? { kind: 'text', text: e.target.value } : { kind: 'initials' } })} /></div>}
         {picture && <>
           <input ref={file} type="file" accept="image/png,image/jpeg" hidden aria-label={t('Your own picture')} onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = '' }} />
-          <p className="ne-hint">{t('Use a PNG or JPEG image up to 2 MB.')}</p>
+          <p className="ne-hint" dir="auto">{t('Use a PNG or JPEG image up to 2 MB.')}</p>
           {choice === 'picture' && <div className="ne-row wrap">
             <Button disabled={picture.busy} onClick={() => file.current?.click()}>{t('Replace the picture…')}</Button>
             <Button variant="ghost" disabled={picture.busy} onClick={picture.remove}>{t('Remove the picture')}</Button>
@@ -166,7 +166,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
             })}</span>
           ))}
         </div>
-        <div className="ne-hint" id="ne-letters-help">{t('Arrows move, Shift and the arrows select a range, Space selects the letter.')} {words.length > 1 && <>{t('Words:')} {words.map(([a, b], k) => <span key={a}>{k > 0 && ' · '}<button type="button" className="ne-word" onClick={() => selectWord([a, b])}>{letters.slice(a, b).join('')}</button></span>)}.</>}</div>
+        <div className="ne-hint" dir="auto" id="ne-letters-help">{t('Arrows move, Shift and the arrows select a range, Space selects the letter.')} {words.length > 1 && <>{t('Words:')} {words.map(([a, b], k) => <span key={a}>{k > 0 && ' · '}<button type="button" className="ne-word" onClick={() => selectWord([a, b])}>{letters.slice(a, b).join('')}</button></span>)}.</>}</div>
 
         <div className="ne-lab">{t('Color for the selection')}</div>
         <div className="ne-sub">{t('Theme color (changes with the theme)')}</div>
@@ -178,7 +178,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
           {FIXED_SWATCHES.map((h) => swatch(fixed(h), h.toUpperCase(), h))}
           <Button size="sm" onClick={() => colourInput.current?.click()}>{t('Any color…')}</Button>
           <input ref={colourInput} type="color" className="ne-hidden" tabIndex={-1} aria-label={t('Pick any color')} value={isHex(hexOf(current)) ? hexOf(current) : '#b4491f'} onChange={(e) => paint(fixed(e.target.value))} />
-          <Input className="ne-hex" inputSize="sm" aria-label={t('Color as #rrggbb')} placeholder="#B4491F" maxLength={7} value={typed || hexOf(current).toUpperCase()}
+          <Input className="ne-hex" dir="ltr" inputSize="sm" aria-label={t('Color as #rrggbb')} placeholder="#B4491F" maxLength={7} value={typed || hexOf(current).toUpperCase()}
             onChange={(e) => { const v = e.target.value.startsWith('#') ? e.target.value : '#' + e.target.value; setTyped(e.target.value); if (isHex(v)) { paint(fixed(v)); setTyped('') } }} onBlur={() => setTyped('')} />
         </div>
         <div className="ne-sub">{t('Gradient')}</div>

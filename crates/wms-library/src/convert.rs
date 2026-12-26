@@ -36,8 +36,6 @@ pub struct ConvertOptions {
     pub retire: bool,
     /// `.wittyinfo` files may be written beside the media; otherwise the server keeps them.
     pub beside: bool,
-    /// Who the files say made them.
-    pub author: String,
     /// The server's version.
     pub tool_version: String,
     /// When, as the files stamp it.
@@ -503,7 +501,7 @@ impl Library {
             .map_err(|e| Error::invalid("info", e.to_string()))?;
         }
         let _ = loaded;
-        self.info_save(t, a, &o.author, &o.tool_version, &o.at, o.beside).await?;
+        self.info_save(t, a, &o.tool_version, &o.at, o.beside).await?;
         Ok(())
     }
 

@@ -216,6 +216,12 @@
     "one": "{count} книга",
     "other": "{count} книги"
   },
+  "{count} podcasts": {
+    "one": "{count} подкаст",
+    "few": "{count} подкасти",
+    "many": "{count} подкастів",
+    "other": "{count} подкасту"
+  },
   "{count} albums": {
     "one": "{count} альбом",
     "few": "{count} альбоми",

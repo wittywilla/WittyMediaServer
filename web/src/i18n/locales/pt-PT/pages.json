@@ -211,6 +211,11 @@
     "many": "{count} livros",
     "other": "{count} livros"
   },
+  "{count} podcasts": {
+    "one": "{count} podcast",
+    "many": "{count} podcasts",
+    "other": "{count} podcasts"
+  },
   "{count} albums": {
     "one": "{count} álbum",
     "many": "{count} álbuns",

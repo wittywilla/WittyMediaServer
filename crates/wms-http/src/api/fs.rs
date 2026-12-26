@@ -96,10 +96,12 @@ impl FsApi for App {
                 known.push((name, folder));
             }
         }
+        // The server's own data folder is no place for media.
+        let data = self.place.as_ref().map(|p| p.place.data.clone()).unwrap_or_default();
         let (listing, places, container) = tokio::task::spawn_blocking(move || {
             let listing = path.as_deref().map(|p| folders::list(p, mode, hidden)).transpose();
             let container = folders::in_container_here();
-            (listing, folders::starting_places(known, container), container)
+            (listing, folders::starting_places(known, container, &data), container)
         })
         .await
         .map_err(|e| Problem::internal(&e))?;

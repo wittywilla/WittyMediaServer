@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The server's folders, in the page: places beside what is in the open one; on a phone, above it. */
+.fb-box { container: fb / inline-size; min-inline-size: 0; }
+.fb { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--sp-4); align-items: start; text-align: start; }
+.fb-note { grid-column: 1 / -1; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--accent-soft); }
+.fb-note p { margin: 0 0 var(--sp-2); }
+.fb-note-actions, .fb-tools, .fb-path { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.fb-example { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2); margin-block-end: var(--sp-3); }
+.fb-example pre { flex: 1 1 18rem; margin: 0; padding: var(--sp-3); overflow-x: auto; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg); font-size: .8125rem; direction: ltr; }
+
+.fb-places { min-inline-size: 0; max-block-size: 32rem; overflow-y: auto; }
+.fb-places h3 { margin: var(--sp-3) 0 var(--sp-1); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-2); }
+.fb-places section:first-child h3 { margin-block-start: 0; }
+.fb ul, .fb ol { list-style: none; margin: 0; padding: 0; }
+.fb-place, .fb-open { display: flex; align-items: center; gap: var(--sp-3); inline-size: 100%; min-block-size: 44px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.fb-place:hover, .fb-open:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.fb-place.on { background: var(--accent-soft); font-weight: 600; }
+.fb-place > span, .fb-open > span { display: flex; flex-direction: column; min-inline-size: 0; }
+.fb-place bdi, .fb-open bdi { overflow-wrap: anywhere; }
+.fb-place small, .fb-open small { color: var(--fg-2); font-size: .75rem; font-weight: 400; }
+.fb-place svg, .fb-open svg { flex: none; }
+
+.fb-main { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; }
+.fb-path input { flex: 1 1 14rem; direction: ltr; }
+.fb-tools input { flex: 1 1 10rem; }
+.fb-tools select { inline-size: auto; }
+.fb-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; }
+.fb-crumbs li + li::before { content: "›"; color: var(--fg-2); margin-inline: 2px; }
+.fb-crumbs button { min-block-size: 36px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: var(--accent-text); font: inherit; cursor: pointer; }
+.fb-crumbs button[aria-current] { color: var(--fg); font-weight: 600; }
+
+.fb-list { max-block-size: 24rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.fb-list li { display: flex; align-items: center; }
+.fb-list.list li + li { border-block-start: 1px solid var(--border); }
+.fb-list li.on { background: var(--accent-soft); }
+.fb-list.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--sp-2); padding: var(--sp-2); }
+.fb-list.icons li { position: relative; }
+.fb-list.icons .fb-open { flex-direction: column; text-align: center; padding-block: var(--sp-4); }
+.fb-list.icons .fb-open > span { align-items: center; }
+.fb-list.icons .fb-open svg { inline-size: 2.5rem; block-size: 2.5rem; }
+.fb-list.icons .fb-check { position: absolute; inset-block-start: 2px; inset-inline-start: 2px; }
+.fb-check { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; border: 0; background: none; color: #fff; cursor: pointer; }
+.fb-check::before { content: ""; grid-area: 1 / 1; inline-size: 20px; block-size: 20px; border: 2px solid var(--fg-2); border-radius: 6px; }
+.fb-check svg { grid-area: 1 / 1; z-index: 1; }
+.fb-check[aria-checked="true"]::before { border-color: var(--accent); background: var(--accent); }
+.fb-check:disabled { opacity: .4; cursor: default; }
+.fb-empty { margin: 0; padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--fg-2); border: 1px dashed var(--border); border-radius: var(--r-lg); }
+
+/* Too narrow for two columns: the places become a row to swipe along, above the folders. */
+@container fb (max-width: 40rem) {
+  .fb { grid-template-columns: minmax(0, 1fr); }
+  .fb-places { display: flex; gap: var(--sp-3); max-block-size: none; overflow-x: auto; overflow-y: hidden; padding-block-end: var(--sp-2); border-block-end: 1px solid var(--border); }
+  .fb-places section { flex: none; }
+  .fb-places h3 { margin-block-start: 0; }
+  .fb-places ul { display: flex; gap: var(--sp-2); }
+  .fb-places li { flex: none; max-inline-size: 14rem; }
+  .fb-place { border: 1px solid var(--border); white-space: nowrap; }
+  .fb-place > span { overflow: hidden; }
+  .fb-place bdi, .fb-place small { overflow: hidden; text-overflow: ellipsis; max-inline-size: 11rem; }
+}

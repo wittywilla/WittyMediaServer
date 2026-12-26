@@ -2832,6 +2832,8 @@ export interface PickedFolder {
 }
 
 export interface FolderListing {
+  /** True when the server runs in a container, where only the folders given to the container can be seen. */
+  container: boolean
   /** The folder, as the server's computer spells it. Empty when no path was asked for. */
   path: string
   /** The folder it is in. Left out at the top, and when no path was asked for. */
@@ -2842,7 +2844,7 @@ export interface FolderListing {
   entries: FolderEntry[]
   /** True when the folder has more than the list holds (5000). */
   more?: boolean
-  /** Where to start: the libraries' folders, the home folder and what is mounted. */
+  /** Where to start: the libraries' folders, what is mounted, the home folder, drives and the server's own top folder, in that order. */
   places: FolderPlace[]
 }
 
@@ -2853,8 +2855,16 @@ export interface FolderEntry {
   /** Whether it is a folder. */
   dir: boolean
   disc?: DiscShape
-  /** For a disc image, its size in bytes. */
+  /** For a file or a disc image, its size in bytes. */
   size?: number
+  /** False when it is a folder the server is not allowed to open. */
+  readable: boolean
+  /** For a link that leads outside the listed folder, where it leads. */
+  link?: string
+  /** For a folder, how many entries it has, hidden ones left out, counted up to 1000. Left out when it was not counted. */
+  items?: number
+  /** When it was last changed. */
+  modified?: string
 }
 
 /** With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image. */
@@ -2862,6 +2872,46 @@ export type DiscShape = 'dvd' | 'bluray' | 'image' | (string & {})
 
 export interface FolderPlace {
   name: string
+  path: string
+  /** library (a library's folder), mount (a folder mounted into the container), home, drive or system (the container's own top folder). */
+  kind: string
+  /** Free space there, in bytes, when known. */
+  free?: number
+  /** True when nothing can be written there. */
+  readOnly?: boolean
+  /** False when the server is not allowed to open it. */
+  readable?: boolean
+}
+
+export interface FolderLook {
+  /** Video files and disc images. */
+  videos: number
+  /** Of the videos, those whose names look like episodes of a series. */
+  episodes: number
+  /** Sound files. */
+  music: number
+  photos: number
+  /** Books and comics. */
+  books: number
+  games: number
+  /** Every other file. */
+  other: number
+  /** True when it stopped counting before everything was looked at. */
+  more: boolean
+  /** Up to six file names of the biggest group. */
+  sample: string[]
+  /** A library kind (movies, shows, music, photos, books or games), only when the files clearly look like another kind than the one asked about. */
+  suggests?: string
+}
+
+export interface NewFolder {
+  /** The folder to make it in. */
+  path: string
+  name: string
+}
+
+export interface MadeFolder {
+  /** The new folder's whole path. */
   path: string
 }
 
@@ -10550,6 +10600,10 @@ export const LIMITS = {
   PresetApply: {
     page: { minLength: 1, maxLength: 64 },
   },
+  NewFolder: {
+    path: { maxLength: 4096 },
+    name: { minLength: 1, maxLength: 255 },
+  },
   HistoryFile: {
     name: { maxLength: 100 },
     savedAt: { maxLength: 40 },
@@ -11759,6 +11813,14 @@ export interface ListFolderQuery {
   hidden?: boolean
   /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
   discs?: boolean
+}
+
+/** What `lookFolder` can be asked. */
+export interface LookFolderQuery {
+  /** An absolute path on the server's computer. */
+  path: string
+  /** The library kind the folder is being chosen for, such as movies or music. */
+  kind?: string
 }
 
 /** What `listGenres` can be asked. */
@@ -13414,6 +13476,12 @@ export const getItemFrame = (http: Http, itemId: string, query: GetItemFrameQuer
 
 /** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
+
+/** Count what kinds of files a folder holds, before it is chosen as a library. */
+export const lookFolder = (http: Http, query: LookFolderQuery, options?: Options): Promise<FolderLook> => http.json('GET', `/fs/look${search(query)}`, undefined, options)
+
+/** Make a new, empty folder in a folder of the server's computer. */
+export const makeFolder = (http: Http, body: NewFolder, options?: Options): Promise<MadeFolder> => http.json('POST', '/fs/folder', body, options)
 
 /** Ask for a folder with the system's own window, on the server's screen. */
 export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)

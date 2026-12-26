@@ -10,8 +10,7 @@ import { Button, LinkButton } from '../../ui/Button'
 import { browseTitles, getPicturePath, getScan, type Item } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useChanges } from '../events'
-import { LibraryForm } from '../libraries'
-import { addLibrary } from '../scans'
+import { AddLibrary } from '../AddLibrary'
 import { useMe, useSession } from '../session'
 import type { Document, Node } from '../../sdui/screens'
 import './screens.css'
@@ -37,7 +36,6 @@ export function saysTitle(root: Node): boolean {
 
 /** Before any library exists: an administrator adds one here, everyone else is told who can. */
 export function Welcome({ added }: { added: () => void }) {
-  const { http } = useSession()
   const me = useMe()
   const admin = me?.role === 'admin'
   // A name is not broken at its hyphens.
@@ -49,7 +47,7 @@ export function Welcome({ added }: { added: () => void }) {
         ? t('Choose what kind of media you have, then point to the folder it’s in. Your files stay where they are; nothing is moved or changed. You can add more libraries any time.')
         : t('There’s nothing to watch, read or listen to yet. Whoever runs this server can add libraries in Settings, and they’ll appear here.')}</p>
       <p><LinkButton variant={admin ? 'ghost' : 'primary'} to="/help/getting-started">{t('Getting started')}</LinkButton></p>
-      {admin && <LibraryForm onSave={async (input) => { await addLibrary(http, input); added() }} />}
+      {admin && <AddLibrary onDone={added} />}
     </div>
   )
 }
@@ -120,7 +118,7 @@ export function withAddLibrary(doc: Document): Document {
     if (added || !n.children?.length) return n
     if (n.children.some(isLibrary)) {
       added = true
-      const tile: Node = { id: 'add-library', type: 'Card', props: { style: 'tile', title: t('Add a library'), icon: 'plus' }, action: { type: 'navigate', to: '/settings/libraries' } }
+      const tile: Node = { id: 'add-library', type: 'Card', props: { style: 'tile', title: t('Add a library'), icon: 'plus' }, action: { type: 'navigate', to: '/settings/libraries?add' } }
       return { ...n, children: [...n.children, tile] } as Node
     }
     const kids = n.children.map(walk)

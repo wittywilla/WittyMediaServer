@@ -79,6 +79,10 @@ wms-share.workspace = true
 wms-web.workspace = true
 wms-words.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# Who the server runs as, and whether a drive is read-only.
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
 wittyrelay-code.workspace = true
 wittymediaserver-tray = { path = "../wittymediaserver-tray" }

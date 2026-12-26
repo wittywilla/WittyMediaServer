@@ -128,8 +128,8 @@ impl LibraryGrouping {
     /// Reads the word the setting holds. Anything else is the usual choice.
     pub(crate) fn of(word: Option<&str>) -> LibraryGrouping {
         match word {
-            Some("separate") => LibraryGrouping::Separate,
-            _ => LibraryGrouping::Combine,
+            Some("combine") => LibraryGrouping::Combine,
+            _ => LibraryGrouping::Separate,
         }
     }
 }

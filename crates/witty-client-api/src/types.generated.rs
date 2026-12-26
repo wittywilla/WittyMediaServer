@@ -9927,6 +9927,8 @@ impl Validate for PickedFolder {
 /// `FolderListing`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FolderListing {
+    /// True when the server runs in a container, where only the folders given to the container can be seen.
+    pub container: bool,
     /// The folder, as the server's computer spells it. Empty when no path was asked for.
     pub path: String,
     /// The folder it is in. Left out at the top, and when no path was asked for.
@@ -9939,7 +9941,7 @@ pub struct FolderListing {
     /// True when the folder has more than the list holds (5000).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more: Option<bool>,
-    /// Where to start: the libraries' folders, the home folder and what is mounted.
+    /// Where to start: the libraries' folders, what is mounted, the home folder, drives and the server's own top folder, in that order.
     pub places: Vec<FolderPlace>,
 }
 
@@ -9977,9 +9979,20 @@ pub struct FolderEntry {
     /// `disc`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disc: Option<DiscShape>,
-    /// For a disc image, its size in bytes.
+    /// For a file or a disc image, its size in bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<i64>,
+    /// False when it is a folder the server is not allowed to open.
+    pub readable: bool,
+    /// For a link that leads outside the listed folder, where it leads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// For a folder, how many entries it has, hidden ones left out, counted up to 1000. Left out when it was not counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<i32>,
+    /// When it was last changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<String>,
 }
 
 impl Validate for FolderEntry {
@@ -10036,9 +10049,88 @@ pub struct FolderPlace {
     pub name: String,
     /// `path`
     pub path: String,
+    /// library (a library's folder), mount (a folder mounted into the container), home, drive or system (the container's own top folder).
+    pub kind: String,
+    /// Free space there, in bytes, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<i64>,
+    /// True when nothing can be written there.
+    #[serde(rename = "readOnly")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    /// False when the server is not allowed to open it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readable: Option<bool>,
 }
 
 impl Validate for FolderPlace {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `FolderLook`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FolderLook {
+    /// Video files and disc images.
+    pub videos: i32,
+    /// Of the videos, those whose names look like episodes of a series.
+    pub episodes: i32,
+    /// Sound files.
+    pub music: i32,
+    /// `photos`
+    pub photos: i32,
+    /// Books and comics.
+    pub books: i32,
+    /// `games`
+    pub games: i32,
+    /// Every other file.
+    pub other: i32,
+    /// True when it stopped counting before everything was looked at.
+    pub more: bool,
+    /// Up to six file names of the biggest group.
+    pub sample: Vec<String>,
+    /// A library kind (movies, shows, music, photos, books or games), only when the files clearly look like another kind than the one asked about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggests: Option<String>,
+}
+
+impl Validate for FolderLook {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `NewFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewFolder {
+    /// The folder to make it in.
+    pub path: String,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for NewFolder {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, None, Some(4096), &format!("{at}/path"))?;
+
+        let v = &self.name;
+        check::length(v, Some(1), Some(255), &format!("{at}/name"))?;
+
+        Ok(())
+    }
+}
+
+/// `MadeFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MadeFolder {
+    /// The new folder's whole path.
+    pub path: String,
+}
+
+impl Validate for MadeFolder {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -39041,6 +39133,29 @@ impl Validate for ListFolderQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.path {
             check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `lookFolder` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookFolderQuery {
+    /// An absolute path on the server's computer.
+    pub path: String,
+    /// The library kind the folder is being chosen for, such as movies or music.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+}
+
+impl Validate for LookFolderQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, None, Some(4096), &format!("{at}/path"))?;
+
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(40), &format!("{at}/kind"))?;
         }
         Ok(())
     }

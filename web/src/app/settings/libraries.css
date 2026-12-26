@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The libraries as cards: a picture, what it is, the last look, one button and a menu. */
+.lc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: var(--sp-4); margin: 0 0 var(--sp-5); padding: 0; list-style: none; }
+.lc { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
+.lc h2 { margin: var(--sp-2) 0 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
+.lc p { margin: 0; }
+.lc-line { min-block-size: 1.4em; font-size: var(--text-sm); }
+.lc .app-paths { color: var(--fg-2); }
+.lc-art { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; aspect-ratio: 8 / 3; overflow: hidden; border-radius: var(--r-md); background: var(--bg); }
+.lc-art img { inline-size: 100%; block-size: 100%; object-fit: cover; min-block-size: 0; }
+.lc-art.none { display: grid; grid-template-columns: none; place-items: center; background: linear-gradient(140deg, var(--accent-soft), transparent 80%), var(--bg); color: var(--accent-text); }
+.lc-art.none svg { inline-size: 3rem; block-size: 3rem; }
+.lc-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-block-start: auto; padding-block-start: var(--sp-3); }

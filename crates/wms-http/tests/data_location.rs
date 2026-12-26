@@ -157,6 +157,44 @@ async fn folders_on_other_machines_are_named_only_at_the_server() {
     assert_eq!(code(away.create_library(&library).await), "other_machine");
     let folder = ListFolderQuery { path: Some("//nas/films".into()), ..Default::default() };
     assert_eq!(code(away.list_folder(&folder).await), "other_machine");
+    let look = LookFolderQuery { path: "//nas/films".into(), kind: None };
+    assert_eq!(code(away.look_folder(&look).await), "other_machine");
+    let make = NewFolder { path: "//nas/films".into(), name: "New".into() };
+    assert_eq!(code(away.make_folder(&make).await), "other_machine");
+}
+
+#[tokio::test]
+async fn an_administrator_looks_into_folders_and_makes_them() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["1.mp3", "2.mp3", "3.mp3"] {
+        std::fs::write(root.path().join(name), "").unwrap();
+    }
+    let path = root.path().to_str().unwrap().to_owned();
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+
+    let look = LookFolderQuery { path: path.clone(), kind: Some("movies".into()) };
+    let make = NewFolder { path: path.clone(), name: "New".into() };
+    let adult = server.sign_in("adult").await;
+    assert_eq!(code(adult.look_folder(&look).await), "forbidden");
+    assert_eq!(code(adult.make_folder(&make).await), "forbidden");
+    assert_eq!(code(server.client().look_folder(&look).await), "signed_out");
+    assert_eq!(code(server.client().make_folder(&make).await), "signed_out");
+
+    let found = owner.look_folder(&look).await.unwrap();
+    assert_eq!((found.music, found.videos, found.suggests.as_deref()), (3, 0, Some("music")));
+    let made = owner.make_folder(&make).await.unwrap();
+    assert!(Path::new(&made.path).is_dir());
+    assert_eq!(code(owner.make_folder(&make).await), "conflict");
+    let bad = NewFolder { path: path.clone(), name: "../out".into() };
+    assert_eq!(code(owner.make_folder(&bad).await), "invalid");
+
+    let listed = owner.list_folder(&ListFolderQuery { path: Some(path), ..Default::default() }).await.unwrap();
+    assert!(listed.entries.iter().all(|e| e.readable && e.modified.is_some()));
+    assert_eq!((listed.entries[0].name.as_str(), listed.entries[0].items), ("New", Some(0)));
 }
 
 #[tokio::test(flavor = "multi_thread")]

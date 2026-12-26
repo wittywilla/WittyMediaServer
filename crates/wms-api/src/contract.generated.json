@@ -7924,6 +7924,89 @@
         }
       }
     },
+    "/fs/look": {
+      "get": {
+        "operationId": "lookFolder",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Count what kinds of files a folder holds, before it is chosen as a library.",
+        "description": "Looks through the folder and the folders in it, to a limited depth, number of entries and time. Only names are read. Names that start with a dot are left out, and links that lead out of the folder are not followed.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "An absolute path on the server's computer."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "The library kind the folder is being chosen for, such as movies or music."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderLook"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/fs/folder": {
+      "post": {
+        "operationId": "makeFolder",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Make a new, empty folder in a folder of the server's computer.",
+        "description": "The name is one plain name: no separators, not starting with a dot, at most 255 bytes. Nothing that is there already is ever replaced.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFolder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The folder that was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeFolder"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/fs/pick": {
       "post": {
         "operationId": "pickFolder",
@@ -38530,9 +38613,14 @@
           "path",
           "sep",
           "entries",
-          "places"
+          "places",
+          "container"
         ],
         "properties": {
+          "container": {
+            "type": "boolean",
+            "description": "True when the server runs in a container, where only the folders given to the container can be seen."
+          },
           "path": {
             "type": "string",
             "description": "The folder, as the server's computer spells it. Empty when no path was asked for."
@@ -38561,7 +38649,7 @@
             "items": {
               "$ref": "#/components/schemas/FolderPlace"
             },
-            "description": "Where to start: the libraries' folders, the home folder and what is mounted."
+            "description": "Where to start: the libraries' folders, what is mounted, the home folder, drives and the server's own top folder, in that order."
           }
         }
       },
@@ -38570,7 +38658,8 @@
         "required": [
           "name",
           "path",
-          "dir"
+          "dir",
+          "readable"
         ],
         "properties": {
           "name": {
@@ -38590,7 +38679,25 @@
           "size": {
             "type": "integer",
             "format": "int64",
-            "description": "For a disc image, its size in bytes."
+            "description": "For a file or a disc image, its size in bytes."
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "False when it is a folder the server is not allowed to open."
+          },
+          "link": {
+            "type": "string",
+            "description": "For a link that leads outside the listed folder, where it leads."
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For a folder, how many entries it has, hidden ones left out, counted up to 1000. Left out when it was not counted."
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last changed."
           }
         }
       },
@@ -38607,7 +38714,8 @@
         "type": "object",
         "required": [
           "name",
-          "path"
+          "path",
+          "kind"
         ],
         "properties": {
           "name": {
@@ -38615,6 +38723,119 @@
           },
           "path": {
             "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "library (a library's folder), mount (a folder mounted into the container), home, drive or system (the container's own top folder)."
+          },
+          "free": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free space there, in bytes, when known."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "True when nothing can be written there."
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "False when the server is not allowed to open it."
+          }
+        }
+      },
+      "FolderLook": {
+        "type": "object",
+        "required": [
+          "videos",
+          "episodes",
+          "music",
+          "photos",
+          "books",
+          "games",
+          "other",
+          "more",
+          "sample"
+        ],
+        "properties": {
+          "videos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Video files and disc images."
+          },
+          "episodes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of the videos, those whose names look like episodes of a series."
+          },
+          "music": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sound files."
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "books": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Books and comics."
+          },
+          "games": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "other": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every other file."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "True when it stopped counting before everything was looked at."
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to six file names of the biggest group."
+          },
+          "suggests": {
+            "type": "string",
+            "description": "A library kind (movies, shows, music, photos, books or games), only when the files clearly look like another kind than the one asked about."
+          }
+        }
+      },
+      "NewFolder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "name"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The folder to make it in."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      },
+      "MadeFolder": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The new folder's whole path."
           }
         }
       },

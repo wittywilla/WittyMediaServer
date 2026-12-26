@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Adding a library: three steps in one roomy column, two where there are two things to look at. */
+/* Settings keeps its pages narrow; choosing folders wants the room. */
+@media (min-width: 761px) { .app-settings:has(.al) { grid-template-columns: var(--set-nav-w) minmax(0, 70rem); max-inline-size: none; } }
+.al { inline-size: 100%; max-inline-size: 70rem; margin-inline: auto; text-align: start; container-type: inline-size; }
+.al > section > h3, .al > form > h3, .al-reading h3 { margin: 0 0 var(--sp-2); font-size: var(--text-2xl, 1.5rem); text-align: center; outline: none; }
+.al > section > h3 + p { text-align: center; margin-block: 0 var(--sp-4); }
+.al ul, .al ol { list-style: none; margin: 0; padding: 0; }
+.al-steps { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin-block-end: var(--sp-5) !important; }
+.al-steps button { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 44px; border: 0; background: none; color: var(--fg-2); font: inherit; }
+.al-steps button:not(:disabled) { cursor: pointer; }
+.al-steps button span { display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; border: 1px solid var(--border-strong, var(--border)); font-size: .8125rem; }
+.al-steps li[aria-current] button { color: var(--fg); font-weight: 600; }
+.al-steps li[aria-current] span, .al-steps li.done span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+
+.al-kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); margin-block: var(--sp-4) !important; }
+.al-kinds li { flex: 0 1 calc(25% - var(--sp-3)); min-inline-size: 12rem; }
+.al-kinds button { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: 100%; block-size: 100%; padding: var(--sp-5) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.al-kinds button:hover, .al-kinds button[aria-pressed] { border-color: var(--accent); background: var(--accent-soft); }
+.al-kinds svg { color: var(--accent-text); }
+.al-kinds b { font-size: var(--text-lg); }
+.al-kinds button span { color: var(--fg-2); font-size: var(--text-sm); }
+.al-offers li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) 0; border-block-start: 1px solid var(--border); }
+.al-offers li span { flex: 1 1 14rem; }
+
+.al-where { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem); gap: var(--sp-4); align-items: start; }
+.al-where aside { display: grid; gap: var(--sp-3); position: sticky; inset-block-start: var(--sp-3); }
+.al-chosen li { display: flex; align-items: center; gap: var(--sp-2); padding-inline: var(--sp-3) var(--sp-1); min-block-size: 44px; border-radius: var(--r-md); background: var(--accent-soft); margin-block-end: var(--sp-1); }
+.al-chosen bdi { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.al-look { padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
+.al-look h4 { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
+.al-look p { margin: 0 0 var(--sp-2); }
+.al-look ul { color: var(--fg-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.al-hint { margin-block-start: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--accent-soft); }
+
+.al-check { display: grid; grid-template-columns: repeat(2, minmax(0, 24rem)); justify-content: center; gap: var(--sp-6); margin-block-start: var(--sp-4); }
+.al-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
+.al-card b { font-size: var(--text-lg); overflow-wrap: anywhere; }
+.al-card span, .al-card ul { color: var(--fg-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.al-art { display: grid; place-items: center; aspect-ratio: 16 / 7; border-radius: var(--r-md); background: linear-gradient(140deg, var(--accent-soft), transparent 80%), var(--bg); color: var(--accent-text); }
+.al-art svg { inline-size: 3.5rem; block-size: 3.5rem; }
+.al-choices { display: grid; gap: var(--sp-4); align-content: start; }
+.al-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.al-choice > span { display: flex; flex-direction: column; }
+.al-choice small { color: var(--fg-2); }
+.al-more > summary { display: flex; align-items: center; min-block-size: 44px; width: fit-content; cursor: pointer; color: var(--accent-text); }
+.al-more > :not(summary) { margin-block-end: var(--sp-4); }
+
+.al-foot { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-block-start: var(--sp-5); }
+.al-reading { display: grid; justify-items: center; text-align: center; gap: var(--sp-3); }
+.al-reading .al-art { inline-size: min(100%, 22rem); }
+.al-reading progress { inline-size: min(100%, 22rem); accent-color: var(--accent); }
+
+@container (max-width: 56rem) { .al-where { grid-template-columns: minmax(0, 1fr); } .al-where aside { position: static; } }
+@container (max-width: 44rem) { .al-check { grid-template-columns: minmax(0, 1fr); } .al-kinds li { flex-basis: calc(50% - var(--sp-3)); min-inline-size: 0; } .al-kinds button { padding: var(--sp-4) var(--sp-2); } }

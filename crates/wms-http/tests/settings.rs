@@ -69,7 +69,7 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("saveMetadata", json!(false), json!("1")),
         ("saveWittyinfo", json!(false), json!(2)),
         ("noPoster", json!("title"), json!("blank")),
-        ("libraryGrouping", json!("separate"), json!("joined")),
+        ("libraryGrouping", json!("combine"), json!("joined")),
         ("menuLanguage", json!("de"), json!("not a code!")),
         ("audioLanguage", json!("ja"), json!("x".repeat(13))),
         ("subtitleLanguage", json!("pt-BR"), json!("\u{e9}")),

@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The server's folders, looked through in the page: places to start from, where you are, what is in it. The server
+// lists names only. Used wherever a folder of the server is asked for, above all where no system window can open.
+
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { t, tn } from '../../i18n'
+import { IconCheck, IconDrive, IconFolder, IconHome, IconLibrary, IconLink, IconLock, IconServer } from '../../icons'
+import { fileSizeText } from '../../sizeText'
+import { Button } from '../../ui/Button'
+import { Input, Select } from '../../ui/Field'
+import { toast } from '../../ui/Toast'
+import { listFolder, makeFolder, type FolderEntry, type FolderListing, type FolderPlace } from '../api/client.generated'
+import { useSession } from '../session'
+import { Spinner } from '../ui/parts'
+import { why } from '../words'
+import './filebrowser.css'
+
+const RECENT = 'wms.folders.recent'
+
+/** The folders chosen lately on this device, newest first. */
+export const recentFolders = (): string[] => {
+  try { const list: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string').slice(0, 5) : [] } catch { return [] }
+}
+export const rememberFolders = (paths: string[]) => {
+  try { localStorage.setItem(RECENT, JSON.stringify([...new Set([...paths, ...recentFolders()])].slice(0, 5))) } catch { /* private window */ }
+}
+
+/** The names from the top down to `path`, each with its own whole path. */
+export const crumbs = (path: string, sep: string): { name: string; path: string }[] => {
+  const top = path.startsWith(sep + sep) ? sep + sep : path.startsWith(sep) ? sep : ''
+  const parts = path.slice(top.length).split(sep).filter(Boolean)
+  const out = top === sep ? [{ name: sep, path: sep }] : []
+  let so = top
+  parts.forEach((name, i) => {
+    so += (i ? sep : '') + name
+    out.push({ name, path: /^[A-Za-z]:$/.test(so) ? so + sep : so })
+  })
+  return out
+}
+
+const GROUPS: { kinds: string[]; title: () => string }[] = [
+  { kinds: ['library'], title: () => t('Libraries') },
+  { kinds: ['mount'], title: () => t('Folders you gave the server') },
+  { kinds: ['home'], title: () => t('Home') },
+  { kinds: ['drive', ''], title: () => t('Drives') },
+  { kinds: ['system'], title: () => t('Inside the container') },
+]
+
+const placeIcon = (kind: string) => (kind === 'library' ? <IconLibrary /> : kind === 'home' ? <IconHome /> : kind === 'system' ? <IconServer /> : kind === 'mount' ? <IconFolder /> : <IconDrive />)
+
+const COMPOSE = `services:
+  wittymediaserver:
+    volumes:
+      - /path/to/your/movies:/media/movies:ro
+      - /path/to/your/music:/media/music`
+const RUN = `docker run -v /path/to/your/movies:/media/movies:ro -v /path/to/your/music:/media/music …`
+
+function Example({ words }: { words: string }) {
+  return (
+    <div className="fb-example">
+      <pre><code>{words}</code></pre>
+      <Button size="sm" onClick={() => void navigator.clipboard?.writeText(words).then(() => toast(t('Copied')), () => toast(t('Select the text to copy it')))}>{t('Copy')}</Button>
+    </div>
+  )
+}
+
+export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true }: {
+  /** The folder to open first. */
+  start?: string
+  /** The folders chosen so far, when several can be. */
+  selected?: string[]
+  /** Chooses a folder or lets it go. Without it, the folder that is open is the choice. */
+  onToggle?: (path: string) => void
+  /** Told which folder is open. */
+  onAt?: (path: string) => void
+  newFolders?: boolean
+}) {
+  const { http } = useSession()
+  const [at, setAt] = useState(start ?? '')
+  const [again, setAgain] = useState(0)
+  const [listing, setListing] = useState<FolderListing | null>(null)
+  const [places, setPlaces] = useState<FolderPlace[]>([])
+  const [container, setContainer] = useState(false)
+  const [failed, setFailed] = useState('')
+  const [everything, setEverything] = useState(false)
+  const [find, setFind] = useState('')
+  const [sort, setSort] = useState('name')
+  const [view, setView] = useState<'list' | 'icons'>('list')
+  const [typed, setTyped] = useState('')
+  const [making, setMaking] = useState<string | null>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const begun = useRef(!!start)
+
+  useEffect(() => {
+    let on = true
+    setFailed('')
+    setListing(null)
+    listFolder(http, at ? { path: at } : undefined).then((l) => {
+      if (!on) return
+      // Somewhere to look at once, rather than an empty box: in a container what it was given, otherwise home.
+      const first = !at && !l.path && !begun.current && l.places.find((p) => p.readable !== false && p.kind === (l.container ? 'mount' : 'home'))
+      begun.current = true
+      if (first) { setPlaces(l.places); setContainer(!!l.container); setAt(first.path); return }
+      setListing(l)
+      setPlaces(l.places)
+      setContainer(!!l.container)
+      setTyped(l.path)
+      onAt?.(l.path)
+    }, (e) => {
+      if (!on) return
+      setFailed(why(e))
+      onAt?.('')
+      // The places to start from are still wanted when the folder can't be opened.
+      listFolder(http).then((l) => { if (on) { setPlaces(l.places); setContainer(!!l.container) } }, () => undefined)
+    })
+    return () => { on = false }
+  }, [http, at, again]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = (path: string) => { setFind(''); setMaking(null); setAt(path); setTyped(path) }
+  const go = (e: FormEvent) => { e.preventDefault(); if (typed.trim()) { if (typed.trim() === at) setAgain((n) => n + 1); else open(typed.trim()) } }
+  const create = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!listing?.path || !making?.trim()) return
+    try { const made = await makeFolder(http, { path: listing.path, name: making.trim() }); open(made.path) } catch (err) { toast(why(err), { tone: 'danger' }) }
+  }
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === 'Backspace' && listing?.path && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); open(listing.parent ?? ''); return }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>('.fb-open') ?? [])]
+    const now = rows.indexOf(document.activeElement as HTMLElement)
+    if (now < 0) return
+    e.preventDefault()
+    rows[Math.max(0, Math.min(rows.length - 1, now + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+  }
+
+  const chosen = (path: string) => !!selected?.includes(path)
+  const folders: FolderEntry[] = (listing?.path ? listing.entries.filter((e) => e.dir) : [])
+    .filter((e) => e.name.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase()))
+    .sort((a, b) => sort === 'items' ? (b.items ?? 0) - (a.items ?? 0) : sort === 'date' ? String(b.modified ?? '').localeCompare(String(a.modified ?? '')) : 0)
+  const mounts = places.filter((p) => p.kind === 'mount')
+  const shown = places.filter((p) => everything || p.kind !== 'system')
+  const recent = recentFolders()
+  // Nothing new can be made on storage given to be read only.
+  const readOnly = !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
+
+  return (
+    <div className="fb-box"><div className="fb" onKeyDown={keys}>
+      {container && (
+        <div className="fb-note" role="note">
+          <p><b>{t('The server runs in a container and sees only the folders you gave it.')}</b></p>
+          {mounts.length === 0 && (
+            <>
+              <p>{t('None are given yet. Add your folders where the container is started, then start it again. With Docker Compose:')}</p>
+              <Example words={COMPOSE} />
+              <p>{t('Or with docker run:')}</p>
+              <Example words={RUN} />
+            </>
+          )}
+          <div className="fb-note-actions">
+            <Button size="sm" onClick={() => { setAt(''); setAgain((n) => n + 1) }}>{t('Look again')}</Button>
+            <Button size="sm" variant="ghost" aria-pressed={everything} onClick={() => setEverything(!everything)}>{everything ? t('Show only my folders') : t('Show everything')}</Button>
+          </div>
+        </div>
+      )}
+      <nav className="fb-places" aria-label={t('Places')}>
+        {/* In a container the folders it was given come first. */}
+        {(container ? [GROUPS[1], GROUPS[0], ...GROUPS.slice(2)] : GROUPS).map((group) => {
+          const inside = shown.filter((p) => group.kinds.includes(p.kind ?? ''))
+          if (!inside.length) return null
+          return (
+            <section key={group.kinds[0]}>
+              <h3>{group.title()}</h3>
+              <ul>
+                {inside.map((p) => (
+                  <li key={p.path + p.name}>
+                    <button type="button" className={'fb-place' + (listing?.path === p.path ? ' on' : '')} aria-current={listing?.path === p.path || undefined} onClick={() => open(p.path)}>
+                      {p.readable === false ? <IconLock /> : placeIcon(p.kind ?? '')}
+                      <span>
+                        <bdi>{p.name}</bdi>
+                        <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', p.free != null ? t('{size} free', { size: fileSizeText(p.free) }) : ''].filter(Boolean).join(' · ')}</small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+        {recent.length > 0 && (
+          <section>
+            <h3>{t('Recent')}</h3>
+            <ul>{recent.map((p) => <li key={p}><button type="button" className="fb-place" onClick={() => open(p)}><IconFolder /><span><bdi>{crumbs(p, p.includes('\\') ? '\\' : '/').at(-1)?.name ?? p}</bdi><small><bdi>{p}</bdi></small></span></button></li>)}</ul>
+          </section>
+        )}
+      </nav>
+      <div className="fb-main">
+        <form className="fb-path" onSubmit={go}>
+          <Input aria-label={t('Path on the server')} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
+          <Button type="submit">{t('Go')}</Button>
+        </form>
+        {listing?.path && (
+          <nav className="fb-crumbs" aria-label={t('Where you are')}>
+            <ol>{crumbs(listing.path, listing.sep).map((c, i, all) => <li key={c.path}><button type="button" aria-current={i === all.length - 1 ? 'page' : undefined} onClick={() => open(c.path)}><bdi>{c.name}</bdi></button></li>)}</ol>
+          </nav>
+        )}
+        <div className="fb-tools">
+          <Input aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
+          <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: t('Name') }, { value: 'date', label: t('Newest first') }, { value: 'items', label: t('Most items first') }]} />
+          <Button aria-pressed={view === 'icons'} onClick={() => setView(view === 'list' ? 'icons' : 'list')}>{view === 'list' ? t('Icons') : t('List')}</Button>
+          {newFolders && !!listing?.path && !readOnly && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
+        </div>
+        {making !== null && (
+          <form className="fb-path" onSubmit={(e) => void create(e)}>
+            <Input aria-label={t('Name of the new folder')} placeholder={t('Name of the new folder')} value={making} autoFocus onChange={(e) => setMaking(e.target.value)} />
+            <Button type="submit" variant="primary">{t('Make folder')}</Button>
+          </form>
+        )}
+        {failed ? (
+          <div className="fb-empty" role="alert">
+            <IconLock size={32} />
+            <p><bdi>{failed}</bdi></p>
+            <Button onClick={() => setAgain((n) => n + 1)}>{t('Try again')}</Button>
+          </div>
+        ) : !listing ? <Spinner />
+          : !listing.path ? <p className="fb-empty">{t('Choose a place to start from.')}</p>
+          : folders.length === 0 ? <p className="fb-empty">{find ? t('No folder here has that name.') : tn('No folders in here, {count} file.', 'No folders in here, {count} files.', listing.entries.filter((e) => !e.dir).length)}</p>
+          : (
+            <ul ref={list} className={'fb-list ' + view} aria-label={t('Folders')}>
+              {folders.map((f) => (
+                <li key={f.path} className={chosen(f.path) ? 'on' : undefined}>
+                  {onToggle && (
+                    <button type="button" role="checkbox" aria-checked={chosen(f.path)} className="fb-check" aria-label={t('Choose {name}', { name: f.name })} disabled={f.readable === false} onClick={() => onToggle(f.path)}>
+                      {chosen(f.path) && <IconCheck size={16} />}
+                    </button>
+                  )}
+                  <button type="button" className="fb-open" onClick={() => open(f.path)}>
+                    {f.readable === false ? <IconLock /> : f.link ? <IconLink /> : <IconFolder />}
+                    <span>
+                      <bdi>{f.name}</bdi>
+                      <small>
+                        {f.readable === false ? t('The server can’t open it') : f.items != null ? tn('{count} item', '{count} items', f.items) : ''}
+                        {f.link && <> · <bdi>{t('Leads to {path}', { path: f.link })}</bdi></>}
+                      </small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        {listing?.more && <p className="muted">{t('There are more folders than fit here. Type the path instead.')}</p>}
+        {onToggle && !!listing?.path && (
+          <Button variant={chosen(listing.path) ? undefined : 'primary'} icon={chosen(listing.path) ? <IconCheck /> : <IconFolder />} aria-pressed={chosen(listing.path)} onClick={() => onToggle(listing.path)}>
+            {chosen(listing.path) ? t('This folder is chosen') : t('Choose this folder')}
+          </Button>
+        )}
+      </div>
+    </div></div>
+  )
+}

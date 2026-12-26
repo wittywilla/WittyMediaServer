@@ -107,10 +107,6 @@ html.tv-mode .app-connect { max-width: calc(var(--tvu) * 1500); }
 .app-radios label { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: pointer; }
 .app-radios input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin: 0.1rem 0 0; accent-color: var(--accent); }
 /* Choosing a folder, and more time for today. */
-.app-picker-at { overflow-wrap: anywhere; }
-.app-picker { list-style: none; margin: var(--sp-3) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
-.app-picker .sm-row { width: 100%; }
-.app-picker-path { margin-inline-start: auto; padding-inline-start: var(--sp-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
 /* The folders chosen for a library, each with its way out. */
 .app-folders { display: grid; gap: var(--sp-2); justify-items: start; }
 .app-folders > ul { display: grid; gap: var(--sp-1); width: 100%; margin: 0; padding: 0; list-style: none; }

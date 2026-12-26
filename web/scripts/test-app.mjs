@@ -982,8 +982,19 @@ test('modules are found by words and filters, and one is opened', async () => {
   await a.see('Version 1.0.0 of Atlas')
 })
 
+// Each thing there is to know before installing has its own tick.
+const accept = async (who) => {
+  for (let i = 0; i < await who.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]').length`); i++) {
+    await who.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]')[${i}].click()`)
+    await new Promise((d) => setTimeout(d, 200))
+  }
+}
+
 test('a module is installed from a store, turned on, renamed in its kind of library, and its licences are read', async () => {
   await a.press('Install')
+  await a.see('want it anyway')
+  await accept(a)
+  await a.press('Install anyway')
   await a.told('Atlas 1.0.0 is installed.')
   await a.see('In use')
   await a.press('Atlas is on')
@@ -1008,7 +1019,7 @@ test('a version that isn’t finished says so, and is installed only once that i
   await a.press('Install')
   await a.see('It has no sound yet.')
   ok(await a.page.eval(`window.see.button('Install anyway').disabled`), 'it can be installed without accepting')
-  await a.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]').forEach((box) => box.click())`)
+  await accept(a)
   await a.press('Install anyway')
   await a.told('Sketch 0.1.0 is installed.')
   await a.see('It runs because someone accepted a risk')
@@ -2108,7 +2119,7 @@ for (const { name, run } of tests) {
   if (only && !name.includes(only)) continue
   try { await run(); inRow = 0; console.log(`ok   ${name}`) } catch (e) {
     failed++; inRow++
-    console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(0, 600)').catch(() => '?')}`)
+    console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(0, 600) + " ... " + window.see.text().slice(600).split("Approve a device").slice(1).join(" ").slice(0, 500)').catch(() => '?')}`)
     if (shots) { mkdirSync(shots, { recursive: true }); const picture = await a.page.shot().catch(() => null); if (picture) writeFileSync(join(shots, `${tests.findIndex((x) => x.name === name)}.png`), picture); else console.error('     (the browser could not take a picture of it)') }
     // Each goes on from the one before, so after three in a row there is nothing more to learn.
     if (inRow === 3) { console.error('stopped: three in a row failed'); break }

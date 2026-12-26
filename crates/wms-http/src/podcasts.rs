@@ -643,6 +643,6 @@ mod tests {
         assert_eq!(known_sound(&of("", "https://a.example/x.M4A?token=1")), Some("audio/mp4"));
         assert_eq!(known_sound(&of("text/html", "https://a.example/x")), None);
         assert_eq!(ending(&of("audio/ogg", "https://a.example/x")), "ogg");
-        assert!(App::far_sound(&of("audio/mpeg", "https://a.example/x")).unwrap().facts().is_some());
+        assert!(App::far_sound(&of("audio/mpeg", "https://a.example/x")).expect("a source").facts().is_some());
     }
 }

@@ -1139,7 +1139,7 @@ mod tests {
                 assert!(counted.count == 0 && counted.facets[0].values.is_empty(), "{module}, claimed by {by:?}");
             }
             let found: Vec<_> = as_kim.list_items(&clips()).await.unwrap().items.into_iter().map(|i| i.id).collect();
-            assert_eq!(found, [shelved.clone()], "claimed by {by:?}");
+            assert_eq!(found, std::slice::from_ref(&shelved), "claimed by {by:?}");
             let counted = as_kim.list_facets(&count(None, Some("clip"), "fetch.shape,shelf.shape")).await.unwrap();
             let values: Vec<_> = counted.facets.iter().map(|f| f.values.len()).collect();
             assert_eq!((counted.count, values), (1, vec![0, 1]), "claimed by {by:?}");

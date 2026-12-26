@@ -3073,7 +3073,7 @@ async fn songs_on_home_play_and_lead_to_their_song_and_album() {
     let me = w.ask.viewer.clone();
     let played = ProgressInput { position_ms: 0, watched: Some(true), made_at: None };
     for song in [songs[0], w.ids.tracks[0]] {
-        w.library.save_progress(&me, song, played.clone()).await.unwrap();
+        w.library.save_progress(&me, song, played).await.unwrap();
         w.library.set_reaction(&me, song, 1).await.unwrap();
     }
     let home = music_page(&w, "owner", json!({"library": "3"})).await;

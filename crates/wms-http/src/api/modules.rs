@@ -431,8 +431,8 @@ pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Resul
     if announced > MAX_PACKAGE {
         return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The package is too large"));
     }
-    room(folder.as_ref(), announced).await?;
-    let mut file = NamedTempFile::new_in(&folder).map_err(|e| Problem::internal(&e))?;
+    room(folder, announced).await?;
+    let mut file = NamedTempFile::new_in(folder).map_err(|e| Problem::internal(&e))?;
     let (mut size, mut look) = (0, 0);
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|e| {
@@ -446,7 +446,7 @@ pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Resul
             if size > look {
                 // One that didn't say how long it is is held to the room as it arrives.
                 look = size + LOOK_AGAIN;
-                room(folder.as_ref(), bytes.len()).await?;
+                room(folder, bytes.len()).await?;
             }
             file.write_all(bytes).map_err(|e| Problem::internal(&e))?;
         }

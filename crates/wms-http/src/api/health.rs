@@ -132,24 +132,25 @@ impl HealthApi for App {
             .collect();
         // Modules belong to no library, so asking for one library leaves them out. The section may be there already, with
         // the libraries whose module is gone.
-        if library.is_none() && matches!(query.section, None | Some(HealthSectionId::Modules)) {
-            if let Some(modules) = self.modules.as_ref() {
-                let ailing = modules.ailing().await.map_err(super::modules::trouble)?;
-                let count = i64::try_from(ailing.len()).unwrap_or(i64::MAX);
-                let rows = ailing.into_iter().map(module_row);
-                match sections.iter_mut().find(|s| s.id == HealthSectionId::Modules) {
-                    Some(there) => {
-                        there.count = there.count.saturating_add(count);
-                        let room = limit.saturating_sub(there.rows.len());
-                        there.rows.extend(rows.take(room));
-                    }
-                    None => sections.push(HealthSection {
-                        id: HealthSectionId::Modules,
-                        count,
-                        rows: rows.take(limit).collect(),
-                        checked: None,
-                    }),
+        if library.is_none()
+            && matches!(query.section, None | Some(HealthSectionId::Modules))
+            && let Some(modules) = self.modules.as_ref()
+        {
+            let ailing = modules.ailing().await.map_err(super::modules::trouble)?;
+            let count = i64::try_from(ailing.len()).unwrap_or(i64::MAX);
+            let rows = ailing.into_iter().map(module_row);
+            match sections.iter_mut().find(|s| s.id == HealthSectionId::Modules) {
+                Some(there) => {
+                    there.count = there.count.saturating_add(count);
+                    let room = limit.saturating_sub(there.rows.len());
+                    there.rows.extend(rows.take(room));
                 }
+                None => sections.push(HealthSection {
+                    id: HealthSectionId::Modules,
+                    count,
+                    rows: rows.take(limit).collect(),
+                    checked: None,
+                }),
             }
         }
         Ok(LibraryHealth {

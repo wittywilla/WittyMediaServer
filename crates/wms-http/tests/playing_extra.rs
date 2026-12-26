@@ -402,8 +402,7 @@ async fn a_videos_own_file_says_nothing_of_the_place_to_who_may_not_see_it() {
         let range = format!("bytes={at}-");
         let auth = p.robin.auth.as_deref().unwrap();
         let asked = [("authorization", auth), ("range", range.as_str())];
-        let (status, _, piece) =
-            server.bytes("GET", &format!("/api/v2{path}"), None, &asked, Bytes::new().into()).await;
+        let (status, _, piece) = server.bytes("GET", &format!("/api/v2{path}"), None, &asked, Bytes::new()).await;
         assert_eq!((status.as_u16(), &piece[..]), (206, &sent[at..]), "{part}");
 
         let path = format!("/items/{}/{part}", ids[1]);

@@ -206,7 +206,9 @@ impl SpecialsApi for App {
             .entries
             .into_iter()
             .filter(|e| e.dir || wms_library::is_special_file(&e.name))
-            .map(|e| super::fs::entry(folders::Entry { path: allowed.join(&e.name).to_string_lossy().into_owned(), ..e }))
+            .map(|e| {
+                super::fs::entry(folders::Entry { path: allowed.join(&e.name).to_string_lossy().into_owned(), ..e })
+            })
             .collect();
         // Up stops at the top of the allowed folder.
         let parent = allowed

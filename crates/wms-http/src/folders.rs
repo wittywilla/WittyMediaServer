@@ -26,9 +26,9 @@ const ITEMS_EACH: i32 = 1000;
 const ITEMS_ALL: usize = 20_000;
 const ITEMS_TIME: Duration = Duration::from_secs(2);
 
-pub(crate) use look::{Look, look};
+pub(crate) use look::look;
 pub(crate) use make::{NotMade, make};
-pub(crate) use places::{Place, PlaceKind, in_container_here, starting_places};
+pub(crate) use places::{in_container_here, starting_places};
 
 /// What separates the parts of a path here.
 pub(crate) const SEP: char = MAIN_SEPARATOR;

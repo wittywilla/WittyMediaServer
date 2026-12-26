@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// Looking through the server's folders comes with a module, WittyIntegratedFileBrowser. With it, the browser; without
+// it, a box for the path, the computer's own folder window for whoever sits at the server, and the way to install it.
+
+import { useState, type ComponentProps, type FormEvent } from 'react'
+import { t } from '../../i18n'
+import { IconDownload, IconFolder } from '../../icons'
+import { Button } from '../../ui/Button'
+import { Input } from '../../ui/Field'
+import { toast } from '../../ui/Toast'
+import { getStore, installFromStore, listFolder, listModules, pickFolder } from '../api/client.generated'
+import { useChanges } from '../events'
+import { useReload } from '../forms'
+import { useSession } from '../session'
+import { Spinner } from '../ui/parts'
+import { why } from '../words'
+import { FileBrowser, lookOnlyWhenAsked } from './FileBrowser'
+import './filebrowser.css'
+
+export const BROWSER = 'wittyintegratedfilebrowser'
+
+/** Whether the browser module is installed and on; undefined while that isn't known. */
+export function useBrowser(): boolean | undefined {
+  const { http } = useSession()
+  const { value, reload } = useReload(() => listModules(http).then((l) => l.modules.some((m) => m.id === BROWSER && m.enabled), () => false))
+  useChanges(['module', 'tasks'], reload)
+  return value ?? undefined
+}
+
+/** Installs the browser from the store, where the store has it. */
+export function GetBrowser() {
+  const { http } = useSession()
+  const { value, reload } = useReload(() => getStore(http).then((s) => s.modules.find((m) => m.id === BROWSER) ?? null, () => null))
+  useChanges(['module', 'tasks'], reload)
+  const [busy, setBusy] = useState(false)
+  const install = async () => {
+    setBusy(true)
+    try {
+      await installFromStore(http, BROWSER, { withNeeded: true })
+      toast(t('Installing {name}. Tasks shows how it’s going.', { name: value?.name ?? BROWSER }))
+    } catch (e) { toast(why(e), { tone: 'danger' }) }
+    setBusy(false)
+  }
+  if (!value || value.installed) return null
+  return <Button size="sm" icon={<IconDownload />} busy={busy} onClick={() => void install()}>{t('Install the folder browser')}</Button>
+}
+
+export function ServerBrowser(props: ComponentProps<typeof FileBrowser>) {
+  const has = useBrowser()
+  if (has === undefined) return <Spinner />
+  return has ? <FileBrowser {...props} /> : <TypePath {...props} />
+}
+
+function TypePath({ start, selected, onToggle, onAt, discs, onDisc }: ComponentProps<typeof FileBrowser>) {
+  const { http } = useSession()
+  const [typed, setTyped] = useState(start ?? '')
+  const [failed, setFailed] = useState('')
+  const [busy, setBusy] = useState(false)
+  // The system's own window, only for someone at the server's computer.
+  const atTheServer = /^(localhost|127(\.\d+){3}|\[::1\])$/.test(location.hostname)
+
+  const take = async (path: string) => {
+    setFailed('')
+    if (discs) { onDisc?.(path, path.split(/[\\/]/).filter(Boolean).at(-1) ?? path); return }
+    setBusy(true)
+    try {
+      const l = await listFolder(http, { path })
+      setTyped(l.path)
+      if (onToggle && !selected?.includes(l.path)) onToggle(l.path)
+      onAt?.(l.path, lookOnlyWhenAsked(l.path, l.places))
+    } catch (e) { setFailed(why(e)) }
+    setBusy(false)
+  }
+  const submit = (e: FormEvent) => { e.preventDefault(); if (typed.trim()) void take(typed.trim()) }
+  const inWindow = async () => {
+    setBusy(true)
+    try {
+      const { path } = await pickFolder(http)
+      if (path) await take(path)
+    } catch (e) { toast(why(e), { tone: 'danger' }) }
+    setBusy(false)
+  }
+
+  return (
+    <div className="fb-type">
+      <p className="muted">{discs ? t('Type the path of the disc folder or image on the server’s computer.') : t('Type the folder’s path on the server’s computer.')}</p>
+      <form className="fb-path" onSubmit={submit}>
+        <Input aria-label={t('Path on the server')} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
+        <Button type="submit" busy={busy}>{t('Use this path')}</Button>
+      </form>
+      {failed && <p role="alert">{failed}</p>}
+      {atTheServer && onToggle && <Button variant="ghost" icon={<IconFolder />} busy={busy} onClick={() => void inWindow()}>{t('Open this computer’s folder window')}</Button>}
+      <p className="muted">{t('With WittyIntegratedFileBrowser you can click through the folders instead.')}</p>
+      <GetBrowser />
+    </div>
+  )
+}

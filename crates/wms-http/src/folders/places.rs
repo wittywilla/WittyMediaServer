@@ -38,6 +38,8 @@ pub(crate) struct Place {
     pub path: String,
     pub kind: PlaceKind,
     pub free: Option<u64>,
+    /// How much the disk there holds in all.
+    pub size: Option<u64>,
     pub read_only: Option<bool>,
     pub readable: Option<bool>,
     /// Of no use to choose, so left out unless everything is asked for.
@@ -46,7 +48,16 @@ pub(crate) struct Place {
 
 impl Place {
     fn new(name: impl Into<String>, path: impl Into<String>, kind: PlaceKind) -> Place {
-        Place { name: name.into(), path: path.into(), kind, free: None, read_only: None, readable: None, aside: false }
+        Place {
+            name: name.into(),
+            path: path.into(),
+            kind,
+            free: None,
+            size: None,
+            read_only: None,
+            readable: None,
+            aside: false,
+        }
     }
 
     /// Asks the system about the place.
@@ -57,7 +68,9 @@ impl Place {
             self.readable = Some(fs::read_dir(path).is_ok());
         }
         if path.is_dir() {
-            self.free = wms_diag::machine::free_bytes(path);
+            let disk = wms_diag::machine::disk_usage(path).ok();
+            self.free = disk.as_ref().map(|d| d.free);
+            self.size = disk.map(|d| d.total);
             if self.read_only.is_none() {
                 self.read_only = read_only(path);
             }

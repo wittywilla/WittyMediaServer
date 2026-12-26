@@ -101,7 +101,7 @@ WittyCouch Host has no build for FreeBSD, so WittyCouch and WittyRigs say so the
 |---|---|---|
 | **WittyVisualizer** | Light shows that follow the music, full screen. Off until each person turns it on, after a notice about flashing | The audio player has no light shows |
 | **WittyStats** | A statistics screen you arrange yourself, with charts, tables and exports | No such screen. The server still collects its numbers, and apps can still read them |
-| **WittyIntegratedFileBrowser** | A page of its own for looking through the server's folders. It only reads | Nothing you need: the server has its own folder browser wherever it asks for a folder |
+| **WittyIntegratedFileBrowser** | Click through the server's folders wherever a folder is asked for, and a read-only file manager. It only reads | You type a folder's path by hand, or use the computer's own folder window at the server |
 | **WittyModule** | The tool people use to make modules | Nothing to decide: it comes inside the modules built with it |
 
 ## Finding and adding a module

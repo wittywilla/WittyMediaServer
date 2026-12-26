@@ -12,6 +12,7 @@ import { Language } from './Language'
 import { Quality } from './Quality'
 import { TvModePage } from './TvMode'
 import { YourAccount } from './YourAccount'
+import { filesLevel } from '../files/platform'
 
 export type Page = {
   slug: string
@@ -83,6 +84,7 @@ export const PAGES: Page[] = [
   { slug: 'room', group: 'server', icon: 'Folder', title: () => t('Make room'), shown: admin, page: drawn('room/make'), words: () => t('free space delete biggest not watched duplicates holding folder') },
   { slug: 'all-wishes', group: 'server', icon: 'Star', title: () => t("Everyone's wishes"), shown: admin, page: drawn('wishes/all'), words: () => t('people asked for titles answer') },
   { slug: 'module-settings', title: () => t('Module settings'), shown: all, page: named(() => import('./modules/ModuleSettings'), 'ModuleSettings'), below: true },
+  { slug: 'files', title: () => t('Files'), shown: (me) => admin(me) && filesLevel() !== 'none', page: named(() => import('../files/FileManager'), 'FilesPage'), group: 'maintenance', icon: 'Folder', words: () => t('file manager browse folders drives disk space') },
   { slug: 'diagnoser', title: () => t('Disc check'), shown: admin, page: named(() => import('../modules/Diagnoser'), 'Diagnoser') },
   // Maintenance
   { slug: 'tasks', title: () => t('Tasks'), shown: admin, page: named(() => import('./Tasks'), 'Tasks'), group: 'maintenance', icon: 'Activity', words: () => t('scan running schedule') },

@@ -2893,6 +2893,8 @@ export interface FolderPlace {
   kind: string
   /** Free space there, in bytes, when known. */
   free?: number
+  /** How much the disk there holds in all, in bytes, when known. */
+  size?: number
   /** True when nothing can be written there. */
   readOnly?: boolean
   /** False when the server is not allowed to open it. */

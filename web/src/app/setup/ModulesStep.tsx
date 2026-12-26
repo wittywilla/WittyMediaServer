@@ -7,7 +7,7 @@ import { Select } from '../../ui/Field'
 import type { Answer } from '../../sdui/screens'
 import { toast } from '../../ui/Toast'
 import { ask } from '../../ui/Overlay'
-import { changeSettings, checkStores, getModuleSettings, getSettings, installFromStore, listTasks, runModuleStep, setModuleStep, type ModuleStepAction, type StoreInstall } from '../api/client.generated'
+import { changeSettings, checkStores, getModuleSettings, getSettings, installFromStore, listFolder, listTasks, runModuleStep, setModuleStep, type ModuleStepAction, type StoreInstall } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -28,7 +28,7 @@ const ScreenPage = lazy(() => import('../screens/ScreenPage'))
 
 type Outcome = { id: string; name: string; state: 'waiting' | 'working' | 'done' | 'failed'; why?: string }
 
-// Without it, choosing a folder from a TV or a phone means typing its path.
+// Without it, choosing a folder means typing its path, or the computer's own window for whoever sits at it.
 const RECOMMENDED = ['wittyintegratedfilebrowser']
 
 /** The official store's modules, on the chosen channel (stable unless changed), and whether they update by themselves. */
@@ -46,9 +46,12 @@ export function ModulesStep({ head, row, next, changed, advanced }: Pick<StepPro
   // What can go in without anything to accept is ticked and installed together; anything with a warning keeps its own
   // button, so that the warning is read and accepted for that module alone.
   const tickable = (offered ?? []).filter((i) => { const v = !i.here && pick(mainOffer(i), channelOf(i.id)); return !!v && !v.warnings.length && !v.refused })
-  // The recommended ones start ticked; what the person chose stays.
+  // In a container there is no folder window to open, so there the folder browser starts ticked; what the person chose
+  // stays.
+  const inContainer = useReload(() => listFolder(http).then((l) => !!l.container, () => false)).value === true
+  const recommended = (id: string) => inContainer && RECOMMENDED.includes(id)
   const [chosen, setChosen] = useState<Record<string, boolean>>({})
-  const wanted = (id: string) => chosen[id] ?? RECOMMENDED.includes(id)
+  const wanted = (id: string) => chosen[id] ?? recommended(id)
   const picks = tickable.filter((i) => wanted(i.id))
   const [going, setGoing] = useState<Outcome[]>([])
   const running = going.some((g) => g.state === 'waiting' || g.state === 'working')
@@ -101,10 +104,10 @@ export function ModulesStep({ head, row, next, changed, advanced }: Pick<StepPro
         : (
           <Section>
             {offered.map((i) => (
-              <Row key={i.id} label={<><span className="mod-name"><ModuleIcon item={i} /><bdi>{i.name}</bdi></span>{RECOMMENDED.includes(i.id) && <span className="set-pill live">{t('Recommended')}</span>}</>} desc={i.summary}>
+              <Row key={i.id} label={<><span className="mod-name"><ModuleIcon item={i} /><bdi>{i.name}</bdi></span>{recommended(i.id) && <span className="set-pill live">{t('Recommended')}</span>}</>} desc={recommended(i.id) ? <>{i.summary}<br />{t('The server runs in a container, so there is no folder window to open. Keep this unless you know the file paths of your folders: without it you type each one by hand.')}</> : i.summary}>
                 {i.here ? <OnOff m={i.here} modules={modules} />
                   : tickable.includes(i) ? <Tick checked={wanted(i.id)} title={t('Install {name}', { name: i.name })} onChange={(on) => setChosen((was) => ({ ...was, [i.id]: on }))} />
-                  : <Button size="sm" variant={RECOMMENDED.includes(i.id) ? 'primary' : undefined} busy={busy === i.id} disabled={!!working} aria-label={t('Install {name}', { name: i.name })} onClick={() => void install(mainOffer(i))}>{t('Install')}</Button>}
+                  : <Button size="sm" variant={recommended(i.id) ? 'primary' : undefined} busy={busy === i.id} disabled={!!working} aria-label={t('Install {name}', { name: i.name })} onClick={() => void install(mainOffer(i))}>{t('Install')}</Button>}
               </Row>
             ))}
           </Section>

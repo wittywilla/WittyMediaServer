@@ -160,7 +160,7 @@
 .pb-tile-detail { font-size: var(--text-xs); color: var(--fg-2); }
 .pb-tile-check { position: absolute; inset-block-start: var(--sp-2); inset-inline-end: var(--sp-3); }
 .pb-tile-check svg { inline-size: 1.125rem; block-size: 1.125rem; fill: currentColor; }
-.pb-picker-close { min-inline-size: 8rem; }
+.pb-picker-close { min-inline-size: 8rem; margin-block-start: var(--sp-5); }
 @media (max-width: 32rem) { .pb-picker-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); } }
 
 /* ---- the phone and tablet bar (bar/SimpleChrome.tsx): the same top and timeline, −10, play and +30 large over the
@@ -211,6 +211,8 @@
 .pbi-set .ap-none { padding-inline: var(--sp-2); }
 .pb-sub-how { padding: 0 var(--sp-1); border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 0.2em; }
 .pb-sub-how:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+/* A finger has a larger target around the small words, at any width. */
+@media (pointer: coarse) { .pb-sub-how { position: relative; } .pb-sub-how::after { content: ''; position: absolute; inset: -12px 0 -14px; } }
 
 /* ---- The mini player (bar/MiniChrome.tsx): the docked player's controls over its small picture. The title and the
    buttons show on hover and on focus, and always where nothing hovers (touch); the thin line along the bottom stays.

@@ -11,7 +11,7 @@ import { why } from '../words'
 
 /**
  * /m/:module/:page, a page a module adds to the app. Where the module has a view of that name, the view host draws it;
- * else it is a server-drawn page at /page/:page. A name the module doesn't have, or a module that isn't on, shows nothing.
+ * else it is a server-drawn page at /page/:page. A name the module doesn't have, or a module that isn't on, shows that there is no page.
  */
 export function ModulePageRoute() {
   const { module = '', page = '' } = useParams()
@@ -20,9 +20,8 @@ export function ModulePageRoute() {
   const { value, failed, reload } = useReload(() => loadViews(http))
   if (!/^[a-z0-9-]{1,64}$/.test(module) || !/^[a-z0-9-]{1,64}$/.test(page)) return <NotFound />
   if (!value) return failed ? <LoadFailed what={t('This page')} why={why(failed)} retry={reload} /> : <Spinner />
-  const found = value.modules.find((m) => m.module === module)
-  if (!found) return <NotFound />
-  const view = found.views.find((v) => v.name === page && v.display === 'page')
+  // Only modules with views are listed; whether a page is there, and for whom, is the server's to say.
+  const view = value.modules.find((m) => m.module === module)?.views.find((v) => v.name === page && v.display === 'page')
   if (view) return <Navigate replace to={viewPath(module, page) + search} />
   // A server-drawn page's address starts with its module's name, so no module can send someone to another's.
   return page === module || page.startsWith(module + '-') ? <Navigate replace to={'/page/' + page + search} /> : <NotFound />

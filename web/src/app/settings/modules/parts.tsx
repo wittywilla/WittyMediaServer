@@ -150,6 +150,20 @@ function WarningWords({ warning: { risk, detail }, fingerprint }: { warning: Mod
 }
 
 /** What has to be accepted before something is installed. Each has its own tick, so none is passed over. */
+/** A risk someone accepted for a module, said in the past: what they accepted it in spite of. */
+export function riskWords(risk: string): string {
+  switch (risk) {
+    case 'unfinished': return t('Its makers said it isn’t finished.')
+    case 'broken': return t('Its makers took this version back.')
+    case 'failed': return t('This version kept failing on this server.')
+    case 'older': return t('It is older than a version this server had.')
+    case 'server': return t('It was made for another version of the server.')
+    case 'key': return t('It is signed by someone else than before, and gets the data kept here.')
+    case 'publisher': return t('This server didn’t know its publisher yet.')
+    default: return risk
+  }
+}
+
 export function Warnings({ warnings, fingerprint, accepted, accept }: { warnings: ModuleWarning[]; fingerprint: string; accepted: string[]; accept: (now: string[]) => void }) {
   return (
     <div className="mod-asks">

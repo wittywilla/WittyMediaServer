@@ -61,5 +61,5 @@
   .fb-place > span { overflow: hidden; }
   .fb-place bdi, .fb-place small { overflow: hidden; text-overflow: ellipsis; max-inline-size: 11rem; }
 }
-.fb-type { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; }
+.fb-type { display: grid; align-content: start; justify-items: center; gap: var(--sp-3); text-align: center; }
 .fb-type form { inline-size: min(100%, 36rem); }

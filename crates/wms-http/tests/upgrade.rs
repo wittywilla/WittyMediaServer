@@ -64,7 +64,7 @@ async fn finished(server: &Server, code: &str) -> Value {
 
 #[tokio::test]
 async fn nothing_is_told_without_the_setup_code_and_the_import_leaves_the_old_files() {
-    let server = Server::start_scanning().await;
+    let server = Server::start_scanning_unset().await;
     let movies = tempfile::tempdir().unwrap();
     let data = server.data_folder().to_owned();
     let (_, view) = ask(&server, "GET", "/api/v2/upgrade", None, None).await;
@@ -111,7 +111,7 @@ async fn nothing_is_told_without_the_setup_code_and_the_import_leaves_the_old_fi
 
 #[tokio::test]
 async fn an_import_that_fails_leaves_the_server_as_it_was() {
-    let server = Server::start_scanning().await;
+    let server = Server::start_scanning_unset().await;
     let movies = tempfile::tempdir().unwrap();
     let data = server.data_folder().to_owned();
     // Two people of one name: the last step refuses them.

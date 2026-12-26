@@ -239,6 +239,11 @@ impl Server {
         Server::start_opts(Opts { scanning: true, ..Opts::default() }).await
     }
 
+    /// As `start_scanning`, on a server that nobody has set up yet.
+    pub async fn start_scanning_unset() -> Server {
+        Server::start_opts(Opts { scanning: true, unset: true, ..Opts::default() }).await
+    }
+
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
         Server::start_describing_with(fetch, None).await
@@ -416,6 +421,7 @@ impl Server {
             network_paths,
             fake,
             scanning,
+            unset,
             fetch,
             tools,
             tvmaze,
@@ -470,7 +476,7 @@ impl Server {
             secure: false,
             proxied: false,
         };
-        if scanning {
+        if scanning && !unset {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
             // Until setup is finished nobody but the owner can sign in.
             core.finish_first_run("test").await.unwrap();
@@ -980,6 +986,8 @@ struct Opts {
     network_paths: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,
+    /// Leaves the server without its first account.
+    unset: bool,
     fetch: Option<wms_metadata::FixtureFetch>,
     tools: Option<wms_media::Tools>,
     tvmaze: bool,

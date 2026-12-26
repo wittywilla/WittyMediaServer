@@ -145,7 +145,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   const readOnly = !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
 
   return (
-    <div className="fb" onKeyDown={keys}>
+    <div className="fb-box"><div className="fb" onKeyDown={keys}>
       {container && (
         <div className="fb-note" role="note">
           <p><b>{t('The server runs in a container and sees only the folders you gave it.')}</b></p>
@@ -255,6 +255,6 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
           </Button>
         )}
       </div>
-    </div>
+    </div></div>
   )
 }

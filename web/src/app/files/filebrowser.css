@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    Copyright (C) 2026 WittyWilla and contributors */
 /* The server's folders, in the page: places beside what is in the open one; on a phone, above it. */
+.fb-box { container: fb / inline-size; min-inline-size: 0; }
 .fb { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--sp-4); align-items: start; text-align: start; }
 .fb-note { grid-column: 1 / -1; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--accent-soft); }
 .fb-note p { margin: 0 0 var(--sp-2); }
@@ -46,7 +47,15 @@
 .fb-check:disabled { opacity: .4; cursor: default; }
 .fb-empty { margin: 0; padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--fg-2); border: 1px dashed var(--border); border-radius: var(--r-lg); }
 
-@media (max-width: 760px) {
+/* Too narrow for two columns: the places become a row to swipe along, above the folders. */
+@container fb (max-width: 40rem) {
   .fb { grid-template-columns: minmax(0, 1fr); }
-  .fb-places { max-block-size: 14rem; border-block-end: 1px solid var(--border); }
+  .fb-places { display: flex; gap: var(--sp-3); max-block-size: none; overflow-x: auto; overflow-y: hidden; padding-block-end: var(--sp-2); border-block-end: 1px solid var(--border); }
+  .fb-places section { flex: none; }
+  .fb-places h3 { margin-block-start: 0; }
+  .fb-places ul { display: flex; gap: var(--sp-2); }
+  .fb-places li { flex: none; max-inline-size: 14rem; }
+  .fb-place { border: 1px solid var(--border); white-space: nowrap; }
+  .fb-place > span { overflow: hidden; }
+  .fb-place bdi, .fb-place small { overflow: hidden; text-overflow: ellipsis; max-inline-size: 11rem; }
 }

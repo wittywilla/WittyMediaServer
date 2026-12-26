@@ -9,6 +9,7 @@ import { IconCamera, IconCheck, IconClock, IconClose, IconHome, IconInfo, IconDe
 import { Button, LinkButton } from '../../../ui/Button'
 import { Field, Input, Switch, Textarea } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
+import { canScan, Scanner } from '../../../ui/Scanner'
 import { toast } from '../../../ui/Toast'
 import {
   addP2pRelay, getP2pSettings, getP2pStatus, listP2pRelays, openP2pRelayFile, preferP2pRelay, removeP2pRelay, testP2p, updateP2pSettings, LIMITS,
@@ -91,6 +92,11 @@ function Journey() {
     { icon: <IconNetwork size={28} />, title: t('Straight, or through a relay'), text: t('A relay passes it on where the straight way is blocked. It can’t read it.') },
     { icon: <IconHome size={28} />, title: t('This server at home'), text: t('Only devices you let in get this far.') },
   ]
+  return <Steps steps={steps} />
+}
+
+/** Three things in a row, each with its picture. */
+export function Steps({ steps }: { steps: { icon: ReactNode; title: string; text: string }[] }) {
   return <ol className="away-journey">{steps.map((s) => <li key={s.title}><span aria-hidden="true">{s.icon}</span><b>{s.title}</b><small>{s.text}</small></li>)}</ol>
 }
 
@@ -382,7 +388,7 @@ export function AddRelay({ who, free, close, added }: { who: P2pThirdParty[] | n
             <Field label={t('The file’s password')} error={problems.password} hint={t('Whoever sent you the file has it.')}>
               <Input value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.P2pRelayFileOpen.filePassword.maxLength} autoComplete="off" autoCapitalize="none" spellCheck={false} dir="ltr" autoFocus />
             </Field>
-          ) : from || !coded ? null : scanning ? <Scanner found={(text) => { setScanning(false); setCode(text); void add(text) }} close={() => setScanning(false)} /> : (
+          ) : from || !coded ? null : scanning ? <Scanner takes={(text) => text.startsWith('wittyrelay:')} found={(text) => { setScanning(false); setCode(text); void add(text) }} close={() => setScanning(false)} /> : (
             <>
               <Field label={t('Relay code')} error={problems.code} hint={t('It begins with wittyrelay: and lets servers use the relay, so treat it like a password.')}>
                 <Textarea rows={3} value={code} onChange={(e) => { setCode(e.target.value); setFrom(null) }} maxLength={LIMITS.P2pRelayNew.code.maxLength} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" autoFocus />
@@ -411,46 +417,4 @@ export function AddRelay({ who, free, close, added }: { who: P2pThirdParty[] | n
 
 function Choice({ title, text, main, pick }: { title: string; text: string; main?: boolean; pick: () => void }) {
   return <button type="button" className={'net-choice' + (main ? ' main' : '')} onClick={pick}><b>{title}</b><span className="muted">{text}</span></button>
-}
-
-type Detector = { detect: (from: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
-const detector = () => (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector
-/** Browsers give the camera only to a page that came over HTTPS or from this computer, and not all of them read codes. */
-const canScan = () => !!detector() && !!navigator.mediaDevices
-
-function Scanner({ found, close }: { found: (text: string) => void; close: () => void }) {
-  const video = useRef<HTMLVideoElement>(null)
-  const [problem, setProblem] = useState('')
-  const tell = useRef(found)
-  tell.current = found
-  useEffect(() => {
-    let stream: MediaStream | undefined
-    let over = false
-    let timer = 0
-    const Reader = detector()
-    const start = async () => {
-      if (!Reader) return
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-      const el = video.current
-      if (over || !el) { stream.getTracks().forEach((x) => x.stop()); return }
-      el.srcObject = stream
-      await el.play()
-      const reader = new Reader({ formats: ['qr_code'] })
-      const look = async () => {
-        if (over) return
-        const hit = (await reader.detect(el).catch(() => [])).find((c) => c.rawValue.startsWith('wittyrelay:'))
-        if (over) return
-        if (hit) tell.current(hit.rawValue); else timer = window.setTimeout(() => void look(), 250)
-      }
-      void look()
-    }
-    start().catch(() => { if (!over) setProblem(t('The camera can’t be used here. Paste the code instead.')) })
-    return () => { over = true; window.clearTimeout(timer); stream?.getTracks().forEach((x) => x.stop()) }
-  }, [])
-  return (
-    <div className="away-scan">
-      {problem ? <p className="error" role="alert">{problem}</p> : <video ref={video} muted playsInline aria-label={t('The camera’s picture')} />}
-      <Button size="sm" autoFocus onClick={close}>{t('Paste it instead')}</Button>
-    </div>
-  )
 }

@@ -3,8 +3,10 @@
 // What this browser keeps when someone presses "Remember this device": for each server its own device key and sign-in,
 // encrypted with a key of the browser's that can't be taken out, in IndexedDB. Nothing is kept otherwise.
 
-export type Kept = { id: string; name: string; addrs: string[]; seed: Uint8Array; token: string }
-type Stored = { id: string; name: string; addrs: string[]; iv: Uint8Array<ArrayBuffer>; sealed: ArrayBuffer }
+/** How a server looks, from its file. `called`: another name somebody gave it here. `used`: when it was last connected. */
+export type Face = { name: string; called?: string; color?: string; picture?: string; used?: number }
+export type Kept = Face & { id: string; addrs: string[]; seed: Uint8Array; token: string }
+type Stored = Face & { id: string; addrs: string[]; iv: Uint8Array<ArrayBuffer>; sealed: ArrayBuffer }
 
 const DB = 'witty-connect'
 
@@ -30,7 +32,8 @@ export async function keep(k: Kept): Promise<void> {
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const plain = new TextEncoder().encode(JSON.stringify({ seed: [...k.seed], token: k.token }))
   const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealingKey(), plain)
-  const row: Stored = { id: k.id, name: k.name, addrs: k.addrs, iv, sealed }
+  const { seed: _, token: __, ...open } = k
+  const row: Stored = { ...open, iv, sealed }
   await ask((await store('servers', 'readwrite')).put(row))
 }
 
@@ -42,10 +45,11 @@ export async function remembered(): Promise<Kept[]> {
   for (const r of rows) {
     try {
       const plain = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: r.iv }, key, r.sealed))) as { seed: number[]; token: string }
-      out.push({ id: r.id, name: r.name, addrs: r.addrs, seed: new Uint8Array(plain.seed), token: plain.token })
+      const { iv: _, sealed: __, ...open } = r
+      out.push({ ...open, seed: new Uint8Array(plain.seed), token: plain.token })
     } catch { /* sealed by a key that is gone: it can't be opened again */ }
   }
-  return out
+  return out.sort((a, b) => (b.used ?? 0) - (a.used ?? 0))
 }
 
 export const forget = async (id: string): Promise<void> => { await ask((await store('servers', 'readwrite')).delete(id)) }

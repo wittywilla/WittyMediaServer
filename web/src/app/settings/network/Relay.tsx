@@ -3,11 +3,10 @@
 // The relay in this server: whether friends' servers can reach it, the codes that let them in, who uses it now, what it
 // may use of the connection, and what happened.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { date, num, t, tn } from '../../../i18n'
 import { QrCode } from '../../../components/QrCode'
-import { IconPlus } from '../../../icons'
-import { Button } from '../../../ui/Button'
+import { IconDevices, IconKey, IconNetwork, IconPlus } from '../../../icons'
+import { Button, LinkButton } from '../../../ui/Button'
 import { Field, Input, Select, Switch } from '../../../ui/Field'
 import { ask, Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
@@ -20,7 +19,7 @@ import { useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { fileSizeText } from '../../../sizeText'
-import { State, TurnOn } from './AwayFromHome'
+import { State, Steps, TurnOn } from './AwayFromHome'
 import { choicesWith, relaySays, speedWord } from './relayModel'
 import { CopyLine, saveBytes } from './parts'
 import './network.css'
@@ -33,7 +32,6 @@ const EVERY = 5000
 
 export function RelayPage() {
   const { http } = useSession()
-  const go = useNavigate()
   const relay = useReload(() => getP2pRelay(http))
   const settings = useReload(() => getP2pSettings(http))
   const [busy, setBusy] = useState(false)
@@ -80,17 +78,20 @@ export function RelayPage() {
   return (
     <>
       {head}
-      <State tone={says.tone} title={says.title} text={says.text}>
+      <State tone={says.tone} title={says.title} text={says.text} more={<>
+        {live && r.reached === 'no' && <OpenPort port={s.port} />}
+        {!r.codes.length && r.reached !== 'no' && <How />}
+      </>}>
+        {live && r.reached === 'no' && !s.layers.portMap && <Button variant="primary" size="big" busy={busy} onClick={() => void save({ layers: { ...s.layers, portMap: true, ipv6: true } }, t('The router is asked'))}>{t('Ask my router to open a port')}</Button>}
         {says.next === 'code' && <Button variant="primary" size="big" onClick={() => setMaking(true)}>{t('Make a code')}</Button>}
         {says.next === 'on' && <Button variant="primary" size="big" busy={busy} onClick={() => void turn(true)}>{t('Turn the relay on')}</Button>}
         {says.next === 'away' && <Button variant="primary" size="big" onClick={() => setTurning(true)}>{t('Turn it on')}</Button>}
-        {says.next === 'port' && <Button size="big" onClick={() => void go(AWAY)}>{t('How to change that')}</Button>}
       </State>
 
       <div className="away-cols" data-nav-beside>
       <div>
       {r.codes.length > 0 && <Codes relay={r} make={() => setMaking(true)} show={setShown} reload={relay.reload} />}
-      {live && (r.reached === 'yes' || r.codes.length > 0) && (
+      {live && r.codes.length > 0 && (
         <Section title={t('What it may use')} desc={t('So that friends watching through your server don’t slow your own internet down.')}>
           <Row label={t('Most speed, for everyone together')}>
             <Select value={String(s.shareKbps)} disabled={busy} onChange={(e) => void save({ shareKbps: Number(e.target.value) })}
@@ -116,12 +117,37 @@ export function RelayPage() {
           </Row>
         </Section>
       )}
+      <Section>
+        <Row label={t('Is it your own server you can’t reach?')} desc={t('That is set up under Away from home. This page is for helping others.')}>
+          <LinkButton size="sm" to={AWAY}>{t('Away from home')}</LinkButton>
+        </Row>
+      </Section>
       </div>
       </div>
       {turning && settings.value && <TurnOn view={settings.value} save={saved} busy={busy} friends close={() => setTurning(false)} />}
       {making && <MakeCode close={() => setMaking(false)} made={made} />}
       {shown && <ShowCode {...shown} close={() => setShown(null)} />}
     </>
+  )
+}
+
+/** What helping a friend takes, for whoever hasn't done it before. */
+function How() {
+  return <Steps steps={[
+    { icon: <IconKey size={28} />, title: t('You make a code'), text: t('One for each friend. Send it as text, as a QR code or as a file.') },
+    { icon: <IconNetwork size={28} />, title: t('Your friend adds it'), text: t('On their server: Settings, Away from home, Add a relay.') },
+    { icon: <IconDevices size={28} />, title: t('Their devices get in'), text: t('Where nothing else works, they come in through yours. You can take the code back any time.') },
+  ]} />
+}
+
+/** Nobody gets in from outside: the two ways to change that, and when neither helps. */
+function OpenPort({ port }: { port: number }) {
+  return (
+    <div className="away-hints">
+      <p><b>{t('The easy way:')}</b> {t('turn on UPnP in your router’s settings, if it has it. The server can then open its port by itself.')}</p>
+      <p><b>{t('By hand:')}</b> {t('in the router, forward port {port}, both TCP and UDP, to the computer this server runs on.', { port: String(port) })}</p>
+      <p>{t('Some internet providers share one address between many homes. Then neither works, and a relay on a rented computer is the way to help a friend.')}</p>
+    </div>
   )
 }
 

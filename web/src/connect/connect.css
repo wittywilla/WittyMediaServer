@@ -6,8 +6,27 @@
 .cn-card h1, .cn-card p { margin: 0; }
 .cn-card h1 { font-size: 1.75em; }
 .cn-promise { font-size: var(--text-lg); font-weight: 600; }
-.cn-kept { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.cn-kept li { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }
+.cn-card h2 { margin: 0; font-size: 1.15em; }
+.cn-before { inline-size: 100%; display: flex; flex-direction: column; gap: var(--sp-3); }
+.cn-before ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.cn-before li { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); background: var(--bg-3); border-radius: var(--r-lg); }
+.cn-go { flex: 1 1 auto; min-inline-size: 0; min-block-size: 56px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.cn-go:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.cn-go small { font-size: 0.9em; color: var(--fg-2); padding-inline-start: calc(36px + var(--sp-3)); }
+.cn-more { flex: none; display: flex; gap: var(--sp-1); }
+.cn-gone { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); }
+@media (max-width: 480px) { .cn-before li { flex-direction: column; align-items: stretch; } .cn-more { justify-content: center; } }
+.cn-face { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-3); font-size: 1.4em; font-weight: 700; overflow-wrap: anywhere; }
+.cn-face img { inline-size: 56px; block-size: 56px; flex: none; border-radius: var(--r-md); object-fit: cover; }
+/* The server's own color, drawn toward the words' color until it can be read on any look. */
+.cn-face bdi { color: color-mix(in oklab, var(--of, var(--fg)) 55%, var(--fg)); }
+.cn-face.small { font-size: 1.1em; justify-content: start; }
+.cn-face.small img { inline-size: 36px; block-size: 36px; }
+.cn-form { inline-size: 100%; display: flex; flex-direction: column; gap: var(--sp-3); }
+.cn-form .ui-field, .cn-form .field { text-align: start; }
+.cn-warn { font-weight: 600; }
+.cn-facts { margin: 0; padding-inline-start: 1.2em; text-align: start; }
+.cn-number { font-size: 3em; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
 .cn-drop { inline-size: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4); border: 2px dashed color-mix(in srgb, var(--fg) 45%, transparent); border-radius: var(--r-lg); cursor: pointer; overflow-wrap: anywhere; }
 .cn-drop[data-over], .cn-drop:hover { border-color: var(--accent); }
 .cn-drop:focus-within { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
@@ -19,7 +38,7 @@
 @media (pointer: coarse) { .cn-drop { border: 0; padding: 0; } .cn-drop-words { display: none; } }
 .cn-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: center; align-items: center; }
 .cn-server { display: flex; flex-direction: column; gap: var(--sp-3); align-items: center; }
-.cn-check { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 44px; }
+.cn-check { text-align: start; display: flex; align-items: center; gap: var(--sp-2); min-block-size: 44px; }
 .cn-card .btn { min-block-size: 44px; }
 .cn-state { min-block-size: 1.5em; }
 .cn-small { font-size: var(--text-sm); }

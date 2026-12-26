@@ -19,4 +19,5 @@ export class Way {
   ask(server: string, method: string, path: string, headers: string[], body?: Uint8Array | null): Promise<Answer>
 }
 export function enrol(server: string, addrs: string[], secret: string, name: string, seed: Uint8Array): Promise<string>
+export function read_link(text: string): string
 export function read_file(bytes: Uint8Array, password?: string | null): string

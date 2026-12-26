@@ -7,7 +7,7 @@
 #   sudo ./install.sh [--prefix /opt/wittymediaserver] [--data <folder>] [--port 9797] [--user wms]
 #
 # --port goes in config.toml in the data folder, where Settings → Network changes it too. Left
-# out, the port stays what it was.
+# out, the port stays what it was, and so do the data folder and the account of an earlier install.
 # The data folder defaults to /var/lib/wittymediaserver, or on FreeBSD /var/db/wittymediaserver.
 # On Debian, Ubuntu, Fedora and FreeBSD you can use the .deb, .rpm or .pkg instead. To remove it:
 #   sudo /opt/wittymediaserver/bin/wittymediaserver --uninstall
@@ -15,7 +15,7 @@ set -e
 PREFIX=/opt/wittymediaserver
 DATA=""
 PORT=""
-USER_NAME=wms
+USER_NAME=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --prefix) PREFIX="$2"; shift 2 ;;
@@ -34,6 +34,23 @@ case "$OS" in
   *) echo "unsupported system $OS: run $HERE/bin/wittymediaserver serve by hand"; exit 1 ;;
 esac
 
+# What the service that's already here was given stays, unless this run says otherwise. The names a server from before
+# 0.10 had for its folder and address start with WMS.
+UNIT=/etc/systemd/system/wittymediaserver.service
+if [ "$OS" = Linux ] && [ -f "$UNIT" ]; then
+  said() { sed -n "s/^Environment=\"\{0,1\}\(WITTY\|WMS\)_$1=\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\2/p" "$UNIT" | head -n 1; }
+  [ -n "$DATA" ] || DATA=$(said DATA_DIR)
+  if [ -z "$PORT" ]; then
+    old=$(said LISTEN)
+    case "$old" in *:[0-9]*) PORT="${old##*:}" ;; esac
+    if [ "$PORT" = 9797 ]; then PORT=""; fi
+  fi
+  if [ -z "$USER_NAME" ]; then USER_NAME=$(sed -n 's/^User=//p' "$UNIT" | head -n 1); fi
+fi
+if [ "$OS" = FreeBSD ]; then
+  [ -n "$DATA" ] || DATA=$(sysrc -qn wittymediaserver_data 2>/dev/null || true)
+fi
+[ -n "$USER_NAME" ] || USER_NAME=wms
 if [ -z "$DATA" ]; then
   DATA=/var/lib/wittymediaserver
   if [ "$OS" = FreeBSD ]; then DATA=/var/db/wittymediaserver; fi
@@ -45,6 +62,11 @@ for f in "$HERE/bin/config.toml" "$PREFIX/bin/config.toml"; do
     exit 1
   fi
 done
+# The server that's running makes way: a program in use can't be replaced, and two never share a data folder.
+case "$OS" in
+  Linux) if command -v systemctl >/dev/null 2>&1; then systemctl stop wittymediaserver >/dev/null 2>&1 || true; fi ;;
+  FreeBSD) service wittymediaserver onestop >/dev/null 2>&1 || true ;;
+esac
 echo "==> installing to $PREFIX (data: $DATA)"
 mkdir -p "$PREFIX"
 install -d -m 0750 "$DATA" # holds password hashes and sessions; the service account gets it below
@@ -89,6 +111,9 @@ if [ -n "$PORT" ]; then
   if [ "$OS" = FreeBSD ]; then sysrc -x wittymediaserver_listen >/dev/null 2>&1 || true; fi
 fi
 PORT=$(sed -n 's/^[[:space:]]*listen[[:space:]]*=[[:space:]]*"[^"]*:\([0-9][0-9]*\)".*/\1/p' "$DATA/config.toml" 2>/dev/null | head -n 1)
+if [ -z "$PORT" ]; then # the one a server from before 0.10 had, which this one starts on
+  PORT=$(sed -n 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$DATA/settings.ini" "$PREFIX/settings.ini" 2>/dev/null | head -n 1)
+fi
 [ -n "$PORT" ] || PORT=9797
 
 case "$OS" in

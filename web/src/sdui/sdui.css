@@ -468,6 +468,8 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .sdui-legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
 /* The spotlight is the shape the page gives it, at every width, its words over its picture. */
 .sdui .hero.sdui-hero, html.tv-mode .sdui .hero.sdui-hero { height: auto; min-height: 0; max-height: none; aspect-ratio: var(--hero-ar, 1600 / 620); }
+/* Always the page's width: under a largest height, Firefox would otherwise work a narrower one back from the ratio. */
+.sdui .hero.sdui-hero { min-inline-size: -webkit-fill-available; min-inline-size: -moz-available; }
 /* A sliver of the next title at the end, where the page asks for it. */
 .sdui-hero.peek { --hero-next: calc(100% * var(--hero-peek) / (1 + var(--hero-peek))); }
 .sdui-hero.peek > .bg, .sdui-hero.peek > .shade { inset-inline-end: var(--hero-next); }

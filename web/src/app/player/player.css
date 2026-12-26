@@ -109,6 +109,11 @@ html[data-experience] .app .ap-full .btn.btn:not(.primary, .ghost, .danger):hove
 }
 .ap-docked .ap-video { position: relative; display: block; block-size: auto; aspect-ratio: 16 / 9; }
 .ap-docked.ap-sound .ap-video { position: absolute; block-size: 0; aspect-ratio: auto; }
+/* A page has its own place for the picture (PlayerHost): no window in the corner, and a press goes to the page's own
+   button under it. */
+.player-host[data-placed] .ap-docked { inset: var(--place-y) auto auto var(--place-x); inline-size: var(--place-w); block-size: var(--place-h); z-index: 1; box-shadow: none; pointer-events: none; }
+.player-host[data-placed] .ap-docked .ap-video { inline-size: 100%; block-size: 100%; aspect-ratio: auto; object-fit: contain; }
+.player-host[data-placed] .ap-docked > :not(.ap-video, .ap-live-box) { display: none; }
 .ap-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); background: var(--bg-2); color: var(--fg); }
 .ap-bar-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .ap-bar .ap-pill { min-block-size: 2.5em; min-inline-size: 2.5em; padding: 0 0.9em; }

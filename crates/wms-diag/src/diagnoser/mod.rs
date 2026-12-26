@@ -227,6 +227,19 @@ impl Diagnoser {
         Ok((disc, claims))
     }
 
+    /// The kinds of disc a module checks now: `dvd`, `bluray` and `cd`.
+    pub fn checked_kinds(&self) -> Vec<&'static str> {
+        [
+            ("dvd", DiscKind::DvdFolder),
+            ("bluray", DiscKind::BlurayFolder),
+            ("cd", DiscKind::Image(discs::ImageFormat::Cue)),
+        ]
+        .into_iter()
+        .filter(|(_, kind)| !self.inner.checkers.claims(*kind).is_empty())
+        .map(|(name, _)| name)
+        .collect()
+    }
+
     /// Queues a check of the disc at `path` by the modules that claim its kind: the first that reads it checks it.
     pub fn check_disc(&self, path: &Path, options: DiscOptions) -> Result<String, Refusal> {
         let (disc, claims) = self.disc_at(path)?;

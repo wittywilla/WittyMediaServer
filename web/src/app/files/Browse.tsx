@@ -28,23 +28,26 @@ export function useBrowser(): boolean | undefined {
   return value ?? undefined
 }
 
-/** Installs the browser from the store, where the store has it. */
-export function GetBrowser() {
+/** Installs a module from the store, where the store has it; `else` is said where it can't be had now. */
+export function GetModule({ id, label, else: otherwise }: { id: string; label: string; else?: string }) {
   const { http } = useSession()
-  const { value, reload } = useReload(() => getStore(http).then((s) => s.modules.find((m) => m.id === BROWSER) ?? null, () => null))
+  const { value, reload } = useReload(() => getStore(http).then((s) => s.modules.find((m) => m.id === id) ?? null, () => null))
   useChanges(['module', 'tasks'], reload)
   const [busy, setBusy] = useState(false)
   const install = async () => {
     setBusy(true)
     try {
-      await installFromStore(http, BROWSER, { withNeeded: true })
-      toast(t('Installing {name}. Tasks shows how it’s going.', { name: value?.name ?? BROWSER }))
+      await installFromStore(http, id, { withNeeded: true })
+      toast(t('Installing {name}. Tasks shows how it’s going.', { name: value?.name ?? id }))
     } catch (e) { toast(why(e), { tone: 'danger' }) }
     setBusy(false)
   }
-  if (!value || value.installed) return null
-  return <Button size="sm" icon={<IconDownload />} busy={busy} onClick={() => void install()}>{t('Install the folder browser')}</Button>
+  if (value === undefined || value?.installed) return null
+  if (!value) return otherwise ? <p className="muted">{otherwise}</p> : null
+  return <Button size="sm" icon={<IconDownload />} busy={busy} onClick={() => void install()}>{label}</Button>
 }
+
+export const GetBrowser = () => <GetModule id={BROWSER} label={t('Add folder browsing')} else={t('Folder browsing can be added later in Settings, Modules.')} />
 
 export function ServerBrowser(props: ComponentProps<typeof FileBrowser>) {
   const has = useBrowser()
@@ -57,6 +60,7 @@ function TypePath({ start, selected, onToggle, onAt, discs, onDisc }: ComponentP
   const [typed, setTyped] = useState(start ?? '')
   const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(false)
+  const container = useReload(() => listFolder(http).then((l) => !!l.container, () => false)).value
   // The system's own window, only for someone at the server's computer.
   const atTheServer = /^(localhost|127(\.\d+){3}|\[::1\])$/.test(location.hostname)
 
@@ -68,7 +72,7 @@ function TypePath({ start, selected, onToggle, onAt, discs, onDisc }: ComponentP
       const l = await listFolder(http, { path })
       setTyped(l.path)
       if (onToggle && !selected?.includes(l.path)) onToggle(l.path)
-      onAt?.(l.path, lookOnlyWhenAsked(l.path, l.places))
+      onAt?.(l.path, lookOnlyWhenAsked(l.path, l.places), false)
     } catch (e) { setFailed(why(e)) }
     setBusy(false)
   }
@@ -84,15 +88,14 @@ function TypePath({ start, selected, onToggle, onAt, discs, onDisc }: ComponentP
 
   return (
     <div className="fb-type">
-      <p className="muted">{discs ? t('Type the path of the disc folder or image on the server’s computer.') : t('Type the folder’s path on the server’s computer.')}</p>
+      <p className="muted">{container ? t('Type the path as the container sees it, for example /media.') : discs ? t('Type the path of the disc folder or image on the server’s computer.') : t('Type the folder’s path on the server’s computer.')}</p>
       <form className="fb-path" onSubmit={submit}>
         <Input aria-label={t('Path on the server')} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
         <Button type="submit" busy={busy}>{t('Use this path')}</Button>
+        <GetBrowser />
       </form>
       {failed && <p role="alert">{failed}</p>}
-      {atTheServer && onToggle && <Button variant="ghost" icon={<IconFolder />} busy={busy} onClick={() => void inWindow()}>{t('Open this computer’s folder window')}</Button>}
-      <p className="muted">{t('With WittyIntegratedFileBrowser you can click through the folders instead.')}</p>
-      <GetBrowser />
+      {atTheServer && !container && onToggle && <Button variant="ghost" icon={<IconFolder />} busy={busy} onClick={() => void inWindow()}>{t('Open this computer’s folder window')}</Button>}
     </div>
   )
 }

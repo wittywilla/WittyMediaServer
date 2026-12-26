@@ -35801,7 +35801,8 @@
       "DiagnoserDiscs": {
         "type": "object",
         "required": [
-          "discs"
+          "discs",
+          "checks"
         ],
         "properties": {
           "discs": {
@@ -35809,6 +35810,13 @@
             "items": {
               "$ref": "#/components/schemas/DiagnoserDisc"
             }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of disc (dvd, bluray, cd) an installed module checks."
           }
         }
       },

@@ -10,7 +10,7 @@ import { Button } from '../../ui/Button'
 import { Input, Switch } from '../../ui/Field'
 import { Tabs } from '../../ui/Choice'
 import { toast } from '../../ui/Toast'
-import { browseTitles, getPicturePath, listLibraries, pickFolder, type DiagnoserDisc } from '../api/client.generated'
+import { getPicturePath, listLibraries, pickFolder, type DiagnoserDisc } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -18,31 +18,20 @@ import { why } from '../words'
 import { ServerBrowser } from './Browse'
 import './discpicker.css'
 
-export type PickedDisc = { path: string; title: string; kind: string; picture?: string }
+export type PickedDisc = { path: string; title: string; kind: string; item?: string }
 
 export const discKind = (kind: string) => (kind === 'dvd' ? t('DVD') : kind === 'bluray' ? t('Blu-ray') : kind === 'cd' ? t('CD') : t('Disc image'))
 
-/** The poster of each title of these libraries that is on a disc, where there is one. */
-export function usePosters(discs: DiagnoserDisc[]) {
-  const { http } = useSession()
-  const libraries = [...new Set(discs.map((d) => d.libraryId))].join()
-  const { value } = useReload(async () => {
-    const found = new Map<string, string>()
-    await Promise.all(libraries.split(',').filter(Boolean).map((library) => browseTitles(http, { library, limit: 200 }).then((p) => {
-      for (const item of p.items) if (item.pictures?.poster) found.set(item.id, item.pictures.poster)
-    }, () => undefined)))
-    return found
-  })
-  return value ?? new Map<string, string>()
-}
-
-export function DiscArt({ picture }: { picture?: string }) {
-  return picture ? <img className="dp-art" src={BASE + getPicturePath(picture, { w: 240 })} alt="" loading="lazy" /> : <span className="dp-art none"><IconDisc size={40} /></span>
+/** The title's poster, where it has one. */
+export function DiscArt({ item }: { item?: string }) {
+  const [none, setNone] = useState('')
+  return item && none !== item
+    ? <img className="dp-art" src={BASE + getPicturePath(item + '-poster', { w: 240 })} alt="" loading="lazy" onError={() => setNone(item)} />
+    : <span className="dp-art none"><IconDisc size={40} /></span>
 }
 
 export function DiscPicker({ discs, onPick }: { discs: DiagnoserDisc[]; onPick: (disc: PickedDisc) => void }) {
   const { http } = useSession()
-  const posters = usePosters(discs)
   const [tab, setTab] = useState(discs.length ? 'library' : 'files')
   const [find, setFind] = useState('')
   const [folders, setFolders] = useState(false)
@@ -84,8 +73,8 @@ export function DiscPicker({ discs, onPick }: { discs: DiagnoserDisc[]; onPick: 
                   <ul className="dp-grid">
                     {of.map((d) => (
                       <li key={d.itemId}>
-                        <button type="button" onClick={() => onPick({ path: d.path, title: d.title, kind: d.kind, picture: posters.get(d.itemId) })}>
-                          <DiscArt picture={posters.get(d.itemId)} />
+                        <button type="button" onClick={() => onPick({ path: d.path, title: d.title, kind: d.kind, item: d.itemId })}>
+                          <DiscArt item={d.itemId} />
                           <b><bdi>{d.title}</bdi></b>
                           <span className="muted">{discKind(d.kind)}</span>
                           {folders && <small className="muted"><bdi>{d.path}</bdi></small>}

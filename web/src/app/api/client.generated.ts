@@ -1933,6 +1933,8 @@ export interface DiagnoserDisc {
 
 export interface DiagnoserDiscs {
   discs: DiagnoserDisc[]
+  /** The kinds of disc (dvd, bluray, cd) an installed module checks. */
+  checks: string[]
 }
 
 export interface DiagnoserTargets {

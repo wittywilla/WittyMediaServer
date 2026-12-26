@@ -7133,6 +7133,8 @@ impl Validate for DiagnoserDisc {
 pub struct DiagnoserDiscs {
     /// `discs`
     pub discs: Vec<DiagnoserDisc>,
+    /// The kinds of disc (dvd, bluray, cd) an installed module checks.
+    pub checks: Vec<String>,
 }
 
 impl Validate for DiagnoserDiscs {

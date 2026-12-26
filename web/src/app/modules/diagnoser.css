@@ -2,6 +2,8 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* Disc check, centred as the other pages are. */
 @media (min-width: 761px) { .app-settings:has(.dc) { grid-template-columns: var(--set-nav-w) minmax(0, 60rem); max-inline-size: none; } }
+.dc .set-head { align-items: center; text-align: center; }
+.dc-missing { display: grid; justify-items: center; gap: var(--sp-2); margin-block-start: var(--sp-4); text-align: center; }
 .dc > h2 { text-align: center; font-size: var(--text-xl, 1.25rem); }
 .dc-chosen { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-4); }
 .dc-chosen .dp-art { inline-size: 6rem; flex: none; }

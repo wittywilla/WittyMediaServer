@@ -10,13 +10,16 @@ import {
   cancelDiagnoserJob, checkDisc, getDiagnoserJob, getDiagnoserReportText, listDiagnoserDiscs, listDiagnoserJobs,
   type DiagnoserJob,
 } from '../api/client.generated'
-import { DiscArt, DiscPicker, discKind, usePosters, type PickedDisc } from '../files/DiscPicker'
+import { GetModule } from '../files/Browse'
+import { DiscArt, DiscPicker, discKind, type PickedDisc } from '../files/DiscPicker'
 import { useReload } from '../forms'
 import { useWhile } from '../restart'
 import { useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import './diagnoser.css'
+
+const CHECKER: Record<string, { id: string; name: string }> = { dvd: { id: 'wittydvd', name: 'WittyDVD' }, bluray: { id: 'wittybluray', name: 'WittyBluray' }, cd: { id: 'wittycd', name: 'WittyCD' } }
 
 const running = (j: DiagnoserJob) => j.report.state === 'queued' || j.report.state === 'running'
 
@@ -39,12 +42,11 @@ export function Diagnoser() {
   const [failure, setFailure] = useState('')
   const held = useReload(() => listDiagnoserDiscs(http))
   const past = useReload(() => listDiagnoserJobs(http))
-  const posters = usePosters(held.value?.discs ?? [])
   const asked = search.get('item')
 
   useEffect(() => {
     const found = asked && held.value?.discs.find((d) => d.itemId === asked)
-    if (found) setDisc({ path: found.path, title: found.title, kind: found.kind })
+    if (found) setDisc({ path: found.path, title: found.title, kind: found.kind, item: found.itemId })
   }, [asked, held.value])
 
   useWhile(!!job && running(job), 1500, () => {
@@ -61,12 +63,13 @@ export function Diagnoser() {
     void run(() => checkDisc(http, { path: disc!.path, crawl: how.crawl, damage: how.damage }))
   }
   const change = () => { setDisc(null); setJob(null); setFailure(''); if (asked) setSearch({}, { replace: true }) }
-  const itemPicture = asked ? posters.get(asked) : undefined
+  // Known before anything is pressed, for a disc whose kind is known.
+  const missing = disc && CHECKER[disc.kind] && held.value && !held.value.checks.includes(disc.kind) ? CHECKER[disc.kind] : undefined
   const checking = !!job && running(job)
 
   return (
     <div className="dc">
-      <PageHead title={t('Disc check')} desc={t('Looks a disc folder or disc image over and says what is wrong with it. It changes nothing.')} />
+      <PageHead title={t('Disc check')} desc={t('Checks a disc folder or disc image and says what is wrong. It changes nothing.')} />
       <h2>{t('Which disc?')}</h2>
       {!disc ? (
         held.value ? <DiscPicker discs={held.value.discs} onPick={setDisc} />
@@ -75,7 +78,7 @@ export function Diagnoser() {
       ) : (
         <>
           <div className="dc-chosen">
-            <DiscArt picture={disc.picture ?? itemPicture} />
+            <DiscArt item={disc.item} />
             <div>
               <b><bdi>{disc.title}</bdi></b>
               {disc.kind && <span className="muted">{discKind(disc.kind)}</span>}
@@ -92,8 +95,14 @@ export function Diagnoser() {
               </label>
             ))}
           </div>
+          {missing && (
+            <div className="dc-missing" role="status">
+              <p>{t('No module for this kind of disc is installed. {name} checks it.', { name: missing.name })}</p>
+              <GetModule id={missing.id} label={t('Get {name}', { name: missing.name })} else={t('It can be added later in Settings, Modules.')} />
+            </div>
+          )}
           <div className="dc-go">
-            <Button variant="primary" size="big" busy={busy || checking} onClick={check}>{t('Check this disc')}</Button>
+            <Button variant="primary" size="big" busy={busy || checking} disabled={!!missing} onClick={check}>{t('Check this disc')}</Button>
           </div>
         </>
       )}

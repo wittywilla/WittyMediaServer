@@ -13,6 +13,7 @@
 .fm-path input { inline-size: 100%; direction: ltr; border: 0; }
 .fm-path button { flex: none; min-block-size: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm, 6px); background: none; cursor: pointer; white-space: nowrap; }
 .fm-path button + button::before { content: "›"; margin-inline-end: var(--sp-2); color: var(--fg-2); }
+.fm-path button:focus-visible { outline-offset: -2px; }
 .fm-path button:hover { background: var(--bg-3); }
 .fm-bar .fm-find { flex: 0 1 14rem; }
 

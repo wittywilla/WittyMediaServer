@@ -147,9 +147,9 @@ export function FileManager({ onClose }: { onClose: () => void }) {
         <div className="fm-body">
           <nav className="fm-places" aria-label={t('Places')}>
             {groups.map((g) => {
-              const inside = places.filter((p) => !p.aside && g.kinds.includes(p.kind ?? ''))
+              const inside = places.filter((p) => !p.aside && g.kinds.includes(p.kind ?? '') && (full || p.kind !== 'library'))
               if (!inside.length) return null
-              return g.folded ? <details key={g.title}><summary>{g.title}</summary><ul>{inside.map(place)}</ul></details> : <section key={g.title}><h3>{g.title}</h3><ul>{inside.map(place)}</ul></section>
+              return g.folded ? <details key={g.title} open><summary>{g.title}</summary><ul>{inside.map(place)}</ul></details> : <section key={g.title}><h3>{g.title}</h3><ul>{inside.map(place)}</ul></section>
             })}
             {full && recent.length > 0 && (
               <section><h3>{t('Recent')}</h3><ul>{recent.map((p) => <li key={p}><button type="button" onClick={() => go(p)} title={p}><IconFolder /><span><bdi>{p.split(/[\\/]/).filter(Boolean).pop() ?? p}</bdi></span></button></li>)}</ul></section>
@@ -206,7 +206,7 @@ export function FileManager({ onClose }: { onClose: () => void }) {
               <Button size="sm" onClick={() => copy(picked?.path ?? listing!.path)}>{t('Copy path')}</Button>
             </>
           ) : <span>{t('Choose a drive or folder to look inside.')}</span>}
-          {!full && <p>{t('Sorting, hidden files, drive space, keyboard shortcuts and a window of its own are on a computer, in the web and desktop apps.')}</p>}
+          {!full && <p>{t('Sorting, drive space and more are on a computer.')}</p>}
         </div>
       </div>
     </Dialog>

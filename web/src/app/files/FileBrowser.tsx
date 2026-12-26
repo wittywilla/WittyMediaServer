@@ -52,8 +52,10 @@ const GROUPS: { kinds: string[]; title: () => string; folded?: boolean }[] = [
 
 /** Whether looking into the open folder can wait to be asked for: a home or a drive's top holds too much, and a Mac asks
     whoever sits at it before anything looks into its private folders. */
-export const lookOnlyWhenAsked = (path: string, places: FolderPlace[]) => places.some((p) => (p.kind !== 'library' && p.kind !== 'mount' && p.path === path)
-  || (p.name === 'Home' && ['Desktop', 'Documents', 'Downloads', 'Pictures'].some((n) => path === p.path + '/' + n || path.startsWith(p.path + '/' + n + '/'))))
+/** A home, a drive's top or "/": too much to be a library's folder. */
+export const isTop = (path: string, places: FolderPlace[]) => places.some((p) => p.path === path && (p.kind === 'drive' || p.kind === 'system' || (p.kind === 'home' && p.name === 'Home')))
+
+export const lookOnlyWhenAsked = (path: string, places: FolderPlace[]) => isTop(path, places) || places.some((p) => (p.name === 'Home' && ['Desktop', 'Documents', 'Downloads', 'Pictures'].some((n) => path === p.path + '/' + n || path.startsWith(p.path + '/' + n + '/'))))
 
 const placeIcon = (kind: string) => (kind === 'library' ? <IconLibrary /> : kind === 'home' ? <IconHome /> : kind === 'system' ? <IconServer /> : kind === 'mount' ? <IconFolder /> : <IconDrive />)
 
@@ -73,7 +75,7 @@ function Example({ words }: { words: string }) {
   )
 }
 
-export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true, discs = false, onDisc, chooser = true }: {
+export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true, discs = false, onDisc, chooser = true, prefer }: {
   /** The folder to open first. */
   start?: string
   /** The folders chosen so far, when several can be. */
@@ -81,7 +83,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   /** Chooses a folder or lets it go. Without it, the folder that is open is the choice. */
   onToggle?: (path: string) => void
   /** Told which folder is open, and whether looking into it should wait to be asked for. */
-  onAt?: (path: string, ask?: boolean) => void
+  onAt?: (path: string, ask?: boolean, top?: boolean) => void
   newFolders?: boolean
   /** Shows only folders and disc images, and marks each disc. */
   discs?: boolean
@@ -89,6 +91,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   onDisc?: (path: string, name: string) => void
   /** Whether the open folder has its own button to choose it; a page with a button of its own says no. */
   chooser?: boolean
+  /** Names of the home's folders to start in, such as Music, where there is one. */
+  prefer?: string[]
 }) {
   const { http } = useSession()
   const [at, setAt] = useState(start ?? '')
@@ -114,14 +118,16 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     listFolder(http, { ...(at ? { path: at } : {}), ...(discs ? { discs: true } : {}) }).then((l) => {
       if (!on) return
       // Somewhere to look at once, rather than an empty box: in a container what it was given, otherwise home.
-      const first = !at && !l.path && !begun.current && l.places.find((p) => p.readable !== false && p.kind === (l.container ? 'mount' : 'home'))
+      // A folder that was never looked into (a Mac's private one) is not started in.
+      const first = !at && !l.path && !begun.current && (l.container ? l.places.find((p) => p.readable !== false && p.kind === 'mount')
+        : l.places.find((p) => p.kind === 'home' && p.readable === true && prefer?.includes(p.name)) ?? l.places.find((p) => p.readable !== false && p.kind === 'home'))
       begun.current = true
       if (first) { setPlaces(l.places); setContainer(!!l.container); setAt(first.path); return }
       setListing(l)
       setPlaces(l.places)
       setContainer(!!l.container)
       setTyped(l.path)
-      onAt?.(l.path, lookOnlyWhenAsked(l.path, l.places))
+      onAt?.(l.path, lookOnlyWhenAsked(l.path, l.places), isTop(l.path, l.places))
     }, (e) => {
       if (!on) return
       setFailed(why(e))

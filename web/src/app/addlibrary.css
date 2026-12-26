@@ -48,7 +48,6 @@
 .al-more > :not(summary) { margin-block-end: var(--sp-4); }
 
 .al-foot.pinned { position: sticky; inset-block-end: 0; z-index: 3; padding-block: var(--sp-3); background: var(--bg); }
-@media (max-width: 760px) { .al-foot.pinned { inset-block-end: 5.75rem; } }
 .al-foot { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-block-start: var(--sp-5); }
 .al-reading { display: grid; justify-items: center; text-align: center; gap: var(--sp-3); }
 .al-reading .al-art { inline-size: min(100%, 22rem); }
@@ -68,4 +67,25 @@
     .al-where .fb-list { flex: 0 1 auto; max-block-size: none; min-block-size: 0; }
     .al-where aside { align-content: start; overflow-y: auto; }
   }
+}
+
+/* A phone: the folders are what matters, so the chrome around them gives way. */
+.al-stepof { display: none; }
+@media (max-width: 760px) {
+  /* The menu's bar along the foot: hidden, and not reachable, until the library is added or given up on. */
+  .app-framed:has(.al) .sdui-frame { clip-path: inset(0 0 var(--frame-bottom, 0px)); }
+  .app-framed:has(.al) .sdui-frame [data-frame-node="frame.nav"] { visibility: hidden; }
+  .app-framed:has(.al) > .main { padding-bottom: 0; }
+  html:not(.tv-mode) .app-framed:has(.al)::before { display: none; }
+  .app .content:has(.al) { padding-bottom: var(--sp-4); }
+  .app-settings:has(.al) .set-head, .al-steps, .al > section > h3 + p { display: none !important; }
+  .al-stepof { display: block; margin: 0 0 var(--sp-1); text-align: center; color: var(--fg-2); font-size: var(--text-sm); }
+  .al > section > h3 { font-size: var(--text-lg); }
+  .al .fb-note { padding: var(--sp-2) var(--sp-3); font-size: .8125rem; }
+  .al .fb-note p { margin: 0; }
+  .al .fb-note-actions button { border: 0; background: none; padding-inline: 0; margin-inline-end: var(--sp-3); color: var(--accent-text); text-decoration: underline; }
+  .al .fb-places h3 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .al .fb-place small { display: none; }
+  .al .fb-places details { display: none; }
+  .al-foot.pinned { inset-block-end: 0; }
 }

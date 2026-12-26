@@ -4,7 +4,10 @@
 .mod-name { display: inline-flex; align-items: center; gap: var(--sp-2); vertical-align: middle; }
 .mod-icon { display: inline-grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: var(--r-sm); background: var(--bg-3); color: var(--fg-2); font-weight: 700; object-fit: contain; }
 .mod-icon.big { inline-size: 4rem; block-size: 4rem; font-size: var(--text-2xl); }
-.mod-head { display: flex; align-items: center; gap: var(--sp-3); margin-block-end: var(--sp-4); }
+.mod-head { display: flex; align-items: center; gap: var(--sp-4); margin-block-end: var(--sp-5); }
+.mod-head > .set-head { flex: 1; flex-flow: row nowrap; align-items: center; justify-content: space-between; min-inline-size: 0; margin: 0; }
+.mod-head > .set-head > div:first-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.mod-head > .set-head > .set-head-actions { flex: none; }
 .mod-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4) var(--sp-2); }
 .mod-find input { flex: 1 1 16rem; min-inline-size: 0; }
 .mod-count { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 2.25rem; margin: 0; color: var(--fg-2); }
@@ -40,12 +43,3 @@
 .mod-box-could { color: var(--fg); font-weight: 600; }
 .mod-box-list { margin-block: var(--sp-1) 0; padding-inline-start: 1.25rem; list-style: disc; }
 /* Module settings: each module with what it lets you set, two beside each other where there is room. */
-.mod-sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
-.mod-set { display: flex; align-items: center; gap: var(--sp-3); block-size: 100%; min-block-size: 4.5rem; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); color: var(--fg); text-decoration: none; }
-.mod-set:hover { border-color: var(--fg-3); background: var(--bg-3); }
-.mod-set > span:not(.mod-icon) { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
-.mod-set small { color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-body); overflow-wrap: anywhere; }
-.mod-set > svg { flex: none; color: var(--fg-2); }
-html.tv-mode .mod-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.tv-mode .mod-set b { font-size: var(--tvm-body); }
-html.tv-mode .mod-set small { font-size: var(--tvm-secondary); }

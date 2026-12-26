@@ -6,52 +6,61 @@
 import { placeOf } from '../shared/settings/inside.ts'
 import type { ModuleMenu } from './moduleMenus'
 
+// The one place for modules is the menu's Modules group: a row for each installed module that has settings or pages.
+// A page belongs to the module the server names as declaring its menu entry, and its settings are the ones served
+// under its id. Nothing here names a module.
+
+/** A module as the server tells of it. `pages`: its views that are pages. `sets`: what its settings are called. */
+export type ModuleHere = { id: string; name: string; summary: string; version: string; off?: boolean; pages: { name: string; title: string }[]; menus: ModuleMenu[]; sets: string[] }
+
+/** One of a module's own pages, or a command of its own (`to` is then empty). */
+export type ModuleLink = { key: string; to: string; title: string; slot: string; entry?: ModuleMenu }
+
+export const moduleHome = (id: string): string => '/settings/modules/' + encodeURIComponent(id)
+
 /**
- * The rows of the SDK's menu that are a module's: each is filled by the installed module that declares an entry of that
- * name, and isn't there otherwise.
+ * A module's own pages and commands, for this person. `add` entries are no pages. Someone who is no administrator has
+ * the account menu's, where they are not only an administrator's. Games' pages are not for who has games turned off.
  */
-export const MODULE_ROWS: Record<string, string> = {
-  liveTv: 'channels',
-  gaming: 'gaming',
-  gamePcs: 'couch',
-  gameSettings: 'games',
-  controllers: 'controllers',
-  wittyRigs: 'wittyrigs',
+export function moduleLinks(m: ModuleHere, role: string, off: string[] = []): ModuleLink[] {
+  const admin = role === 'admin'
+  const out: ModuleLink[] = []
+  for (const e of m.menus) {
+    if (e.module !== m.id || !(e.menu === 'account' || (e.menu === 'admin' && admin)) || (!admin && e.admin !== false)) continue
+    if (off.includes('games') && (e.id === 'games' || e.id === 'controllers')) continue
+    const to = e.run.command ? '' : placeOf(e)
+    if ((to || e.run.command) && !out.some((l) => to && l.to === to)) out.push({ key: e.id, to, title: e.label, slot: e.id, entry: e })
+  }
+  // An administrator also has the pages no menu entry leads to.
+  if (admin) for (const v of m.pages) {
+    const to = placeOf({ module: m.id, menu: 'admin', run: { view: v.name } })
+    if (to && !out.some((l) => l.to === to)) out.push({ key: 'view-' + v.name, to, title: v.title, slot: '' })
+  }
+  return out
 }
 
-/** The modules that are on, each with the names of its views and the menu entries it declares. */
-export type ModuleHere = { id: string; pages: string[]; menus?: ModuleMenu[] }
+/** The modules with a row: those with something to set or a page of their own, by name. */
+export const moduleRows = (here: ModuleHere[], role: string, off: string[] = []): ModuleHere[] =>
+  here.filter((m) => m.sets.length > 0 || moduleLinks(m, role, off).length > 0).sort((a, b) => a.name.localeCompare(b.name))
 
-const entries = (here: ModuleHere[]) => here.flatMap((m) => (m.menus ?? []).filter((e) => e.module === m.id))
-
-/** The entry that fills this row, or nothing when no installed module declares one. */
-export function moduleEntry(row: string, here: ModuleHere[]): ModuleMenu | undefined {
-  const slot = MODULE_ROWS[row]
-  return slot ? entries(here).find((e) => e.id === slot) : undefined
+/** The module whose page or one of whose own pages an address is, the nearest first. */
+export function moduleAt(pathname: string, here: ModuleHere[], role: string): string {
+  const under = (to: string) => !!to && (pathname === to || pathname.startsWith(to + '/'))
+  const home = here.find((m) => under(moduleHome(m.id)))
+  if (home) return home.id
+  let best = '', long = 0
+  for (const m of here) for (const l of moduleLinks(m, role)) if (under(l.to) && l.to.length > long) { best = m.id; long = l.to.length }
+  return best
 }
 
-/** The address a module's row opens, or nothing when no installed module declares it. */
-export function moduleAddress(row: string, here: ModuleHere[]): string {
-  const found = moduleEntry(row, here)
+/** The address of the page a module declares under this name, or nothing when no installed module does. */
+export function moduleAddress(slot: string, here: ModuleHere[]): string {
+  const found = here.flatMap((m) => m.menus.filter((e) => e.module === m.id)).find((e) => e.id === slot)
   return found ? placeOf(found) : ''
 }
 
-export type ModuleRow = { id: string; group: 'server' | 'yours'; to: string; title: string; icon?: string; entry: ModuleMenu }
-
-/**
- * Declared entries the SDK's menu has no row for, as rows to add: the admin menu's under Server, the others under
- * Yours. An entry that runs a command has no address (and fills no row of the SDK's). `add` entries are not rows.
- */
-export function extraModuleRows(here: ModuleHere[], role: string): ModuleRow[] {
-  const slots = new Set(Object.values(MODULE_ROWS))
-  return entries(here)
-    .filter((e) => (!slots.has(e.id) || !!e.run.command) && (e.menu === 'account' || e.menu === 'admin') && (role === 'admin' || (e.admin === false && e.menu !== 'admin')))
-    .map((e) => ({ id: `${e.module}.${e.id}`, group: e.menu === 'admin' ? 'server' as const : 'yours' as const, to: placeOf(e), title: e.label, ...(e.icon ? { icon: e.icon } : {}), entry: e }))
-    .filter((r) => r.to || r.entry.run.command)
-}
-
-// Old addresses of parts of Settings, by the module row that has their place now.
-const OLD_MODULE: Record<string, string> = { channels: 'liveTv', gaming: 'gaming', emulators: 'gaming', couch: 'gamePcs', games: 'gameSettings', 'games-support': 'gameSettings', 'game-metadata': 'gameSettings', wittyrigs: 'wittyRigs', discs: 'gaming' }
+// Old addresses of parts of Settings, by the name of the module entry that has their place now.
+const OLD_MODULE: Record<string, string> = { channels: 'channels', gaming: 'gaming', emulators: 'gaming', couch: 'couch', games: 'games', 'games-support': 'games', 'game-metadata': 'games', wittyrigs: 'wittyrigs', discs: 'gaming' }
 
 const PARTS: Record<string, string> = {
   server: '/settings/metadata',
@@ -71,6 +80,7 @@ export function redirect(rest: string, hash: string, role: string, here: ModuleH
   const adult = role === 'admin' || role === 'adult'
   // A page with an address elsewhere, once opened inside Settings.
   if (slug === 'open') return below.length && below.every((p) => p && p !== '.' && p !== '..') ? '/' + below.join('/') : '/settings'
+  if (slug === 'module-settings') return below[0] ? '/settings/modules/' + below[0] : role === 'admin' ? '/settings/modules' : '/settings'
   if (slug === 'users') return !adult || hash === '#your-account' ? '/settings/account' : '/settings/people'
   if (Object.hasOwn(PARTS, slug)) return PARTS[slug]
   if (Object.hasOwn(OLD_MODULE, slug)) {

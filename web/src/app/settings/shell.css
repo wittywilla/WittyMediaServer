@@ -56,3 +56,9 @@ div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
 .set-main:has(.set-server > .back-link) > .set-back { display: none; }
 /* Its buttons stay in the title's row on a phone too: a long title takes a second line. */
 .set-server > .sdui > .sdui-title-row > .sdui-page-title { flex: 1 1 8rem; }
+
+/* One module's pages, as tabs above each of them. */
+.mod-tabs { display: flex; flex-wrap: nowrap; gap: var(--sp-1); margin-block-end: var(--sp-5); overflow-x: auto; overflow-y: hidden; box-shadow: inset 0 -1px var(--border); scrollbar-width: none; }
+.mod-tabs a { display: inline-flex; align-items: center; min-block-size: 2.75rem; padding-inline: var(--sp-3); border-block-end: 2px solid transparent; flex: none; white-space: nowrap; color: var(--fg-2); font-weight: 500; text-decoration: none; }
+.mod-tabs a:hover { color: var(--fg); }
+.mod-tabs a.on { border-block-end-color: var(--accent); color: var(--fg); }

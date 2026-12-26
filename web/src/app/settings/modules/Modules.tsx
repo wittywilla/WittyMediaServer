@@ -12,7 +12,9 @@ import { ask } from '../../../ui/Overlay'
 import { checkStores, forgetUpdateRun, getUpdateRun, undoUpdateRun, updateAllModules, type Module, type ModuleStore, type UpdateStepState } from '../../api/client.generated'
 import { useChanges } from '../../events'
 import { useReload } from '../../forms'
-import { useSession } from '../../session'
+import { useMe, useSession } from '../../session'
+import { useTvMode } from '../../../tvmode/mode'
+import { OwnModulePage } from '../ModuleFrame'
 import { LoadFailed, NotFound, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, useModules, type Modules as Everything } from './data'
@@ -34,6 +36,12 @@ type Tab = 'installed' | 'browse' | 'updates'
 /** The module manager: /settings/modules, and below it a module, the other stores and what happened. */
 export function Modules() {
   const below = useLocation().pathname.split('/').filter(Boolean).slice(2)
+  const admin = useMe().role === 'admin'
+  const tv = useTvMode()
+  // The manager is an administrator's, at a computer or a phone. A module's own choices are everyone's.
+  const own = below.length === 1 && !['store', 'stores', 'history', 'running'].includes(below[0]) && (!admin || tv)
+  if (own) return <OwnModulePage key={below[0]} id={decodeURIComponent(below[0])} />
+  if (!admin) return <Navigate replace to="/settings" />
   // The old store's addresses: its list, and a module's page with or without the store's name.
   if (below[0] === 'store') return <Navigate replace to={below.length > 1 ? '/settings/modules/' + below[below.length - 1] : '/settings/modules?tab=browse'} />
   if (below.length > 1) return <NotFound />

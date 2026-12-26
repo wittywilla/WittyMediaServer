@@ -23,7 +23,6 @@ export const settingsHelp: Record<string, string> = {
   formats: 'supported-formats',
   licenses: 'settings#about',
   pages: 'pages',
-  'module-settings': 'sdui-modules#settings',
   metadata: 'metadata',
   playback: 'settings#playback',
   quality: 'transcoding#quality-modes',

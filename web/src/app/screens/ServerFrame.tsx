@@ -68,14 +68,15 @@ function MenuFrame({ children }: { children: ReactNode }) {
     looks[`../../looks/${experience}.css`]?.().catch(() => {})
     return () => { delete root.dataset.experience }
   }, [experience])
-  const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
+  // "letter" is the default choice, drawn as the logo; only letters the owner asked for stand in its place.
+  const mark = server.mark.kind === 'initials' || server.mark.kind === 'text' ? server.mark.shown : ''
   const tv = useTvMode()
   // The bell is the app's own entry: the server's menu has none.
   const belled = useMemo(() => menu && withBell(menu, t('Notifications')), [menu, t('Notifications')]) // eslint-disable-line react-hooks/exhaustive-deps
   // A TV's bar holds four tabs; the rest go under More.
   const shown = useMemo(() => belled && (tv ? tvMenu(belled) : withArrange(belled, t('Edit menu'))), [tv, belled, t('Edit menu')]) // eslint-disable-line react-hooks/exhaustive-deps
   const page = useFrameDocument()
-  const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
+  const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark, picture: server.mark.picture })
   const { tab, back } = useTvKeys(tv, belled, frame)
   const badges = useBellBadges(frame.scene)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />

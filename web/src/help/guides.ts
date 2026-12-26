@@ -152,7 +152,7 @@ export const settingsPages: Record<string, string> = {
   'Pages and menu': 'pages',
   'Your year': 'year',
   Settings: 'open',
-  'Module settings': 'module-settings',
+  'Module settings': 'modules',
   'What this server plays': 'games-support',
   'Metadata agents': 'metadata',
   Playback: 'playback',

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState } from 'react'
-import { loadViews } from '../../views/catalog'
-import { viewPath } from '../../views/bridge'
 import { ModuleChannel } from './Channels'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { date, t } from '../../../i18n'
@@ -21,9 +19,10 @@ import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, useModules, type Modules } from './data'
 import { mainOffer, pick, shownAs, storeName, type Item } from './list'
+import { ModuleChoices } from './ModuleSettings'
 import { Pictures } from './Pictures'
 import { InstallAgain, OnOff, useTrouble } from './Start'
-import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, RemoveDialog, StatePill, useInstall, Working } from './parts'
+import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, RemoveDialog, useInstall, Working } from './parts'
 import { WaivedBanner } from './WaivedBanner'
 
 const refusal = (r: ModuleRefusal): string => {
@@ -52,7 +51,8 @@ export function ModulePage({ id }: { id: string }) {
   const item = modules.list?.find((i) => i.id === id)
   if (!modules.list) return <><Back />{modules.failed ? <LoadFailed what={t('This module')} why={why(modules.failed)} retry={modules.reload} /> : <Spinner />}</>
   if (!item) return <><Back /><WaivedBanner waived={modules.waived} /><PageHead title={t('This module isn’t here')} desc={t('It isn’t installed, and no store in use offers it.')} /></>
-  return <><Back /><WaivedBanner waived={modules.waived} /><Page item={item} modules={modules} /></>
+  // An installed module has its own row in the menu beside it; one from the store is reached from All modules.
+  return <>{!item.here && <Back />}<WaivedBanner waived={modules.waived} /><Page item={item} modules={modules} /></>
 }
 
 type Open = 'remove' | 'agree' | 'permissions' | 'licences' | ''
@@ -82,9 +82,12 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
   useEffect(() => { if (drawn && hash === '#channel') document.getElementById('channel')?.scrollIntoView() }, [drawn, hash])
   return (
     <>
-      <PageHead title={item.name} desc={item.summary}
-        actions={m ? <OnOff m={m} modules={modules} /> : newest && <Button variant="primary" busy={busy === item.id} disabled={off} onClick={() => void install(offer)}>{t('Install')}</Button>} />
-      <div className="mod-head"><ModuleIcon item={item} big />{m && <StatePill m={m} />}{offer && !pending && newest && status(newest.status) && <span className="set-pill warn">{status(newest.status)}</span>}</div>
+      {/* One row: the picture, the name and what it does, and the switch at the far side. */}
+      <div className="mod-head">
+        <ModuleIcon item={item} big />
+        <PageHead title={item.name} desc={<>{item.summary}{offer && !pending && newest && status(newest.status) && <> <span className="set-pill warn">{status(newest.status)}</span></>}</>}
+          actions={m ? <OnOff m={m} modules={modules} /> : newest && <Button variant="primary" busy={busy === item.id} disabled={off} onClick={() => void install(offer)}>{t('Install')}</Button>} />
+      </div>
       <Working task={modules.working} />
       {m && managed?.damaged && <Note tone="danger" title={t('{name} is damaged', { name: item.name })} action={<InstallAgain m={m} modules={modules} />}><bdi>{managed.damaged}</bdi><br />{t('It stays stopped until it’s installed again.')}</Note>}
       {m?.enabled && m.why && !managed?.damaged && <Note tone={m.state === 'disabled' ? 'danger' : 'warn'} title={t('{name} says', { name: item.name })}>{m.why}</Note>}
@@ -100,8 +103,7 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
         {managed.previous ? t('Taking it back brings version {version} back.', { version: managed.previous }) : t('Taking it back turns the module off.')}</Note>}
       {managed?.failed.map((f) => <Note key={f.version} tone="warn" title={t('Version {version} kept failing here', { version: f.version })}>{f.why}</Note>)}
 
-      {m && <p className="mod-more"><Link to={'/settings/module-settings/' + encodeURIComponent(item.id)}>{t('Settings of {name}', { name: item.name })}</Link>{channel && <a href="#channel">{t('Release channel')}</a>}</p>}
-      {m?.enabled && <Views module={item.id} />}
+      {m && <ModuleChoices id={item.id} exportsData={m.exportsData} />}
       {channel && modules.channels && <ModuleChannel module={channel} channels={modules.channels} off={off} changed={modules.reload} follow={modules.follow} />}
       {offer && <Pictures id={item.id} offer={offer} />}
       {(latest || newest) && <Section title={t('What’s new in {version}', { version: (latest || newest)!.version })}><Notes text={(latest || newest)!.changelog} /></Section>}
@@ -162,19 +164,6 @@ function Uses({ title, ids, modules }: { title: string; ids: string[]; modules: 
   return (
     <Section title={title}>
       {ids.map((id) => <Row key={id} label={<Link to={'/settings/modules/' + encodeURIComponent(id)}><bdi>{modules.list?.find((i) => i.id === id)?.name ?? id}</bdi></Link>} />)}
-    </Section>
-  )
-}
-
-/** The pages the module brings, to open from here. */
-function Views({ module }: { module: string }) {
-  const { http } = useSession()
-  const all = useReload(() => loadViews(http))
-  const pages = all.value?.modules.find((v) => v.module === module)?.views.filter((v) => v.display === 'page') ?? []
-  if (!pages.length) return null
-  return (
-    <Section title={t('Its pages')}>
-      {pages.map((v) => <Row key={v.name} label={<Link to={viewPath(module, v.name, {})}>{v.title || v.name}</Link>} />)}
     </Section>
   )
 }

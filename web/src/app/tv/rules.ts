@@ -39,6 +39,8 @@ const MORE: TvScreen[] = [
 /** The table's row for an address; null where a television has the whole screen. The first that fits wins, as on the server. */
 export function screenFor(path: string): TvScreen | null {
   const clean = path.split(/[?#]/)[0].replace(/(.)\/+$/, '$1')
+  // One module's page has a person's own choices, so a television has all of it; the manager's parts stay away there.
+  if (/^\/settings\/modules\/(?!(?:store|stores|history|running)(?:\/|$))[^/]+$/.test(clean)) return null
   const row = SAME_AS[clean]
   const is = (s: TvScreen) => (row ? s.id === row : fits(s.path, clean))
   return TV_LEVELS.screens.find(is) ?? MORE.find(is) ?? null

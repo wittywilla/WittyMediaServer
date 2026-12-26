@@ -35,7 +35,6 @@ export function lookVars({ shape, tones }: DrawnLook, look: GuideLook | undefine
   vars['--g-title'] = scale === 1 ? role : `calc(${role} * ${Math.round(scale * 100) / 100})`
   vars['--g-title-weight'] = String(shape.titleWeight ?? 700)
   vars['--g-title-family'] = FAMILY[face || shape.titleFamily || ''] || 'inherit'
-  vars['--g-focus-width'] = (shape.focusWidth ?? 2) + 'px'
   if (shape.motionMs !== undefined) vars['--g-motion'] = shape.motionMs + 'ms'
   // witty-screens has already made the rows lower or higher for the density chosen.
   vars['--g-row'] = shape.rows[device] + 'px'

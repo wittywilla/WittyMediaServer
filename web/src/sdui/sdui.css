@@ -562,11 +562,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide-channel { flex: 0 0 var(--guide-col); min-width: 0; display: flex; align-items: center; gap: var(--sdui-s); padding: var(--sdui-s); color: var(--g-text); }
 [data-edges=space] .sdui-guide-channel { margin: 2px 1px; flex-basis: calc(var(--guide-col) - 2px); border-radius: var(--g-corner); background: var(--g-channel); }
 [data-edges=bevel] .sdui-guide-channel { background: var(--g-channel); }
-.sdui-guide:not([data-edges=outline]) .sdui-guide-row[data-current] .sdui-guide-channel { background: var(--g-second-panel); }
-.sdui-guide[data-row-highlight] .sdui-guide-row[data-current] .sdui-guide-channel { background: var(--g-highlight); color: var(--g-highlight-text); }
-.sdui-guide[data-row-highlight] .sdui-guide-row[data-current] .sdui-guide-number, .sdui-guide[data-row-highlight] .sdui-guide-row.dim[data-current] .sdui-guide-name { color: inherit; }
 .sdui-guide-number { flex: none; max-width: 33%; overflow: hidden; text-overflow: ellipsis; font-family: var(--g-numbers); font-size: var(--sdui-text-caption); font-weight: var(--g-weight); color: var(--g-accent); font-variant-numeric: tabular-nums; }
-.sdui-guide-logo { position: relative; flex: 0 1 calc(var(--guide-row) - 2 * var(--sdui-s)); height: 100%; min-width: 0; border-radius: var(--g-corner); overflow: hidden; }
 .sdui-guide-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .sdui-guide-logo:has(img) .sdui-noart { display: none; }
 .sdui-guide-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sdui-text-body); }
@@ -587,10 +583,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 [data-edges=outline] .sdui-guide-slot:is([data-kind=gap], [data-kind=past]) { --s-ink: var(--g-soft); }
 [data-edges=outline] .sdui-guide-slot[data-kind=on] { border-color: var(--g-accent); }
 [data-edges=outline] .sdui-guide-channel { margin: 3px 2px 3px 1px; flex-basis: calc(var(--guide-col) - 3px); border: 1px solid var(--g-line); border-radius: var(--g-corner); }
-[data-edges=outline] .sdui-guide-row[data-current] .sdui-guide-channel { border-color: var(--g-accent); }
 .sdui-guide-slot[tabindex] { cursor: pointer; }
-.sdui-guide-slot[tabindex]:hover { box-shadow: inset 0 0 0 2px var(--g-highlight); }
-.sdui-guide .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide .sdui-guide-slot:focus { --s-ink: var(--g-highlight-text); --s-soft: var(--g-highlight-text); background: var(--g-highlight); outline: 2px solid var(--g-highlight); outline-offset: 1px; z-index: 2; }
 .sdui-guide-words { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .sdui-guide-words > :not([hidden]) { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .sdui-guide-words b { font-size: var(--sdui-text-body); font-weight: var(--g-weight); }
@@ -620,6 +613,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide:is([data-edges=rules], [data-edges=outline]) .sdui-guide-screen { box-shadow: 0 0 0 1px var(--g-line); }
 [data-edges=bevel] .sdui-guide-screen { box-shadow: 0 0 0 3px var(--g-line); }
 .sdui-guide-screen > img, .sdui-guide-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sdui-guide-screen[data-logo] > img { object-fit: contain; }
 .sdui-guide-live { opacity: 0; transition: opacity var(--dur-2); }
 .sdui-guide-live[data-on] { opacity: 1; }
 .sdui-guide-corner { position: fixed; z-index: var(--z-dock); overflow: hidden; }

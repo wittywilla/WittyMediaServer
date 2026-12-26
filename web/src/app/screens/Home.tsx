@@ -36,7 +36,6 @@ export function saysTitle(root: Node): boolean {
 
 /** Before any library exists: an administrator adds one here, everyone else is told who can. */
 export function Welcome({ added }: { added: () => void }) {
-  const { http } = useSession()
   const me = useMe()
   const admin = me?.role === 'admin'
   // A name is not broken at its hyphens.

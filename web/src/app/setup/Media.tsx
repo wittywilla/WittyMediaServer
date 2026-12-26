@@ -18,7 +18,7 @@ import { why } from '../words'
 import type { StepProps } from './more'
 
 /** The libraries, and how what is found is kept. */
-export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'> & { row: (buttons: ReactNode) => ReactNode; next: () => void; advanced: boolean }) {
+export function MediaStep({ head, row, next }: Pick<StepProps, 'head'> & { row: (buttons: ReactNode) => ReactNode; next: () => void }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => listLibraries(http))
   const settings = useReload(() => getSettings(http))

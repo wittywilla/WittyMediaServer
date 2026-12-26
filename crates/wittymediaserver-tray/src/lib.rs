@@ -25,6 +25,7 @@ pub mod machine;
 pub mod menu;
 pub mod output;
 pub mod probe;
+pub mod single;
 pub mod stop;
 
 #[cfg(feature = "gui")]

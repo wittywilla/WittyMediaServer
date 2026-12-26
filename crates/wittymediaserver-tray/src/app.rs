@@ -24,6 +24,7 @@ use crate::{
     launcher::Post,
     machine::Event,
     menu::{Item, Model, Row},
+    single,
     stop::StopReason,
 };
 
@@ -130,7 +131,15 @@ fn cli() -> Option<Cli> {
 
 /// Runs the app.
 pub fn main() -> ExitCode {
+    if single::in_the_servers_place(std::env::var_os(single::STARTED_BY_TRAY).as_deref()) {
+        eprintln!(
+            "This is the WittyMediaServer app, not the server program. The package is damaged: install it again."
+        );
+        return ExitCode::from(single::EXIT_NOT_THE_SERVER);
+    }
     let Some(cli) = cli() else { return ExitCode::from(2) };
+    // Before anything is registered with the system. Kept until the app ends.
+    let Some(_only) = single::begin(&cli) else { return ExitCode::SUCCESS };
     run(cli)
 }
 
@@ -172,6 +181,7 @@ fn run(cli: Cli) -> ExitCode {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
         let mut b = EventLoop::<Event>::with_user_event();
         b.with_activation_policy(ActivationPolicy::Accessory); // a menu-bar icon, no Dock icon
+        b.with_activate_ignoring_other_apps(false); // what the person is typing in stays in front
         b
     };
     #[cfg(not(target_os = "macos"))]

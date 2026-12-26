@@ -21,7 +21,7 @@ purge_data() {
   [ -d "$dir" ] || return 0
   # The names the server makes (crates/wms-update/src/uninstall/data.rs), and nothing else.
   for name in server.db server.db-wal server.db-shm server.lock instance.lock \
-              instance.pid run running statistics.json low-drives.json weekly-letter data-location.toml config.toml config.toml.part cache transcode logs \
+              instance.pid tray.lock run running statistics.json low-drives.json weekly-letter data-location.toml config.toml config.toml.part cache transcode logs \
               crash diagnostics certs branding channel-logos clone-guides bumpers read-aloud separator lyrics-corrections \
               modules module-data module-data-before module-cache module-events module-native \
               module-pictures module-stores module-tmp media-extras themes metadata setup-code.txt update-withdrawn.json restore-staged \

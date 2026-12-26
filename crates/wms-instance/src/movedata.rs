@@ -35,8 +35,17 @@ const MARKER: &str = ".wms-moving";
 pub const NOTE_FILE: &str = "MOVED.txt";
 
 /// What a move never copies: the running server's own files, a move's own files, and temporary video.
-const LEFT: [&str; 8] =
-    ["instance.lock", "instance.pid", "instance.json", "server.lock", REQUEST_FILE, RESULT_FILE, "transcode", MARKER];
+const LEFT: [&str; 9] = [
+    "instance.lock",
+    "tray.lock",
+    "instance.pid",
+    "instance.json",
+    "server.lock",
+    REQUEST_FILE,
+    RESULT_FILE,
+    "transcode",
+    MARKER,
+];
 
 /// A move waiting for the next start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,8 +153,17 @@ pub enum OldCopyError {
 }
 
 /// What a move leaves in the old folder without copying it. It goes when the old copy does.
-const LEFT_BEHIND: [&str; 8] =
-    ["transcode", NOTE_FILE, MOVED_FILE, RESULT_FILE, "instance.lock", "instance.pid", "instance.json", "server.lock"];
+const LEFT_BEHIND: [&str; 9] = [
+    "transcode",
+    NOTE_FILE,
+    MOVED_FILE,
+    RESULT_FILE,
+    "instance.lock",
+    "tray.lock",
+    "instance.pid",
+    "instance.json",
+    "server.lock",
+];
 
 /// Deletes the copy a move kept, and says where it was. Only what was copied out of it goes, and the folder itself once
 /// nothing else is in it: whatever someone put there themselves stays.

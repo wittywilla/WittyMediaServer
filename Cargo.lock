@@ -7849,6 +7849,7 @@ dependencies = [
  "clap",
  "jiff",
  "rfd",
+ "same-file",
  "serde",
  "serde_json",
  "tempfile",

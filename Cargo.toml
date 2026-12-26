@@ -148,6 +148,7 @@ csv = "1"
 crc32fast = "1"
 md-5 = "0.11"
 rusqlite = { version = "0.44", features = ["bundled", "backup", "hooks", "limits"] }
+same-file = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 png = "0.18"

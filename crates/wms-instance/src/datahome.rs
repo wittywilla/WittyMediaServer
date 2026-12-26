@@ -206,7 +206,7 @@ Safe to delete while the server is stopped (made again when needed)
   separator                        songs split for karaoke, which takes a while to redo
 
 The server's own bookkeeping (leave alone)
-  server.lock, instance.lock, instance.pid, instance.json, setup-code.txt,
+  server.lock, tray.lock, instance.lock, instance.pid, instance.json, setup-code.txt,
   data-location.toml, statistics.json, low-drives.json, weekly-letter, running,
   module-events, *-request.json, *-result.json, moved-from.json,
   update-withdrawn.json, restore-staged, before-reset-*

@@ -18,11 +18,11 @@ use wms_instance::Instance;
 
 use crate::{
     another, autostart, desktop,
-    launcher::{self, Post, Running, Start},
+    launcher::{self, Post, Running, Start, Starts},
     machine::{Effect, Event, Machine, Place, PollSpec, Probe},
     menu::Model,
     output::{self, ServerOutput},
-    probe,
+    probe, single,
     stop::StopReason,
 };
 
@@ -73,7 +73,7 @@ impl Cli {
         Ok(place_of(&self.config()?))
     }
 
-    fn config(&self) -> Result<Config, wms_config::Error> {
+    pub(crate) fn config(&self) -> Result<Config, wms_config::Error> {
         Config::load(self.options())
     }
 }
@@ -117,13 +117,17 @@ pub struct Driver<U: Ui> {
     server: Arc<Mutex<Option<Arc<Running>>>>,
     poller: Option<mpsc::Sender<PollSpec>>,
     tray_exe: Option<PathBuf>,
+    starts: Starts,
 }
 
 impl<U: Ui> Driver<U> {
     /// A driver for this window code. `post` is how events from other threads reach [`Driver::handle`].
     pub fn new(cli: Cli, version: &str, ui: U, post: Post) -> Result<Driver<U>, wms_config::Error> {
         let place = cli.place()?;
-        let machine = Machine::new(version, place, autostart::enabled());
+        let mut machine = Machine::new(version, place, autostart::enabled());
+        if std::env::var_os(single::TAKES_OVER).is_some() {
+            machine.takes_over();
+        }
         Ok(Driver {
             machine,
             ui,
@@ -132,6 +136,7 @@ impl<U: Ui> Driver<U> {
             server: Arc::new(Mutex::new(None)),
             poller: None,
             tray_exe: std::env::current_exe().ok(),
+            starts: Starts::default(),
         })
     }
 
@@ -191,7 +196,7 @@ impl<U: Ui> Driver<U> {
             }
             Effect::RelaunchTray => self.relaunch(),
             Effect::StartAnother { folder, port } => {
-                if let Err(e) = self.start_another(&folder, port) {
+                if let Err(e) = start_another(&self.cli, self.tray_exe.as_deref(), &folder, port) {
                     let text = format!("The second server in {} couldn't be started: {e}", folder.display());
                     let _ = desktop::ask("Start another server", &text, &["OK"]);
                 }
@@ -210,19 +215,14 @@ impl<U: Ui> Driver<U> {
     fn relaunch(&self) {
         let Some(exe) = &self.tray_exe else { return };
         let args = std::env::args_os().skip(1).filter(|a| a != "--no-autostart");
-        let _ = std::process::Command::new(exe).args(args).spawn();
-    }
-
-    /// Starts this app again for a second server, which is told only where its own config file is: the flags and
-    /// variables this one was given are the first server's.
-    fn start_another(&self, folder: &std::path::Path, port: u16) -> std::io::Result<()> {
-        let config = self.cli.config().map_err(std::io::Error::other)?;
-        let file = another::prepare(folder, std::net::SocketAddr::new(config.listen.ip(), port))?;
-        let exe = self.tray_exe.as_deref().ok_or_else(|| std::io::Error::other("the app can't find itself"))?;
-        second_command(exe, &file).spawn().map(drop)
+        let _ = std::process::Command::new(exe).args(args).env(single::TAKES_OVER, "1").spawn();
     }
 
     fn spawn(&mut self, serial: u64, after_crash: bool) {
+        if !self.starts.allow(Instant::now()) {
+            let (place, error) = (self.machine.place().clone(), TOO_OFTEN.to_owned());
+            return (self.post)(Event::SpawnFailed { serial, place, error });
+        }
         let (cli, post, slot, exe) = (
             self.cli.clone(),
             self.post.clone(),
@@ -306,10 +306,27 @@ fn answering(place: &Place) -> Option<String> {
 /// How long a server that has the data folder is given to say where it is, with someone waiting.
 const FIND: Duration = Duration::from_secs(3);
 
+/// Said when the server isn't started once more.
+const TOO_OFTEN: &str = "The server was started three times within a minute, so it isn't started again by itself. Wait a minute, then choose Start server.";
+
+/// Starts this app again for a second server, which is told only where its own config file is: the flags and
+/// variables this one was given are the first server's.
+pub(crate) fn start_another(
+    cli: &Cli,
+    exe: Option<&std::path::Path>,
+    folder: &std::path::Path,
+    port: u16,
+) -> std::io::Result<()> {
+    let config = cli.config().map_err(std::io::Error::other)?;
+    let file = another::prepare(folder, std::net::SocketAddr::new(config.listen.ip(), port))?;
+    let exe = exe.ok_or_else(|| std::io::Error::other("the app can't find itself"))?;
+    second_command(exe, &file).spawn().map(drop)
+}
+
 /// The app, started for a second server.
 fn second_command(exe: &std::path::Path, config: &std::path::Path) -> std::process::Command {
     let mut command = std::process::Command::new(exe);
-    command.arg("--config").arg(config);
+    command.arg("--config").arg(config).env_remove(single::TAKES_OVER);
     for name in another::FIRST_SERVERS {
         command.env_remove(name);
     }

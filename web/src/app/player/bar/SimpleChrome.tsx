@@ -59,7 +59,7 @@ export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function Simpl
     <div ref={root} className={'pb pbs' + (visible ? '' : ' pb-hidden')} inert={!visible}>
       <PlayerTop title={p.title} sub={p.sub} onBack={p.onBack} party={p.party} extra={p.topExtra} onPlayOn={p.onPlayOn} onNextEpisode={p.onNextEpisode} onMini={p.onMini}
         onHow={p.playInfo && methodWords(p.playInfo.method) ? () => setInfo((i) => !i) : undefined} howOpen={info} />
-      <div className="pbs-mid" role="group" aria-label={t('Playback')}>
+      <div className="pbs-mid" dir="ltr" role="group" aria-label={t('Playback')}>
         <button type="button" className="pbs-step" disabled={p.locked} onClick={() => p.onSeekBy(-10)} aria-label={t('Back {n} seconds', { n: 10 })}><span aria-hidden="true" dir="ltr">−10</span></button>
         <button type="button" className="pbs-play" disabled={p.locked} onClick={p.onToggle} aria-label={p.paused ? t('Play') : t('Pause')}>{p.paused ? <IconPlay /> : <IconPause />}</button>
         <button type="button" className="pbs-step" disabled={p.locked || !canForward} onClick={() => p.onSeekBy(30)} aria-label={t('Forward {n} seconds', { n: 30 })}><span aria-hidden="true" dir="ltr">+30</span></button>

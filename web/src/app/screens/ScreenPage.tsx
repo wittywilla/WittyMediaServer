@@ -668,7 +668,6 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
       {!place && page === 'search' && searched(params) && <Suspense fallback={null}><SearchExtras q={params.q.trim()} under={underBox} before={beforeAsk} found={setExtras} act={act} page={(of) => fetchPage('detail', device, of)} /></Suspense>}
       {!place && page === 'search' && !(extras && searched(params)) && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}
       {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <CheckFolders />}
-      {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}
       {((customise && !inRow) || (home && me?.role === 'admin')) && <div className="screen-bar">
         {!inRow && customise}
         {home && me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}

@@ -84,10 +84,14 @@ export default function PlacedView({ view: id, params, inert }: { view: string; 
     if (!placed) return
     const measure = () => {
       if (!box.current) return
-      const top = box.current.getBoundingClientRect().top + window.scrollY
-      // Every box around it keeps some room at its foot: the page its margin, the frame its bottom bar.
-      let below = 0
-      for (let e = box.current.parentElement; e; e = e.parentElement) below += parseFloat(getComputedStyle(e).paddingBottom) || 0
+      const el = box.current
+      const top = el.getBoundingClientRect().top + window.scrollY
+      // What the page holds below the view (margins, a bottom bar's room), read with the view a whole window tall so
+      // that the page surely scrolls. Adding up every box's padding counted the same room several times.
+      const was = el.style.getPropertyValue('--view-room')
+      el.style.setProperty('--view-room', `${window.innerHeight}px`)
+      const below = Math.max(0, document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY))
+      el.style.setProperty('--view-room', was)
       setRoom(Math.max(320, Math.floor(window.innerHeight - top - below)))
     }
     measure()

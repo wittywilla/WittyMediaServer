@@ -72,7 +72,7 @@ export function PlayerBar(p: {
         <input className="pb-vol" type="range" min={0} max={1} step={0.02} value={vol} aria-label={t('Volume')} aria-valuetext={p.muted ? t('Muted') : `${Math.round(p.volume * 100)}%`}
           onChange={(e) => p.onVolume(Number(e.target.value))} onKeyDown={(e) => e.stopPropagation()} style={{ '--pct': vol * 100 + '%' } as CSSProperties} />
       </div>
-      <div className="pb-mid" role="group" aria-label={t('Playback')}>
+      <div className="pb-mid" dir="ltr" role="group" aria-label={t('Playback')}>
         {p.onPrev && <button type="button" className="pb-chip" data-k="jump" onClick={p.onPrev} disabled={p.locked} title={t('Previous chapter, or the start')} aria-label={t('Previous')}><IconPrev /><span className="pb-lbl">{t('Prev')}</span></button>}
         <button type="button" className="pb-chip pb-step" onClick={p.onBack} disabled={p.locked} title={t('Back 10 seconds (←)')} aria-label={t('Back 10 seconds')}><span className="pb-lbl pb-always" dir="ltr" aria-hidden="true">−10</span></button>
         <button type="button" className="pb-ibtn pb-play ap-play" onClick={p.onToggle} title={p.paused ? t('Play (Space)') : t('Pause (Space)')} aria-label={p.paused ? t('Play') : t('Pause')}>{p.paused ? <IconPlay /> : <IconPause />}</button>

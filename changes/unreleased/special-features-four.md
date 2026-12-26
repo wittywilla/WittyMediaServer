@@ -1,0 +1,2 @@
+Added
+- **Get special features by itself.** For a library of movies or series, an administrator can turn on getting special features for new titles. It is off at first. The titles of movies and series added from then on are sent to the sources that are on, and only sure matches that are free to download are queued, a few titles at a time and each title once. Turning it off removes the downloads still waiting.

@@ -58,3 +58,5 @@
 
 @container (max-width: 56rem) { .al-where { grid-template-columns: minmax(0, 1fr); } .al-where aside { position: static; } }
 @container (max-width: 44rem) { .al-check { grid-template-columns: minmax(0, 1fr); } .al-kinds li { flex-basis: calc(50% - var(--sp-3)); min-inline-size: 0; } .al-kinds button { padding: var(--sp-4) var(--sp-2); } }
+
+@media (min-width: 761px) { .al .fb-places { max-block-size: clamp(14rem, calc(100dvh - 34rem), 32rem); } }

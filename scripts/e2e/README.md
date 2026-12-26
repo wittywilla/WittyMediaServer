@@ -64,10 +64,6 @@ python scripts\e2e\build-modules.py --out ..\e2e-packages
 python scripts\e2e\e2e.py --server target\debug\wittymediaserver.exe --packages ..\e2e-packages --report ..\e2e-report
 ```
 
-From the Mac: push the branch, then
-`pc-run 'D:\WittyDev\bin\wb.ps1 -Repo WittyMediaServer -Ref <branch> -Name e2e -Cmd "powershell -File scripts\e2e\windows.ps1"'`
-(`/Volumes/WittyDev2/shared/WINDOWS-PC.md`).
-
 ## What the server cost
 
 Each report ends its summary with what the server cost during the run: its program size, memory and processor use

@@ -109,6 +109,7 @@ The `.msi` refuses an older build of the same channel, and goes from one channel
    ```
 
    All six are needed: `windows-amd64`, `macos-arm64`, `linux-amd64-deb`, `linux-amd64-rpm`, `linux-amd64-archive` and `docker-amd64`.
+   Only these systems are published: `release.yml` leaves every other file out of a dated build, and its Docker image is `linux/amd64`. When a platform joins, add it there and in `scripts/promote-nightly.py`.
 
 3. See what it would do. This changes nothing:
 

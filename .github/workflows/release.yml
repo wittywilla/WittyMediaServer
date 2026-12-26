@@ -454,6 +454,13 @@ jobs:
       - name: Write the checksum list
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          # A build named by its date is offered only where the server has been run (scripts/promote-nightly.py,
+          # PLATFORMS). The list decides what is published: the publish job leaves out every file that isn't in it.
+          case "$VERSION" in *-testing.*|*-nightly.*)
+            find all -maxdepth 1 -type f -regextype posix-extended \
+              ! -regex '.*-(windows-amd64\.(msi|zip)|macos-arm64\.pkg|darwin-arm64\.tar\.gz|linux-amd64\.(deb|rpm|tar\.gz))' -print -delete
+            [ "$(find all -maxdepth 1 -type f | wc -l)" = 7 ] || { echo "::error::a file of a platform that is offered is missing"; ls all; exit 1; }
+          esac
           mkdir sums
           (cd all && find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.msi' -o -name '*.pkg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.flatpak' -o -name '*.snap' \) -printf '%f\0' | sort -z | xargs -0 sha256sum --) > "sums/wittymediaserver-$VERSION-SHA256SUMS.txt"
           test -s "sums/wittymediaserver-$VERSION-SHA256SUMS.txt"
@@ -546,6 +553,14 @@ jobs:
         with:
           name: signature
           path: dist
+      - name: Only what is in the signed list
+        run: |
+          cd dist
+          cut -c67- ./*SHA256SUMS.txt | sort > ../listed
+          find . -maxdepth 1 -type f ! -name '*SHA256SUMS.txt*' -printf '%f\n' | sort > ../here
+          comm -13 ../here ../listed | grep . && { echo "::error::listed, and not here"; exit 1; }
+          comm -23 ../here ../listed | while IFS= read -r file; do echo "not offered: $file"; rm -- "$file"; done
+          sha256sum --quiet -c ./*SHA256SUMS.txt
       # The changelog only: what's new comes first in the notes, where the server's Updates card
       # finds it too.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -576,6 +591,13 @@ jobs:
           EOF
           esac
           grep -q '[^[:space:]]' whats-new.md || { echo "::error::CHANGELOG.md has no section for $ver"; exit 1; }
+          systems='| Any other Linux | `.AppImage`, `.flatpak` or `.snap` (amd64 and arm64; new, and not run yet) |
+          | FreeBSD | `.pkg` |'
+          note='`amd64` is most computers, and `arm64` is Apple silicon and many small boards.'
+          case "$ver" in *-testing.*|*-nightly.*)
+            systems='| Any other Linux | `linux-amd64.tar.gz` |'
+            note='This build is for 64-bit Intel and AMD computers, and for Macs with an Apple chip.'
+          esac
           {
             echo "## What's new in $ver"
             cat whats-new.md
@@ -591,10 +613,9 @@ jobs:
           | macOS | \`.pkg\` |
           | Debian, Ubuntu and relatives | \`.deb\` |
           | Fedora, RHEL and relatives | \`.rpm\` |
-          | Any other Linux | \`.AppImage\`, \`.flatpak\` or \`.snap\` (amd64 and arm64; new, and not run yet) |
-          | FreeBSD | \`.pkg\` |
+          $systems
 
-          \`amd64\` is most computers, and \`arm64\` is Apple silicon and many small boards. The [install guide](https://github.com/wittywilla/WittyMediaServer/blob/$REF/docs/INSTALL.md) covers the rest, and Docker. A server already installed finds the new version by itself: **Settings, About, Updates** has the right file for it.
+          $note The [install guide](https://github.com/wittywilla/WittyMediaServer/blob/$REF/docs/INSTALL.md) covers the rest, and Docker. A server already installed finds the new version by itself: **Settings, About, Updates** has the right file for it.
 
           **For phones, TVs and other computers, you don't need anything here.** Open the server's address in a web browser, or use the app, **[WittyMediaClient](https://github.com/wittywilla/WittyMediaClient/releases)**, which has its own releases.
 
@@ -700,7 +721,8 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          # A build named by its date only where it has been run.
+          platforms: ${{ startsWith(github.ref_name, 'build-') && 'linux/amd64' || 'linux/amd64,linux/arm64,linux/arm/v7' }}
           push: true
           build-args: VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}

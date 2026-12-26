@@ -960,7 +960,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const inControls = !!target?.closest?.('.dp-bigplay, .dp-msg, .dp-bottom, .dp-top, .dp-remote, .dp-remote-bar')
+      const inControls = !!target?.closest?.('.dp-bigplay, .dp-msg, .dp-starting, .dp-bottom, .dp-top, .dp-remote, .dp-remote-bar')
       const v = video.current
       if (bdjOn) {
         // The disc's applications have the remote; F1 to F4 are its colour keys.
@@ -1160,6 +1160,13 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           </div>
         )
       })()}
+      {/* A disc's Java menu can take half a minute to come: its intros play first, and the film needn't wait for it. */}
+      {bdjOn && !bdjFrame && !fail && !mini && pres?.kind !== 'stop' && (
+        <div className="dp-starting" style={{ position: 'absolute', top: 72, right: 16, display: 'flex', gap: 12, alignItems: 'center', zIndex: 3 }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <span role="status">{t('Starting the disc’s menu…')}</span>
+          <button type="button" className="dp-btn" onClick={() => act({ type: 'title', ttn: play })}>{t('Play movie')}</button>
+        </div>
+      )}
       {pres?.kind === 'stop' && !fail && !mini && (
         <div className="dp-msg" onClick={(e) => e.stopPropagation()}><div className="box" role="status">
           <div style={{ marginBottom: 10 }}>{pres.reason || t('Playback stopped.')}</div>

@@ -25,3 +25,7 @@ in `web/relay-sdk.json`.
 - Notices while the page is closed.
 - A typed code or a link instead of the file.
 - Networks that let no UDP out.
+
+---
+
+<sub>WittyMediaServer documentation</sub>

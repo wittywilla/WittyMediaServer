@@ -346,3 +346,7 @@ Files in the server's data folder aren't part of a backup of its settings and re
 - **Limits:** at most three per title and ten unfinished at once. The limits under **Download** apply too.
 - **Parental limits:** a special feature keeps those of its title.
 - **Off again:** nothing new is searched, and its downloads that are still waiting are removed. What was downloaded stays.
+
+---
+
+<sub>WittyMediaServer documentation</sub>

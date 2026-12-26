@@ -160,7 +160,7 @@ pub struct LibraryDraft {
 
 impl LibraryDraft {
     /// Looks at the disk, so it runs where waiting is allowed. `bare` says it may have no folder whatever its kind.
-    fn check(self, bare: bool) -> Result<LibraryDraft, Error> {
+    pub(crate) fn check(self, bare: bool) -> Result<LibraryDraft, Error> {
         let name = clean_name(&self.name, "/name")?;
         if self.folders.is_empty() && !bare && !self.kind.needs_no_folder() {
             return Err(Error::invalid("/folders", "Give the full path of at least one folder."));
@@ -203,7 +203,7 @@ fn set_folders(c: &Connection, library: i64, folders: &[String]) -> Result<(), E
 }
 
 /// Keeps a new library that has been checked.
-fn insert(tx: &Connection, draft: LibraryDraft) -> Result<Library, Error> {
+pub(crate) fn insert(tx: &Connection, draft: LibraryDraft) -> Result<Library, Error> {
     let created_at = now();
     let sql = "INSERT INTO libraries (name, kind, created_at) VALUES (?1, ?2, ?3)";
     tx.execute(sql, params![draft.name, draft.kind.word(), created_at])?;

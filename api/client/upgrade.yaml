@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Bringing an earlier (Go) server's data over during first-time setup. docs/FROM-THE-GO-VERSION.md says what comes over.
+paths:
+  /upgrade:
+    get:
+      operationId: getUpgrade
+      tags: [upgrade]
+      summary: Whether an earlier server's data is here to bring over, and how that is going.
+      description: >-
+        Without the setup code (X-Setup-Code header) this only says whether there is any. With it, what there is and
+        how bringing it over goes. A wrong code counts like a wrong password. After an account exists and nothing was
+        brought over, found is false.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: Where it is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Upgrade' }
+        default: { $ref: '#/components/responses/Problem' }
+  /upgrade/start:
+    post:
+      operationId: startUpgrade
+      tags: [upgrade]
+      summary: Bring the earlier server's data over.
+      description: >-
+        Needs the setup code (X-Setup-Code) and a server with no account. It goes on by itself; getUpgrade says how.
+        All of it comes over or nothing: a failure leaves the server as it was.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpgradeStart' }
+      responses:
+        '204': { description: Started. }
+        default: { $ref: '#/components/responses/Problem' }
+  /upgrade/download:
+    get:
+      operationId: downloadOldData
+      tags: [upgrade]
+      summary: A ZIP with a copy of the earlier server's database and its settings file.
+      description: >-
+        Needs the setup code (X-Setup-Code) and a server with no account. It holds account data and is to be kept
+        private.
+      x-witty-auth: public
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The ZIP.
+          content:
+            application/zip:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Upgrade:
+      type: object
+      required: [found, state]
+      properties:
+        found: { type: boolean, description: There is an earlier server's data here. }
+        state: { $ref: '#/components/schemas/UpgradeState' }
+        old: { $ref: '#/components/schemas/UpgradeOld', description: 'What there is. Only with the setup code.' }
+        step: { $ref: '#/components/schemas/UpgradeStep', description: While it is running. }
+        done: { type: integer, format: int32, description: Libraries scanned so far. }
+        total: { type: integer, format: int32, description: Libraries to scan. }
+        report: { $ref: '#/components/schemas/UpgradeReport', description: Once it is done. }
+        error: { type: string, description: 'Why it failed, or why the old database can''t be read.' }
+    UpgradeState:
+      type: string
+      enum: [none, waiting, running, done, failed]
+    UpgradeStep:
+      type: string
+      enum: [starting, scanning, saving]
+    UpgradeOld:
+      type: object
+      required: [serverName, libraries, titles, people, administrators]
+      properties:
+        serverName: { type: string }
+        libraries:
+          type: array
+          items: { $ref: '#/components/schemas/UpgradeLibrary' }
+        titles: { type: integer, format: int32 }
+        people: { type: integer, format: int32 }
+        administrators:
+          type: array
+          items: { $ref: '#/components/schemas/UpgradeAdmin' }
+    UpgradeLibrary:
+      type: object
+      required: [library, name, kind, supported, folders]
+      properties:
+        library: { type: string, description: Its number there. }
+        name: { type: string }
+        kind: { type: string }
+        supported: { type: boolean, description: This server has libraries of this kind. }
+        folders:
+          type: array
+          items: { $ref: '#/components/schemas/UpgradeFolder' }
+    UpgradeFolder:
+      type: object
+      required: [path, there]
+      properties:
+        path: { type: string }
+        there: { type: boolean, description: The server finds a folder there now. }
+    UpgradeAdmin:
+      type: object
+      required: [person, name]
+      properties:
+        person: { type: string, description: Their number there. }
+        name: { type: string }
+    UpgradeStart:
+      type: object
+      additionalProperties: false
+      required: [settings, people, libraries, history, adminName, password]
+      properties:
+        settings: { type: boolean }
+        people: { type: boolean }
+        libraries: { type: boolean, description: Libraries and their details. }
+        history: { type: boolean, description: 'What was watched, rated and listed.' }
+        leaveOut:
+          type: array
+          maxItems: 500
+          description: Libraries to leave behind.
+          items: { type: string, maxLength: 20 }
+        folders:
+          type: array
+          maxItems: 500
+          description: Folders that are somewhere else now.
+          items: { $ref: '#/components/schemas/UpgradeMoved' }
+        admin: { type: string, maxLength: 20, description: 'The old administrator who carries on. Left out, one named adminName is made.' }
+        adminName: { type: string, minLength: 1, maxLength: 40 }
+        password: { type: string, format: password, minLength: 8, maxLength: 256, description: 'Their new password: none is brought over.' }
+    UpgradeMoved:
+      type: object
+      additionalProperties: false
+      required: [library, from, to]
+      properties:
+        library: { type: string, maxLength: 20 }
+        from: { type: string, maxLength: 4096 }
+        to: { type: string, maxLength: 4096 }
+    UpgradeReport:
+      type: object
+      required: [adminName, libraries, people, found, notFound, details, picturesLeft, watched, positions, ratings, lists, librariesLeft, limitsChanged]
+      properties:
+        adminName: { type: string, description: The name to sign in with. }
+        libraries: { type: integer, format: int32 }
+        people: { type: integer, format: int32 }
+        found: { type: integer, format: int32, description: Titles found again. }
+        notFound: { type: integer, format: int32, description: 'Titles not found, which the server looks up anew.' }
+        details: { type: integer, format: int32, description: Titles whose details came over. }
+        picturesLeft: { type: integer, format: int32, description: 'Chosen pictures that couldn''t be brought.' }
+        watched: { type: integer, format: int32 }
+        positions: { type: integer, format: int32 }
+        ratings: { type: integer, format: int32 }
+        lists: { type: integer, format: int32 }
+        librariesLeft: { type: array, items: { type: string }, description: Libraries that didn't come over. }
+        limitsChanged: { type: array, items: { type: string }, description: People whose limits are to be looked over. }
+        port: { type: integer, format: int32, description: 'The old port, used from the next start.' }

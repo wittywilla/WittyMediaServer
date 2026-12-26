@@ -18,6 +18,9 @@
 .sdui-title .screen-way > :not(nav) { flex: 1 1 100%; }
 .sdui-title .screen-way nav + nav a { color: var(--fg-2); }
 
+/* A title's own page says its whole name: the two lines a card gets would cut a long one. (The page writes its line count inline.) */
+.sdui .detail-hero > .detail h1.sdui-clamp { -webkit-line-clamp: 4 !important; }
+
 /* A title nothing is written about (a home video, a sample) and without a wide picture: its poster is as tall as the few
    words beside it, on a phone too, so what follows isn't pushed down by an empty space. With large text on a phone
    there is no room for two beside each other: it stands over them. */

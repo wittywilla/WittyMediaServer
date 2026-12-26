@@ -211,6 +211,11 @@
     "two": "{count} ספרים",
     "other": "{count} ספרים"
   },
+  "{count} podcasts": {
+    "one": "פודקאסט אחד",
+    "two": "{count} פודקאסטים",
+    "other": "{count} פודקאסטים"
+  },
   "{count} albums": {
     "one": "אלבום אחד",
     "two": "{count} אלבומים",

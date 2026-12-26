@@ -7,7 +7,8 @@
 //! `0.10.0-alpha` comes before `0.10.0-beta`, which comes before `0.10.0`. Alpha sees alpha, beta and stable releases,
 //! beta sees beta and stable, stable sees stable only. Builds of work in progress carry a date and that day's number
 //! instead, `2026.12.22-testing.1`, on the testing and nightly channels, each of which offers only its own. A date is
-//! never compared with a number.
+//! never compared with a number. A nightly build is a testing build that passed every check, made again from the same
+//! commit under the same date and number (scripts/promote-nightly.py), so those two say which has the later code.
 //!
 //! What is here besides the type works on versions as they are kept: as text, which may not be one.
 
@@ -25,6 +26,19 @@ pub fn read(text: &str) -> Option<Version> {
     text.strip_prefix('v').unwrap_or(text).parse().ok()
 }
 
+/// The version a release of the server is tagged with: `v0.10.0-alpha`, or `build-2026.12.31-testing.1` for a build named
+/// by its date. Nothing for any other tag, a date after `v` and a number after `build-` among them.
+///
+/// The last Go servers (0.8 and 0.9) take every tag that is `v` and three numbers for a release, and the highest for the
+/// newest, so a date there would be offered to all of them. They skip `build-`, which they can't read.
+pub fn of_tag(tag: &str) -> Option<&str> {
+    let (dated, version) = match tag.strip_prefix("build-") {
+        Some(version) => (true, version),
+        None => (false, tag.strip_prefix('v')?),
+    };
+    version.parse::<Version>().is_ok_and(|v| v.in_progress() == dated).then_some(version)
+}
+
 /// The order of a list, oldest first: what can't be read, nightly builds, testing builds, then numbered versions. Only
 /// between two of one kind does it say which is newer, for which there is [`newer`].
 pub fn compare(a: &str, b: &str) -> Ordering {
@@ -37,6 +51,16 @@ pub fn compare(a: &str, b: &str) -> Ordering {
 /// Whether `a` is newer than `b`. Nothing when they can't be compared, or read.
 pub fn newer(a: &str, b: &str) -> Option<bool> {
     read(a)?.newer_than(&read(b)?)
+}
+
+/// The date and the day's number of a testing or nightly build: a later one has later code, whichever of the two it is.
+/// Nothing for any other version.
+pub fn made(version: &str) -> Option<(u16, u8, u8, u32)> {
+    let text = read(version).filter(Version::in_progress)?.to_string();
+    let (date, build) = text.split_once('-')?;
+    let mut date = date.split('.');
+    let build = build.rsplit('.').next()?.parse().ok()?;
+    Some((date.next()?.parse().ok()?, date.next()?.parse().ok()?, date.next()?.parse().ok()?, build))
 }
 
 /// Whether `text` is a version.
@@ -118,6 +142,33 @@ mod tests {
     }
 
     #[test]
+    fn a_tag_says_its_version() {
+        for (tag, version) in [
+            ("v0.10.0-alpha", "0.10.0-alpha"),
+            ("v0.10.0", "0.10.0"),
+            ("build-2026.12.31-testing.1", "2026.12.31-testing.1"),
+            ("build-2026.12.31-nightly.12", "2026.12.31-nightly.12"),
+        ] {
+            assert_eq!(of_tag(tag), Some(version));
+        }
+        for tag in [
+            "v2026.12.31-testing.1",
+            "build-0.10.0-alpha",
+            "build-v2026.12.31-testing.1",
+            "build-build-2026.12.31-testing.1",
+            "2026.12.31-testing.1",
+            "0.10.0",
+            "vv0.10.0",
+            "build-2026.2.30-testing.1",
+            "withdrawals",
+            "nightly",
+            "",
+        ] {
+            assert_eq!(of_tag(tag), None, "{tag}");
+        }
+    }
+
+    #[test]
     fn a_date_and_a_number_are_not_compared() {
         assert_eq!(newer("2026.12.22-testing.10", "2026.12.22-testing.2"), Some(true));
         assert_eq!(newer("0.9.0", "0.10.0-alpha"), Some(false));
@@ -125,6 +176,10 @@ mod tests {
             assert_eq!((newer(a, b), newer(b, a)), (None, None), "{a} and {b}");
         }
         assert_eq!(shown("2026.12.3-nightly.2"), "Nightly 2026.12.3.2");
+        assert_eq!(made("2026.12.3-nightly.12"), Some((2026, 12, 3, 12)));
+        assert!(made("2026.12.31-testing.10") > made("2026.12.31-nightly.9"));
+        assert!(made("2027.1.1-nightly.1") > made("2026.12.31-testing.2"));
+        assert_eq!((made("0.10.0-alpha"), made("dev")), (None, None));
         assert_eq!((shown("0.10.0-alpha").as_str(), shown("dev").as_str()), ("0.10.0-alpha", "dev"));
     }
 

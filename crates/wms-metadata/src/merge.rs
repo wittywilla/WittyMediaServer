@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::matching::source_url;
 use crate::model::{Candidate, CreditIn, Details, EpisodeMeta, Episodes, Kind, Source};
-use crate::text::{clean_list, clean_text, sort_title};
+use crate::text::{clean_list, clean_text, is_wiki_code, sort_title};
 
 /// What a title is, for which fields it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,6 +246,22 @@ impl TitleState {
             return Some(s.clone());
         }
         source_guess(f, self.field(f), self.provider_source())
+    }
+
+    /// Takes out a stored description that is wiki code, so it counts as missing and is asked for again. One a person
+    /// locked or wrote stays. Returns whether anything went.
+    pub fn drop_wiki_code(&mut self) -> bool {
+        let mut dropped = false;
+        for f in ["overview", "tagline"] {
+            let by_hand = matches!(self.source_of(f), Some(Source::You | Source::WittyInfo));
+            if by_hand || self.meta.locks.contains(f) || !is_wiki_code(self.field(f)) {
+                continue;
+            }
+            self.fields.insert(f.to_string(), String::new());
+            self.meta.sources.remove(f);
+            dropped = true;
+        }
+        dropped
     }
 
     /// Writes a field from text. Everything going into a field passes through here, from a person
@@ -502,6 +518,8 @@ pub fn diff_details(t: &TitleState, d: &Details) -> Vec<FieldChange> {
         let service = src.as_ref().is_some_and(Source::is_service);
         if locked {
             c.note = "Locked, so it stays".into();
+        } else if inc.is_empty() && d.refused_overview && *f == "overview" {
+            continue; // what the source sent couldn't be used: what is here stays
         } else if inc.is_empty() && !service {
             continue; // the source has nothing, and what is here isn't from a service
         } else if inc.is_empty() {

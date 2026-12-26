@@ -2002,3 +2002,21 @@ async fn a_key_added_later_gets_a_matched_film_its_poster_on_the_next_scan() {
     let (source, location) = poster_of(&w).await;
     assert!(source != "frame" && source != "made" && location.starts_with("cache:"), "{source} {location}");
 }
+
+/// A made-up article's box, as it once got into a description.
+const RAW_TEXT: &str = "{{Infobox film | name = The Paper Lantern | image = {{small|{{a}}}} }} A film.";
+
+#[tokio::test]
+async fn a_stored_description_with_wiki_code_is_asked_for_again() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET overview = ?2 WHERE id = ?1", (id, RAW_TEXT))?)
+    })
+    .await
+    .unwrap();
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(fields(&w, id).await["overview"], "A lamp.");
+}

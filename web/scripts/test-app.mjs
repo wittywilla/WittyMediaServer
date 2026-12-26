@@ -633,6 +633,8 @@ test('a device shows a code, and is let in from one that is signed in', async ()
   await a.type('Code', code)
   await a.tryAt('Find the device')
   await a.see('Is this the device?')
+  // The device shows a PIN beside its code, which approving asks for.
+  await a.type('PIN', await b.page.eval(`[...document.querySelectorAll('.app-code')][1].querySelector('.spec-code-chars').textContent`))
   await a.tryAt('Approve')
   await a.see('is signed in as alex')
   await b.gone('The code works until', 20000)
@@ -982,8 +984,21 @@ test('modules are found by words and filters, and one is opened', async () => {
   await a.see('Version 1.0.0 of Atlas')
 })
 
+// Each thing there is to know before installing has its own tick.
+const accept = async (who) => {
+  for (let i = 0; i < await who.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]').length`); i++) {
+    await who.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]')[${i}].click()`)
+    await new Promise((d) => setTimeout(d, 200))
+  }
+}
+
 test('a module is installed from a store, turned on, renamed in its kind of library, and its licences are read', async () => {
   await a.press('Install')
+  await a.see('want it anyway')
+  await accept(a)
+  await a.press('Install anyway')
+  await a.page.until(`window.see.has('Confirm it’s you') || window.see.toast('Atlas 1.0.0 is installed.')`, 40000, 'Atlas to install')
+  if (await a.has('Confirm it’s you')) await a.confirm(ownWord)
   await a.told('Atlas 1.0.0 is installed.')
   await a.see('In use')
   await a.press('Atlas is on')
@@ -1008,7 +1023,7 @@ test('a version that isn’t finished says so, and is installed only once that i
   await a.press('Install')
   await a.see('It has no sound yet.')
   ok(await a.page.eval(`window.see.button('Install anyway').disabled`), 'it can be installed without accepting')
-  await a.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]').forEach((box) => box.click())`)
+  await accept(a)
   await a.press('Install anyway')
   await a.told('Sketch 0.1.0 is installed.')
   await a.see('It runs because someone accepted a risk')
@@ -1066,7 +1081,7 @@ test('a package is installed from a file, once it has said what it is', async ()
 test('a module is removed with its data or without, and what happened is written down', async () => {
   await a.go('/settings/modules')
   await a.press('Remove Lantern')
-  await a.press('Keep its data Its settings and what it saved are there again if you install it later.')
+  await a.press('Keep its data')
   await a.see('Its data is deleted for good.')
   await a.press('Remove')
   await a.told('Lantern removed')
@@ -2108,7 +2123,7 @@ for (const { name, run } of tests) {
   if (only && !name.includes(only)) continue
   try { await run(); inRow = 0; console.log(`ok   ${name}`) } catch (e) {
     failed++; inRow++
-    console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(0, 600)').catch(() => '?')}`)
+    console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(-500)').catch(() => '?')}`)
     if (shots) { mkdirSync(shots, { recursive: true }); const picture = await a.page.shot().catch(() => null); if (picture) writeFileSync(join(shots, `${tests.findIndex((x) => x.name === name)}.png`), picture); else console.error('     (the browser could not take a picture of it)') }
     // Each goes on from the one before, so after three in a row there is nothing more to learn.
     if (inRow === 3) { console.error('stopped: three in a row failed'); break }

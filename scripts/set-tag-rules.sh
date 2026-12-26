@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 # Makes version tags work the way docs/PUBLISHING.md says: a version tag (v*, and a Go module
-# folder's <folder>/v*) is made only by each repository's Release workflow (.github/workflows/tag.yml),
+# folder's <folder>/v*, and the server's build-*) is made only by each repository's Release workflow (.github/workflows/tag.yml),
 # and nobody, the owner included, can move or delete one. The owner runs this.
 #
 #   scripts/set-tag-rules.sh                 every repository that releases
@@ -29,6 +29,8 @@ KEY_TITLE="Release workflow: version tags"
 PERMANENT="Version tags are permanent"
 CREATION="Version tags come from Release"
 INCLUDE='["refs/tags/v*","refs/tags/*/v*"]'
+# The server's builds named by their date, build-2026.12.31-testing.1, start a release too.
+INCLUDE_SERVER='["refs/tags/v*","refs/tags/*/v*","refs/tags/build-*"]'
 
 check=""
 picked=()
@@ -47,8 +49,9 @@ ruleset_id() { # <repo> <name>
 }
 
 put_ruleset() { # <repo> <name> <rules json> <bypass json>
-  local id body
-  body=$(printf '{"name":"%s","target":"tag","enforcement":"active","conditions":{"ref_name":{"include":%s,"exclude":[]}},"rules":%s,"bypass_actors":%s}' "$2" "$INCLUDE" "$3" "$4")
+  local id body include="$INCLUDE"
+  [ "$1" != WittyMediaServer ] || include="$INCLUDE_SERVER"
+  body=$(printf '{"name":"%s","target":"tag","enforcement":"active","conditions":{"ref_name":{"include":%s,"exclude":[]}},"rules":%s,"bypass_actors":%s}' "$2" "$include" "$3" "$4")
   id=$(ruleset_id "$1" "$2")
   if [ -n "$id" ]; then
     "$GH" api -X PUT "repos/$OWNER/$1/rulesets/$id" --input - >/dev/null <<<"$body"

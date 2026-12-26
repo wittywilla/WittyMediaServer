@@ -8,7 +8,7 @@
 
 use crate::matching::source_url;
 use crate::model::{Candidate, Details};
-use crate::text::{clean_list, clean_text, clip, plain, web_url};
+use crate::text::{clean_list, clean_text, clip, is_wiki_code, plain, web_url};
 
 /// The most pictures one list may hold.
 pub const MAX_PICTURES: usize = 60;
@@ -22,6 +22,13 @@ pub fn clean_details(mut d: Details) -> Details {
     d.title = clean_text(&plain(&d.title), 300, false);
     d.overview = clean_text(&plain(&d.overview), 20000, true);
     d.tagline = clean_text(&plain(&d.tagline), 500, false);
+    if is_wiki_code(&d.overview) {
+        d.overview.clear();
+        d.refused_overview = true;
+    }
+    if is_wiki_code(&d.tagline) {
+        d.tagline.clear();
+    }
     d.genres = clean_list(&d.genres, 30, 60);
     d.studios = clean_list(&d.studios, 12, 120);
     d.network = clean_text(&d.network, 120, false);
@@ -50,6 +57,9 @@ pub fn clean_details(mut d: Details) -> Details {
 /// Bounds and tidies one search result, and gives it its link when the service and id are known.
 pub fn clean_candidate(c: &mut Candidate) {
     c.title = clean_text(&plain(&c.title), 300, false);
+    if is_wiki_code(&c.overview) {
+        c.overview.clear();
+    }
     c.overview = clip(&clean_text(&plain(&c.overview), 600, false), 600);
     c.poster = web_url(&c.poster);
     if c.rating.is_some_and(|r| r <= 0.0 || r > 10.0) {

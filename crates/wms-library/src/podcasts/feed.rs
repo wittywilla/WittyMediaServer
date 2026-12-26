@@ -8,7 +8,7 @@ use quick_xml::{
     Reader, XmlVersion,
     events::{BytesStart, Event},
 };
-use wms_metadata::text::{clean_text, plain};
+use wms_metadata::text::{clean_text, is_wiki_code, plain};
 
 /// The most episodes taken from one feed.
 const MOST: usize = 5000;
@@ -169,13 +169,16 @@ impl Reading {
             }
             return;
         }
+        // A description with wiki code in it is left out; the feed's other one, when it has one, is used.
+        let described =
+            || Some(clean_text(&plain(words), WORDS, true)).filter(|w| !is_wiki_code(w)).unwrap_or_default();
         match (inside, &mut self.now) {
             ("item", Some((episode, summary))) => match name {
                 "title" => episode.title = short(),
                 "guid" => episode.guid = clean_text(words, 1000, false),
                 "pubDate" => episode.released = day(words),
-                "description" => episode.overview = clean_text(&plain(words), WORDS, true),
-                "itunes:summary" => *summary = clean_text(&plain(words), WORDS, true),
+                "description" => episode.overview = described(),
+                "itunes:summary" => *summary = described(),
                 "itunes:duration" => episode.runtime_ms = length(words),
                 "itunes:episode" => episode.number = whole(words),
                 "itunes:season" => episode.season = whole(words),
@@ -188,8 +191,8 @@ impl Reading {
             ("channel", None) => match name {
                 "title" => self.feed.title = short(),
                 "itunes:author" => self.feed.author = short(),
-                "description" => self.feed.description = clean_text(&plain(words), WORDS, true),
-                "itunes:summary" => self.summary = clean_text(&plain(words), WORDS, true),
+                "description" => self.feed.description = described(),
+                "itunes:summary" => self.summary = described(),
                 _ => {}
             },
             ("image", None) if name == "url" && self.small.is_none() => self.small = web(words),

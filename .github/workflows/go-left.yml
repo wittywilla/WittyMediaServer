@@ -7,7 +7,7 @@ name: go-left
 on:
   push:
     branches: [nightly, alpha]
-    tags: ["v*"]
+    tags: ["v*", "build-*"]
   pull_request:
     branches: [nightly, alpha]
   workflow_dispatch:
@@ -37,7 +37,7 @@ jobs:
         run: |
           args=()
           if [ "$EVENT" = pull_request ]; then args+=(--added "$BASE"); fi
-          # Every tag but a 0.9 one is a build of the Rust server (v2026.12.22-testing.1, v0.10.0-alpha, v0.11.2, ...):
+          # Every tag but a 0.9 one is a build of the Rust server (build-2026.12.22-testing.1, v0.10.0-alpha, v0.11.2, ...):
           # no Go may be left.
           if [ "$REF_TYPE" = tag ]; then
             case "$TAG" in v0.[0-9].*) ;; *) args+=(--release) ;; esac

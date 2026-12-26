@@ -13,3 +13,7 @@ caches.
 
 A title is found again by its file's place in its library's folder, else by catalog number, else by title and year. All of
 it comes over or nothing does.
+
+---
+
+<sub>WittyMediaServer documentation</sub>

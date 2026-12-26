@@ -216,14 +216,18 @@ def loop(run, name, fn):
 
 # ---------------------------------------------------------------- setting up
 
-def setup(srv, run, media, lyrics_port):
-    st, out = srv.call("POST", API + "/setup/account", {"name": "soak", "password": secrets.token_urlsafe(18), "device": "soak"})
+def setup(srv, run, media, lyrics_port, data):
+    # Asked under a name, the server takes this for another computer, which needs its setup code.
+    with open(os.path.join(data, "setup-code.txt"), encoding="utf-8") as f:
+        code = f.readline().strip()
+    st, out = srv.call("POST", API + "/setup/account", {
+        "name": "soak", "password": secrets.token_urlsafe(18), "device": "soak", "acknowledgedLegal": True, "setupCode": code})
     if st != 201:
         raise RuntimeError("setup answered %d: %s" % (st, out))
     srv.token = out["token"]
     st, out = srv.call("PATCH", API + "/settings", {
         "saveMetadata": False, "updateCheck": False, "lyricsOnline": True,
-        "values": {"moduleUpdateCheck": False, "tvmaze": False, "wikidata": False, "musicbrainz": False,
+        "values": {"moduleUpdateCheck": "0", "tvmaze": False, "wikidata": False, "musicbrainz": False,
                    "lyricsLrclib": False, "lyricsMirror": "http://127.0.0.1:%d" % lyrics_port}})
     if st != 200:
         raise RuntimeError("settings answered %d: %s" % (st, out))
@@ -531,7 +535,7 @@ def main():
     version = subprocess.run([args.binary, "version"], capture_output=True, text=True).stdout.strip().split("\n")[0] or "WittyMediaServer"
     print("%s is up; setting up libraries (the first scans can take a while)" % version, flush=True)
     try:
-        libs = setup(srv, run, args.media, lyrics.server_address[1])
+        libs = setup(srv, run, args.media, lyrics.server_address[1], data)
         device = web_device(srv)
         page = API + "/items?library=%s&limit=60" % (libs.get("Movies") or next(iter(libs.values())))
         if "Music" in libs:

@@ -64,7 +64,9 @@ export const FAMILIES: Record<string, string> = { narrow: '"Witty Narrow"', mono
 export function measure(text: string, size: number, weight: number, family = 'body'): number {
   canvas ||= document.createElement('canvas').getContext('2d')
   if (!canvas) return text.length * size * 0.55
-  canvas.font = `${weight} ${size}px ${FAMILIES[family] || 'Inter'}`
+  // The whole list the words are drawn with: Inter alone has no Hebrew, Arabic or Japanese, and a box measured in
+  // another letter than the one drawn cuts the word short.
+  canvas.font = `${weight} ${size}px ${FAMILIES[family] || getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || 'Inter'}`
   return canvas.measureText(text).width
 }
 

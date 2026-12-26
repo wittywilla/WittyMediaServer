@@ -3,7 +3,7 @@
 # The shared FFmpeg recipe (WittyMediaPlayer, scripts/build-ffmpeg.sh: every library pinned by version and SHA-256),
 # and which of the server's packages are built with it. A shell file: scripts/ffmpeg/recipe.sh reads it.
 RECIPE_REPO=https://github.com/wittywilla/WittyMediaPlayer.git
-RECIPE_COMMIT=7a36f1fb29736510a4332707a43f2aa2bc6462d7
+RECIPE_COMMIT=f920268b4034c8bb55e1472f6b2b8e5f7e6823d7
 # What takes its FFmpeg from the recipe: the Docker image (docker-linux-amd64) and the packages (linux-amd64).
 # Everything not named keeps the ready-made builds of scripts/ffmpeg.lock (packages) or Debian's ffmpeg (Docker):
 # ARM64, 32-bit, Windows, macOS and FreeBSD, until the recipe is proven there.

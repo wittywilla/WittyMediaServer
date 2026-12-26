@@ -1024,7 +1024,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
         {stands && <div><div className={'poster' + (SQUARE_KINDS.includes(p.kind || '') ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={p.title} /></div></div>}
         <div>
           {music && <p className="sdui-kind-label">{musicKind(p.kind)}</p>}
-          {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
+          {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className={(view.text.title?.length ?? 0) > 56 ? 'sdui-longname' : undefined} data-part="title">{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
           <Facts facts={left ? p.facts?.filter((f) => f !== left) : p.facts} detail={!!slot('detailExtras')} />
           {/* How far it was watched, right above Resume; beside it the time left, which the server

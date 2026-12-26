@@ -319,6 +319,9 @@ pub enum Role {
 /// Everything a service knows about one title.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Details {
+    /// The source sent a description that was wiki code: it was left out, which says nothing about the one kept.
+    #[serde(skip)]
+    pub refused_overview: bool,
     /// The service.
     pub source: Option<Source>,
     /// Its id.

@@ -272,11 +272,7 @@ async fn tmdb_art(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details, mi
             return None;
         }
     };
-    let near = match (year, got.year) {
-        (Some(a), Some(b)) => a.abs_diff(b) <= 1,
-        _ => got.title.eq_ignore_ascii_case(title),
-    };
-    if !near {
+    if !same_film(title, year, &got) {
         return None;
     }
     let mut art = Details {
@@ -291,6 +287,35 @@ async fn tmdb_art(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details, mi
     art::localize(s, &mut art, t, &wanted).await;
     *missed |= had && art.poster == t.field("poster");
     Some(art)
+}
+
+/// Whether another source's answer is about the film asked for.
+fn same_film(title: &str, year: Option<i32>, got: &Details) -> bool {
+    match (year, got.year) {
+        (Some(a), Some(b)) => a.abs_diff(b) <= 1,
+        _ => got.title.eq_ignore_ascii_case(title),
+    }
+}
+
+/// The next source for a film whose description from The Movie Database couldn't be used: Wikipedia's, found through
+/// Wikidata. The description only, under its own source's name; the match stays.
+async fn wikidata_plot(s: &Sources, inp: &Inputs, t: &TitleState, found: &Details) -> Option<Details> {
+    let cfg = s.meta.config();
+    if inp.title.state.kind != TitleKind::Film || found.source != Some(Source::Tmdb) || !cfg.wikidata_on {
+        return None;
+    }
+    if !t.field("overview").is_empty() {
+        return None;
+    }
+    let title = if found.title.is_empty() { t.field("title") } else { found.title.as_str() };
+    let year = found.year.or(inp.file_year);
+    let got = Box::pin(s.meta.lookup_film_wikidata(title, year)).await.ok()?;
+    (same_film(title, year, &got) && !got.overview.is_empty()).then(|| Details {
+        source: got.source,
+        id: got.id,
+        overview: got.overview,
+        ..Details::default()
+    })
 }
 
 pub(crate) fn art_in(set: &BTreeSet<String>) -> BTreeSet<String> {
@@ -435,6 +460,11 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     {
         out.agents.push(art);
     }
+    if d.refused_overview
+        && let Some(plot) = wikidata_plot(s, inp, t, &d).await
+    {
+        out.agents.push(plot);
+    }
     out.only = only;
     out.details = Some(d);
     out
@@ -543,7 +573,7 @@ fn apply_described(
     let before_provider = t.state.provider.clone();
     let applied = apply_found(&mut t, found, loc2);
     let had_match = t.state.provider.is_some();
-    let mut changed = applied.changed;
+    let mut changed = applied.changed || t.dropped_text;
     if let Some((src, list)) = &applied.credits {
         if let Some(src) = src {
             credits::set_source(tx, id, src, list)?;
@@ -577,7 +607,7 @@ fn apply_described(
                     let l: Vec<_> = c.iter().filter_map(|c| credits::stored_of(src, c)).collect();
                     credits::set_source(tx, *eid, src, &l)?;
                 }
-                if e.state != before {
+                if e.state != before || e.dropped_text {
                     store::save(tx, &mut e, country)?;
                     filled += 1;
                 }

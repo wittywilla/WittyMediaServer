@@ -26,7 +26,7 @@ purge_data() {
               modules module-data module-data-before module-cache module-events module-native \
               module-pictures module-stores module-tmp media-extras themes metadata setup-code.txt update-withdrawn.json restore-staged \
               restore-request.json restore-result.json repair-request.json repair-result.json \
-              reset-request.json reset-result.json instance.json README.txt move-request.json move-result.json \
+              reset-request.json reset-result.json instance.json from-go README.txt move-request.json move-result.json \
               moved-from.json MOVED.txt .wms-moving service.log; do
     rm -rf "${dir:?}/$name"
   done
@@ -45,6 +45,10 @@ case "$1" in
     purge_data "$DATA"
     rm -f /etc/wittymediaserver/config.toml
     rmdir /etc/wittymediaserver 2>/dev/null || true
+    # What an install over an earlier one carried over.
+    rm -f /etc/systemd/system/wittymediaserver.service.d/upgraded-from-install-sh.conf \
+          /etc/systemd/system/wittymediaserver.service.d/port-from-before.conf
+    rmdir /etc/systemd/system/wittymediaserver.service.d 2>/dev/null || true
     if id wms >/dev/null 2>&1; then userdel wms >/dev/null 2>&1 || true; fi
     if getent group wms >/dev/null 2>&1; then groupdel wms >/dev/null 2>&1 || true; fi
     reload

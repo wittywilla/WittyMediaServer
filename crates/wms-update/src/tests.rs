@@ -142,11 +142,17 @@ fn publish_archive(
     fake.put(&format!("/dl/{}", sums_name(version)), sums.clone());
     fake.put(&format!("/dl/{}.sig", sums_name(version)), sign(signer, &sums));
     serde_json::json!({
-        "tag_name": format!("v{version}"), "name": format!("Version {version}"), "body": "notes", "html_url": format!("{}/r", fake.base),
+        "tag_name": tag(version), "name": format!("Version {version}"), "body": "notes", "html_url": format!("{}/r", fake.base),
         "draft": false, "prerelease": version.contains('-'), "published_at": "2026-12-01T10:00:00Z",
         "assets": [asset(&fake.base, &name, bytes.len()), asset(&fake.base, &sums_name(version), sums.len()),
                    asset(&fake.base, &format!("{}.sig", sums_name(version)), 90)]
     })
+}
+
+/// The tag a version is published under.
+fn tag(version: &str) -> String {
+    let start = if channel_of(version).in_progress() { "build-" } else { "v" };
+    format!("{start}{version}")
 }
 
 /// A fake GitHub, and the list of releases it answers, which a test fills in once it knows the address.
@@ -213,7 +219,7 @@ async fn a_newer_release_is_found_and_the_answer_is_reused() {
 
 #[tokio::test]
 async fn the_channel_decides_what_is_offered_and_nobody_steps_back() {
-    let rel = |v: &str, pre: bool| serde_json::json!({"tag_name": format!("v{v}"), "prerelease": pre, "assets": [{"name": archive_name(v, LINUX), "browser_download_url": format!("http://127.0.0.1:1/{v}")}]});
+    let rel = |v: &str, pre: bool| serde_json::json!({"tag_name": tag(v), "prerelease": pre, "assets": [{"name": archive_name(v, LINUX), "browser_download_url": format!("http://127.0.0.1:1/{v}")}]});
     let list: Vec<crate::release::GhRelease> = serde_json::from_value(serde_json::json!([
         rel("0.9.5", false),
         rel("0.9.5-beta", true),
@@ -259,7 +265,7 @@ async fn testing_and_nightly_servers_are_offered_only_their_own_builds() {
 #[tokio::test]
 async fn a_chosen_channel_is_followed_and_never_back_in_time() {
     let rel = |v: &str, day: &str| {
-        serde_json::json!({"tag_name": format!("v{v}"), "published_at": format!("{day}T10:00:00Z"),
+        serde_json::json!({"tag_name": tag(v), "published_at": format!("{day}T10:00:00Z"),
             "assets": [{"name": archive_name(v, LINUX), "browser_download_url": format!("http://127.0.0.1/{v}")}]})
     };
     let list = serde_json::json!([
@@ -282,6 +288,64 @@ async fn a_chosen_channel_is_followed_and_never_back_in_time() {
     assert_eq!(pick("0.10.0-alpha", Channel::Testing), "", "that one was before it");
     assert_eq!(pick("0.10.0-alpha", Channel::Stable), "", "never an older number");
     assert_eq!(pick("0.9.8-alpha", Channel::Stable), "0.9.9");
+}
+
+/// How the published Go servers read a tag: `latest` in internal/update/release.go, the same from 0.8.0 to 0.9.5, and
+/// `parseVersion` of wittymodule 0.5.3 to 0.6.0. The three numbers it compares by, or nothing for a release it skips.
+fn go_reads(tag: &str) -> Option<[u64; 3]> {
+    let text = tag.strip_prefix('v').unwrap_or(tag).trim();
+    let text = text.strip_prefix('v').unwrap_or(text);
+    if !text.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)) {
+        return None;
+    }
+    let text = text.split('+').next()?;
+    let (core, pre) = text.split_once('-').map_or((text, None), |(core, pre)| (core, Some(pre)));
+    if pre.is_some_and(|p| p.split('.').any(str::is_empty)) {
+        return None;
+    }
+    let numbers: Vec<u64> = core.split('.').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+    numbers.try_into().ok()
+}
+
+/// A dated build isn't offered to everyone who still runs a Go server.
+#[test]
+fn the_go_servers_skip_a_dated_build_and_read_the_rest() {
+    assert_eq!(go_reads("v2026.12.31-testing.1"), Some([2026, 12, 31]), "what would go wrong with a v");
+    let list = ["2026.12.31-nightly.1", "2026.12.31-testing.12", "0.10.0-alpha", "0.9.5-alpha"].map(tag);
+    let read: Vec<_> = list.iter().filter_map(|t| go_reads(t)).collect();
+    assert_eq!(read, [[0, 10, 0], [0, 9, 5]]);
+    assert_eq!(go_reads("withdrawals"), None);
+}
+
+/// A nightly is a testing build made again under its own date and number, and comes out after it: often after testing
+/// builds that are ahead of it, whose database it couldn't open.
+#[tokio::test]
+async fn between_testing_and_nightly_the_later_code_wins_not_the_later_day() {
+    let rel = |v: &str, day: &str| {
+        serde_json::json!({"tag_name": tag(v), "published_at": format!("{day}T10:00:00Z"),
+            "assets": [{"name": archive_name(v, LINUX), "browser_download_url": format!("http://127.0.0.1/{v}")}]})
+    };
+    let list = serde_json::json!([
+        rel("2026.12.31-nightly.2", "2027-01-02"),
+        rel("2026.12.31-testing.10", "2027-01-01"),
+        rel("2026.12.31-testing.2", "2026-12-31"),
+        rel("2026.12.31-testing.1", "2026-12-31"),
+        rel("0.9.9-alpha", "2026-12-20"),
+    ]);
+    let list: Vec<GhRelease> = serde_json::from_value(list).expect("releases");
+    let pick = |current: &str, follows| {
+        crate::release::latest(&list, current, follows, LINUX, None, true).map(|r| r.version).unwrap_or_default()
+    };
+    assert_eq!(pick("2026.12.31-testing.1", Channel::Nightly), "2026.12.31-nightly.2");
+    assert_eq!(pick("2026.12.31-testing.2", Channel::Nightly), "2026.12.31-nightly.2", "the same code, once tested");
+    assert_eq!(pick("2026.12.31-testing.10", Channel::Nightly), "", "out later, and older");
+    assert_eq!(pick("2026.12.31-testing.1", Channel::Testing), "2026.12.31-testing.10", "never by itself");
+    assert_eq!(pick("2026.12.31-nightly.2", Channel::Nightly), "");
+    assert_eq!(pick("2026.12.31-nightly.2", Channel::Testing), "2026.12.31-testing.10");
+    assert_eq!(pick("2026.12.31-nightly.10", Channel::Testing), "", "the same code");
+    // Someone on the last Go releases stays on alpha until they choose.
+    assert_eq!(pick("0.9.5-alpha", Channel::Alpha), "0.9.9-alpha");
+    assert_eq!(pick("0.9.5-alpha", Channel::Nightly), "2026.12.31-nightly.2");
 }
 
 #[tokio::test]
@@ -329,7 +393,7 @@ async fn a_release_behind_a_page_of_nightly_builds_is_found() {
         files.get(path).map_or(Reply { status: 404, headers: vec![], body: vec![] }, |b| Reply::ok(b.clone()))
     })
     .await;
-    let nightly = |day: usize| serde_json::json!({"tag_name": format!("v2026.12.{day}-nightly.1"), "prerelease": true, "assets": []});
+    let nightly = |day: usize| serde_json::json!({"tag_name": format!("build-2026.12.{day}-nightly.1"), "prerelease": true, "assets": []});
     let release = publish(&fake, "0.9.6", NEW, &key());
     *pages.lock().expect("lock") = vec![(1..=20).map(nightly).collect(), vec![release]];
     let dir = tempfile::tempdir().expect("folder");

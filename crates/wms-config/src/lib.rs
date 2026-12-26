@@ -10,6 +10,7 @@
 //! Paths in the file are taken from the file's own folder; paths on the command line from the folder the server was
 //! started in.
 
+pub mod before;
 mod check;
 mod env;
 mod init;
@@ -369,7 +370,15 @@ impl Config {
         // The data folder: a flag or variable, the file, the folder beside the program, the usual place.
         let (data_dir, data_from) = if let Some(dir) = options.data_dir.filter(|d| !d.as_os_str().is_empty()) {
             let from_env = env.path("WITTY_DATA_DIR").is_some_and(|v| v == dir.as_os_str());
-            (absolute(&dir, env)?, if from_env { DataFrom::Env } else { DataFrom::Flag })
+            let dir = absolute(&dir, env)?;
+            // A service or a container set up for a server from before 0.10 names its folder in the old variable, and the
+            // package or image names its own in the new one, where there's nothing yet.
+            match before::old_variable(env) {
+                Some(old) if from_env && !dir.join("server.db").is_file() && !before::is_old_data(&dir) => {
+                    (old, DataFrom::Env)
+                }
+                _ => (dir, if from_env { DataFrom::Env } else { DataFrom::Flag }),
+            }
         } else if let Some(dir) = file.data_dir.take().filter(|d| !d.as_os_str().is_empty()) {
             (from_folder(&base, dir), DataFrom::Config)
         } else if portable {
@@ -404,6 +413,11 @@ impl Config {
             other => other,
         };
         let in_file = file.listen.take().filter(|l| !l.is_empty());
+        // The port of a server from before 0.10 stays. An image's own port, the usual one, isn't a person's choice.
+        let images = env.is_on("WITTY_DOCKER") && env.vars.contains_key("WMS_LISTEN");
+        let usual = |l: &str| parse_listen(l).ok() == parse_listen(DEFAULT_LISTEN).ok();
+        let given = given.filter(|l| !(images && usual(l)) || before::listen(env, &data_dir).is_none());
+        let in_file = in_file.or_else(|| before::listen(env, &data_dir));
         let set_by = match (&given, &in_file) {
             (Some(_), _) => SetBy::Command,
             (None, Some(_)) => SetBy::File,

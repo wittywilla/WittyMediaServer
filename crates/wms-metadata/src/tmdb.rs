@@ -13,7 +13,7 @@ use crate::fetch::Request;
 use crate::jv::{arr, at, i, positive, s};
 use crate::model::{Candidate, CreditIn, Details, EpisodeMeta, Episodes, Kind, PersonIds, Role, Source};
 use crate::sources::Sources;
-use crate::text::year_of;
+use crate::text::{readable, year_of};
 
 impl Sources {
     /// The address of a picture at TMDB: `size` is `w500`, `w1280`, `w185`...
@@ -232,7 +232,7 @@ impl Sources {
         let Ok(m) = self.tmdb_get(path, &query).await else { return };
         for (text, key) in [(&mut d.overview, "overview"), (&mut d.tagline, "tagline")] {
             let there = s(at(&m, key));
-            if !there.is_empty() {
+            if readable(&there) {
                 *text = there;
             }
         }
@@ -292,7 +292,7 @@ impl Sources {
                     if !title.is_empty() && !crate::language::placeholder(&title, number, &episode.title) {
                         episode.title = title;
                     }
-                    if !overview.is_empty() {
+                    if readable(&overview) {
                         episode.overview = overview;
                     }
                 }

@@ -655,6 +655,11 @@ mod tests {
         ] {
             assert_eq!(range_fits(range, "2026.12.22-testing.1", Some("0.10")), fits, "{range}");
         }
+        // What modules for this server declare.
+        for server in ["2026.12.31-testing.1", "2026.12.31-nightly.1", "0.10.0-alpha"] {
+            assert!(server_fits(">=0.10.0-alpha", server) && server_fits(">=0.10.0-alpha <0.11.0", server), "{server}");
+            assert!(!server_fits("<0.10.0-alpha", server) && !server_fits(">=0.11.0-alpha", server), "{server}");
+        }
         assert!(!range_fits(">=0.1.0", "2026.12.22-testing.1", None), "one that doesn't say its line fits nothing");
         assert!(range_fits(">=0.10.3", "0.10.4", None) && !range_fits(">=0.10.3", "0.10.0", Some("0.10")));
     }

@@ -349,12 +349,17 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 }
 
 /* A short screen held sideways has no height to share: the remote stands at the end side and scrolls by itself. */
+/* A phone on its side: the sheet is a column wide enough for the seven playback keys in one row, so none is cut off. */
 @media (max-height: 500px) and (orientation: landscape) {
-  .dp-remote.remote-sheet:not(.docked) { inset-block: 0; inset-inline: auto 0; inline-size: min(46%, 21rem); max-height: none; align-content: start; border-block-start: 0; border-inline-start: 1px solid var(--line-strong); }
+  .dp-remote.remote-sheet, .dp, .ap.ap-full { --sheet-w: min(56%, 23.5rem); }
+  .dp-remote.remote-sheet:not(.docked) { inset-block: 0; inset-inline: auto 0; inline-size: var(--sheet-w); max-height: none; align-content: start; border-block-start: 0; border-inline-start: 1px solid var(--line-strong); }
   .dp-remote.remote-sheet:not(.docked) .sheet-keys { grid-template-columns: 1fr; grid-template-areas: "menus" "dpad" "tracks" "transport"; }
   .dp-remote.remote-sheet:not(.docked) .sheet-digits { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .dp[data-remote-up] .dp-stage, .dp[data-remote-up] :is(.dp-top, .dp-bottom) { bottom: 0; inset-inline: 0 min(46%, 21rem); }
+  .dp[data-remote-up] .dp-stage, .dp[data-remote-up] :is(.dp-top, .dp-bottom) { bottom: 0; inset-inline: 0 var(--sheet-w); }
   .dp[data-remote-up] .dp-bottom { top: auto; }
   .dp[data-remote-up] .dp-top { bottom: auto; }
-  .ap.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls, .ap-wait, .ap-failed) { inset-block-end: 0; inset-inline-end: auto; inline-size: calc(100% - min(46%, 21rem)); block-size: 100%; }
+  .ap.ap-full[data-remote-up] :is(.ap-video, .pb, .ap-controls, .ap-wait, .ap-failed) { inset-block-end: 0; inset-inline-end: auto; inline-size: calc(100% - var(--sheet-w)); block-size: 100%; }
+  .dp-remote.remote-sheet:not(.docked) { gap: 6px; padding: 6px 10px max(8px, env(safe-area-inset-bottom)); }
+  .dp-remote.remote-sheet:not(.docked) .sheet-keys { gap: 6px; }
+  .dp-remote.remote-sheet:not(.docked) .sheet-transport { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 }

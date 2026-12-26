@@ -166,7 +166,7 @@ pub(super) fn booklet(file: File, size: u64) -> Result<Response, Problem> {
             Err(error) => Some((Err(std::io::Error::other(error)), None)),
         }
     });
-    let mut response = (StatusCode::OK, Body::from_stream(pieces)).into_response();
+    let mut response = (StatusCode::OK, Body::from_stream(futures_util::StreamExt::fuse(pieces))).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
     headers.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("inline"));

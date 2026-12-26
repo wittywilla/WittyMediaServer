@@ -23,6 +23,16 @@ use wms_live::*;
 use wms_media::{Locate, Tools};
 use wms_play::hls::{Input, SoftwareSelector};
 
+/// Whether this FFmpeg has a part. The one in our packages has them all; one a system brings may not.
+fn has(t: &Tools, kind: &str, name: &str) -> bool {
+    let out = std::process::Command::new(&t.ffmpeg).args(["-hide_banner", kind]).output().unwrap();
+    let has = String::from_utf8_lossy(&out.stdout).lines().any(|l| l.split_whitespace().nth(1) == Some(name));
+    if !has {
+        eprintln!("this FFmpeg has no {name}: skipped");
+    }
+    has
+}
+
 async fn tools() -> Option<Tools> {
     let t = Tools::locate(Locate::from_env()).await.ok();
     if t.is_none() {
@@ -37,7 +47,8 @@ async fn make(t: &Tools, args: &str, to: &Path) {
     let o = tokio::process::Command::new(&t.ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
         .args(args.split(' '))
-        .arg(to)
+        // With `/`, as FFmpeg looks for that to put what belongs to a manifest beside it.
+        .arg(if cfg!(windows) { to.to_str().unwrap().replace('\\', "/").into() } else { to.as_os_str().to_owned() })
         .output()
         .await
         .unwrap();
@@ -330,6 +341,9 @@ async fn a_tuners_stream_is_copied_until_less_is_asked_for() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tuners_hdr_picture_is_made_an_ordinary_one() {
     let Some(t) = tools().await else { return };
+    if !has(&t, "-filters", "zscale") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let hdr = "-vf setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc \
                -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=none:keyint=25";
@@ -494,6 +508,9 @@ async fn an_address_is_played_by_what_it_answers() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dash_manifest_is_played_at_home_alone() {
     let Some(t) = tools().await else { return };
+    if !has(&t, "-demuxers", "dash") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let made = dir.path().join("dash");
     std::fs::create_dir(&made).unwrap();

@@ -524,9 +524,12 @@ async fn audiobook_chapters_and_podcast_episodes_are_kept_as_sound_too() {
     assert_eq!(names(&copies), ["96k"]);
     assert_eq!(copies[0].1.chapters.len(), 2);
     assert_eq!(copies[0].1.audio().next().unwrap().audio.as_ref().unwrap().channels, 1);
+    // One server at a time: the next waits for this one's turn to end.
+    drop(s);
 
     let Some(s) = sound("podcasts", "lantern.mp3", &["-ac", "2", "-b:a", "128k"]).await else { return };
     assert_eq!(names(&s.copies().await), ["96k"]);
+    drop(s);
 
     // Ogg keeps its tags on the sound, not on the file.
     let Some(s) = sound("podcasts", "lantern.opus", &["-ac", "2", "-c:a", "libopus", "-b:a", "256k"]).await else {

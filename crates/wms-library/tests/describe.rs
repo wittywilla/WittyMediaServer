@@ -1603,7 +1603,8 @@ async fn checking_local_artwork_again_makes_the_scans_choice_and_keeps_a_persons
     let w = world().await;
     let lamp = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
     let kite = add_film(&w, "Kite (2012)/Kite (2012).mkv").await;
-    let at = |file: &str| w.media.join(file).to_string_lossy().into_owned();
+    let at =
+        |file: &str| w.media.join(file).components().collect::<std::path::PathBuf>().to_string_lossy().into_owned();
     for file in [
         "Lamp (2011)/poster.png",
         "Lamp (2011)/Lamp (2011)-poster.png",

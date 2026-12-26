@@ -3181,13 +3181,13 @@ async fn a_scanned_game_is_told_with_its_module_and_word_and_announced() {
 async fn a_files_rating_is_its_items_from_the_first_scan_on() {
     let w = world().await;
     let root = w.folder("films");
-    let path = root.join("The Paper Lantern (2011)/The Paper Lantern (2011).mkv");
+    let path = root.join("The Paper Lantern (2011)").join("The Paper Lantern (2011).mkv");
     let name = path.to_string_lossy().into_owned();
     w.library.rate_file(name.clone(), Some(("us-tv".into(), "TV-MA".into()))).await.unwrap();
-    let odd = root.join("Quiet Pier (1987)/Quiet Pier (1987).mkv");
+    let odd = root.join("Quiet Pier (1987)").join("Quiet Pier (1987).mkv");
     w.library.rate_file(odd.to_string_lossy().into_owned(), Some(("moon".into(), "7".into()))).await.unwrap();
     // One that was written without a rating after all has none.
-    let plain = root.join("Kite Club (1990)/Kite Club (1990).mkv");
+    let plain = root.join("Kite Club (1990)").join("Kite Club (1990).mkv");
     let plain_name = plain.to_string_lossy().into_owned();
     w.library.rate_file(plain_name.clone(), Some(("us-tv".into(), "TV-MA".into()))).await.unwrap();
     w.library.rate_file(plain_name, None).await.unwrap();

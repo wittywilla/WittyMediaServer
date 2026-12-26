@@ -11,7 +11,7 @@ test('a module’s row is there only while an installed module declares it', () 
   const here = [{ id: 'games-module', pages: [], menus: [entry, { ...entry, id: 'extra' }] }]
   assert.equal(moduleAddress('gaming', []), '')
   assert.equal(moduleAddress('gaming', [{ id: 'games-module', pages: [] }]), '')
-  assert.equal(moduleAddress('gaming', here), '/m/games-module/games-module-store')
+  assert.equal(moduleAddress('gaming', here), '/settings/m/games-module-store')
   assert.equal(moduleAddress('liveTv', here), '')
   assert.equal(extraModuleRows(here, 'admin').length, 1)
   assert.equal(extraModuleRows(here, 'adult').length, 0, 'an administrator’s entry is nobody else’s')

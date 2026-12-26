@@ -15,6 +15,8 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayMakeCollection, mayManage, maySave } from '../edit/rules.ts'
 import { Customise } from './Customise'
+import { useInSettings } from '../shared/settings/open'
+import { keptInside } from '../shared/settings/inside'
 import { withAddLibrary, EmptyHome, Greeting, saysTitle, ScanningLine, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryViews } from './LibraryViews'
@@ -171,7 +173,11 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   const placeRef = useRef(place)
   placeRef.current = place
   // Going anywhere else from a layer closes it.
-  const nav = useCallback((to: string) => { placeRef.current?.close(); void navigate(to) }, [navigate])
+  // From a page inside Settings, another of its pages stays there.
+  const inSettings = useInSettings()
+  const here = useRef(loc.pathname)
+  here.current = loc.pathname
+  const nav = useCallback((to: string) => { placeRef.current?.close(); void navigate(inSettings ? keptInside(to, here.current) : to) }, [navigate, inSettings])
   const me = useMe()
   const { list: allLibraries, reload: reloadLibraries } = useContext(AppLibraries)
   const back = useCallback(() => { if (placeRef.current) placeRef.current.back(); else void navigate(-1) }, [navigate])
@@ -597,7 +603,8 @@ function Page({ page, params, place, onMusic }: PageProps & { onMusic: (library:
   if (!doc || !drawn) return <PageSkeleton page={page} />
   // The server's shuffle has no year, length or another go: the app's own card takes its place.
   const shuffle = home && !!findNode(doc.root, 'shuffle')
-  const personal = !place && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
+  // A settings page isn't arranged.
+  const personal = !place && !inSettings && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   // An audiobook the server keeps as an album: its own page has chapters, bookmarks, speed and a sleep timer, where the

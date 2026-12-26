@@ -99,7 +99,8 @@ async fn nothing_is_told_without_the_setup_code_and_the_import_leaves_the_old_fi
     let view = finished(&server, &code).await;
     assert_eq!(view["state"], "done", "{view}");
     let report = &view["report"];
-    assert_eq!((&report["libraries"], &report["people"], &report["watched"]), (&json!(1), &json!(2), &json!(1)));
+    let came = (&report["libraries"], &report["people"], &report["found"], &report["watched"]);
+    assert_eq!(came, (&json!(1), &json!(2), &json!(1), &json!(1)), "{report}");
     assert_eq!(report["librariesLeft"], json!(["Gone"]));
     server.sign_in("ada").await;
     assert_eq!(std::fs::read(data.join("wms.db")).unwrap(), before);

@@ -324,3 +324,5 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:not([d
 
 /* Beside a big clock the words have a narrow column: the name steps down, so two lines hold a long one. */
 html.tv-mode .sdui-guide.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock) .sdui-guide-about b { font-size: calc(.85 * var(--g-title)); overflow-wrap: anywhere; }
+/* Few channels: rows stay one line and the picture takes what they leave, to half the window's height, unless a size was chosen. */
+.sdui-guide.sdui-guide[data-whole]:not([data-strip]) .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: max(clamp(180px, var(--g-wide), var(--g-most)), min(55%, 89vh, var(--guide-spare, 0px) * 16 / 9)); }

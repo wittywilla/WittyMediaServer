@@ -810,7 +810,7 @@ html:not(.tv-mode) .sdui.kind-search > .sdui-text.role-caption { max-inline-size
 /* Search on a television: the keyboard stays at the start, and what is found fills the rest beside it. */
 .sdui.kind-search.ff-tv { --keys-w: calc(var(--tvu, 1px) * 560); --keys-gap: calc(var(--tvu, 1px) * 56); padding-inline-start: calc(var(--keys-w) + var(--keys-gap)); }
 .sdui.kind-search.ff-tv > :is(.sdui-page-title, .sdui-title-row, h1) { margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); }
-.sdui.kind-search.ff-tv > .sdui-tv-search { position: sticky; z-index: 2; inset-block-start: calc(var(--frame-top, 0px) + var(--tvu, 1px) * 24); inline-size: var(--keys-w); max-inline-size: none; block-size: 0; align-content: start; margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); margin-block-end: calc(-1 * var(--sdui-sec)); }
+.sdui.kind-search.ff-tv > .sdui-tv-search { position: sticky; z-index: 2; inset-block-start: calc(var(--frame-top, 0px) + var(--tvu, 1px) * 24); inline-size: var(--keys-w); grid-template-columns: minmax(0, 1fr); /* or the field's own width stretches the keys over the results */ max-inline-size: none; block-size: 0; align-content: start; margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); margin-block-end: calc(-1 * var(--sdui-sec)); }
 .sdui.kind-search.ff-tv > .dock.sdui-dock { margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap) + var(--gutter))); }
 /* What narrows a search is one line in the middle, under the box. */
 html:not(.tv-mode) .sdui.kind-search > .sdui-filters { inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }

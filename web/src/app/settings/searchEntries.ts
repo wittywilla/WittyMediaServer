@@ -25,7 +25,6 @@ export const searchEntries = (saved: Settings | undefined): SearchEntry[] => [
   ...CATEGORIES.map((c) => ({ page: 'autoskip', id: c.id, title: c.title })),
   { page: 'lyrics', id: 'lyrics', title: () => t('Find lyrics online') },
   { page: 'lyrics', id: 'music-info', title: () => t('Music information online') },
-  { page: 'libraries', id: 'library-grouping', title: () => t('Folders of the same kind') },
   ...healthEntries,
   // The parts of Appearance, each under its own words. The name and logo are an administrator's.
   { page: 'appearance', id: 'theme', title: () => t('Theme'), desc: () => t('colors dark light contrast scheme') },

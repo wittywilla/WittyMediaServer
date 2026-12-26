@@ -3,25 +3,26 @@
 // The libraries: what each is called, what it holds, the folders it comes from, how it is read, and clearing out what
 // was downloaded for it.
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { t, tn } from '../../i18n'
-import { IconPlus } from '../../icons'
-import { Button, LinkButton } from '../../ui/Button'
-import { Select, Switch } from '../../ui/Field'
+import { IconMore, IconPlus } from '../../icons'
+import { Button, IconButton, LinkButton } from '../../ui/Button'
+import { Switch } from '../../ui/Field'
 import { Menu } from '../../ui/Menu'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  addLibraryFolders, cancelScan, changeSettings, deleteLibrary, forgetLibraryMetadata, getLibrarySwitches, getScan, getSettings,
+  browseTitles, cancelScan, deleteLibrary, forgetLibraryMetadata, getLibrarySwitches, getPicturePath, getScan, getSettings,
   checkLibraryArtwork, listLibraries, purgeLibraryMetadata, setLibraryAutoSpecials, setLibraryMain, setLibraryNfo, setLibraryReadOnly, setLibraryWatch, startScan, updateLibrary,
   type ForgetRequest, type Library, type LibrarySwitches, type ScanMode, type ScanStatus,
 } from '../api/client.generated'
+import { AddLibrary, kindIcon } from '../AddLibrary'
+import { BASE } from '../api/http'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { Folders, LibraryForm } from '../libraries'
 import { kindName } from '../roles'
 import { askBeside } from '../beside'
-import { addLibrary } from '../scans'
 import { useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { EmptyState } from '../../ui/EmptyState'
@@ -29,6 +30,7 @@ import { why } from '../words'
 import { useHashTarget } from './form'
 import { readModuleMenus, type ModuleMenu } from './moduleMenus'
 import { useModuleRun } from './moduleRun'
+import './libraries.css'
 
 // The kinds whose scan reads other programs' NFO files.
 // The kinds that hold movies or series.
@@ -61,41 +63,45 @@ export function Libraries() {
   }, [scanning, again])
   const settings = useReload(() => getSettings(http))
   useChanges(['server'], settings.reload)
-  const grouping = settings.value?.values.libraryGrouping === 'separate' ? 'separate' : 'combine'
-  // The library being edited, or null for a new one; undefined for none.
-  const [editing, setEditing] = useState<Library | null | undefined>(undefined)
+  // Adding is a page of its own; a link may ask for it straight away.
+  const [search, setSearch] = useSearchParams()
+  const adding = search.has('add')
+  const setAdding = (on: boolean) => setSearch(on ? { add: '' } : {}, { replace: !on })
+  const [editing, setEditing] = useState<Library | null>(null)
+  const [options, setOptions] = useState('')
   // Whose downloaded details are being removed: one library, or null for every one.
   const [forgetting, setForgetting] = useState<Library | null | undefined>(undefined)
   useHashTarget(!!libraries && !!settings.value)
+  const changed = () => { reload(); scans.reload() }
 
-  const group = async (libraryGrouping: string) => {
-    try { settings.set(await changeSettings(http, { values: { libraryGrouping } })); toast(t('Saved')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  if (adding) {
+    return (
+      <>
+        <PageHead title={t('Add a library')} />
+        {!libraries ? <Spinner /> : <AddLibrary libraries={libraries} onMade={changed} onCancel={() => setAdding(false)} onDone={() => setAdding(false)} />}
+      </>
+    )
   }
 
   return (
     <>
       <PageHead title={t('Libraries')} desc={t('What this server holds: each library has a name, a kind, and the folders on the server’s computer that it comes from.')}
         actions={extra.value?.length
-          ? <Menu label={t('Add')} items={[{ key: 'library', label: t('Add a library'), onSelect: () => setEditing(null) }, ...extra.value.map((m) => ({ key: m.module + '.' + m.id, label: m.label, onSelect: () => void module.run(m) }))]}
+          ? <Menu label={t('Add')} items={[{ key: 'library', label: t('Add a library'), onSelect: () => setAdding(true) }, ...extra.value.map((m) => ({ key: m.module + '.' + m.id, label: m.label, onSelect: () => void module.run(m) }))]}
               trigger={(p) => <Button {...p} variant="primary" busy={module.busy} icon={<IconPlus />}>{t('Add…')}</Button>} />
-          : <Button variant="primary" icon={<IconPlus />} onClick={() => setEditing(null)}>{t('Add a library')}</Button>} />
+          : <Button variant="primary" icon={<IconPlus />} onClick={() => setAdding(true)}>{t('Add a library')}</Button>} />
       {module.dialog}
-      {settings.value && (
-        <Section id="library-grouping">
-          <Row label={t('Folders of the same kind')} desc={t('What a folder of a kind you already have a library for does. You can choose otherwise when adding it.')}>
-            <Select aria-label={t('Folders of the same kind')} value={grouping} onChange={(e) => void group(e.target.value)}
-              options={[{ value: 'combine', label: t('Combine into one library') }, { value: 'separate', label: t('New folders become libraries of their own') }]} />
-          </Row>
-        </Section>
-      )}
       {failed && !libraries ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
-        : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} action={<Button onClick={() => setEditing(null)}>{t('Add your first library')}</Button>} />
+        : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} action={<Button onClick={() => setAdding(true)}>{t('Add your first library')}</Button>} />
         : (
           <>
-            {libraries.map((l) => (
-              <One key={l.id} library={l} sources={!!(settings.value?.values.specialsArchive || settings.value?.values.specialsCommons)} scan={scans.value?.get(l.id)} changed={() => { reload(); scans.reload() }} edit={() => setEditing(l)} forget={() => setForgetting(l)} />
-            ))}
+            <ul className="lc-grid">
+              {libraries.map((l) => (
+                <One key={l.id} library={l} sources={!!(settings.value?.values.specialsArchive || settings.value?.values.specialsCommons)} scan={scans.value?.get(l.id)} changed={changed}
+                  edit={() => setEditing(l)} forget={() => setForgetting(l)} open={options === l.id} setOpen={(on) => setOptions(on ? l.id : '')} />
+              ))}
+            </ul>
             <Section title={t('Every library')}>
               <Row label={t('Remove downloaded details')} desc={t('To try matching and downloading again from a clean start. What people watched, their lists and your own edits stay.')}>
                 <Button size="sm" disabled={scanning} onClick={() => setForgetting(null)}>{t('Remove from every library…')}</Button>
@@ -103,34 +109,37 @@ export function Libraries() {
             </Section>
           </>
         )}
-      {editing !== undefined && (
-        <Dialog title={editing ? t('Edit {name}', { name: editing.name }) : t('Add a library')} size="wide" className="set-modal" onClose={() => setEditing(undefined)}>
-          <LibraryForm library={editing ?? undefined} join={libraries && { libraries, grouping }} onCancel={() => setEditing(undefined)}
-            onSave={async (input, how) => {
-              if (editing) {
-                await askBeside(http, input.folders.filter((f) => !editing.folders?.includes(f)))
-                const saved = await updateLibrary(http, editing.id, input)
-                // Another folder is read at once; one taken away goes with the next scan too.
-                if (String(saved.folders) !== String(editing.folders)) await startScan(http, saved.id, {}).catch((e) => toast(why(e), { tone: 'danger' }))
-              } else if (how === 'combine' && input.folders.length) {
-                await askBeside(http, input.folders)
-                const into = await addLibraryFolders(http, { ...input, grouping: how })
-                await startScan(http, into.id, {}).catch((e) => toast(why(e), { tone: 'danger' }))
-              } else await addLibrary(http, input)
-              setEditing(undefined)
-              reload()
-              scans.reload()
+      {editing && (
+        <Dialog title={t('Edit {name}', { name: editing.name })} size="wide" className="set-modal" onClose={() => setEditing(null)}>
+          <LibraryForm library={editing} onCancel={() => setEditing(null)}
+            onSave={async (input) => {
+              await askBeside(http, input.folders.filter((f) => !editing.folders?.includes(f)))
+              const saved = await updateLibrary(http, editing.id, input)
+              // Another folder is read at once; one taken away goes with the next scan too.
+              if (String(saved.folders) !== String(editing.folders)) await startScan(http, saved.id, {}).catch((e) => toast(why(e), { tone: 'danger' }))
+              setEditing(null)
+              changed()
             }} />
         </Dialog>
       )}
       {forgetting !== undefined && libraries && (
-        <Forget library={forgetting ?? undefined} libraries={libraries} close={() => setForgetting(undefined)} done={() => { reload(); scans.reload() }} />
+        <Forget library={forgetting ?? undefined} libraries={libraries} close={() => setForgetting(undefined)} done={changed} />
       )}
     </>
   )
 }
 
-function One({ library: l, sources, scan, changed, edit, forget }: { library: Library; sources: boolean; scan?: ScanStatus; changed: () => void; edit: () => void; forget: () => void }) {
+/** Up to four posters of what the library holds, or its kind's picture while it holds none. */
+function Art({ library }: { library: Library }) {
+  const { http } = useSession()
+  const { value, reload } = useReload(() => browseTitles(http, { library: library.id, limit: 4 }).then((p) => p.items.map((i) => i.pictures?.poster).filter((x) => !!x), () => [] as string[]))
+  useChanges(['libraries'], reload)
+  return value?.length
+    ? <div className="lc-art">{value.map((p) => <img key={p} src={BASE + getPicturePath(p!, { w: 200 })} alt="" loading="lazy" />)}</div>
+    : <div className="lc-art none">{kindIcon(library.kind)}</div>
+}
+
+function One({ library: l, sources, scan, changed, edit, forget, open, setOpen }: { library: Library; sources: boolean; scan?: ScanStatus; changed: () => void; edit: () => void; forget: () => void; open: boolean; setOpen: (on: boolean) => void }) {
   const { http } = useSession()
   const switches = useReload(() => getLibrarySwitches(http, l.id))
   useChanges(['libraries'], switches.reload)
@@ -166,30 +175,35 @@ function One({ library: l, sources, scan, changed, edit, forget }: { library: Li
     try { const r = await purgeLibraryMetadata(http, l.id); toast(tn('{count} file deleted', '{count} files deleted', r.deleted)); changed() } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   const p = scan?.progress
-  // What is done every now and then is in sight; the rest is one press away, so many libraries still fit a screen.
   const line = scan?.scanning ? (p ? p.phaseWords + (p.total ? ` · ${p.done}/${p.total}` : '') : t('Waiting to be scanned')) : scan?.result
+  const radio = l.kind === 'radio'
+  const items = [
+    ...(folders ? [
+      scan?.scanning ? { key: 'stop', label: t('Stop scanning'), disabled: busy, onSelect: () => void press() } : { key: 'changes', label: t('Scan for changes'), disabled: busy, onSelect: () => void press('changes') },
+      { key: 'full', label: t('Full scan'), disabled: busy || scan?.scanning, onSelect: () => void press('full') },
+      { key: 'art', label: t('Check pictures'), disabled: busy || scanning, onSelect: () => void checkArtwork() },
+    ] : []),
+    { key: 'edit', label: t('Name and folders…'), onSelect: edit },
+    { key: 'options', label: t('More choices…'), onSelect: () => setOpen(true) },
+    { kind: 'separator' as const, key: 'sep' },
+    { key: 'forget', label: t('Remove downloaded details…'), disabled: scanning, onSelect: forget },
+    ...(folders && !radio && l.kind !== 'podcasts' ? [{ key: 'purge', label: t('Delete metadata files…'), danger: true, disabled: scanning || !s || s.readOnly, onSelect: () => void purge() }] : []),
+    { key: 'remove', label: t('Remove this library…'), danger: true, onSelect: () => void remove() },
+  ]
 
   return (
-    <Section title={l.name} desc={<>{kindName(l.kind)} · {tn('{count} title', '{count} titles', l.titles)}</>}>
-      <Row label={t('Folders')} desc={<>{folders ? <Folders library={l} /> : t('None')}{folders && line && <span role="status" className="lib-line"><bdi>{line}</bdi></span>}</>}>
-        {folders && (scan?.scanning
-          ? <Button size="sm" busy={busy} onClick={() => void press()} aria-label={t('Stop scanning {name}', { name: l.name })}>{t('Stop')}</Button>
-          : <Button size="sm" busy={busy} onClick={() => void press('changes')} aria-label={`${t('Scan for changes')}: ${l.name}`}>{t('Scan for changes')}</Button>)}
-        <LinkButton size="sm" to={'/library/' + encodeURIComponent(l.id)} aria-label={t('Open {name}', { name: l.name })}>{t('Open')}</LinkButton>
-        <Button size="sm" onClick={edit} aria-label={t('Edit {name}', { name: l.name })}>{t('Edit')}</Button>
-      </Row>
-      <details className="sf-more">
-      <summary>{t('More')}<span className="sr-only"> · {l.name}</span></summary>
-      {folders && (
-        <Row label={t('Scan')} desc={t('A full scan reads every file and its details again.')}>
-          <Button size="sm" disabled={busy || scan?.scanning} onClick={() => void press('full')} aria-label={t('Full scan of {name}', { name: l.name })}>{t('Full scan')}</Button>
-        </Row>
-      )}
-      {folders && (
-        <Row label={t('Pictures beside your files')} desc={t('Choose posters and backgrounds from the files beside each title again.')}>
-          <Button size="sm" disabled={busy || scanning} onClick={() => void checkArtwork()} aria-label={`${t('Check pictures')}: ${l.name}`}>{t('Check pictures')}</Button>
-        </Row>
-      )}
+    <li className="lc">
+      <Art library={l} />
+      <h2><bdi>{l.name}</bdi></h2>
+      <p className="muted">{kindName(l.kind)} · {tn('{count} title', '{count} titles', l.titles)}</p>
+      <p className="lc-line" role="status"><bdi>{folders ? line : ''}</bdi></p>
+      <Folders library={l} />
+      <div className="lc-actions">
+        <LinkButton variant="primary" to={'/library/' + encodeURIComponent(l.id)} aria-label={t('Open {name}', { name: l.name })}>{t('Open')}</LinkButton>
+        <Menu label={t('More for {name}', { name: l.name })} items={items} trigger={(props) => <IconButton {...props} label={t('More for {name}', { name: l.name })}><IconMore /></IconButton>} />
+      </div>
+      {open && (
+        <Dialog title={t('Choices for {name}', { name: l.name })} size="wide" className="set-modal" onClose={() => setOpen(false)}>
       {s && l.kind === 'commercials' && (
         <Row label={t('Show in the menus and on Home')} desc={s.showMain ? t('It is shown in the menus, on Home and in searches, and still plays on channels.') : t('It is kept out of the menus, Home and searches. It still plays on channels.')}>
           <Switch label={t('Show {name} in the menus and on Home', { name: l.name })} checked={s.showMain}
@@ -224,17 +238,9 @@ function One({ library: l, sources, scan, changed, edit, forget }: { library: Li
             onChange={(on) => void flip({ autoSpecials: on }, () => setLibraryAutoSpecials(http, l.id, { on }), t('Saved'))} />
         </Row>
       )}
-      <Row label={t('Downloaded details')} desc={t('Take away what was downloaded, to match and download again.')}>
-        <Button size="sm" disabled={scanning} onClick={forget} aria-label={t('Remove downloaded details of {name}', { name: l.name })}>{t('Remove…')}</Button>
-        {folders && l.kind !== 'radio' && l.kind !== 'podcasts' && (
-          <Button size="sm" variant="danger" disabled={scanning || !s || s.readOnly} onClick={() => void purge()} aria-label={t('Delete metadata files in {name}', { name: l.name })}>{t('Delete metadata files…')}</Button>
-        )}
-      </Row>
-      <Row label={t('Remove this library')} desc={t('Its files stay where they are.')}>
-        <Button size="sm" variant="danger" onClick={() => void remove()} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
-      </Row>
-      </details>
-    </Section>
+        </Dialog>
+      )}
+    </li>
   )
 }
 

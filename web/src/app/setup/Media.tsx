@@ -3,14 +3,15 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
-import { Select, Switch } from '../../ui/Field'
+import { Switch } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { changeSettings, deleteLibrary, getSettings, listLibraries, type Library, type SettingsChange } from '../api/client.generated'
 import { useReload } from '../forms'
-import { Folders, LibraryForm } from '../libraries'
+import { AddLibrary } from '../AddLibrary'
+import { Folders } from '../libraries'
 import { kindName } from '../roles'
-import { addLibrary, Scan } from '../scans'
+import { Scan } from '../scans'
 import { useSession } from '../session'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -44,7 +45,7 @@ export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'>
     try { settings.set(await changeSettings(http, change)) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
-    <section className="su-narrow">
+    <section className={formShown ? 'su-wide' : 'su-narrow'}>
       {head}
       {failed ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
@@ -63,8 +64,8 @@ export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'>
                 </ul>
               </>
             )}
-            {adding || libraries.length === 0
-              ? <LibraryForm saveRef={saveForm} onFilled={setFilled} onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload(); settings.reload() }} />
+            {formShown
+              ? <AddLibrary libraries={libraries} saveRef={saveForm} onFilled={setFilled} onCancel={libraries.length ? () => setAdding(false) : undefined} onMade={() => { reload(); settings.reload() }} onDone={() => setAdding(false)} />
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}
@@ -73,10 +74,6 @@ export function MediaStep({ head, row, next, advanced }: Pick<StepProps, 'head'>
           <Row label={t('Save posters and details beside your media')} desc={t('Writes pictures and .nfo files into your media folders. Files already there are kept. Turn this off if another server still uses these folders.')}>
             <Switch label={t('Save posters and details beside your media')} checked={settings.value.saveMetadata} onChange={(saveMetadata) => void save({ saveMetadata })} />
           </Row>
-          {(advanced || !!libraries?.length) && <Row label={t('Adding a folder of a kind you have')}>
-            <Select aria-label={t('Adding a folder of a kind you have')} value={typeof settings.value.values.libraryGrouping === 'string' ? settings.value.values.libraryGrouping : 'combine'} onChange={(e) => void save({ values: { libraryGrouping: e.target.value } })}
-              options={[{ value: 'combine', label: t('It joins that library') }, { value: 'separate', label: t('It becomes a library of its own') }]} />
-          </Row>}
         </Section>
       )}
       {row(<Button variant="primary" size="big" busy={saving} onClick={() => void onContinue()}>{formShown && filled ? t('Add this library and continue') : t('Continue')}</Button>)}

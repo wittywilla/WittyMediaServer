@@ -4,21 +4,11 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { toast } from '../ui/Toast'
-import { cancelScan, createLibrary, getScan, startScan, type Library, type LibraryInput } from './api/client.generated'
-import type { Http } from './api/http'
-import { askBeside } from './beside'
+import { cancelScan, getScan, startScan, type Library } from './api/client.generated'
 import { useChanges } from './events'
 import { useReload } from './forms'
 import { useSession } from './session'
 import { why } from './words'
-
-/** Makes a library and has its folders read at once: a library nobody has scanned shows nothing. Asks first about writing there. */
-export async function addLibrary(http: Http, input: LibraryInput) {
-  await askBeside(http, input.folders)
-  const made = await createLibrary(http, input)
-  // The library is there either way; Scan is beside it in Settings.
-  try { await startScan(http, made.id, {}) } catch (e) { toast(t('{name} couldn’t be scanned: {why}', { name: made.name, why: why(e) }), { tone: 'danger' }) }
-}
 
 /** How a library's scan is going, or how the last one went, and starting or stopping one. */
 export function Scan({ library }: { library: Library }) {

@@ -108,7 +108,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
   const markText = draft.mark.kind === 'text' && !draft.mark.text ? markShown(shown, { kind: 'initials' }) : markShown(shown, draft.mark)
   const mst = choice !== 'letters' ? undefined : markStyle(parts)
   const Badge = ({ big }: { big?: boolean }) => (
-    <span className={'ne-badge' + (big ? ' big' : '')} aria-hidden="true" style={mst as CSSProperties}>
+    <span className={'ne-badge' + (big ? ' big' : '') + (choice === 'letters' && Array.from(markText).length > 2 ? ' long' : '')} aria-hidden="true" style={mst as CSSProperties}>
       {choice === 'letters' ? markText : <img src={(choice === 'picture' && logoUrl) || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} />}
     </span>
   )

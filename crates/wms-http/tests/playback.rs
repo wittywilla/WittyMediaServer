@@ -2979,7 +2979,8 @@ async fn a_discs_titles_keep_their_own_places() {
     assert_eq!(watched().await, json!(true));
 
     // A started episode lists the disc in Continue watching, and Play goes on with the next one wherever it is asked.
-    let first = |v: &Value| v["id"] == id;
+    let named = id.to_string();
+    let first = |v: &Value| v["id"] == named.as_str();
     let (_, _, text) = server.raw("GET", "/api/v2/me/continue-watching", Some(other), None).await;
     let shelf: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     assert!(shelf["items"].as_array().is_some_and(|i| i.iter().any(first)), "{shelf}");

@@ -16,7 +16,7 @@ import { StereoLayer, SubtitleLayer } from './Layers'
 import { MiniBar } from './MiniBar'
 import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
-import { buttonsOn, commandFor, discKeyFor, DRAWN_SHARE, drawnShare, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, type Rect } from './plan'
+import { buttonsOn, commandFor, discKeyFor, DRAWN_SHARE, drawnShare, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, skipKey, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
 import { useScenesPause } from '../useScenesPause'
 import { RemoteBar, RemoteFloat, RemoteSheet } from './Remote'
@@ -893,6 +893,17 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       setNote({ text: t('Press Back again to leave the disc.') })
     }, JAVA_ANSWERS_MS)
   }
+  // Skip on a Java disc's clip sends the disc's own key. The disc decides: one that does nothing with it is not offered again
+  // for that clip.
+  const [askedToSkip, setAskedToSkip] = useState(-1)
+  const passKey = pres?.serial === askedToSkip ? null : skipKey(pres, drawn && !!bdjFrame)
+  const skipClip = () => {
+    if (!passKey) return
+    const serial = serialRef.current
+    setAskedToSkip(serial)
+    bdjKey(passKey)
+    setTimeout(() => { if (alive.current && serialRef.current === serial) setNote({ text: t('The disc doesn’t skip this part.') }) }, JAVA_ANSWERS_MS)
+  }
   // Back goes one step: a pop-up menu closes, then from the controls to the picture, then up the disc's menus, and only
   // then out of the disc. (Lists, settings and the remote close themselves first.)
   const goBack = (from: HTMLElement | null) => {
@@ -1263,10 +1274,11 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         )
       })()}
       {/* A disc's Java menu can take half a minute to come: its intros play first, and the film needn't wait for it. */}
-      {bdjOn && !bdjFrame && !fail && !mini && pres?.kind !== 'stop' && (
+      {bdjOn && (!bdjFrame || passKey) && !fail && !mini && pres?.kind !== 'stop' && (
         <div className="dp-starting" style={{ position: 'absolute', top: 72, right: 16, display: 'flex', gap: 12, alignItems: 'center', zIndex: 3 }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-          <span role="status">{t('Starting the disc’s menu…')}</span>
-          <button type="button" className="dp-btn" onClick={() => act({ type: 'title', ttn: play })}>{t('Play movie')}</button>
+          {!bdjFrame && <span role="status">{t('Starting the disc’s menu…')}</span>}
+          {passKey && <button type="button" className="dp-btn" onMouseDown={(e) => e.preventDefault()} onClick={skipClip}>{t('Skip')}</button>}
+          {!bdjFrame && <button type="button" className="dp-btn" onClick={() => act({ type: 'title', ttn: play })}>{t('Play movie')}</button>}
         </div>
       )}
       {pres?.kind === 'stop' && !fail && !mini && (

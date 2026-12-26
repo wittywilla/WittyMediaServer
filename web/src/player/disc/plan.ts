@@ -54,6 +54,15 @@ export function inJavaMenu(p: Pick<Presentation, 'kind' | 'title' | 'bdj'> | nul
   return !!p.title && p.title.ttn !== main && !!p.title.locks?.includes('pause') && p.title.locks.includes('seek')
 }
 
+/**
+ * The disc's own key that Skip sends while one of a Java disc's clips plays, if its rules allow one. Not over a menu the
+ * disc has drawn, and not for a picture that loops: neither is an intro.
+ */
+export function skipKey(p: Pick<Presentation, 'kind' | 'media' | 'bdj'> | null, drawn: boolean): 'next' | 'menu' | null {
+  if (drawn || p?.kind !== 'menu' || p.media?.type !== 'clip' || p.media.loop) return null
+  return p.bdj?.skip ?? null
+}
+
 /** A disc's label as a name: discs write THE_FILM where they mean The Film. */
 export function labelName(label: string | undefined): string {
   const s = (label ?? '').replace(/_+/g, ' ').trim()

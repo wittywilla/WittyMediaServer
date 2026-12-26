@@ -201,6 +201,9 @@
   "{count} books": {
     "other": "{count} 本书"
   },
+  "{count} podcasts": {
+    "other": "{count} 个播客"
+  },
   "{count} albums": {
     "other": "{count} 张专辑"
   },

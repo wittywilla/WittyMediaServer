@@ -1,3 +1,3 @@
 Fixed
 Group: Web app
-- A module that is only asleep says "Ready when needed" instead of "Stopped" with the word "idle" beside it.
+- An enabled module that rests until it's needed has no badge instead of "Stopped", and one that can't run says "Has a problem" with the reason.

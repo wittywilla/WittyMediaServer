@@ -30,15 +30,13 @@ export const megabytes = (bytes: number) => fileSizeText(bytes)
 /** Stopped only for want of anything to do: it starts again by itself, so there is nothing to tell. */
 export const asleep = (m: Module): boolean => m.state === 'stopped' && m.why === 'idle'
 
+/** A badge only for what a person should know. An enabled module that runs, or rests until it is needed, has none:
+ * its switch already says that it is on. */
 export function StatePill({ m }: { m: Module }) {
   if (!m.enabled) return <span className="set-pill">{t('Off')}</span>
-  switch (asleep(m) ? 'waiting' : m.state) {
-    case 'running': return <span className="set-pill live">{t('On')}</span>
-    case 'starting': return <span className="set-pill">{t('Starting')}</span>
-    case 'waiting': return <span className="set-pill">{t('Ready when needed')}</span>
-    case 'disabled': return <span className="set-pill warn">{t('Not working')}</span>
-    default: return <span className="set-pill">{t('Stopped')}</span>
-  }
+  if (m.state === 'starting') return <span className="set-pill">{t('Starting')}</span>
+  if (m.state === 'disabled' || (m.state === 'stopped' && m.why && !asleep(m))) return <span className="set-pill warn">{t('Has a problem')}</span>
+  return null
 }
 
 /** Something to know about a module, or to do about it. */

@@ -190,7 +190,10 @@ fn apply(tx: &Connection, item: i64, module: &str, said: &Description, now: i64)
     let year = said.year.or_else(|| text(&said.fields, "year")?.parse().ok()).filter(|y| (1..3000).contains(y));
     let number = text(&said.fields, "number").and_then(|n| n.split('.').next()?.parse::<i64>().ok());
     let author = text(&said.fields, "author").or_else(|| text(&said.fields, "writer"));
-    let overview = text(&said.fields, "description").or_else(|| text(&said.fields, "summary"));
+    let overview = ["description", "summary"]
+        .into_iter()
+        .filter_map(|key| text(&said.fields, key))
+        .find(|words| !wms_metadata::text::is_wiki_code(words));
     tx.execute(
         "UPDATE items SET title = coalesce(?2, title), sort_title = coalesce(?3, sort_title),
            year = coalesce(?4, year), album = coalesce(?5, album), number = coalesce(?6, number),

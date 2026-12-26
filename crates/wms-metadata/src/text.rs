@@ -8,6 +8,22 @@ use std::sync::LazyLock;
 use regex_lite::Regex;
 
 static TAGS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").expect("a fixed pattern"));
+/// A wiki's template or link brackets, or a line of an information box.
+static WIKI_CODE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)\{\{|\}\}|\[\[|^\s*\|\s*[a-z][a-z0-9_ ]{0,30}=|\|\s*(?:name|image|image_size|alt|caption|director|starring)\s*=")
+        .expect("a fixed pattern")
+});
+
+/// Whether a description still holds wiki code, so it isn't words for a person to read: it is refused, whoever sent
+/// it, and the next source is asked.
+pub fn is_wiki_code(s: &str) -> bool {
+    WIKI_CODE.is_match(s)
+}
+
+/// Whether a source gave words that can be shown: something, and no wiki code.
+pub fn readable(s: &str) -> bool {
+    !s.is_empty() && !is_wiki_code(s)
+}
 
 /// At most `n` characters (not bytes) of `s`.
 pub fn clip(s: &str, n: usize) -> String {

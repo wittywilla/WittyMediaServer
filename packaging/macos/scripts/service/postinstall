@@ -11,7 +11,12 @@ DATA=""
 LISTEN=""
 # Only what PlistBuddy read: a file it can't read gets "Error Reading File: ..." on its output.
 if [ -f "$PLIST" ]; then
-  DATA=$(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:WITTY_DATA_DIR' "$PLIST" 2>/dev/null) || DATA=""
+  # The names a server from before 0.10 had for them start with WMS.
+  said() {
+    /usr/libexec/PlistBuddy -c "Print :EnvironmentVariables:WITTY_$1" "$PLIST" 2>/dev/null \
+      || /usr/libexec/PlistBuddy -c "Print :EnvironmentVariables:WMS_$1" "$PLIST" 2>/dev/null
+  }
+  DATA=$(said DATA_DIR) || DATA=""
   # Not trusting the exit status alone: a folder is one line, starting with /, and never one of
   # PlistBuddy's own messages. Anything else, and the default below is used instead.
   NL='
@@ -21,7 +26,7 @@ if [ -f "$PLIST" ]; then
     /*) ;;
     *) DATA="" ;;
   esac
-  LISTEN=$(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:WITTY_LISTEN' "$PLIST" 2>/dev/null) || LISTEN=""
+  LISTEN=$(said LISTEN) || LISTEN=""
   # An address and a port, and nothing else.
   case "$LISTEN" in *[!]0-9A-Za-z.:%[]*) LISTEN="" ;; esac
   case "$LISTEN" in *:[0-9]*) ;; *) LISTEN="" ;; esac

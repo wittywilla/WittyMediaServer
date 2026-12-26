@@ -135,9 +135,9 @@ Ask this honestly, because every option below adds risk you don't have at home.
 Do all of this **before** you let devices away from home in.
 
 1. **Use a long, unique password on every adult account.** Four or more unrelated random words is good, or better, let a password manager make one. **Remote access** warns about a weak password, but it only learns how strong a password is when someone signs in with it, so an account shows as *Not checked yet* until then.
-2. **Turn on two-factor sign-in.** This is the most useful thing you can do after a good password.
+2. **Turn on two-step sign-in.** This is the most useful thing you can do after a good password.
    1. Install an authenticator app on your phone, such as Aegis, Ente Auth, Google Authenticator or Microsoft Authenticator.
-   2. Go to **Settings → Your account → Two-factor sign-in** and follow the steps.
+   2. Go to **Settings → Your account → Two-step sign-in** and follow the steps.
    3. **Save your 8 recovery codes somewhere that isn't your phone**, such as on paper in a safe place. They get you back in if you lose your phone.
    4. Ask every adult on your server to do the same. It's set up per person, and nothing forces it.
 3. **Use a normal account day to day.** Make a second adult account with no admin rights for watching, and keep the administrator account for changing settings. Signing in as admin on hotel Wi-Fi or a friend's TV is a risk you can avoid.
@@ -145,7 +145,7 @@ Do all of this **before** you let devices away from home in.
 5. **Look at Settings → Your account → Your devices.** Sign out anything you don't recognize.
 6. **Protect your own email and your phone.** A private network's account usually hangs off them, so anyone who gets into that account can add a device to your private network.
 
-**Lost your phone and your recovery codes?** An administrator can turn off two-factor sign-in for someone else under **Settings → Sign-in and security → Other people’s two-factor sign-in**. For an administrator, on the server itself, stop the server and run:
+**Lost your phone and your recovery codes?** An administrator can turn off two-step sign-in for someone else under **Settings → Sign-in and security → Other people’s two-step sign-in**. For an administrator, on the server itself, stop the server and run:
 
 ```bash
 wittymediaserver reset-2fa --data <your data folder> <name>
@@ -231,9 +231,9 @@ Read this before turning it on. It's the honest list.
 
 **Before you start:** do [Step 2](#step-2-lock-down-your-accounts) and [Step 3](#step-3-reduce-what-an-intruder-would-get). A paired device still needs a password, and it should be a good one.
 
-1. Go to **Settings → Remote access** and, in the **Private connections** row under **Connect a device**, press **Open**. The page lists everyone who'll be contacted. Tick the box and choose **Turn on private connections**. Every way of connecting starts on, the **Public address book** among them: it's how your apps find your server by its ID. In the address book your server announces only its connection ID and its internet address and port, never what's on it or what anyone watches. Each way has its own switch under **How devices connect**, and one you turn off stays off.
+1. Go to **Settings → Away from home** and choose **Reach my server from outside**. The page lists everyone who'll be contacted. Tick the box and choose **Turn on**. Every way of connecting starts on, the **Public address book** among them: it's how your apps find your server by its ID. In the address book your server announces only its connection ID and its internet address and port, never what's on it or what anyone watches. Each way has its own switch under **How devices connect**, and one you turn off stays off.
 2. **Pair your devices while they're at home.** Open the app on each phone, TV and laptop while it's on your home network and signed in. Within a minute it adds itself to **Devices that may connect**. That's all: from then on, when the app can't find your server at home, it connects this way by itself.
-3. **A device that isn't at home** (yours while travelling, or a relative's): on the **Private connections** page, under **Connect a device**, press **Show the code**. Scan the QR code with the device, or send it the link shown with it; in the app they choose **Add a server → Paste a link**. It works once, for fifteen minutes, and signs the device in as you, so send it the way you'd send a password.
+3. **A device that isn't at home** (yours while travelling, or a relative's): on the **Away from home** page, choose **Connect a device** and press **Show the code**. Scan the QR code with the device, or send it the link shown with it; in the app they choose **Add a server → Paste a link**. It works once, for fifteen minutes, and signs the device in as you, so send it the way you'd send a password.
 4. **A device with no camera** shows a code of its own: type it in **Code shown by a device with no camera**, and press **Connect it**.
 5. **[Test it](#testing-private-connections)**, or follow [Try it yourself](#try-it-yourself) step by step.
 
@@ -261,11 +261,11 @@ Each line says how one way of connecting is doing. The app tries them best first
 
 ### Testing private connections
 
-**Test my connection** on the page checks that your server can be found by its ID and answers. It runs from your own computer, so it can't check your router. The real test is the same as for every other way:
+**Check now** on the **Away from home** page tries your server the way a phone away from home would. It runs from your own computer, so it can't check your router. The real test is the same as for every other way:
 
 1. On your phone, open the app while you're on your home Wi-Fi and signed in. Wait a minute.
 2. **Turn off Wi-Fi**, so the phone uses mobile data, and open the app again.
-3. It should connect within about half a minute the first time. Under **Devices that may connect** on the **Private connections** page, the device shows as *Connected directly* or *Connected through a relay*.
+3. It should connect within about half a minute the first time. Under **Devices that may connect** on the **Away from home** page, the device shows as *Connected directly* or *Connected through a relay*.
 
 On a computer, the desktop app's title bar says how it's connected: **direct**, or **through a relay**.
 
@@ -276,13 +276,13 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
 **On the server** (the computer WittyMediaServer runs on):
 
 1. Open WittyMediaServer in a web browser and sign in as the administrator.
-2. Go to **Settings → Remote access** and, in the **Private connections** row, press **Open**.
-3. Read the list of who is contacted. Tick **I've read who is contacted, and I want this on**, then choose **Turn on private connections**. That's all the setup.
+2. Go to **Settings → Away from home** and choose **Reach my server from outside**.
+3. Read the list of who is contacted. Tick **I've read who is contacted, and I want this on**, then choose **Turn on**. That's all the setup.
 4. Wait about five minutes. The box at the top of the section changes from **Still finding out** to one of these:
    - **Direct connection works**: your devices will connect straight to your server. Go on to the phone.
    - **Your network blocks direct connections; away from home, devices need your own WittyRelay**: the public relays only introduce devices and can't carry a film, so a device away from home gets through only from some networks, where hole punching works. The box lists what to do. The surest is [your own WittyRelay](#your-own-wittyrelay), below.
-   - **This server can't reach the internet for private connections**: a firewall on the computer is in the way. Allow WittyMediaServer through it, then choose **Test my connection**.
-5. Choose **Test my connection**. After up to a minute it says, line by line, whether the server could be found and whether it answered. All three lines should say OK.
+   - **This server can't reach the internet for private connections**: a firewall on the computer is in the way. Allow WittyMediaServer through it, then choose **Check now**.
+5. Choose **Check now**. After up to a minute and a half it says **Checked: everything a device needs works**, or what would help.
 
 **On the phone** (or the second computer):
 
@@ -295,7 +295,7 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
    - **Private connection · connecting directly…** for more than a minute: the network the phone is on, or your home router, blocks direct connections, and there's no relay to carry it. Add your own WittyRelay.
 10. Play something for a minute, to be sure it plays. Then turn Wi-Fi back on: the app goes back to connecting at home by itself.
 
-**Somebody else's device** (a relative's TV, a laptop that has never been at home): on the server, on the **Private connections** page under **Connect a device**, press **Show the code** and send them the link, or let them scan the QR code. See [Turning it on](#turning-it-on), step 3.
+**Somebody else's device** (a relative's TV, a laptop that has never been at home): on the server, on the **Away from home** page, choose **Connect a device**, press **Show the code** and send them the link, or let them scan the QR code. See [Turning it on](#turning-it-on), step 3.
 
 If anything goes differently, the server's log has every step under **Settings → Logs**, in the area **Private connections**: each device connecting, which way, and every refusal with its reason.
 
@@ -307,7 +307,7 @@ Some networks never let a direct connection through: a router that changes ports
 
 **A relay of your own.** A small rented computer with Linux and a public address is enough; the smallest a provider offers will do. A relay in the same home as your server doesn't help.
 
-1. On that computer, paste the line that **Settings → Away from home → Add a relay → Or run a relay of your own** shows. It asks nothing, and ends by showing a code that begins with `wittyrelay:`.
+1. On that computer, paste the line that **Settings → Away from home → Add a relay → A computer of my own** shows. It asks nothing, and ends by showing a code that begins with `wittyrelay:`.
 2. In the same window, paste the code and choose **Add it**. The server tries the relay and says **Your relay works**, or what is wrong.
 
 Your devices then use it by themselves wherever a network blocks the direct way. With more than one, **Use first** says which is tried first. WittyRelay's own page and its limits are described in [its repository](https://github.com/wittywilla/WittyRelay).

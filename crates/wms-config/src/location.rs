@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Environment, Error};
+use crate::{Environment, Error, before};
 
 /// The name of the config file.
 pub const FILE_NAME: &str = "config.toml";
@@ -29,7 +29,7 @@ pub enum DataFrom {
     Config,
     /// A config file beside the program, or `portable = true`: the folder `data` beside the program.
     Portable,
-    /// Chosen in setup or Settings: the pointer file.
+    /// Chosen in setup or Settings: the pointer file, or an earlier server's.
     Pointer,
     /// A data folder with a database in it, in the install folder, found without a pointer.
     Install,
@@ -142,7 +142,16 @@ pub fn default_data_dir(env: &Environment) -> Result<(PathBuf, DataFrom), Error>
     if install.join(DATABASE).is_file() {
         return Ok((install, DataFrom::Install));
     }
-    platform_data_dir(env).map(|d| (d, DataFrom::Default)).ok_or(Error::NoDataDir)
+    let usual = platform_data_dir(env);
+    let in_use = usual.as_ref().is_some_and(|d| d.join(DATABASE).is_file());
+    if let Some((dir, said_by)) = before::chosen_data_dir(env).filter(|(d, _)| !in_use && Some(d) != usual.as_ref()) {
+        if !dir.is_dir() {
+            return Err(Error::PointerFolder { folder: dir, pointer: said_by });
+        }
+        let from = if dir == install { DataFrom::Install } else { DataFrom::Pointer };
+        return Ok((dir, from));
+    }
+    usual.map(|d| (d, DataFrom::Default)).ok_or(Error::NoDataDir)
 }
 
 /// Where the pointer is: `WITTY_POINTER_FILE` if it's set, else beside the user's config file.

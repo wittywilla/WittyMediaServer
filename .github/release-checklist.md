@@ -61,5 +61,5 @@ Checklist for **{{VERSION}}**, from `.github/release-checklist.md`. To change th
 ### Publishing
 
 - [ ] Owner's go-ahead
-- [ ] Tag `v{{VERSION}}` pushed, and the release workflow watched to the end
+- [ ] The Release workflow run for {{VERSION}}, and the build it starts watched to the end
 - [ ] Release published <!-- published -->

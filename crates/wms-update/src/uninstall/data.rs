@@ -60,6 +60,7 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("reset-request.json", "a waiting reset"),
     ("reset-result.json", "the last reset's result"),
     ("instance.json", "where the running server is"),
+    ("from-go", "a copy of an earlier server's data that was being brought over"),
     ("README.txt", "what each folder is for"),
     ("move-request.json", "a waiting move to another folder"),
     ("move-result.json", "the last move's result"),

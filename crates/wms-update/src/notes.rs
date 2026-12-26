@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::{
     release::{GhRelease, Running},
-    version::{Channel, compare, read},
+    version::{Channel, compare, of_tag, read},
 };
 
 /// The most notes kept of one version.
@@ -34,7 +34,7 @@ pub(crate) fn changes(releases: &[GhRelease], running: &Running<'_>, follows: Ch
         .iter()
         .filter(|r| !r.draft)
         .filter_map(|r| {
-            let version = r.tag_name.strip_prefix('v').unwrap_or(&r.tag_name);
+            let version = of_tag(&r.tag_name)?;
             let wanted = running.is_before(r)
                 && compare(version, newest).is_le()
                 && read(version).is_some_and(|v| follows.offers(&v));

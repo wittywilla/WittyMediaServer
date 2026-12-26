@@ -101,7 +101,7 @@ jobs:
         env:
           TARGET: linux/${{ matrix.goarch }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" "$TARGET"
           ls -la dist/bin/*
       # The build machine is amd64, so only that one can be run here.
@@ -160,13 +160,13 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Build the package folders
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           SKIP_WEB=1 STRICT_FFMPEG=1 scripts/build-release.sh "$VERSION" linux/amd64 linux/arm64
       - name: Build the AppImage, the Flatpak and the snap
         env:
           SNAPCRAFT_BUILD_ENVIRONMENT: host
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           for a in amd64 arm64; do
             packaging/linux/appimage/build-appimage.sh "$VERSION" "dist/wittymediaserver-$VERSION-linux-$a" "$a" packages
             packaging/linux/flatpak/build-flatpak.sh "$VERSION" "dist/wittymediaserver-$VERSION-linux-$a" "$a" packages
@@ -178,18 +178,18 @@ jobs:
       # The build machine is amd64, so only those can be run here.
       - name: The AppImage runs
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           # Unpacks itself to run: the build machine may have no FUSE.
           "packages/wittymediaserver-$VERSION-linux-amd64.AppImage" --appimage-extract-and-run version | grep wittymediaserver
       - name: The Flatpak runs
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           flatpak install --user --noninteractive "packages/wittymediaserver-$VERSION-linux-amd64.flatpak"
           flatpak run com.wittywilla.WittyMediaServer version | grep wittymediaserver
       - name: The snap's service answers
         if: env.SNAP_OK == '1'
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           sudo snap install --dangerous "packages/wittymediaserver-$VERSION-linux-amd64.snap"
           snap run wittymediaserver version | grep wittymediaserver
           curl -sf --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:9797/api/v2/health | grep -q '"ok":true' \
@@ -197,7 +197,7 @@ jobs:
       # Installed, used, upgraded and removed with systemd running, with nothing left behind.
       - name: The .deb and the .rpm install, upgrade and remove cleanly
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           scripts/ci/nfpm.sh "$RUNNER_TEMP/bin"
           export NFPM="$RUNNER_TEMP/bin/nfpm"
           from="dist/wittymediaserver-$VERSION-linux-amd64"; to="$RUNNER_TEMP/installers"
@@ -250,7 +250,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" "windows/$ARCH"
           ls -la "dist/bin/windows-$ARCH"
       # The server's own words are checked, so a program that starts and says nothing (the app
@@ -301,7 +301,7 @@ jobs:
           path: web/dist-app
       - name: Build darwin/arm64 and darwin/amd64
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          VERSION="${GITHUB_REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" darwin/arm64 darwin/amd64
           file dist/bin/darwin-*/*
       - name: Universal binaries
@@ -385,7 +385,7 @@ jobs:
             set -e
             rustup-init -y --profile minimal --default-toolchain none
             . "$HOME/.cargo/env"
-            VERSION="${REF_NAME#v}"; [ "$REF_TYPE" = tag ] || VERSION="dev-$(printf %.8s "$SHA")"
+            VERSION="${REF_NAME#v}"; VERSION="${VERSION#build-}"; [ "$REF_TYPE" = tag ] || VERSION="dev-$(printf %.8s "$SHA")"
             BUILD_ONLY=1 SKIP_WEB=1 bash scripts/build-release.sh "$VERSION" freebsd/amd64
             dist/bin/freebsd-amd64/wittymediaserver version
             dist/bin/freebsd-amd64/wittymediaserver version | grep -q wittymediaserver

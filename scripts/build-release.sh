@@ -17,6 +17,9 @@
 #
 # usage: scripts/build-release.sh [version] [target ...]
 #
+#   A version named by its date, 2026.12.31-testing.1 or 2026.12.31-nightly.1, is written into Cargo.toml and Cargo.lock
+#   while this runs and taken out again at the end, so the programs say it and the source stays as it is.
+#
 #   default targets:
 #     windows/amd64 windows/arm64
 #     darwin/amd64 darwin/arm64
@@ -43,8 +46,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
-VERSION="${VERSION#v}"
+VERSION="${1:-$(git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo dev)}"
+VERSION="${VERSION#v}"; VERSION="${VERSION#build-}"
 shift || true
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
@@ -63,7 +66,17 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) HOSTEXE=".exe" ;; esac
 
 # The programs say the workspace's version of themselves, so a release must be of that version.
 CARGO_VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)"
-if [ "$VERSION" != "$CARGO_VERSION" ]; then
+DATED=""
+case "$VERSION" in *-testing*|*-nightly*) DATED=1 ;; esac
+if [ -n "$DATED" ] && [ "$VERSION" != "$CARGO_VERSION" ]; then
+  before="$(mktemp -d)"
+  cp Cargo.toml Cargo.lock "$before/"
+  # Written over, not moved in place, so the files stay the same ones.
+  put_back() { cat "$before/Cargo.toml" > Cargo.toml; cat "$before/Cargo.lock" > Cargo.lock; rm -rf "$before"; }
+  trap put_back EXIT
+  scripts/set-version.sh "$VERSION"
+  echo "==> the programs say $VERSION (the source is of $CARGO_VERSION)"
+elif [ "$VERSION" != "$CARGO_VERSION" ]; then
   if [ "${SIGN:-}" = "1" ] || [ "${GITHUB_REF_TYPE:-}" = tag ]; then
     echo "error: this is version $CARGO_VERSION (Cargo.toml), not $VERSION" >&2
     exit 1
@@ -113,6 +126,16 @@ check_web() {
       exit 1
     fi
   done < "$web/index.html"
+}
+
+# check_version <program>: a program built apart from its package may have been built under another name, and everything
+# a server decides by its version (its channel, its updates) would be wrong.
+check_version() {
+  [ -n "$DATED" ] || return 0
+  if ! LC_ALL=C grep -aqF -- "$VERSION" "$1"; then
+    echo "error: $1 doesn't say it is $VERSION: it was built under another name. Nothing was packaged for it." >&2
+    exit 1
+  fi
 }
 
 # triple <os> <arch>: Rust's name for the target.
@@ -493,6 +516,7 @@ for t in "${TARGETS[@]}"; do
   programs="$BIN_OUT/$os-$arch"
   if [ -n "${BIN_DIR:-}" ] && [ -d "$BIN_DIR/$os-$arch" ]; then programs="$BIN_DIR/$os-$arch"; fi
   check_web "$programs/wittymediaserver$ext"
+  check_version "$programs/wittymediaserver$ext"
   cp "$programs/wittymediaserver$ext" "$out/bin/"
   cp "$programs/wittymediaserver-connect$ext" "$out/bin/"
   # The app people open.

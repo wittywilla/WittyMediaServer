@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use wms_core::Viewer;
 use wms_db::rusqlite::{OptionalExtension, params};
+use wms_metadata::text::is_wiki_code;
 use wms_metadata::{Fetch, Request, artists};
 use wms_pictures::{ImageCache, store_fetched};
 
@@ -108,7 +109,8 @@ impl Library {
                         },
                     )
                     .optional()?;
-                Ok::<_, Error>(row)
+                // A biography kept with wiki code in it is asked for again.
+                Ok::<_, Error>(row.filter(|k| !is_wiki_code(&k.facts.bio)))
             })
             .await
     }

@@ -14,7 +14,7 @@ use crate::fetch::Request;
 use crate::jv::{arr, at, f, i, s};
 use crate::model::{Candidate, CreditIn, Details, EpisodeMeta, Episodes, Kind, PersonIds, Role, Source};
 use crate::sources::Sources;
-use crate::text::{web_url, year_of};
+use crate::text::{readable, web_url, year_of};
 use crate::tmdb::enc;
 
 const TVDB_ART_POSTER: i64 = 2;
@@ -208,7 +208,7 @@ impl Sources {
             if !s(at(t, "name")).is_empty() {
                 m.title = s(at(t, "name"));
             }
-            if !s(at(t, "overview")).is_empty() {
+            if readable(&s(at(t, "overview"))) {
                 m.overview = s(at(t, "overview"));
             }
         }
@@ -218,7 +218,7 @@ impl Sources {
             && let Ok(tr) = self.tvdb_get(&format!("/series/{}/translations/{code}", enc(id)), &[]).await
         {
             let there = s(at(at(&tr, "data"), "overview"));
-            if !there.is_empty() {
+            if readable(&there) {
                 m.overview = there;
             }
         }
@@ -342,7 +342,7 @@ impl Sources {
                     if !title.is_empty() {
                         episode.title = title;
                     }
-                    if !overview.is_empty() {
+                    if readable(&overview) {
                         episode.overview = overview;
                     }
                 }

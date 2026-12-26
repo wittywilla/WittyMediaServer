@@ -36,6 +36,8 @@ What a package holds, and the name of everything in it, is in one place: `crates
 | `build-release.sh` | Builds the package folder and archive for each platform. `build-release.ps1` runs it from PowerShell. Unsigned unless `SIGN=1` |
 | `build-ffmpeg-static.sh` | A static FFmpeg for FreeBSD, which has no prebuilt one. Run on FreeBSD; the `ffmpeg-freebsd` workflow does |
 | `bump-server.sh` | Raises the server's version everywhere it's written. A bump isn't a release |
+| `set-version.sh` | Writes a version into `Cargo.toml` and `Cargo.lock`. A build named by its date runs it on its own copy |
+| `promote-nightly.py` | Turns a testing build into the nightly of the same commit, once every platform passed. Only says what it would do unless told to go on. See [docs/PUBLISHING.md](../docs/PUBLISHING.md#from-testing-to-nightly) |
 | `sync-brand.sh` | Brings `web/public`'s icons and `docs/brand` up to date with `witty-icons` (`--check` only checks) |
 
 ## Signing

@@ -23,7 +23,7 @@ use crate::jv::{arr, at, s};
 use crate::matching::is_wikidata_id;
 use crate::model::{Candidate, Details, Kind, Source};
 use crate::sources::Sources;
-use crate::text::{contains_any, first_n, title_case, web_url};
+use crate::text::{contains_any, first_n, readable, title_case, web_url};
 
 const WIKI_UA: &str = "WittyMediaServer/0.10 (https://github.com/wittywilla/WittyMediaServer)";
 const WD_PUBLICATION: &str = "P577";
@@ -505,8 +505,12 @@ impl Sources {
         let page = s(at(at(at(e, "sitelinks"), "enwiki"), "title"));
         if !page.is_empty() {
             let u = format!("{}{}", self.cfg.urls.wikipedia_summary, crate::tmdb::enc(&page.replace(' ', "_")));
+            // The article's own plain-text extract. One an article's broken markup got into is passed over.
             if let Ok(sum) = self.wiki_get(u).await {
-                d.overview = s(at(&sum, "extract"));
+                let here = s(at(&sum, "extract"));
+                if readable(&here) {
+                    d.overview = here;
+                }
             }
         }
         if let Some(tag) = self.cfg.other_language() {
@@ -517,7 +521,7 @@ impl Sources {
                 let u = format!("{base}{}", crate::tmdb::enc(&page.replace(' ', "_")));
                 if let Ok(sum) = self.wiki_get(u).await {
                     let there = s(at(&sum, "extract"));
-                    if !there.is_empty() {
+                    if readable(&there) {
                         d.overview = there;
                     }
                 }

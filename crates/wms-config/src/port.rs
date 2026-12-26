@@ -185,11 +185,15 @@ fn read_own(file: &Path) -> Result<Option<String>, InDataError> {
 mod tests {
     use super::*;
 
-    /// A port nothing answers on just now, and never the server's usual one.
+    /// A port nothing answers on just now, another one each time. Below those the system hands out for connections, so
+    /// that no program on a busy computer is given it before the test uses it.
     fn free_port() -> u16 {
+        use std::sync::atomic::{AtomicU16, Ordering};
+        static NEXT: AtomicU16 = AtomicU16::new(0);
+        let start = (std::process::id() % 9000) as u16;
         loop {
-            let port = std::net::TcpListener::bind("[::]:0").expect("a port").local_addr().expect("address").port();
-            if port != 9797 && !BAD_PORTS.contains(&port) {
+            let port = 20_000 + (start + NEXT.fetch_add(1, Ordering::Relaxed)) % 10_000;
+            if !BAD_PORTS.contains(&port) && std::net::TcpListener::bind(("::", port)).is_ok() {
                 return port;
             }
         }

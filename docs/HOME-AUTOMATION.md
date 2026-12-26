@@ -50,3 +50,7 @@ reason.
 A test that fails doesn't say why. That way the page can't be used to find out what else is on your network.
 
 A backup without a password leaves the address and the secret out.
+
+---
+
+<sub>WittyMediaServer documentation</sub>

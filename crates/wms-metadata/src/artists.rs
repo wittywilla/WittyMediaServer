@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::fetch::{Fetch, FetchError, Request};
+use crate::text::is_wiki_code;
 use crate::wikidata::wikimedia_host;
 
 /// Where a page's summary is asked for, the page's name after it.
@@ -136,7 +137,10 @@ pub async fn artist_article(fetch: &dyn Fetch, base: &str, name: &str) -> Result
             status => return Err(FetchError::Network(format!("the service answered {status}"))),
         }
         let page: Summary = serde_json::from_slice(&answer.body).unwrap_or_default();
-        if page.r#type != "standard" || !about_music(&format!("{} {}", page.description, page.extract)) {
+        if page.r#type != "standard"
+            || is_wiki_code(&page.extract)
+            || !about_music(&format!("{} {}", page.description, page.extract))
+        {
             continue;
         }
         let picture = Some(page.thumbnail.source).filter(|s| wikimedia_host(s));

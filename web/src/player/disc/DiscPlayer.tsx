@@ -389,7 +389,13 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           if (abort.signal.aborted) return
           since = r.change
           if (r.frame) setBdjFrame(bdjFrameUrl(base, sid, r.change))
-          if (r.presentation) showRef.current({ presentation: r.presentation, music: musicRef.current ?? undefined }) // the poll says nothing of the music: it goes on
+          const clip = r.presentation?.media?.type === 'clip' ? r.presentation.media.token : null
+          if (clip && clip !== tokenRef.current) {
+            // The disc's program started another clip: the poll names it, and the session says where its stream is.
+            const now = await http.json<Answer>('GET', sessionPath(base, sid), undefined, { signal: abort.signal })
+            if (abort.signal.aborted) return
+            showRef.current(now)
+          } else if (r.presentation) showRef.current({ presentation: r.presentation, music: musicRef.current ?? undefined }) // the poll says nothing of the music: it goes on
           r.sounds?.forEach((id) => playSound(id + 1))
           const v = video.current
           if (v && r.pause != null) { scenes.forget(); if (r.pause) v.pause(); else v.play().catch(() => {}) }

@@ -27,9 +27,12 @@ export function ModuleIcon({ item, big }: { item: { id: string; name: string; he
 
 export const megabytes = (bytes: number) => fileSizeText(bytes)
 
+/** Stopped only for want of anything to do: it starts again by itself, so there is nothing to tell. */
+export const asleep = (m: Module): boolean => m.state === 'stopped' && m.why === 'idle'
+
 export function StatePill({ m }: { m: Module }) {
   if (!m.enabled) return <span className="set-pill">{t('Off')}</span>
-  switch (m.state) {
+  switch (asleep(m) ? 'waiting' : m.state) {
     case 'running': return <span className="set-pill live">{t('On')}</span>
     case 'starting': return <span className="set-pill">{t('Starting')}</span>
     case 'waiting': return <span className="set-pill">{t('Ready when needed')}</span>

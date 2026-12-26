@@ -24,7 +24,7 @@ import { History } from './History'
 import { Rooms } from './Rooms'
 import { categoriesOf, hasUpdate, mainOffer, matching, NO_FILTER, pick, type Filter, type Item, type Shown } from './list'
 import { ModulePage } from './ModulePage'
-import { ModuleIcon, Note, RemoveDialog, StatePill, useInstall, Working } from './parts'
+import { ModuleIcon, Note, RemoveDialog, StatePill, asleep, useInstall, Working } from './parts'
 import { InstallAgain, OnOff } from './Start'
 import { Stores } from './Stores'
 import { PROTECTION } from './waived'
@@ -108,7 +108,7 @@ function Installed({ list, modules, browse }: { list: Item[]; modules: Everythin
         const m = i.here!, on = modules.channels?.modules.find((x) => x.id === i.id)
         return (
           <Row key={i.id} label={<><Name item={i} /> <StatePill m={m} />{hasUpdate(i) && <span className="set-pill live">{t('Update')}</span>}</>}
-            desc={<>{i.summary}{on && <> · <Link className="mod-tap" to={pageOf(i.id) + '#channel'} aria-label={t('Release channel of {name}: {channel}', { name: i.name, channel: channelName(on.follows) })}>{channelName(on.follows)}</Link></>}{on?.waiting && <span className="mod-why"> {on.waiting.words}</span>}{i.managed?.damaged ? <span className="mod-why"> {t('{name} is damaged', { name: i.name })}: <bdi>{i.managed.damaged}</bdi></span> : m.why && m.enabled && <span className="mod-why"> {m.why}</span>}</>}>
+            desc={<>{i.summary}{on && <> · <Link className="mod-tap" to={pageOf(i.id) + '#channel'} aria-label={t('Release channel of {name}: {channel}', { name: i.name, channel: channelName(on.follows) })}>{channelName(on.follows)}</Link></>}{on?.waiting && <span className="mod-why"> {on.waiting.words}</span>}{i.managed?.damaged ? <span className="mod-why"> {t('{name} is damaged', { name: i.name })}: <bdi>{i.managed.damaged}</bdi></span> : m.why && m.enabled && !asleep(m) && <span className="mod-why"> {m.why}</span>}</>}>
             {i.managed?.damaged && <InstallAgain m={m} modules={modules} />}
             <OnOff m={m} modules={modules} />
             <Button size="sm" disabled={!!modules.working} aria-label={t('Remove {name}', { name: i.name })} onClick={() => setRemoving(m)}>{t('Remove')}</Button>

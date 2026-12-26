@@ -86,5 +86,6 @@
   .al .fb-note-actions button { border: 0; background: none; padding-inline: 0; margin-inline-end: var(--sp-3); color: var(--accent-text); text-decoration: underline; }
   .al .fb-places h3 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .al .fb-place small { display: none; }
+  .al .fb-places details { display: none; }
   .al-foot.pinned { inset-block-end: 0; }
 }

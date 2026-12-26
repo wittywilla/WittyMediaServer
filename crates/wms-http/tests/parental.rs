@@ -300,13 +300,19 @@ async fn a_view_that_is_off_is_in_no_list_and_its_addresses_stop() {
 async fn what_is_open_already_ends_when_its_switch_goes_off() {
     use futures_util::StreamExt;
     let home = Home::new().await;
+    home.server.modules.set_server(Arc::new(People(home.server.core.clone()))).unwrap();
     let url = home.sign("watch", ViewSignKind::Socket, Some("/talk")).await.unwrap();
     let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{}{url}", home.server.address)).await.unwrap();
     let ask = Request::get("/api/v2/modules/tv/feed").header(header::AUTHORIZATION, format!("Bearer {}", home.token));
     let mut feed = home.server.wire().open(ask.body(Bytes::new()).unwrap()).await.unwrap().into_body();
     assert_eq!(feed.frame().await.unwrap().unwrap().into_data().unwrap(), "first");
+    // Both go on for as long as the switch is on.
+    let quiet = Duration::from_millis(500);
+    assert!(tokio::time::timeout(quiet, socket.next()).await.is_err(), "the socket ended by itself");
+    assert!(tokio::time::timeout(quiet, feed.frame()).await.is_err(), "the stream ended by itself");
     home.turn(true).await;
-    let within = Duration::from_secs(10);
+    // Well under the time a server that is still starting is waited for, which ends a stream too.
+    let within = Duration::from_secs(5);
     let closed = async { while let Some(Ok(_)) = socket.next().await {} };
     tokio::time::timeout(within, closed).await.expect("the socket stayed open");
     let rest = tokio::time::timeout(within, feed.frame()).await.expect("the stream went on");

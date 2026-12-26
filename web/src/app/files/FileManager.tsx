@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { num, t, tn } from '../../i18n'
+import { t, tn } from '../../i18n'
 import {
   IconAudio, IconBook, IconDisc, IconDrive, IconFile, IconFilm, IconFolder, IconHome, IconImage, IconLeft, IconLibrary, IconLink, IconLock,
   IconRefresh, IconRight, IconSubs, IconUp,
@@ -136,7 +136,7 @@ export function FileManager({ onClose }: { onClose: () => void }) {
             </form>
           ) : (
             <nav className="fm-path" aria-label={t('Where you are')} onClick={(e) => { if (full && e.target === e.currentTarget) setTyped(listing?.path ?? '') }}>
-              <button type="button" onClick={() => go('')}>{t('This server')}</button>
+              <button type="button" autoFocus={full} onClick={() => go('')}>{t('This server')}</button>
               {listing?.path && crumbs(listing.path, listing.sep).map((c) => <button key={c.path} type="button" onClick={() => go(c.path)}><bdi>{c.name}</bdi></button>)}
             </nav>
           )}
@@ -188,7 +188,7 @@ export function FileManager({ onClose }: { onClose: () => void }) {
                           <button type="button" className="fm-row" aria-pressed={picked?.path === e.path} onClick={() => (e.dir ? go(e.path) : setPicked(e))}>
                             {e.readable === false ? <IconLock /> : kindIcon(kind)}
                             <span className="fm-name"><bdi>{e.name}</bdi>{!full && <small>{e.dir ? (e.items != null ? tn('{count} item', '{count} items', e.items) : '') : [fileSizeText(e.size ?? 0), day(e.modified)].filter(Boolean).join(' · ')}</small>}</span>
-                            {full && <><span>{kindName(kind)}</span><span>{day(e.modified)}</span><span>{e.dir ? (e.items != null ? num(e.items) : '') : e.size != null ? fileSizeText(e.size) : ''}</span></>}
+                            {full && <><span>{kindName(kind)}</span><span>{day(e.modified)}</span><span>{e.dir ? (e.items != null ? tn('{count} item', '{count} items', e.items) : '') : e.size != null ? fileSizeText(e.size) : ''}</span></>}
                           </button>
                         </li>
                       )

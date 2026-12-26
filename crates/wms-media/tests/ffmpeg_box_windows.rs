@@ -304,6 +304,42 @@ mod checks {
             "joins a list",
             &["-f", "concat", "-safe", "0", "-i", &list.display().to_string(), "-c", "copy", &at("joined.ts")],
         );
+        // A disc's film in many pieces: a list of lists, whose pieces are parts of one image nothing else names.
+        let discs = dir.join("one disc");
+        std::fs::create_dir_all(&discs).unwrap();
+        let (image, pieces, film) = (discs.join("disc.iso"), dir.join("disc-1.txt"), dir.join("disc.ffconcat"));
+        let one = std::fs::read(&ts).unwrap();
+        std::fs::write(&image, [&[0_u8; 2048][..], &one, &[0; 2048], &one].concat()).unwrap();
+        let slashes = |p: &Path| p.display().to_string().replace('\\', "/");
+        let part = |n: usize| {
+            let start = 2048 * n + one.len() * (n - 1);
+            format!("subfile,,start,{start},end,{},,:{}\n", start + one.len(), slashes(&image))
+        };
+        std::fs::write(&pieces, part(1) + &part(2)).unwrap();
+        std::fs::write(&film, format!("ffconcat version 1.0\nfile 'concatf:{}'\nduration 8\n", slashes(&pieces)))
+            .unwrap();
+        let before = permissions(&image);
+        let joined = at("disc.ts");
+        make(
+            c,
+            "plays a disc in many pieces",
+            &[
+                "-protocol_whitelist",
+                "file,subfile,concat,concatf",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                &film.display().to_string(),
+                "-c",
+                "copy",
+                &joined,
+            ],
+        );
+        let both = std::fs::metadata(&joined).map_or(0, |m| m.len());
+        c.check("all of its pieces", both as usize > one.len() * 3 / 2, &format!("{both} of {}", one.len() * 2));
+        c.check("the disc's permissions are as before", permissions(&image) == before, "");
         let graph = format!("subtitles='{}'", srt.replace('\\', "/").replace(':', "\\:"));
         make(c, "draws subtitles", &["-i", &mkv, "-vf", &graph, "-c:v", "mpeg4", &at("subbed.mkv")]);
         let port = serve(std::fs::read(&ts).unwrap());

@@ -206,6 +206,10 @@
     "one": "{count} Buch",
     "other": "{count} Bücher"
   },
+  "{count} podcasts": {
+    "one": "{count} Podcast",
+    "other": "{count} Podcasts"
+  },
   "{count} albums": {
     "one": "{count} Album",
     "other": "{count} Alben"

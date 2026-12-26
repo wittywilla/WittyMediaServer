@@ -201,6 +201,9 @@
   "{count} books": {
     "other": "{count}冊"
   },
+  "{count} podcasts": {
+    "other": "{count} 件のポッドキャスト"
+  },
   "{count} albums": {
     "other": "{count} 枚のアルバム"
   },

@@ -161,6 +161,8 @@ pub struct App {
     uploads: uploads::Uploads,
     /// What was read of another server's file and waits to be taken in.
     bringing: Arc<api::Bringing>,
+    /// An earlier server's data, to be brought over during setup.
+    upgrading: Arc<api::Upgrading>,
     /// Folders about to be added that nothing is to be written into, and until when that is remembered.
     keep_off: Arc<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>>,
     /// The signed addresses of outside streams and books' files.
@@ -458,6 +460,7 @@ impl App {
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
             bringing: Arc::default(),
+            upgrading: Arc::default(),
             keep_off: Arc::default(),
             signed: Arc::default(),
             place: None,
@@ -638,6 +641,13 @@ impl App {
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Offers, during setup, to bring over the data an earlier (Go) server left in this data folder. `address` is
+    /// where this server answers.
+    #[must_use]
+    pub fn from_old(self, data: PathBuf, port: u16) -> App {
+        App { upgrading: Arc::new(api::Upgrading::new(data, port)), ..self }
     }
 
     /// Lets the data folder be moved from Settings.

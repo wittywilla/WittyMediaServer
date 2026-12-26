@@ -243,14 +243,22 @@ const tests = []
 const test = (name, run) => tests.push({ name, run })
 const a = await person()
 
-test('setup makes the first account, and says what is wrong beside each field', async () => {
+// The step that is open, by its heading: the list of steps beside it names them all.
+const onStep = (title) => a.page.until(`document.querySelector('.oobe-card h1')?.textContent === ${JSON.stringify(title)}`, 40000, `the step “${title}”`)
+
+test('setup asks for the language, makes the first account, and says what is wrong beside each field', async () => {
   await a.go('/')
-  await a.see('Let’s set up your server')
-  await a.choose('Language of these pages', 'de')
-  await a.page.until(`document.documentElement.lang === 'de' && !window.see.has('Let’s set up your server')`)
-  await a.page.until(`!!document.querySelector('select')`, 40000, 'the choice of language')
-  await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
-  await a.press('Get started')
+  await a.see('Choose your language')
+  await a.press('Deutsch')
+  await a.page.until(`document.documentElement.lang === 'de'`, 40000, 'the page in German')
+  await a.press('English')
+  await a.page.until(`document.documentElement.lang === 'en'`, 40000, 'the page in English again')
+  await a.press('Continue')
+  await onStep('Let’s set up your server')
+  await a.press('Advanced setup')
+  await onStep('Language and time')
+  await a.press('Continue')
+  await onStep('Create your account')
   await a.press('Create account')
   await a.see('Type a name to sign in with.')
   ok((await a.wrong()).some((w) => w.startsWith('Your password needs at least')), 'a short password is not said')
@@ -261,12 +269,15 @@ test('setup makes the first account, and says what is wrong beside each field', 
   await a.see('The two passwords are different. Type it again.')
   await a.type('Type it again', adminWord)
   await a.press('Create account')
-  await a.see('Add your libraries')
+  // The data folder is only asked about on a computer with a desktop.
+  await a.page.until(`['Where your data is kept', 'Name your server'].includes(document.querySelector('.oobe-card h1')?.textContent)`, 40000, 'the first step after the account')
+  if (await a.has('Where your data is kept')) await a.press('Continue')
+  await onStep('Name your server')
 })
 
-test('setup goes on to the people, the network and what was made, and back, also after loading the page again', async () => {
-  await a.press('Skip for now')
-  await a.see('Who will use it?')
+test('setup goes through every step and back, also after loading the page again', async () => {
+  await a.press('Continue')
+  await onStep('Who will use it?')
   await a.press('Add a person')
   await a.type('Name to sign in with', 'first')
   await a.choose('What kind of account', 'adult')
@@ -274,7 +285,13 @@ test('setup goes on to the people, the network and what was made, and back, also
   await a.press('Add')
   await a.see('first Adult')
   await a.press('Continue')
+  await onStep('Add modules')
+  await a.press('Continue')
+  await onStep('Add your media')
+  await a.press('Continue')
+  for (const title of ['Bring your things over', 'Posters and details', 'Logos']) { await onStep(title); await a.press('Continue') }
   // Lyrics from online are a question, answered with no until someone says otherwise, and the answer is kept.
+  await onStep('Lyrics and karaoke')
   await a.see('Find lyrics online')
   const shown = (on) => a.page.until(`document.querySelector('.su-tick')?.getAttribute('aria-checked') === '${on}'`, 40000, `the tick for lyrics online to be ${on}`)
   const kept = async (on) => {
@@ -291,32 +308,34 @@ test('setup goes on to the people, the network and what was made, and back, also
   await a.go('/')
   await a.see('Karaoke voices')
   await shown(true)
-  if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'setup-music.png'), await a.page.shot()) }
+  await picture(a, 'setup-music')
   await a.press('Find lyrics online')
   await kept(false)
   await a.press('Continue')
-  await a.see('Your home network')
+  for (const title of ['Where to watch', 'Choose a look']) { await onStep(title); await a.press('Continue') }
+  await onStep('Your home network')
   await a.see('Phones and TVs can’t reach this server yet.')
   await a.see('The port browsers and apps')
   same(await a.field('Port', 'value'), String(port), 'the port')
+  await picture(a, 'setup-network')
   await a.go('/')
-  await a.see('Your home network')
-  await a.press('Continue')
-  await a.see('You’re all set')
+  await onStep('Your home network')
+  for (const title of ['Your home network', 'Away from home', 'Two-step sign-in']) { await onStep(title); await a.press('Continue') }
+  await onStep('You’re all set')
   await a.see('No libraries yet')
   await a.see('2 people')
+  await picture(a, 'setup-ready')
   // A step that is done is a way back; the account's is not.
-  same(await a.page.eval(`[...document.querySelectorAll('.oobe-steps button')].map((b) => b.querySelector('.oobe-step-label').textContent)`), ['Libraries', 'People', 'Music', 'Network'], 'the steps to go back to')
-  if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'setup-ready.png'), await a.page.shot()) }
-  await a.page.eval(`document.querySelectorAll('.oobe-steps button')[1].click()`)
-  await a.see('Who will use it?')
-  if (shots) writeFileSync(join(shots, 'setup-people.png'), await a.page.shot())
-  await a.press('Continue')
-  await a.see('Karaoke voices')
-  await a.press('Continue')
-  await a.see('Your home network')
-  if (shots) writeFileSync(join(shots, 'setup-network.png'), await a.page.shot())
-  await a.press('Continue')
+  same(await a.page.eval(`[...document.querySelectorAll('.oobe-steps button')].map((b) => b.querySelector('.oobe-step-label').textContent).filter((l) => l !== 'Data folder')`),
+    ['Server name', 'People', 'Modules', 'Media', 'Bring your things over', 'Posters and details', 'Logos', 'Lyrics and karaoke', 'Where to watch', 'Look', 'Network', 'Away from home', 'Two-step sign-in'], 'the steps to go back to')
+  const backTo = (label) => a.page.eval(`[...document.querySelectorAll('.oobe-steps button')].find((b) => b.querySelector('.oobe-step-label').textContent === ${JSON.stringify(label)}).click()`)
+  await backTo('People')
+  await onStep('Who will use it?')
+  await picture(a, 'setup-people')
+  await a.press('Back')
+  await onStep('Name your server')
+  for (const title of ['Name your server', 'Who will use it?', 'Add modules', 'Add your media', 'Bring your things over', 'Posters and details', 'Logos', 'Lyrics and karaoke', 'Where to watch', 'Choose a look', 'Your home network', 'Away from home', 'Two-step sign-in']) { await onStep(title); await a.press('Continue') }
+  await onStep('You’re all set')
 })
 
 test('setup can be finished with no library, for later', async () => {

@@ -211,6 +211,11 @@
     "many": "{count} libri",
     "other": "{count} libri"
   },
+  "{count} podcasts": {
+    "one": "{count} podcast",
+    "many": "{count} podcast",
+    "other": "{count} podcast"
+  },
   "{count} albums": {
     "one": "{count} album",
     "many": "{count} album",

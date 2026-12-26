@@ -5,7 +5,9 @@ import { languageLabel, t, tk, language } from '../../i18n'
 import { readChoice } from '../../i18n/formats'
 import { RegionForm } from '../language/RegionForm'
 import { UI_LANGUAGES } from '../../languages'
-import { Button } from '../../ui/Button'
+import { Button, LinkButton } from '../../ui/Button'
+import { WebLink } from '../../components/WebLink'
+import { DEFAULT_NAME } from '../../brandName'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -195,10 +197,21 @@ export function About() {
       <PageHead title={t('About')} />
       <Section>
         <dl className="app-facts">
-          <div><dt>{t('Server name')}</dt><dd>{server.name}</dd></div>
+          <div><dt>{t('Server name')}</dt><dd><Brand server={server} /></dd></div>
+          <div><dt>{t('Software')}</dt><dd>{DEFAULT_NAME}</dd></div>
           <div><dt>{t('Version')}</dt><dd className="mono">{server.version ?? '–'}</dd></div>
           <div><dt>{t('API version')}</dt><dd className="mono">{server.api}</dd></div>
         </dl>
+      </Section>
+      {/* The license notice stays whatever the server is called. */}
+      <Section id="licenses" title={t('License')} desc={t('WittyMediaServer is free software under the GNU Affero General Public License version 3.0 or later. It comes with no warranty.')}>
+        <p className="muted"><bdi>Copyright (C) 2026 WittyWilla and contributors</bdi></p>
+        <div className="panel-actions">
+          <WebLink className="btn" href="https://github.com/wittywilla/WittyMediaServer">{t('Source code')}</WebLink>
+          <WebLink className="btn" href="https://www.gnu.org/licenses/agpl-3.0.html">{t('Read the license')}</WebLink>
+          <LinkButton to="/settings/licenses">{t('Open-source licenses')}</LinkButton>
+          <LinkButton to="/settings/legal">{t('Legal')}</LinkButton>
+        </div>
       </Section>
     </>
   )

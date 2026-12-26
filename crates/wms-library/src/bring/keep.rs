@@ -350,20 +350,26 @@ fn put_list(
     fill(notes, owner, list, items, now, n)
 }
 
-fn take_in(tx: &Connection, viewer: &Viewer, b: &Brought, take: &TakeIn) -> Result<BroughtCounts, Error> {
+/// Takes in what was read, for titles that have been found already: `here` has each title's places here, and `me` is
+/// the administrator who asks, whose everybody's lists become.
+pub(super) fn take_in_found(
+    tx: &Connection,
+    me: i64,
+    b: &Brought,
+    take: &TakeIn,
+    here: &[Vec<i64>],
+) -> Result<BroughtCounts, Error> {
     let now = crate::now();
     let known = |id: i64| tx.query_row("SELECT 1 FROM accounts WHERE id = ?1", [id], |_| Ok(())).optional();
     for account in take.accounts.iter().flatten() {
         known(*account)?.ok_or(Error::NotFound)?;
     }
-    let me = viewer.account.id;
     tx.execute("INSERT INTO brought (at, by_id, source) VALUES (?1, ?2, ?3)", params![now, me, b.source.word()])?;
     let notes = Notes { tx, run: tx.last_insert_rowid() };
     let mut n = BroughtCounts { accounts: take.made.len() as i64, ..BroughtCounts::default() };
     for account in &take.made {
         notes.add("account", (*account, 0, 0), None, "")?;
     }
-    let here = matches(tx, viewer, &b.things)?;
     let account = |person: usize| take.accounts.get(person).copied().flatten();
     let mut later: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
     for (person, thing, m) in &b.marks {
@@ -394,6 +400,11 @@ fn take_in(tx: &Connection, viewer: &Viewer, b: &Brought, take: &TakeIn) -> Resu
         tx.execute("UPDATE brought SET counts = ?2 WHERE id = ?1", params![notes.run, as_json(&n)])?;
     }
     Ok(n)
+}
+
+fn take_in(tx: &Connection, viewer: &Viewer, b: &Brought, take: &TakeIn) -> Result<BroughtCounts, Error> {
+    let here = matches(tx, viewer, &b.things)?;
+    take_in_found(tx, viewer.account.id, b, take, &here)
 }
 
 struct Change {

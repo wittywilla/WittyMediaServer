@@ -4445,6 +4445,23 @@ impl<T: Transport> Client<T> {
         path(&["update", "installer"])
     }
 
+    /// Whether an earlier server's data is here to bring over, and how that is going.
+    pub async fn get_upgrade(&self) -> Result<Upgrade, Error> {
+        self.send(Method::GET, path(&["upgrade"])?, None::<&()>).await
+    }
+
+    /// Bring the earlier server's data over.
+    pub async fn start_upgrade(&self, body: &UpgradeStart) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["upgrade", "start"])?, Some(body)).await
+    }
+
+    /// A ZIP with a copy of the earlier server's database and its settings file.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_old_data_path(&self) -> Result<String, Error> {
+        path(&["upgrade", "download"])
+    }
+
     /// Where the server's settings file is, and what is wrong in it.
     pub async fn get_settings_file(&self) -> Result<SettingsFile, Error> {
         self.send(Method::GET, path(&["settings-file"])?, None::<&()>).await

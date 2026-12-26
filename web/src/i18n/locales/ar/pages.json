@@ -226,6 +226,14 @@
     "many": "{count} كتابًا",
     "other": "{count} كتاب"
   },
+  "{count} podcasts": {
+    "zero": "لا بودكاست",
+    "one": "بودكاست واحد",
+    "two": "بودكاستان",
+    "few": "{count} بودكاست",
+    "many": "{count} بودكاست",
+    "other": "{count} بودكاست"
+  },
   "{count} albums": {
     "zero": "لا ألبومات",
     "one": "ألبوم واحد",

@@ -216,6 +216,12 @@
     "many": "{count} knihy",
     "other": "{count} knih"
   },
+  "{count} podcasts": {
+    "one": "{count} podcast",
+    "few": "{count} podcasty",
+    "many": "{count} podcastu",
+    "other": "{count} podcastů"
+  },
   "{count} albums": {
     "one": "{count} album",
     "few": "{count} alba",

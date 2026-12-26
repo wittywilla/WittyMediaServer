@@ -12,6 +12,8 @@
 //! `keep.rs` looks for the titles here, takes everything in, and takes it back again.
 
 mod database;
+mod go;
+mod go_take;
 mod keep;
 mod table;
 
@@ -19,6 +21,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::Path;
 
+pub use go::{OldLibrary, OldPerson, OldServer, old_database, old_port, pack_old, read_old};
+pub use go_take::{GoPlan, GoReport};
 pub use keep::{BroughtCounts, BroughtMatches, BroughtRun, TakeIn, Undone};
 
 use crate::history_file::Kept;

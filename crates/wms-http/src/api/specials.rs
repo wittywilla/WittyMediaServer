@@ -182,6 +182,7 @@ impl SpecialsApi for App {
                     path,
                     kind: "library".into(),
                     free: None,
+                    size: None,
                     read_only: None,
                     readable: None,
                     aside: None,

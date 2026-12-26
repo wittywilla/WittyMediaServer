@@ -48,7 +48,16 @@ pub(crate) struct Place {
 
 impl Place {
     fn new(name: impl Into<String>, path: impl Into<String>, kind: PlaceKind) -> Place {
-        Place { name: name.into(), path: path.into(), kind, free: None, size: None, read_only: None, readable: None, aside: false }
+        Place {
+            name: name.into(),
+            path: path.into(),
+            kind,
+            free: None,
+            size: None,
+            read_only: None,
+            readable: None,
+            aside: false,
+        }
     }
 
     /// Asks the system about the place.

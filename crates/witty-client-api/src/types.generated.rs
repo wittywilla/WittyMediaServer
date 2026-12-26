@@ -10100,6 +10100,9 @@ pub struct FolderPlace {
     /// Free space there, in bytes, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free: Option<i64>,
+    /// How much the disk there holds in all, in bytes, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
     /// True when nothing can be written there.
     #[serde(rename = "readOnly")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

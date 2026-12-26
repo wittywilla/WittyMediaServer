@@ -38807,6 +38807,11 @@
             "format": "int64",
             "description": "Free space there, in bytes, when known."
           },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much the disk there holds in all, in bytes, when known."
+          },
           "readOnly": {
             "type": "boolean",
             "description": "True when nothing can be written there."

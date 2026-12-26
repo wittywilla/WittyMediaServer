@@ -199,7 +199,7 @@ fn run(o: &Options) -> Result<bool, String> {
             catalog_modules(&std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?)?
         }
         // The module icons come too when WittyModuleCatalog is beside this repository.
-        "kit" | "server" => {
+        "kit" => {
             let path = o.catalog.clone().unwrap_or_else(|| PathBuf::from("../WittyModuleCatalog/catalog.json"));
             match std::fs::read_to_string(&path) {
                 Ok(text) => catalog_modules(&text)?,

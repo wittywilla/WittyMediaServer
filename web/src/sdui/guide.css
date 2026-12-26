@@ -285,6 +285,7 @@ html.tv-mode .sdui-guide.sdui-guide:not([data-narrow]) { --guide-col: max(min(40
 .sdui-guide-watch:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
 
 .sdui-guide .sdui-guide-facts { display: flex; flex-wrap: wrap; column-gap: var(--sdui-m, 1rem); }
+.sdui-guide .sdui-guide-facts > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* A phone's channel names: two small lines rather than a cut one. */
 .sdui-guide[data-whole][data-narrow] .sdui-guide-channel .sdui-guide-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; font-size: .6875rem; line-height: 1.15; }

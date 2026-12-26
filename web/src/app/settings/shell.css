@@ -26,6 +26,8 @@
    line between words (menu.css breaks anywhere, which cut names mid-word at 200%), and the row grows with it. */
 div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
 @media (min-width: 761px) and (max-width: 1280px) { div.app-settings { --set-nav-w: calc(12.5rem + var(--sp-5)); } }
+/* The list's own column is the box's width, never a long name's: the name wraps instead of being cut off at the edge. */
+.app-settings :is(.set-nav, .sm-nav, .sm-rows) { grid-template-columns: minmax(0, 1fr); }
 .app-settings .sm-nav .sm-row { min-height: 2.375rem; padding-block: var(--sp-1); }
 .app-settings .sm-nav .sm-name { overflow-wrap: break-word; hyphens: auto; }
 

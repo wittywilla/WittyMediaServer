@@ -223,6 +223,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What was found online about artists.
     ("artist_facts", LIBRARY),
     ("album_lookups", LIBRARY),
+    // Which titles were searched for special features: each is searched once.
+    ("special_searches", LIBRARY),
     ("canvas_loops", LIBRARY),
     ("canvases", LIBRARY),
     ("logos", LIBRARY),
@@ -350,6 +352,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - tasks and conversion runs: what ran on this machine, at that time.
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
+/// - special features waiting to be downloaded: a restore must not start fetching files by itself.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - the last update of every module: taking it back needs files a backup leaves out.
 /// - hashes of files: read again from the files when asked.
@@ -369,6 +372,8 @@ pub const NEVER_TABLES: &[&str] = &[
     "queue_entries",
     "library_scans",
     "room_picks",
+    // The queue of special features to download, with files half fetched here. What was fetched is with the titles.
+    "special_downloads",
     // Asked of the services again.
     "listed_shows",
     "listed_episodes",

@@ -4,7 +4,7 @@
 // a free port of this computer, and a headless, muted browser that presses and types. No media but silence made here, no outside network.
 // The tests share one server and go in order, as setting a server up does; a parity row names the test that proves it.
 //
-//   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
+//   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words, or a pattern of them>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
@@ -81,13 +81,13 @@ if (app) {
 const EYES = `window.see = (() => {
   const shown = (e) => !!e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
   const top = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].filter(shown).pop() || document.body
-  const said = (e) => (e.getAttribute('aria-label') || e.textContent || '').replace(/\\s+/g, ' ').trim()
+  const said = (e) => (e.getAttribute('aria-label') || e.textContent || '').replace(/[\\u2066-\\u2069]/g, '').replace(/\\s+/g, ' ').trim()
   const fits = (s, words) => s === words || s.startsWith(words + ' (required)')
   return {
-    text: () => (top().innerText || '').replace(/\\s+/g, ' '),
+    text: () => (top().innerText || '').replace(/[\\u2066-\\u2069]/g, '').replace(/\\s+/g, ' '),
     // Whatever case the styles draw it in.
     has: (words) => (top().innerText || '').replace(/\\s+/g, ' ').toLowerCase().includes(words.toLowerCase()),
-    toast: (words) => [...document.querySelectorAll('.toast-text')].some((e) => e.innerText.replace(/\\s+/g, ' ').includes(words)),
+    toast: (words) => [...document.querySelectorAll('.toast-text')].some((e) => e.innerText.replace(/[\\u2066-\\u2069]/g, '').replace(/\\s+/g, ' ').includes(words)),
     // By its whole name first, else by one line of what it shows (a tick's title, a profile's name under its picture).
     button: (words) => {
       const all = [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown)
@@ -2120,7 +2120,7 @@ test('a server that can’t be reached is tried again every five seconds', async
 const only = option('--only'), shots = option('--shots')
 let failed = 0, inRow = 0
 for (const { name, run } of tests) {
-  if (only && !name.includes(only)) continue
+  if (only && !new RegExp(only).test(name)) continue
   try { await run(); inRow = 0; console.log(`ok   ${name}`) } catch (e) {
     failed++; inRow++
     console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(-500)').catch(() => '?')}`)

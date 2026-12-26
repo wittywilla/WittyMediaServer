@@ -327,3 +327,4 @@ html.tv-mode .sdui-guide.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock) .
 /* The top is the same however few the channels: the picture is at most 40% wide and a third of the window high, unless a
    size was chosen. */
 .sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { max-width: min(40%, 59vh); }
+@container (max-width: 12em) { .sdui-guide-slot .sdui-guide-when { display: none; } }

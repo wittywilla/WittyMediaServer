@@ -70,6 +70,8 @@ scripts/build-release.sh 2026.12.31-testing.1 linux/amd64
 docker build --build-arg VERSION=2026.12.31-testing.1 -t wittymediaserver:2026.12.31-testing.1 .
 ```
 
+Its tag on GitHub is `build-2026.12.31-testing.1`, without a `v`: see [Version tags](#version-tags).
+
 Modules go by the release line: to a module that asks for server 0.10.0-alpha or newer, every dated build of this source is a 0.10 server.
 
 What each system's installer is told, as each has rules of its own:
@@ -150,13 +152,17 @@ The token can only start the website's builds, nothing else. GitHub makes you pi
 
 ## Version tags
 
-A version tag (`v0.8.0-alpha`, `v0.4.0`, and a Go module folder's `wittydvdplayer/v0.3.0`) starts a release, and Go's module
+A version tag (`v0.8.0-alpha`, `v0.4.0`, and a Go module folder's `wittydvdplayer/v0.3.0`) starts a release, as does a server's `build-2026.12.31-testing.1`, and Go's module
 proxy keeps every version it has seen for ever. So in every repository that releases:
 
 - **Only the Release workflow makes one** (`.github/workflows/tag.yml`, from WittyModule's kit for the modules). It pushes the
   tag with a deploy key kept in the repository's `tag` environment, and the rules let nothing else create one: a
   `git push origin v9.9.9` from any computer, the owner's included, is refused.
 - **Nobody moves or deletes one**, the owner included: there's no exception.
+
+**A build of the server named by its date is tagged `build-`,** as in `build-2026.12.31-testing.1`, and only such a build is. The version and every file name stay `2026.12.31-testing.1`. The last Go servers (0.8 and 0.9) take any tag of a `v` and three numbers for a release and the highest for the newest, so with a `v` a testing build would be offered to everyone who still runs one. They skip `build-`, and read on. The Release workflow makes the right tag from the version, `release.yml` refuses a wrong one, and servers ignore it.
+
+Those servers look at the newest 20 releases only. Numbered releases, and the `withdrawals` one, have to be among them to be seen, so with many dated builds published, delete the oldest of them from the Releases page. Their tags stay.
 
 `scripts/set-tag-rules.sh` sets this up (the `tag` environment, its deploy key, the two rulesets) for every repository, and
 `scripts/set-tag-rules.sh --check` says what each has.

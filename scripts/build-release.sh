@@ -46,8 +46,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
-VERSION="${VERSION#v}"
+VERSION="${1:-$(git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo dev)}"
+VERSION="${VERSION#v}"; VERSION="${VERSION#build-}"
 shift || true
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then

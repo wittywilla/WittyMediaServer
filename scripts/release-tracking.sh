@@ -115,10 +115,10 @@ published() {
     return
   fi
   read -r number state <<<"$found"
-  gh release view "v$VERSION" -R "$REPO" --json assets,url,isDraft > "$work/release.json" ||
-    { echo "there is no release v$VERSION" >&2; exit 1; }
+  gh release view "$TAG" -R "$REPO" --json assets,url,isDraft > "$work/release.json" ||
+    { echo "there is no release $TAG" >&2; exit 1; }
   if [ "$(jq -r .isDraft "$work/release.json")" = true ]; then
-    echo "::notice::v$VERSION is still a draft: nothing to tick"
+    echo "::notice::$TAG is still a draft: nothing to tick"
     return
   fi
   url="$(jq -r .url "$work/release.json")"
@@ -161,7 +161,9 @@ published() {
 main() {
   local mode="${1:-}"
   VERSION="${2:-}"
-  VERSION="${VERSION#v}"
+  VERSION="${VERSION#v}"; VERSION="${VERSION#build-}"
+  # A build named by its date is tagged build-, any other v (docs/PUBLISHING.md, "Version tags").
+  case "$VERSION" in *-testing.*|*-nightly.*) TAG="build-$VERSION" ;; *) TAG="v$VERSION" ;; esac
   case "$mode" in
     open|published) ;;
     *) echo "usage: scripts/release-tracking.sh open|published <version>" >&2; exit 2 ;;

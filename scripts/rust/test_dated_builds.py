@@ -124,6 +124,47 @@ class PackageOrder(unittest.TestCase):
             last[kind] = numbers
 
 
+def go_reads(tag: str) -> bool:
+    """Whether the published Go servers (0.8 and 0.9) take a tag for a version: parseVersion of wittymodule 0.5 and 0.6."""
+    text = re.sub(r"^v", "", re.sub(r"^v", "", tag).strip())
+    core, dash, pre = text.split("+")[0].partition("-")
+    return bool(re.fullmatch(r"[0-9A-Za-z.+-]*", text) and re.fullmatch(r"\d+\.\d+\.\d+", core)
+                and (not dash or all(pre.split("."))))
+
+
+class Tags(unittest.TestCase):
+    def test_a_dated_build_is_tagged_so_that_the_go_servers_skip_it(self):
+        self.assertTrue(go_reads("v0.10.0-alpha") and go_reads("v2026.12.31-testing.1"))
+        for tag in ["build-2026.12.31-testing.1", "build-2026.12.31-nightly.12", "withdrawals"]:
+            self.assertFalse(go_reads(tag), tag)
+        self.assertEqual(promote.of_tag("build-2026.12.31-testing.1"), "2026.12.31-testing.1")
+        for tag in ["v2026.12.31-testing.1", "2026.12.31-testing.1", "build-0.10.0-alpha", "build-", "withdrawals"]:
+            self.assertIsNone(promote.of_tag(tag), tag)
+
+    def test_the_workflows_make_and_take_that_tag(self):
+        def workflow(name: str) -> str:
+            return (ROOT / ".github/workflows" / name).read_text()
+
+        self.assertIn("tag=build-$VERSION", workflow("tag.yml"))
+        for name in ["release.yml", "go-left.yml"]:
+            self.assertIn('tags: ["v*", "build-*"]', workflow(name))
+        text = workflow("release.yml")
+        gate = text.split("- name: The tag is one the servers read as they should\n        run: |\n")[1].split("      - name:")[0]
+        for tag, good in [("v0.10.0-alpha", True), ("v0.10.0", True), ("v0.10.0-beta.2", True),
+                          ("build-2026.12.31-testing.1", True), ("build-2026.12.31-nightly.12", True),
+                          ("v2026.12.31-testing.1", False), ("v2026.12.31", False), ("build-0.10.0-alpha", False),
+                          ("build-2026.12.31", False)]:
+            env = {"PATH": "/usr/bin:/bin", "GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": tag}
+            self.assertEqual(run("bash", "-e", "-c", gate, env=env).returncode == 0, good, tag)
+        # Whoever takes the v off a tag takes build- off too.
+        for name in ["release.yml", "build.yml"]:
+            lines = workflow(name).splitlines()
+            for line, after in zip(lines, [*lines[1:], ""]):
+                if "REF_NAME#v}" in line:
+                    self.assertIn("VERSION#build-", line + after)
+                self.assertNotIn("'^v'", line)
+
+
 class Promote(unittest.TestCase):
     """In a small repository of its own, with an origin beside it."""
 
@@ -161,7 +202,7 @@ class Promote(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def tag(self, version: str, at: str = "HEAD"):
-        self.git("tag", "-a", f"v{version}", "-m", version, at)
+        self.git("tag", "-a", f"build-{version}", "-m", version, at)
 
     def publish(self):
         self.git("push", "-q", "origin", "HEAD:refs/heads/testing", "--tags")
@@ -257,14 +298,14 @@ class Promote(unittest.TestCase):
     def test_a_commit_that_is_not_on_testing(self):
         self.git("checkout", "-q", "--detach", self.first)
         self.sha = self.commit("somewhere else")
-        self.git("tag", "-d", f"v{self.TESTING}")
+        self.git("tag", "-d", f"build-{self.TESTING}")
         self.tag(self.TESTING)
         self.refused(f"commit {self.sha} isn't on testing")
 
     def test_a_build_that_would_differ_in_more_than_its_name(self):
         def again(script: str):
             (self.repo / "scripts/set-version.sh").write_text(script)
-            self.git("tag", "-d", f"v{self.TESTING}")
+            self.git("tag", "-d", f"build-{self.TESTING}")
             self.sha = self.commit(script)
             self.tag(self.TESTING)
             self.git("push", "-q", "origin", "HEAD:refs/heads/testing")
@@ -279,22 +320,22 @@ class Promote(unittest.TestCase):
     def test_a_nightly_never_goes_back(self):
         self.tag(self.NIGHTLY)
         self.refused(f"{self.NIGHTLY} is already there")
-        self.git("tag", "-d", f"v{self.NIGHTLY}")
+        self.git("tag", "-d", f"build-{self.NIGHTLY}")
         self.tag("2027.1.1-nightly.1")
         self.refused("the last nightly, 2027.1.1-nightly.1, is later")
-        self.git("tag", "-d", "v2027.1.1-nightly.1")
+        self.git("tag", "-d", "build-2027.1.1-nightly.1")
         self.commit("later work")
         self.tag("2026.12.31-nightly.1")
         self.refused("has work that isn't in this commit")
-        self.git("tag", "-d", "v2026.12.31-nightly.1")
+        self.git("tag", "-d", "build-2026.12.31-nightly.1")
         self.tag("2026.12.30-nightly.10", self.first)
         self.assertEqual(self.main()[0], 0)
 
     def test_builds_that_are_only_on_github_are_fetched_first(self):
         self.tag("2027.1.1-nightly.1")
         self.publish()
-        self.git("tag", "-d", "v2027.1.1-nightly.1")
-        self.refused("v2027.1.1-nightly.1", "git fetch origin --tags")
+        self.git("tag", "-d", "build-2027.1.1-nightly.1")
+        self.refused("build-2027.1.1-nightly.1", "git fetch origin --tags")
 
 
 if __name__ == "__main__":

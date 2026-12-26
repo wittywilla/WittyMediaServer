@@ -57,6 +57,13 @@ def git(repo: pathlib.Path, *args: str) -> str | None:
     return run.stdout.strip() if run.returncode == 0 else None
 
 
+def of_tag(tag: str) -> str | None:
+    """The dated version a tag is of: build-2026.12.31-testing.1. A date after v is no build of ours, as the last Go
+    servers would take it for their newest release (docs/PUBLISHING.md, "Version tags")."""
+    version = tag[len("build-"):]
+    return version if tag.startswith("build-") and DATED.fullmatch(version) else None
+
+
 def made(version: str) -> tuple[int, int, int, int]:
     """A build's date and number, which say how late its code is."""
     year, month, day, _, number = DATED.fullmatch(version).groups()
@@ -71,9 +78,9 @@ def nightly_of(testing: str) -> str:
 
 
 def commit_of(repo: pathlib.Path, testing: str) -> str:
-    commit = git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/v{testing}^{{commit}}")
+    commit = git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/build-{testing}^{{commit}}")
     if not commit:
-        raise Refused(f"there is no testing build {testing}: no tag v{testing} here (git fetch origin --tags)")
+        raise Refused(f"there is no testing build {testing}: no tag build-{testing} here (git fetch origin --tags)")
     return commit
 
 
@@ -155,8 +162,8 @@ def check_same(repo: pathlib.Path, commit: str, testing: str, nightly: str) -> l
 
 def check_order(repo: pathlib.Path, commit: str, nightly: str) -> list[str]:
     """A nightly server is only ever given later code: an older server can't open its database."""
-    tags = (git(repo, "tag", "--list", "v*-nightly.*") or "").split()
-    before = sorted((t[1:] for t in tags if DATED.fullmatch(t[1:])), key=made)
+    tags = (git(repo, "tag", "--list", "build-*-nightly.*") or "").split()
+    before = sorted((v for t in tags if (v := of_tag(t))), key=made)
     if nightly in before:
         return [f"{nightly} is already there, and a published build is never made again"]
     if not before:
@@ -164,7 +171,7 @@ def check_order(repo: pathlib.Path, commit: str, nightly: str) -> list[str]:
     last = before[-1]
     if made(last) > made(nightly):
         return [f"the last nightly, {last}, is later than {nightly}"]
-    if git(repo, "merge-base", "--is-ancestor", f"refs/tags/v{last}^{{commit}}", commit) is None:
+    if git(repo, "merge-base", "--is-ancestor", f"refs/tags/build-{last}^{{commit}}", commit) is None:
         return [f"the last nightly, {last}, has work that isn't in this commit"]
     return []
 
@@ -201,9 +208,9 @@ def check_fresh(repo: pathlib.Path) -> None:
         name = ref[len("refs/tags/"):]
         if name.endswith("^{}") or name not in there:
             there[name.replace("^{}", "")] = sha
-    dated = {name: sha for name, sha in there.items() if DATED.fullmatch(name[1:])}
+    dated = {name: sha for name, sha in there.items() if of_tag(name)}
     here = {name: git(repo, "rev-parse", f"refs/tags/{name}^{{commit}}")
-            for name in (git(repo, "tag", "--list") or "").split() if DATED.fullmatch(name[1:])}
+            for name in (git(repo, "tag", "--list") or "").split() if of_tag(name)}
     if dated != here:
         odd = sorted(n for n in dated.keys() | here.keys() if dated.get(n) != here.get(n))
         raise Refused(f"the builds here aren't the ones on GitHub ({', '.join(odd)}): git fetch origin --tags")

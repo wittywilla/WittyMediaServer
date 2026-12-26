@@ -1,6 +1,6 @@
 # The same in every repository that releases: a copy of WittyMediaSDK's kit/templates/tag.yml. Change it there.
 #
-# The only way a version tag is made. The repository's rules refuse a v* tag pushed from anywhere
+# The only way a version tag is made. The repository's rules refuse a v* or build-* tag pushed from anywhere
 # else, and refuse moving or deleting one for everyone; only this workflow's deploy key may create
 # one. Run it from the Actions tab (Release, Run workflow) or with:
 #
@@ -10,7 +10,7 @@
 # then pushes the tag with the deploy key, which starts release.yml as a pushed tag always has.
 # A build named by its date (2026.12.31-testing.1, 2026.12.31-nightly.1) is the one kind the files don't say: they keep
 # the number of the release it leads to, and the build writes its name in (scripts/set-version.sh). So one commit can be
-# a testing build and then the nightly.
+# a testing build and then the nightly. Its tag is build-2026.12.31-testing.1, without the v.
 # Signing there still waits for the owner's approval in the `release` environment.
 name: Release
 on:
@@ -82,6 +82,8 @@ jobs:
             git show "$sha:scripts/set-version.sh" >/dev/null 2>&1 || { echo "::error::$sha can't be built under a dated name: it has no scripts/set-version.sh"; exit 1; }
             sh scripts/set-version.sh "$VERSION" . # refuses a name no server could read
             git checkout -q -- Cargo.toml Cargo.lock
+            # Not v: the last Go servers would take a date after it for their newest release (docs/PUBLISHING.md).
+            tag=build-$VERSION
             dated=1
           fi
           if [ -n "$FOLDER" ]; then

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     layout::Kind,
-    version::{Channel, channel_of, compare, line_of, made, newer, read, shown, takes, valid},
+    version::{Channel, channel_of, compare, line_of, made, newer, of_tag, read, shown, takes, valid},
     withdrawn::Withdrawals,
 };
 
@@ -52,7 +52,7 @@ pub struct GhAsset {
 /// One entry of GitHub's list of a repository's releases.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct GhRelease {
-    /// The tag, such as `v0.10.0-alpha`.
+    /// The tag, such as `v0.10.0-alpha` or `build-2026.12.31-testing.1`: see [`of_tag`].
     #[serde(default)]
     pub tag_name: String,
     /// The release's title.
@@ -217,7 +217,7 @@ pub fn allowed_url(url: &Uri, loopback: bool) -> bool {
 
 /// Whether a channel offers any of these releases, newer or not.
 pub(crate) fn has_own(releases: &[GhRelease], follows: Channel) -> bool {
-    releases.iter().any(|g| !g.draft && read(&g.tag_name).is_some_and(|v| follows.offers(&v)))
+    releases.iter().any(|g| !g.draft && of_tag(&g.tag_name).and_then(read).is_some_and(|v| follows.offers(&v)))
 }
 
 /// The running version, as releases are held against it.
@@ -236,16 +236,13 @@ pub(crate) struct Running<'a> {
 
 impl<'a> Running<'a> {
     pub(crate) fn new(releases: &[GhRelease], version: &'a str) -> Running<'a> {
-        let own = releases.iter().find(|g| read(&g.tag_name).is_some_and(|v| Some(v) == read(version)));
+        let own = releases.iter().find(|g| of_tag(&g.tag_name).is_some_and(|v| read(v) == read(version)));
         Running { version, since: own.and_then(published).or_else(|| made_on(version)) }
     }
 
     /// Whether a release is a step forward from it.
     pub(crate) fn is_before(&self, g: &GhRelease) -> bool {
-        let version = g.tag_name.strip_prefix('v').unwrap_or(&g.tag_name);
-        if !valid(version) {
-            return false;
-        }
+        let Some(version) = of_tag(&g.tag_name) else { return false };
         if !valid(self.version) {
             return true;
         }
@@ -287,7 +284,7 @@ pub fn latest(
     let running = Running::new(releases, current);
     let mut best: Option<Release> = None;
     for g in releases {
-        let version = g.tag_name.strip_prefix('v').unwrap_or(&g.tag_name);
+        let Some(version) = of_tag(&g.tag_name) else { continue };
         if g.draft || !running.is_before(g) {
             continue;
         }

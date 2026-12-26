@@ -41,8 +41,11 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 // Select is the browser's own list, which every device already knows how to
 // show well, in the design's frame. options is the short form of the children.
 export function Select({ className, inputSize, options, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { inputSize?: 'sm'; options?: { value: string; label: string; disabled?: boolean }[]; ref?: Ref<HTMLSelectElement> }) {
+  // A value that is none of the choices would show the first one as though it were chosen.
+  const none = options && !children && rest.value !== undefined && !options.some((o) => o.value === String(rest.value))
   return (
     <select {...rest} className={'select' + size(inputSize) + (className ? ' ' + className : '')}>
+      {none && <option value={String(rest.value)} disabled>{t('Not set')}</option>}
       {options?.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
       {children}
     </select>

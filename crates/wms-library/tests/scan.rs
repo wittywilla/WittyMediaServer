@@ -159,6 +159,8 @@ async fn a_film_library_is_scanned_and_unchanged_files_are_left_alone() {
     // New items were handed to be described, and the scan said it was over.
     assert_eq!(w.rec.described.lock().unwrap().len(), 1);
     assert_eq!(*w.rec.finished.lock().unwrap(), 1);
+    let said = s.status(id).result.unwrap();
+    assert!(said.ends_with("1 video under 5 MB was left out as a sample."), "{said}");
     let updated = w.rows("SELECT updated_at FROM items").await;
     tokio::time::sleep(Duration::from_millis(1100)).await;
     scan(&s, id, ScanMode::Changes).await;

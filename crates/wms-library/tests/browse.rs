@@ -228,6 +228,9 @@ async fn play(w: &World, who: &Viewer, song: i64) {
 async fn albums_are_sorted_searched_and_filtered() {
     let w = world().await;
     let (first, second, _) = shelf(&w).await;
+    let of = |kinds| wms_library::Query { kinds, ..Default::default() };
+    let all = w.library.items(&w.admin, of(vec![wms_library::ItemKind::Album])).await.unwrap();
+    assert_eq!(all.total, 3, "albums are found by their kind, though each is inside its artist");
     let by = |sort| AlbumQuery { sort, ..AlbumQuery::default() };
     assert_eq!(albums(&w, &w.admin, by(AlbumSort::Title)).await, ["Harbour", "Meadow", "Midnight"]);
     assert_eq!(albums(&w, &w.admin, by(AlbumSort::Artist)).await, ["Midnight", "Meadow", "Harbour"]);

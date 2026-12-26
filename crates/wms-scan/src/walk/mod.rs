@@ -121,6 +121,7 @@ pub struct Walker {
     out: std::collections::VecDeque<WalkItem>,
     discs_seen: HashSet<PathBuf>,
     started: bool,
+    small: u64,
 }
 
 impl Walker {
@@ -131,7 +132,20 @@ impl Walker {
         }
         let roots_real = opts.roots.iter().filter_map(|r| fs::canonicalize(r).ok()).collect();
         let pending = vec![(opts.root.clone(), 0)];
-        Walker { opts, roots_real, pending, out: Default::default(), discs_seen: HashSet::new(), started: false }
+        Walker {
+            opts,
+            roots_real,
+            pending,
+            out: Default::default(),
+            discs_seen: HashSet::new(),
+            started: false,
+            small: 0,
+        }
+    }
+
+    /// How many videos were left out so far for their size alone: nothing in their names says sample.
+    pub fn left_out_small(&self) -> u64 {
+        self.small
     }
 
     /// Walks to the end, leaving out what was found inside a disc folder reported later.
@@ -302,7 +316,7 @@ impl Walker {
         }
     }
 
-    fn wanted(&self, dir: &Path, name: &str, class: FileClass, size: u64) -> bool {
+    fn wanted(&mut self, dir: &Path, name: &str, class: FileClass, size: u64) -> bool {
         let kind = self.opts.kind;
         let info = kind.info();
         if !kind.wants(class) {
@@ -314,7 +328,12 @@ impl Walker {
                     let within = dir.strip_prefix(&self.opts.root).unwrap_or(Path::new(""));
                     let dirs: Vec<_> = within.iter().map(std::ffi::OsStr::to_string_lossy).collect();
                     let dirs: Vec<&str> = dirs.iter().map(AsRef::as_ref).collect();
-                    !crate::names::kinds::is_sample(kind, &dirs, name, size)
+                    let sample = crate::names::kinds::is_sample(kind, &dirs, name, size);
+                    let named = || dirs.iter().chain([&name]).any(|n| crate::names::kinds::is_sample_name(n));
+                    if sample && size > 0 && !named() {
+                        self.small += 1;
+                    }
+                    !sample
                 }
                 FileClass::Unnamed => worth_sniffing(name, size) && !(info.skip_samples && size < SAMPLE_BYTES),
                 _ => true,

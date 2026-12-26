@@ -88,7 +88,7 @@ pub const TABLE: &[Def] = &[
     def("saveMetadata", Kind::Flag, "1"),
     def("saveWittyinfo", Kind::Flag, "1"),
     def("noPoster", Kind::Choice(&["frame", "title", "none"]), "frame"),
-    def("libraryGrouping", Kind::Choice(&["combine", "separate"]), "combine"),
+    def("libraryGrouping", Kind::Choice(&["combine", "separate"]), "separate"),
     // Languages and the time zone. The look and theme are chosen through the looks.
     def("menuLanguage", Kind::Language, "en"),
     def("audioLanguage", Kind::Language, ""),

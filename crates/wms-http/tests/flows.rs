@@ -295,7 +295,12 @@ async fn folders_of_a_kind_join_its_library_or_become_one_of_their_own() {
         name: name.map(Into::into),
         grouping,
     };
-    assert_eq!(owner.get_settings().await.unwrap().values["libraryGrouping"], "combine", "unless it is changed");
+    assert_eq!(owner.get_settings().await.unwrap().values["libraryGrouping"], "separate", "unless it is changed");
+    let grouping = |value: &str| SettingsChange {
+        values: Some([("libraryGrouping".to_owned(), value.into())].into_iter().collect()),
+        ..Default::default()
+    };
+    assert_eq!(owner.change_settings(&grouping("combine")).await.unwrap().values["libraryGrouping"], "combine");
 
     // The first of its kind has nothing to join, so it needs a name.
     assert_eq!(code(owner.add_library_folders(&add(&one, None, None)).await), "invalid");
@@ -311,9 +316,7 @@ async fn folders_of_a_kind_join_its_library_or_become_one_of_their_own() {
     assert_eq!(code(owner.add_library_folders(&add("films", None, None)).await), "invalid", "not a full path");
 
     // The setting changes what happens next, and one request may still choose for itself.
-    let values = [("libraryGrouping".to_owned(), "separate".into())].into_iter().collect();
-    let apart = SettingsChange { values: Some(values), ..Default::default() };
-    assert_eq!(owner.change_settings(&apart).await.unwrap().values["libraryGrouping"], "separate");
+    assert_eq!(owner.change_settings(&grouping("separate")).await.unwrap().values["libraryGrouping"], "separate");
     let kids = owner.add_library_folders(&add(&three, Some("Family films"), None)).await.unwrap();
     assert_ne!(kids.id, films.id);
     assert_eq!((kids.name.as_str(), kids.folders), ("Family films", Some(vec![three])));

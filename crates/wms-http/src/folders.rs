@@ -2,17 +2,33 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Looking into the server's folders for an administrator who is choosing a library's folders or a disc to check.
-//! Only names are read, never what is in a file.
+//! Only names, sizes and times are read, never what is in a file.
+
+mod look;
+mod make;
+mod places;
 
 use std::{
     fs,
     path::{Component, MAIN_SEPARATOR, Path, PathBuf},
+    time::{Duration, Instant, SystemTime},
 };
 
 use wms_diag::diagnoser::discs::{self, DiscKind, ImageFormat};
 
 /// How many entries one answer holds.
 pub(crate) const LIMIT: usize = 5000;
+
+/// How far one folder's entries are counted.
+const ITEMS_EACH: i32 = 1000;
+/// How many entries one answer counts in all its folders together, and for how long. Past either, a folder's count is
+/// left out.
+const ITEMS_ALL: usize = 20_000;
+const ITEMS_TIME: Duration = Duration::from_secs(2);
+
+pub(crate) use look::{Look, look};
+pub(crate) use make::{NotMade, make};
+pub(crate) use places::{Place, PlaceKind, in_container_here, starting_places};
 
 /// What separates the parts of a path here.
 pub(crate) const SEP: char = MAIN_SEPARATOR;
@@ -45,8 +61,15 @@ pub(crate) struct Entry {
     pub dir: bool,
     /// In [`Mode::Discs`], what kind of disc it is.
     pub disc: Option<Disc>,
-    /// For a disc image, its size in bytes.
+    /// For a file, its size in bytes.
     pub size: Option<u64>,
+    /// Whether it can be opened, when it is a folder.
+    pub readable: bool,
+    /// For a link that leads out of the listed folder, where it leads.
+    pub link: Option<String>,
+    /// For a folder, how many entries it has, up to [`ITEMS_EACH`].
+    pub items: Option<i32>,
+    pub modified: Option<SystemTime>,
 }
 
 /// A folder, as it was found.
@@ -81,6 +104,18 @@ impl Refused {
             Refused::Hidden => "That's a name that starts with a dot, which the list never shows.",
         }
     }
+
+    /// [`Refused::words`], and for a folder that can't be opened also who the server is and what to change.
+    pub(crate) fn detail(&self) -> String {
+        match self {
+            Refused::Unreadable => format!(
+                "The server runs as {} and isn't allowed to open that folder. Give that user read access to it, or run \
+                 the container or service as the folder's owner.",
+                places::server_user()
+            ),
+            other => other.words().to_owned(),
+        }
+    }
 }
 
 /// The folder at `path`, with its folders first and then its files, each by name. Names that aren't text are left
@@ -88,6 +123,63 @@ impl Refused {
 /// images are listed, and each disc is marked: a folder by whether it is or holds `VIDEO_TS` or `BDMV`, an image by its
 /// extension.
 pub(crate) fn list(path: &str, mode: Mode, hidden: bool) -> Result<Listing, Refused> {
+    let canonical = folder(path)?;
+    let here = plain(canonical.to_str().ok_or(Refused::NotText)?);
+    let parent = canonical.parent().and_then(Path::to_str).map(plain);
+    let read = fs::read_dir(&canonical).map_err(|_| Refused::Unreadable)?;
+
+    let mut entries = Vec::new();
+    let mut failed = false;
+    for entry in read {
+        let Ok(entry) = entry else {
+            failed = true;
+            continue;
+        };
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        if !hidden && name.starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else { continue };
+        // What a link leads to, and whether that is out of this folder.
+        let mut link = None;
+        let is_link = kind.is_symlink();
+        let target = if is_link { fs::canonicalize(entry.path()).ok() } else { None };
+        if is_link {
+            let to = target.clone().or_else(|| fs::read_link(entry.path()).ok().map(|to| canonical.join(to)));
+            link = to.filter(|to| !to.starts_with(&canonical)).and_then(|to| to.to_str().map(plain));
+        }
+        // A link is a folder only when what it leads to is one.
+        let dir = if is_link { target.is_some_and(|to| to.is_dir()) } else { kind.is_dir() };
+        let found = fs::metadata(entry.path()).ok();
+        let disc = match mode {
+            Mode::All => None,
+            Mode::Discs if dir => discs::folder_kind(&entry.path()).map(mark),
+            Mode::Discs => {
+                if ImageFormat::of_name(&name).is_none() {
+                    continue;
+                }
+                Some(Disc::Image)
+            }
+        };
+        // Through a link, as what it leads to is the file.
+        let size = found.as_ref().filter(|m| m.is_file()).map(fs::Metadata::len);
+        let modified = found.and_then(|m| m.modified().ok());
+        let Some(path) = entry.path().to_str().map(plain) else { continue };
+        entries.push(Entry { name, path, dir, disc, size, readable: true, link, items: None, modified });
+    }
+    // Never an empty list for a folder that couldn't be read.
+    if failed && entries.is_empty() {
+        return Err(Refused::Unreadable);
+    }
+    entries.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase(), e.name.clone()));
+    let more = entries.len() > LIMIT;
+    entries.truncate(LIMIT);
+    look_inside(&mut entries);
+    Ok(Listing { path: here, parent, entries, more })
+}
+
+/// The folder at `path`, made whole.
+pub(crate) fn folder(path: &str) -> Result<PathBuf, Refused> {
     if !Path::new(path).is_absolute() {
         return Err(Refused::NotAbsolute);
     }
@@ -99,38 +191,38 @@ pub(crate) fn list(path: &str, mode: Mode, hidden: bool) -> Result<Listing, Refu
     if !canonical.is_dir() {
         return Err(Refused::NotFolder);
     }
-    let here = plain(canonical.to_str().ok_or(Refused::NotText)?);
-    let parent = canonical.parent().and_then(Path::to_str).map(plain);
-    let read = fs::read_dir(&canonical).map_err(|_| Refused::Unreadable)?;
+    Ok(canonical)
+}
 
-    let mut entries = Vec::new();
-    for entry in read.flatten() {
-        let Ok(name) = entry.file_name().into_string() else { continue };
-        if !hidden && name.starts_with('.') {
+/// Says of each folder whether it can be opened, and counts what is in it while the answer's budget lasts. A folder a
+/// link leads out to is not counted.
+fn look_inside(entries: &mut [Entry]) {
+    let start = Instant::now();
+    let mut left = ITEMS_ALL;
+    for entry in entries.iter_mut().filter(|e| e.dir) {
+        let Ok(read) = fs::read_dir(&entry.path) else {
+            entry.readable = false;
+            continue;
+        };
+        if entry.link.is_some() || left == 0 || start.elapsed() > ITEMS_TIME {
             continue;
         }
-        let Ok(kind) = entry.file_type() else { continue };
-        // A link is a folder only when what it leads to is one.
-        let dir =
-            if kind.is_symlink() { fs::canonicalize(entry.path()).is_ok_and(|to| to.is_dir()) } else { kind.is_dir() };
-        let (disc, size) = match mode {
-            Mode::All => (None, None),
-            Mode::Discs if dir => (discs::folder_kind(&entry.path()).map(mark), None),
-            Mode::Discs => {
-                if ImageFormat::of_name(&name).is_none() {
-                    continue;
-                }
-                // Through a link, as what it leads to is the image.
-                (Some(Disc::Image), fs::metadata(entry.path()).ok().map(|m| m.len()))
+        let mut count = 0;
+        for child in read {
+            if count == ITEMS_EACH || left == 0 {
+                break;
             }
-        };
-        let Some(path) = entry.path().to_str().map(plain) else { continue };
-        entries.push(Entry { name, path, dir, disc, size });
+            left -= 1;
+            let Ok(child) = child else { continue };
+            if !child.file_name().to_string_lossy().starts_with('.') {
+                count += 1;
+            }
+        }
+        // Cut short by the budget, the number would be wrong.
+        if count == ITEMS_EACH || left > 0 {
+            entry.items = Some(count);
+        }
     }
-    entries.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase(), e.name.clone()));
-    let more = entries.len() > LIMIT;
-    entries.truncate(LIMIT);
-    Ok(Listing { path: here, parent, entries, more })
 }
 
 fn mark(kind: DiscKind) -> Disc {
@@ -171,136 +263,6 @@ pub(crate) fn plain(path: &str) -> String {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_owned(),
         _ => path.to_owned(),
     }
-}
-
-/// A place to start from.
-#[derive(Debug, PartialEq)]
-pub(crate) struct Place {
-    pub name: String,
-    pub path: String,
-}
-
-/// The server user's home folder and what is mounted, where they are folders that exist.
-pub(crate) fn places() -> Vec<Place> {
-    let mut found = Vec::new();
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
-    if let Some(home) = home.filter(|h| h.is_absolute() && h.is_dir()).and_then(|h| h.to_str().map(str::to_owned)) {
-        found.push(Place { name: "Home".into(), path: home });
-    }
-    found.extend(volumes());
-    found
-}
-
-#[cfg(target_os = "macos")]
-fn volumes() -> Vec<Place> {
-    let Ok(read) = fs::read_dir("/Volumes") else { return Vec::new() };
-    let mut found: Vec<Place> = read
-        .flatten()
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok().filter(|n| !n.starts_with('.'))?;
-            Some(Place { path: e.path().to_str()?.to_owned(), name })
-        })
-        .collect();
-    found.sort_by_cached_key(|p| p.name.to_lowercase());
-    found
-}
-
-#[cfg(target_os = "linux")]
-fn volumes() -> Vec<Place> {
-    fs::read_to_string("/proc/self/mounts").map(|text| mounts(&text)).unwrap_or_default()
-}
-
-#[cfg(windows)]
-fn volumes() -> Vec<Place> {
-    ('A'..='Z')
-        .map(|letter| format!(r"{letter}:\"))
-        .filter(|root| Path::new(root).exists())
-        .map(|root| Place { name: root.trim_end_matches('\\').to_owned(), path: root })
-        .collect()
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-fn volumes() -> Vec<Place> {
-    Vec::new()
-}
-
-/// File systems that hold no one's files: the kernel's own, memory and containers' layers.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const NOT_DISKS: &[&str] = &[
-    "autofs",
-    "bpf",
-    "cgroup",
-    "cgroup2",
-    "configfs",
-    "debugfs",
-    "devpts",
-    "devtmpfs",
-    "efivarfs",
-    "fusectl",
-    "hugetlbfs",
-    "mqueue",
-    "nsfs",
-    "overlay",
-    "proc",
-    "pstore",
-    "ramfs",
-    "rpc_pipefs",
-    "securityfs",
-    "selinuxfs",
-    "squashfs",
-    "sysfs",
-    "tmpfs",
-    "tracefs",
-    "binfmt_misc",
-];
-
-/// The mount points of real file systems in what `/proc/self/mounts` says.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) fn mounts(text: &str) -> Vec<Place> {
-    let mut found: Vec<Place> = Vec::new();
-    for line in text.lines() {
-        let mut fields = line.split_whitespace();
-        let (Some(_), Some(at), Some(kind)) = (fields.next(), fields.next(), fields.next()) else { continue };
-        if NOT_DISKS.contains(&kind) {
-            continue;
-        }
-        let at = unescape(at);
-        if ["/proc", "/sys", "/dev"].iter().any(|top| at == *top || at.starts_with(&format!("{top}/"))) {
-            continue;
-        }
-        if found.iter().any(|p| p.path == at) {
-            continue;
-        }
-        let name = if at == "/" { "/".to_owned() } else { at.rsplit('/').next().unwrap_or(&at).to_owned() };
-        found.push(Place { name, path: at });
-    }
-    found
-}
-
-/// A mount point as `/proc` writes it, with a space as `\040`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn unescape(field: &str) -> String {
-    let bytes = field.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let octal = bytes
-            .get(i + 1..i + 4)
-            .and_then(|d| std::str::from_utf8(d).ok())
-            .and_then(|d| u8::from_str_radix(d, 8).ok());
-        match (bytes[i], octal) {
-            (b'\\', Some(byte)) => {
-                out.push(byte);
-                i += 4;
-            }
-            (byte, _) => {
-                out.push(byte);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// What came of asking for a folder with the desktop's own window.
@@ -402,6 +364,10 @@ mod tests {
         symlink(canonical.join("real"), canonical.join("to-folder")).unwrap();
         symlink(canonical.join("file"), canonical.join("to-file")).unwrap();
         symlink(canonical.join("gone"), canonical.join("to-nothing")).unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let elsewhere = fs::canonicalize(elsewhere.path()).unwrap();
+        fs::write(elsewhere.join("a"), "x").unwrap();
+        symlink(&elsewhere, canonical.join("out")).unwrap();
         // A name that isn't text is left out, not a failure. (macOS refuses to make one.)
         #[cfg(target_os = "linux")]
         fs::write(canonical.join(std::ffi::OsStr::from_bytes(b"bad-\xff")), "x").unwrap();
@@ -411,7 +377,11 @@ mod tests {
         assert_eq!(find("to-folder").path, canonical.join("to-folder").to_str().unwrap());
         assert!(!find("to-file").dir);
         assert!(!find("to-nothing").dir);
-        assert_eq!(listing.entries.len(), 5);
+        assert_eq!(listing.entries.len(), 6);
+        // Only a link that leads out of the folder says where to, and what is there is not counted.
+        assert_eq!(find("to-folder").link, None);
+        assert_eq!(find("out").link.as_deref(), elsewhere.to_str());
+        assert_eq!((find("out").dir, find("out").items), (true, None));
     }
 
     #[test]
@@ -427,6 +397,7 @@ mod tests {
         fs::write(root.path().join(".hidden.iso"), "x").unwrap();
         let listing = list(root.path().to_str().unwrap(), Mode::Discs, false).unwrap();
         let found: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.dir, e.disc, e.size)).collect();
+        assert!(listing.entries.iter().all(|e| e.modified.is_some() && e.readable));
         assert_eq!(
             found,
             [
@@ -440,7 +411,7 @@ mod tests {
         );
         // Without it, nothing is marked and every file is there.
         let all = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
-        assert!(all.entries.iter().all(|e| e.disc.is_none() && e.size.is_none()));
+        assert!(all.entries.iter().all(|e| e.disc.is_none() && e.size.is_some() != e.dir));
         assert_eq!(all.entries.len(), 7);
     }
 
@@ -464,19 +435,41 @@ mod tests {
     }
 
     #[test]
-    fn mounts_are_the_real_file_systems() {
-        let text = "sysfs /sys sysfs rw 0 0\nproc /proc proc rw 0 0\n/dev/sda1 / ext4 rw 0 0\ntmpfs /run tmpfs rw 0 0\n\
-                    /dev/sdb1 /mnt/My\\040Disk ext4 rw 0 0\nC:\\ /mnt/c 9p rw 0 0\n/dev/sdb1 /mnt/My\\040Disk ext4 rw 0 0\n\
-                    overlay /var/lib/x overlay rw 0 0\n";
-        let paths: Vec<_> = mounts(text).into_iter().map(|p| (p.name, p.path)).collect();
-        assert_eq!(
-            paths,
-            [
-                ("/".to_owned(), "/".to_owned()),
-                ("My Disk".to_owned(), "/mnt/My Disk".to_owned()),
-                ("c".to_owned(), "/mnt/c".to_owned())
-            ]
-        );
+    fn folders_say_how_many_entries_they_have_without_the_hidden_ones() {
+        let root = tempfile::tempdir().unwrap();
+        let full = root.path().join("full");
+        fs::create_dir(&full).unwrap();
+        for name in ["a", "b", ".c"] {
+            fs::write(full.join(name), "").unwrap();
+        }
+        let big = root.path().join("big");
+        fs::create_dir(&big).unwrap();
+        for i in 0..ITEMS_EACH + 5 {
+            fs::write(big.join(i.to_string()), "").unwrap();
+        }
+        let listing = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
+        let items: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.items)).collect();
+        assert_eq!(items, [("big", Some(ITEMS_EACH)), ("full", Some(2))]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cant_be_opened_is_refused_and_says_who_the_server_is() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let shut = root.path().join("shut");
+        fs::create_dir(&shut).unwrap();
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
+        let why = list(shut.to_str().unwrap(), Mode::All, false).unwrap_err();
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!listing.entries[0].readable);
+        assert_eq!(why, Refused::Unreadable);
+        let id = format!("(ID {})", rustix::process::geteuid().as_raw());
+        assert!(why.detail().contains(&id), "{}", why.detail());
     }
 
     #[test]

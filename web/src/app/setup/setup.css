@@ -29,7 +29,7 @@ html.tv-mode .oobe-form { max-inline-size: calc(var(--tvu) * 760); }
 .help-inline { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
 
 .su-names { display: flex; flex-wrap: wrap; column-gap: var(--sp-2); margin-block-start: var(--sp-1); }
-.su-names > bdi:not(:last-child)::after { content: "\00b7"; margin-inline-start: var(--sp-2); }
+.su-names > span:not(:last-child)::after { content: "\00b7"; margin-inline-start: var(--sp-2); }
 .su-card-main .mod-channels [role="radiogroup"], .su-card-main .mod-channels [role="tablist"] { flex-wrap: wrap; block-size: auto; }
 html.tv-mode .su-card-main .app-setup-libs { font-size: var(--text-lg); }
 /* The way on is always in reach, however long the step is. */

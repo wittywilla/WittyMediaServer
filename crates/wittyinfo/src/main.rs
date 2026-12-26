@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand};
 use witty_format::limits::MAX_IMAGE;
+use witty_format::share::{Along, summary};
 use witty_format::{Package, WITTYAUDIO, WITTYINFO};
 use wittyinfo::files::{self, FileError};
 use wittyinfo::identity::{Video, match_video};
@@ -29,6 +30,10 @@ const USAGE: &str = "wittyinfo makes, checks and edits .wittyinfo files.
                                            -images/<name> takes one out, - takes them all out;
                                            roles: poster backdrop logo thumb banner clearart disc
                                            square front back artist and others (the format)
+  wittyinfo share <file> <copy>            make a copy to give to others, and say what is in it:
+                                           without other programs' data, notes, names, and
+                                           pictures and texts that aren't free to pass on
+                                           (--with-all-pictures-and-texts, --with-notes, --with-names)
   wittyinfo match <file> <video>           does it fit this cut of the video?
   wittyinfo edit <video or file>           the editor, in a browser on this computer
                                            (--port <number>, --no-open)
@@ -98,6 +103,20 @@ enum Command {
         /// A picture to put in, images/<name> to show first, -images/<name> to take out, or - for all.
         #[arg(allow_hyphen_values = true)]
         picture: String,
+    },
+    /// Make a copy to give to others, and say what is in it.
+    Share {
+        file: PathBuf,
+        copy: PathBuf,
+        /// Also pictures, subtitles, lyrics and texts without a free licence. These may belong to someone else.
+        #[arg(long)]
+        with_all_pictures_and_texts: bool,
+        /// Also the file's notes.
+        #[arg(long)]
+        with_notes: bool,
+        /// Also the names of the people who made it.
+        #[arg(long)]
+        with_names: bool,
     },
     /// Does a file fit this cut of the video?
     Match {
@@ -269,6 +288,17 @@ fn run(command: Command) -> Result<ExitCode, FileError> {
             let mut x = files::read_folder(&folder)?;
             files::write_info(&file, &mut x, None)?;
             say(format_args!("Packed {}", file.display()));
+        }
+        Command::Share { file, copy, with_all_pictures_and_texts, with_notes, with_names } => {
+            if copy.symlink_metadata().is_ok() {
+                return Err(FileError::Said(format!("{} is there already", copy.display())));
+            }
+            let along = Along { unlicensed: with_all_pictures_and_texts, notes: with_notes, names: with_names };
+            let x = files::read_info(&file)?.to_share(along)?;
+            files::write_atomic(&copy, &x.to_bytes()?)?;
+            // What a file says is shown without what would drive the terminal.
+            let inside: String = summary(&x.doc).chars().filter(|c| !c.is_control()).collect();
+            say(format_args!("Made {}\n{inside}", copy.display()));
         }
         Command::Image { add, file, role, picture } => image(&file, &role, &picture, add)?,
         Command::Match { file, video, ffprobe } => {

@@ -6,7 +6,6 @@
 
 mod look;
 mod make;
-mod places;
 
 use std::{
     fs,
@@ -15,6 +14,7 @@ use std::{
 };
 
 use wms_diag::diagnoser::discs::{self, DiscKind, ImageFormat};
+use wms_modules::folder_places as places;
 
 /// How many entries one answer holds.
 pub(crate) const LIMIT: usize = 5000;

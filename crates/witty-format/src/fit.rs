@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Which media a file was made for, and how sure that is (docs/formats/container-2.md, part 2). This reads the first
-//! cut, the fingerprint of the file and the length. `pieces` and the sound and disc fingerprints come later.
+//! Which media a file was made for, and how sure that is (docs/formats/container-2.md, part 2). This reads the
+//! fingerprint of the file and the length, of every cut. The sound and disc fingerprints come later.
 
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -104,6 +104,10 @@ pub struct Fit {
     pub rate: f64,
     /// Whether to use it.
     pub usable: Use,
+    /// The cut it is, by its id, for [`crate::cut::on_cut`]; none when no cut fits.
+    pub cut: Option<String>,
+    /// How long that cut is, or the base cut when none fits.
+    pub made_for: Option<f64>,
 }
 
 impl Fit {
@@ -126,7 +130,8 @@ pub fn base_cut(doc: &Document) -> Option<&Map<String, Value>> {
     doc.get(&format!("/{}/0", doc.format.version_list)).and_then(Value::as_object)
 }
 
-/// Whether a mark's times are on the base cut, the only clock this can place yet. Marks for another cut are left out.
+/// Whether a mark's times are on the base cut. Marks for another cut are left out; [`crate::cut::on_cut`] gives the
+/// file as another cut has it.
 pub fn on_base_cut(doc: &Document, mark: &Map<String, Value>) -> bool {
     match mark.get("cut").and_then(Value::as_str) {
         None => true,
@@ -179,7 +184,7 @@ fn of(outcome: Outcome, certainty: f64, rate: f64, beside: bool) -> Fit {
     } else {
         Use::No
     };
-    Fit { outcome, certainty, offset: 0.0, rate, usable }
+    Fit { outcome, certainty, offset: 0.0, rate, usable, cut: None, made_for: None }
 }
 
 /// Compares a file with the media it is about to be used on.
@@ -188,45 +193,64 @@ pub fn fit(doc: &Document, media: &Media) -> Fit {
         return fit_game(doc, media);
     }
     let scope = doc.get("/scope").and_then(Value::as_str).unwrap_or("");
-    let cut = base_cut(doc);
-    if cut.is_none() && matches!(scope, "season" | "show" | "album" | "artist" | "podcast") {
+    let cuts = doc.entries("/cuts");
+    if cuts.is_empty() && matches!(scope, "season" | "show" | "album" | "artist" | "podcast") {
         return of(Outcome::Defaults, 0.8, 1.0, media.beside);
     }
-    let prints = cut.and_then(|c| c.get("fingerprints")).and_then(Value::as_array);
-    let same_file = media.fingerprint.as_deref().is_some_and(|have| {
-        prints.into_iter().flatten().any(|p| {
-            p.get("kind").and_then(Value::as_str) == Some(HEADTAIL)
-                && p.get("value").and_then(Value::as_str) == Some(have)
+    let length = |c: &Map<String, Value>| c.get("duration").and_then(time::seconds).filter(|d| *d > 0.0);
+    let made_for = base_cut(doc).and_then(length);
+    // What was found, of this cut.
+    let is = |cut: &Map<String, Value>, found: Fit| Fit {
+        cut: crate::info::text(cut, "id"),
+        made_for: length(cut),
+        ..found
+    };
+    let same_file = |cut: &Map<String, Value>| {
+        let prints = cut.get("fingerprints").and_then(Value::as_array);
+        media.fingerprint.as_deref().is_some_and(|have| {
+            prints.into_iter().flatten().any(|p| {
+                p.get("kind").and_then(Value::as_str) == Some(HEADTAIL)
+                    && p.get("value").and_then(Value::as_str) == Some(have)
+            })
         })
-    });
-    if same_file {
-        return of(Outcome::Exact, 1.0, 1.0, media.beside);
+    };
+    if let Some((_, cut)) = cuts.iter().find(|(_, c)| same_file(c)) {
+        return is(cut, of(Outcome::Exact, 1.0, 1.0, media.beside));
     }
+    let none = |outcome, certainty| Fit { made_for, ..of(outcome, certainty, 1.0, media.beside) };
     let agree = ids_agree(doc, &media.ids);
     if agree == Some(false) {
-        return of(Outcome::NotThis, 0.0, 1.0, media.beside);
+        return none(Outcome::NotThis, 0.0);
     }
-    let made_for = cut.and_then(|c| c.get("duration")).and_then(time::seconds).filter(|d| *d > 0.0);
-    let Some((cut, made_for)) = cut.zip(made_for).filter(|_| media.duration > 0.0) else {
-        return of(Outcome::Unchecked, 0.3, 1.0, media.beside);
+    let known: Vec<_> = cuts.iter().filter_map(|(_, c)| Some((*c, length(c)?))).collect();
+    if media.duration <= 0.0 || known.is_empty() {
+        return none(Outcome::Unchecked, 0.3);
+    }
+    // The cut whose length is nearest at one of these rates, if it is near enough. Of two as near, the first.
+    let nearest = |rates: &[f64]| {
+        known
+            .iter()
+            .flat_map(|(c, long)| rates.iter().map(move |r| (*c, *long, *r)))
+            .map(|(c, long, r)| ((media.duration - long * r).abs(), c, long, r))
+            .filter(|(off, c, long, _)| {
+                *off <= c.get("tolerance").and_then(Value::as_f64).unwrap_or_else(|| tolerance(media.medium, *long))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
     };
-    let near = cut.get("tolerance").and_then(Value::as_f64).unwrap_or_else(|| tolerance(media.medium, made_for));
-    if (media.duration - made_for).abs() <= near {
+    if let Some((_, cut, ..)) = nearest(&[1.0]) {
         return if agree == Some(true) || media.beside {
-            of(Outcome::SameLength, 0.8, 1.0, media.beside)
+            is(cut, of(Outcome::SameLength, 0.8, 1.0, media.beside))
         } else {
-            of(Outcome::LengthOnly, 0.5, 1.0, media.beside)
+            is(cut, of(Outcome::LengthOnly, 0.5, 1.0, media.beside))
         };
     }
     // Film shown at 25 frames a second, the 1000/1001 of television, both together, and back.
     let (pal, ntsc) = (25.0 / 24.0, 1001.0 / 1000.0);
-    let rates = [pal, ntsc, pal * ntsc, pal / ntsc].into_iter().flat_map(|r| [r, 1.0 / r]);
-    let fits = rates
-        .map(|r| ((media.duration - made_for * r).abs(), r))
-        .filter(|(off, _)| *off <= near)
-        .min_by(|a, b| a.0.total_cmp(&b.0));
-    match fits {
-        Some((_, rate)) => of(Outcome::OtherRate, 0.5, rate, media.beside),
-        None => of(Outcome::NotThis, 0.0, 1.0, media.beside),
+    let rates: Vec<f64> = [pal, ntsc, pal * ntsc, pal / ntsc].into_iter().flat_map(|r| [r, 1.0 / r]).collect();
+    match nearest(&rates) {
+        Some((_, cut, _, rate)) => is(cut, of(Outcome::OtherRate, 0.5, rate, media.beside)),
+        // A base cut that can't be read may be this one.
+        None if made_for.is_none() => none(Outcome::Unchecked, 0.3),
+        None => none(Outcome::NotThis, 0.0),
     }
 }

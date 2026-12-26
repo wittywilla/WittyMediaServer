@@ -159,13 +159,14 @@ fn disk_of(path: &Path) -> Option<(String, String, bool, bool, u64, u64)> {
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     disks.iter().filter(|d| path.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(
         |d| {
+            let room = crate::machine::info::room(&path, (d.available_space(), d.total_space()));
             (
                 d.mount_point().to_string_lossy().into_owned(),
                 d.file_system().to_string_lossy().to_lowercase(),
                 d.is_removable(),
                 d.is_read_only(),
-                d.available_space(),
-                d.total_space(),
+                room.free,
+                room.total,
             )
         },
     )

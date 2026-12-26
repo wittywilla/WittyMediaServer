@@ -69,7 +69,7 @@ export function useTrouble(modules: Modules): { caught: (m: Module, e: unknown) 
 }
 
 /** Turns a module on or off. Turning it on asks first, when it needs something nobody agreed to yet. */
-export function OnOff({ m, modules }: { m: Module; modules: Modules }) {
+export function OnOff({ m, modules, button }: { m: Module; modules: Modules; /** A "Turn it on" button rather than a switch. */ button?: boolean }) {
   const { http } = useSession()
   const [agreeing, setAgreeing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -92,7 +92,8 @@ export function OnOff({ m, modules }: { m: Module; modules: Modules }) {
   }
   return (
     <>
-      <Switch label={t('{name} is on', { name: m.name })} checked={m.enabled} disabled={busy || !!modules.working} onChange={(on) => void change(on)} />
+      {button ? <Button size="sm" variant="primary" busy={busy} disabled={!!modules.working} onClick={() => void change(true)}>{t('Turn it on')}</Button>
+        : <Switch label={t('{name} is on', { name: m.name })} checked={m.enabled} disabled={busy || !!modules.working} onChange={(on) => void change(on)} />}
       {agreeing && <AgreeDialog title={t('Turn on {name}?', { name: m.name })} words={t('This is what it asks for. You can change it later on its page.')} version={m.version} asks={m.asks} granted={m.grants} reload={modules.reload}
         confirm={t('Turn on')} close={() => setAgreeing(false)} send={(grants, version) => set(true, grants, version)} />}
       {dialog}

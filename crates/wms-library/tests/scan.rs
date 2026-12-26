@@ -2006,7 +2006,7 @@ async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_
         "playback": {"startAt": 5, "volumeDb": 3, "subtitleMode": "forced"}
     }));
     let at = "2026-12-18T10:00:00Z";
-    w.library.info_save(wms_library::InfoTarget::Item(episode), file, "Someone", "1", at, true).await.unwrap();
+    w.library.info_save(wms_library::InfoTarget::Item(episode), file, "1", at, true).await.unwrap();
 
     // The same cut: its skips, chapters, filters and start are used.
     let p = w.library.wittyinfo_playback(episode).await.unwrap();
@@ -2034,7 +2034,7 @@ async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_
     // A show's file adds times for every episode, after the episode's own.
     let shows =
         filled(serde_json::json!({"scope": "show", "segments": [{"id": "c", "type": "credits", "start": 2900}]}));
-    w.library.info_save(wms_library::InfoTarget::Show(show), shows, "Someone", "1", at, true).await.unwrap();
+    w.library.info_save(wms_library::InfoTarget::Show(show), shows, "1", at, true).await.unwrap();
     let infos = w.library.item_infos(episode).await.unwrap();
     assert!(
         infos.show.as_ref().is_some_and(|l| l.archive.is_some())
@@ -2083,7 +2083,7 @@ async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_detai
     let mut file = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
     assert!(file.doc.is_audio() && file.doc.scope() == "song");
     fill(&mut file, serde_json::json!({"details": {"artists": ["The Foxes"], "bpm": 120}})).unwrap();
-    let saved = w.library.info_save(InfoTarget::Item(11), file, "Someone", "1", at, true).await.unwrap();
+    let saved = w.library.info_save(InfoTarget::Item(11), file, "1", at, true).await.unwrap();
     assert!(saved.beside);
     let beside = album_dir.join("01 Harbour Lights.wittyaudio");
     let read = Package::load(&std::fs::read(&beside).unwrap()).unwrap();
@@ -2100,7 +2100,7 @@ async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_detai
     let mut album = w.library.info_blank(InfoTarget::Album(10)).await.unwrap();
     assert_eq!(album.doc.scope(), "album");
     fill(&mut album, serde_json::json!({"details": {"album": "Harbour Lights", "albumArtist": "The Foxes"}})).unwrap();
-    w.library.info_save(InfoTarget::Album(10), album, "Someone", "1", at, true).await.unwrap();
+    w.library.info_save(InfoTarget::Album(10), album, "1", at, true).await.unwrap();
     assert!(album_dir.join("album.wittyaudio").is_file());
     let loaded = w.library.info_load(InfoTarget::Album(10)).await.unwrap();
     assert!(loaded.audio && loaded.archive.is_some_and(|a| a.doc.manifest["details"]["albumArtist"] == "The Foxes"));
@@ -2261,7 +2261,6 @@ async fn converting_gathers_what_lies_beside_the_media_into_wittyinfo_files_and_
     let options = ConvertOptions {
         retire: true,
         beside: true,
-        author: "Someone".into(),
         tool_version: "1".into(),
         at: "2026-12-18T10:00:00Z".into(),
         ..ConvertOptions::default()

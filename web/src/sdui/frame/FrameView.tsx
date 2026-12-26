@@ -202,6 +202,8 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
       const events = {
         'data-frame-group': stop.focus.group.replace(/^frame\./, ''),
         'aria-label': badge?.name || a.label || undefined,
+        // A square entry shows only its picture (a narrow side menu): its name comes up under the pointer.
+        title: a.rect.w < a.rect.h * 1.4 ? badge?.name || a.label || undefined : undefined,
         'aria-current': a.selected ? (a.role === 'link' ? ('page' as const) : true) : undefined,
         'aria-expanded': a.expanded ?? undefined,
         onFocus: () => { show('focused', k); reveal(a) }, onBlur: () => off('focused', k),

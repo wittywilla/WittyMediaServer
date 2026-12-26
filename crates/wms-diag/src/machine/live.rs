@@ -566,14 +566,8 @@ fn volumes() -> Vec<VolumeView> {
         } else {
             "fixed"
         };
-        out.push(VolumeView {
-            mount,
-            device,
-            fs_type,
-            kind: kind.into(),
-            total: d.total_space(),
-            free: d.available_space().min(d.total_space()),
-        });
+        let room = crate::machine::info::room(d.mount_point(), (d.available_space(), d.total_space()));
+        out.push(VolumeView { mount, device, fs_type, kind: kind.into(), total: room.total, free: room.free });
     }
     out
 }

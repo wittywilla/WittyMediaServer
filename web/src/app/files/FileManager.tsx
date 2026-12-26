@@ -7,10 +7,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { t, tn } from '../../i18n'
 import {
-  IconAudio, IconBook, IconDisc, IconDrive, IconFile, IconFilm, IconFolder, IconHome, IconImage, IconLeft, IconLibrary, IconLink, IconLock,
+  IconAudio, IconBook, IconDisc, IconFile, IconFilm, IconFolder, IconImage, IconLeft, IconLink, IconLock,
   IconRefresh, IconRight, IconSubs, IconUp,
 } from '../../icons'
-import { fileSizeText } from '../../sizeText'
+import { driveSizeText, fileSizeText } from '../../sizeText'
 import { Button, IconButton } from '../../ui/Button'
 import { Input, Select, Switch } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
@@ -19,8 +19,8 @@ import { listFolder, type FolderEntry, type FolderListing, type FolderPlace } fr
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
-import { GetBrowser, useBrowser } from './Browse'
-import { crumbs, recentFolders } from './FileBrowser'
+import { BROWSER, GetBrowser, useBrowser, useModuleOff } from './Browse'
+import { crumbs, placeIcon, placesWithRoom, recentFolders } from './FileBrowser'
 import { filesLevel } from './platform'
 import './filemanager.css'
 
@@ -108,14 +108,15 @@ export function FileManager({ onClose }: { onClose: () => void }) {
     { kinds: ['drive', ''], title: t('Drives') },
     { kinds: ['library'], title: t('In your libraries'), folded: true },
   ]
+  const room = placesWithRoom(places.filter((p) => !p.aside))
   const place = (p: FolderPlace) => (
     <li key={p.kind + p.path + p.name}>
       <button type="button" aria-current={listing?.path === p.path || undefined} onClick={() => go(p.path)} title={p.path}>
-        {p.kind === 'home' ? <IconHome /> : p.kind === 'library' ? <IconLibrary /> : p.kind === 'mount' ? <IconFolder /> : <IconDrive />}
+        {placeIcon(p)}
         <span>
           <bdi>{p.name}</bdi>
           {full && p.kind === 'drive' && !!p.size && p.free != null && <meter min={0} max={p.size} value={p.size - p.free} aria-label={t('How full {name} is', { name: p.name })} />}
-          {full && p.free != null && p.kind !== 'library' && <small>{t('{size} free', { size: fileSizeText(p.free) })}</small>}
+          {full && room.has(p) && <small>{t('{size} free', { size: driveSizeText(p.free!) })}</small>}
         </span>
       </button>
     </li>
@@ -171,8 +172,8 @@ export function FileManager({ onClose }: { onClose: () => void }) {
                 <ul className="fm-tiles" aria-label={t('Drives and folders')}>
                   {places.filter((p) => !p.aside && p.kind !== 'library' && p.kind !== 'system').map((p) => (
                     <li key={p.path}><button type="button" onClick={() => go(p.path)}>
-                      {p.kind === 'home' ? <IconHome size={28} /> : <IconDrive size={28} />}<b><bdi>{p.name}</bdi></b>
-                      {!!p.size && p.free != null && <><meter min={0} max={p.size} value={p.size - p.free} aria-label={t('How full {name} is', { name: p.name })} /><small>{t('{free} free of {size}', { free: fileSizeText(p.free), size: fileSizeText(p.size) })}</small></>}
+                      {placeIcon(p, 28)}<b><bdi>{p.name}</bdi></b>
+                      {!!p.size && room.has(p) && <><meter min={0} max={p.size} value={p.size - p.free!} aria-label={t('How full {name} is', { name: p.name })} /><small>{t('{free} free of {size}', { free: driveSizeText(p.free!), size: driveSizeText(p.size) })}</small></>}
                     </button></li>
                   ))}
                 </ul>
@@ -221,6 +222,7 @@ export function FilesPage() {
   const [open, setOpen] = useState(true)
   const full = filesLevel() === 'full'
   const has = useBrowser()
+  const off = useModuleOff(BROWSER)
   const inWindow = () => {
     if (window.open('/settings/files?window=1', 'witty-files', 'popup,width=1100,height=780')) setOpen(false)
     else toast(t('The browser didn’t let a window open.'), { tone: 'danger' })
@@ -231,7 +233,7 @@ export function FilesPage() {
     return (
       <div className="fm-page">
         <h1>{t('Files')}</h1>
-        <p className="muted">{t('The file manager comes with a module, WittyIntegratedFileBrowser. Install it to look through the folders of the server’s computer.')}</p>
+        <p className="muted">{off ? t('The file manager comes with a module, WittyIntegratedFileBrowser, which is installed but turned off.') : t('The file manager comes with a module, WittyIntegratedFileBrowser. Install it to look through the folders of the server’s computer.')}</p>
         <div className="fm-page-actions"><GetBrowser /></div>
       </div>
     )

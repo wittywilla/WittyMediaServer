@@ -54,7 +54,7 @@ impl MusicTidyApi for App {
             .accept_music_tidy(caller.viewer()?, library, &body.key, body.name.as_deref())
             .await
             .map_err(library_problem)?;
-        self.keep_music_info(&caller, &batch).await?;
+        self.keep_music_info(&batch).await?;
         Ok(TidyDone { batch, songs: i32::try_from(songs).unwrap_or(i32::MAX) }.into())
     }
 

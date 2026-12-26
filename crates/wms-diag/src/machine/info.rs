@@ -203,8 +203,34 @@ pub fn disk_at(path: &Path) -> Result<(std::path::PathBuf, DiskSpace), DiskError
         .iter()
         .filter(|d| real.starts_with(d.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())
-        .map(|d| (d.mount_point().to_owned(), DiskSpace { free: d.available_space(), total: d.total_space() }))
+        .map(|d| (d.mount_point().to_owned(), room(&real, (d.available_space(), d.total_space()))))
         .ok_or_else(|| DiskError::Unknown(path.display().to_string()))
+}
+
+/// The room on the volume `path` is on: what is plainly free to the server, and what there is in all. The system's
+/// own answer where it has one, since the disk list of macOS counts what it could clear away as free; else `listed`.
+pub(crate) fn room(path: &Path, listed: (u64, u64)) -> DiskSpace {
+    let (free, total) = plain_room(path).unwrap_or(listed);
+    DiskSpace { free: free.min(total), total }
+}
+
+#[cfg(target_os = "macos")]
+fn plain_room(path: &Path) -> Option<(u64, u64)> {
+    // Not statvfs: on macOS its block counts are 32 bits.
+    let s = rustix::fs::statfs(path).ok()?;
+    let block = u64::from(s.f_bsize);
+    Some((s.f_bavail.saturating_mul(block), s.f_blocks.saturating_mul(block)))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn plain_room(path: &Path) -> Option<(u64, u64)> {
+    let s = rustix::fs::statvfs(path).ok()?;
+    Some((s.f_bavail.saturating_mul(s.f_frsize), s.f_blocks.saturating_mul(s.f_frsize)))
+}
+
+#[cfg(not(unix))]
+fn plain_room(_: &Path) -> Option<(u64, u64)> {
+    None
 }
 
 /// A path as the disk list names its mount points. On Windows, `canonicalize` gives `\\?\C:\...` (or

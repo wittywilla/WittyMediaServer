@@ -145,6 +145,18 @@ impl Document {
     }
 }
 
+/// Every text in a value.
+pub(crate) fn strings<'a>(v: &'a Value, out: &mut HashSet<&'a str>) {
+    match v {
+        Value::Object(o) => o.values().for_each(|v| strings(v, out)),
+        Value::Array(a) => a.iter().for_each(|v| strings(v, out)),
+        Value::String(s) => {
+            out.insert(s);
+        }
+        _ => {}
+    }
+}
+
 /// The manifest's bytes and the members to write.
 type Saved<'a> = (Vec<u8>, BTreeMap<&'a str, &'a [u8]>);
 
@@ -159,6 +171,8 @@ pub struct Package {
     original: Option<(Vec<u8>, Map<String, Value>)>,
     /// Inside [`Package::batch`]: changes are checked together at its end.
     batching: bool,
+    /// Whether a member was put in that wasn't there as it is.
+    members_changed: bool,
 }
 
 impl Package {
@@ -168,7 +182,7 @@ impl Package {
         manifest.insert("format".into(), format.name.into());
         manifest.insert("version".into(), VERSION.into());
         let doc = Document { format, manifest, report: Report::default(), members: Vec::new() };
-        Package { doc, files: BTreeMap::new(), original: None, batching: false }
+        Package { doc, files: BTreeMap::new(), original: None, batching: false, members_changed: false }
     }
 
     /// Reads a file, every member included.
@@ -185,10 +199,10 @@ impl Package {
             }
         };
         let original = Some((text, doc.manifest.clone()));
-        Ok(Package { doc, files, original, batching: false })
+        Ok(Package { doc, files, original, batching: false, members_changed: false })
     }
 
-    fn recheck(&self, manifest: &Map<String, Value>) -> Result<Report, Error> {
+    pub(crate) fn recheck(&self, manifest: &Map<String, Value>) -> Result<Report, Error> {
         let names: HashSet<&str> = self.files.keys().map(String::as_str).collect();
         check::check(self.doc.format, manifest, &names)
     }
@@ -224,12 +238,14 @@ impl Package {
         Ok(out)
     }
 
-    /// Adds a member, checked. An entry of the manifest has to name it, or it is dropped on saving.
+    /// Adds a member, checked. An entry of the manifest has to name it, or it is dropped on saving. What a camera wrote
+    /// into a picture (the place, the time) is taken out.
     pub fn add_file(&mut self, name: &str, data: Vec<u8>) -> Result<(), Error> {
-        archive::check_member(name, &data)?;
+        let data = archive::cleaned_member(name, data)?;
         if name.eq_ignore_ascii_case(MANIFEST) || self.files.keys().any(|n| n != name && n.eq_ignore_ascii_case(name)) {
             return Err(Error::one(name, "the file would hold this name twice"));
         }
+        self.members_changed |= self.files.get(name) != Some(&data);
         self.files.insert(name.to_owned(), data);
         Ok(())
     }
@@ -287,9 +303,9 @@ impl Package {
         }
     }
 
-    /// Whether anything in the manifest was changed since it was read.
+    /// Whether anything was changed since the file was read.
     pub fn changed(&self) -> bool {
-        self.original.as_ref().is_none_or(|(_, m)| *m != self.doc.manifest)
+        self.members_changed || self.original.as_ref().is_none_or(|(_, m)| *m != self.doc.manifest)
     }
 
     /// The manifest and members as they are saved at `now`. An unchanged file keeps its bytes and signature. A changed
@@ -311,16 +327,6 @@ impl Package {
         // A member nothing names is dropped, but only from our own folders, and only if every entry could be read.
         if self.doc.report.set_aside.is_empty() {
             let mut named = HashSet::new();
-            fn strings<'a>(v: &'a Value, out: &mut HashSet<&'a str>) {
-                match v {
-                    Value::Object(o) => o.values().for_each(|v| strings(v, out)),
-                    Value::Array(a) => a.iter().for_each(|v| strings(v, out)),
-                    Value::String(s) => {
-                        out.insert(s);
-                    }
-                    _ => {}
-                }
-            }
             manifest.values().for_each(|v| strings(v, &mut named));
             files.retain(|n, _| {
                 !matches!(kind_of(n), Kind::Image | Kind::Clip | Kind::Subtitle | Kind::Data | Kind::Fingerprint)

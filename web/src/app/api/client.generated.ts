@@ -1919,6 +1919,22 @@ export interface DiagnoserTarget {
   libraryId?: string
 }
 
+export interface DiagnoserDisc {
+  itemId: string
+  libraryId: string
+  /** The library's name. */
+  library: string
+  title: string
+  /** dvd, bluray or cd. */
+  kind: string
+  /** The disc folder or image, for checkDisc. */
+  path: string
+}
+
+export interface DiagnoserDiscs {
+  discs: DiagnoserDisc[]
+}
+
 export interface DiagnoserTargets {
   /** The libraries' folders first, then the server's own. */
   targets: DiagnoserTarget[]
@@ -13359,6 +13375,9 @@ export const listDiagnoserTargets = (http: Http, options?: Options): Promise<Dia
 
 /** Start a storage check of some folders, chosen by their ids from listDiagnoserTargets. */
 export const checkStorage = (http: Http, body: StorageCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/storage', body, options)
+
+/** The discs the libraries hold, as folders or images, to pick one to check. */
+export const listDiagnoserDiscs = (http: Http, options?: Options): Promise<DiagnoserDiscs> => http.json('GET', '/diagnoser/discs', undefined, options)
 
 /** Start a check of a disc folder or disc image, by the installed module that reads that kind of disc. */
 export const checkDisc = (http: Http, body: DiscCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/disc', body, options)

@@ -872,6 +872,45 @@ impl Library {
     }
 }
 
+/// A title that is a whole disc, kept as a folder or an image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WholeDisc {
+    pub id: i64,
+    pub library_id: i64,
+    pub title: String,
+    /// `dvd`, `bluray` or `cd`.
+    pub kind: &'static str,
+    /// The disc folder, or the image.
+    pub path: String,
+}
+
+impl Library {
+    /// Every disc the libraries hold, by title. For administrators: it says where files are.
+    pub async fn whole_discs(&self) -> Result<Vec<WholeDisc>, Error> {
+        self.db
+            .read(move |c| {
+                let mut found = c.prepare(
+                    "SELECT i.id, i.library_id, i.title, i.extra ->> '$.disc.format', f.path
+                     FROM items i JOIN media_files f ON f.item_id = i.id AND f.part = 0
+                     WHERE i.missing = 0 AND i.extra ->> '$.disc.source' IN ('folder', 'image')
+                       AND i.extra ->> '$.disc.format' IS NOT NULL
+                     ORDER BY i.title COLLATE NOCASE, i.id LIMIT 5000",
+                )?;
+                let rows = found.query_map([], |r| {
+                    let format: String = r.get(3)?;
+                    let kind = match format.as_str() {
+                        f if f.starts_with("dvd") => "dvd",
+                        f if f.starts_with("cd") => "cd",
+                        _ => "bluray",
+                    };
+                    Ok(WholeDisc { id: r.get(0)?, library_id: r.get(1)?, title: r.get(2)?, kind, path: r.get(4)? })
+                })?;
+                Ok(rows.collect::<Result<Vec<_>, _>>()?)
+            })
+            .await
+    }
+}
+
 /// A picture of a title, as it is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemPicture {

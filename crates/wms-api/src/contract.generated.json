@@ -6967,6 +6967,32 @@
         }
       }
     },
+    "/diagnoser/discs": {
+      "get": {
+        "operationId": "listDiagnoserDiscs",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "The discs the libraries hold, as folders or images, to pick one to check.",
+        "description": "By title. At most 5000. A library without discs has none here.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The discs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserDiscs"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/diagnoser/disc": {
       "post": {
         "operationId": "checkDisc",
@@ -35735,6 +35761,54 @@
           "libraryId": {
             "type": "string",
             "description": "For a library folder, its library."
+          }
+        }
+      },
+      "DiagnoserDisc": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "libraryId",
+          "library",
+          "title",
+          "kind",
+          "path"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string",
+            "description": "The library's name."
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "dvd, bluray or cd."
+          },
+          "path": {
+            "type": "string",
+            "description": "The disc folder or image, for checkDisc."
+          }
+        }
+      },
+      "DiagnoserDiscs": {
+        "type": "object",
+        "required": [
+          "discs"
+        ],
+        "properties": {
+          "discs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnoserDisc"
+            }
           }
         }
       },

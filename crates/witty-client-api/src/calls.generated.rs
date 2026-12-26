@@ -1000,6 +1000,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["diagnoser", "storage"])?, Some(body)).await
     }
 
+    /// The discs the libraries hold, as folders or images, to pick one to check.
+    pub async fn list_diagnoser_discs(&self) -> Result<DiagnoserDiscs, Error> {
+        self.send(Method::GET, path(&["diagnoser", "discs"])?, None::<&()>).await
+    }
+
     /// Start a check of a disc folder or disc image, by the installed module that reads that kind of disc.
     pub async fn check_disc(&self, body: &DiscCheck) -> Result<DiagnoserJob, Error> {
         self.send(Method::POST, path(&["diagnoser", "disc"])?, Some(body)).await

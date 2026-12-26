@@ -114,7 +114,7 @@ pub(crate) fn server_user() -> String {
 
 /// The places to start from, in the order of [`PlaceKind`]: the `libraries` given (name and folder), then what this
 /// computer has.
-pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool) -> Vec<Place> {
+pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool, data: &Path) -> Vec<Place> {
     let mut found: Vec<Place> =
         libraries.into_iter().map(|(name, path)| Place::new(name, path, PlaceKind::Library)).collect();
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
@@ -127,8 +127,11 @@ pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool)
         let text = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
         // A single file given to the container is no place to start from.
         // Where the server keeps its own things is no place for media.
-        let own = std::env::var("WITTY_DATA_DIR").unwrap_or_default();
-        found.extend(mounted(&text).into_iter().filter(|p| Path::new(&p.path).is_dir() && p.path != own));
+        let program = std::env::current_exe().unwrap_or_default();
+        found.extend(mounted(&text).into_iter().filter(|p| {
+            let at = Path::new(&p.path);
+            at.is_dir() && !program.starts_with(at) && (data.as_os_str().is_empty() || !at.starts_with(data))
+        }));
         found.push(Place::new("/", "/", PlaceKind::System));
     } else {
         found.extend(drives());
@@ -364,7 +367,7 @@ not a line\n";
         let root = tempfile::tempdir().unwrap();
         let path = root.path().to_str().unwrap().to_owned();
         let gone = root.path().join("gone").to_str().unwrap().to_owned();
-        let found = starting_places(vec![("Films".into(), path), ("Lost".into(), gone)], true);
+        let found = starting_places(vec![("Films".into(), path), ("Lost".into(), gone)], true, Path::new(""));
         assert!(found.windows(2).all(|pair| pair[0].kind <= pair[1].kind), "{found:?}");
         assert_eq!((found[0].readable, found[1].readable), (Some(true), Some(false)));
         assert_eq!(found[1].free, None);

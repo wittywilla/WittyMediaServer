@@ -5,10 +5,11 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { t, tn } from '../../i18n'
-import { IconCheck, IconDisc, IconDrive, IconFolder, IconHome, IconLibrary, IconLink, IconLock, IconServer } from '../../icons'
-import { fileSizeText } from '../../sizeText'
-import { Button } from '../../ui/Button'
+import { IconCheck, IconDisc, IconDrive, IconFilm, IconFolder, IconHome, IconImage, IconLibrary, IconLink, IconLock, IconMore, IconMusic, IconServer } from '../../icons'
+import { driveSizeText, fileSizeText } from '../../sizeText'
+import { Button, IconButton } from '../../ui/Button'
 import { Input, Select } from '../../ui/Field'
+import { Menu } from '../../ui/Menu'
 import { toast } from '../../ui/Toast'
 import { listFolder, makeFolder, type FolderEntry, type FolderListing, type FolderPlace } from '../api/client.generated'
 import { useSession } from '../session'
@@ -57,7 +58,27 @@ export const isTop = (path: string, places: FolderPlace[]) => places.some((p) =>
 
 export const lookOnlyWhenAsked = (path: string, places: FolderPlace[]) => isTop(path, places) || places.some((p) => (p.name === 'Home' && ['Desktop', 'Documents', 'Downloads', 'Pictures'].some((n) => path === p.path + '/' + n || path.startsWith(p.path + '/' + n + '/'))))
 
-const placeIcon = (kind: string) => (kind === 'library' ? <IconLibrary /> : kind === 'home' ? <IconHome /> : kind === 'system' ? <IconServer /> : kind === 'mount' ? <IconFolder /> : <IconDrive />)
+/** The picture of a place: the usual folders have their own. */
+export const placeIcon = (p: FolderPlace, size?: number) => {
+  const Icon = p.kind === 'library' ? IconLibrary : p.kind === 'system' ? IconServer : p.kind === 'mount' ? IconFolder : p.kind !== 'home' ? IconDrive
+    : p.name === 'Movies' || p.name === 'Videos' ? IconFilm : p.name === 'Music' ? IconMusic : p.name === 'Pictures' ? IconImage : IconHome
+  return <Icon size={size} />
+}
+
+/** The places that say how much room they have: drives, and in a container each disk's first folder. A folder on a
+    drive would only repeat the drive's figure. */
+export const placesWithRoom = (places: FolderPlace[]) => {
+  const disks = new Set<string>()
+  return new Set(places.filter((p) => {
+    if (p.free == null || p.readable === false) return false
+    if (p.kind === 'drive' || !p.kind) return true
+    if (p.kind !== 'mount') return false
+    const disk = `${p.size}/${Math.round(p.free / 1e9)}`
+    if (disks.has(disk)) return false
+    disks.add(disk)
+    return true
+  }))
+}
 
 const COMPOSE = `services:
   wittymediaserver:
@@ -161,6 +182,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     .sort((a, b) => sort === 'items' ? (b.items ?? 0) - (a.items ?? 0) : sort === 'date' ? String(b.modified ?? '').localeCompare(String(a.modified ?? '')) : 0)
   const mounts = places.filter((p) => p.kind === 'mount')
   const shown = places.filter((p) => everything || (p.kind !== 'system' && !p.aside))
+  const room = placesWithRoom(shown)
   const recent = recentFolders()
   // Nothing new can be made on storage given to be read only.
   const readOnly = !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
@@ -193,10 +215,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
               {inside.map((p) => (
                 <li key={p.path + p.name}>
                   <button type="button" className={'fb-place' + (listing?.path === p.path ? ' on' : '')} aria-current={listing?.path === p.path || undefined} onClick={() => open(p.path)}>
-                    {p.readable === false ? <IconLock /> : placeIcon(p.kind ?? '')}
+                    {p.readable === false ? <IconLock /> : placeIcon(p)}
                     <span>
                       <bdi>{p.name}</bdi>
-                      <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', p.free != null && p.readable !== false ? t('{size} free', { size: fileSizeText(p.free) }) : ''].filter(Boolean).join(' · ')}</small>
+                      <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', room.has(p) ? t('{size} free', { size: driveSizeText(p.free!) }) : ''].filter(Boolean).join(' · ')}</small>
                     </span>
                   </button>
                 </li>
@@ -217,7 +239,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
       </nav>
       <div className="fb-main">
         {(typing || !listing?.path) && <form className="fb-path" onSubmit={go}>
-          <Input aria-label={t('Path on the server')} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
+          <Input aria-label={t('Path on the server')} value={typed} autoFocus={typing} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
           <Button type="submit">{t('Go')}</Button>
         </form>}
         {listing?.path && (
@@ -228,14 +250,17 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         <div className="fb-tools">
           <Input aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
           <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: t('Name') }, { value: 'date', label: t('Newest first') }, { value: 'items', label: t('Most items first') }]} />
-          <Button onClick={() => setView(view === 'list' ? 'icons' : 'list')}>{view === 'list' ? t('Show as icons') : t('Show as list')}</Button>
-          <Button aria-expanded={typing} onClick={() => setTyping(!typing)}>{t('Type a path')}</Button>
-          {newFolders && !discs && !!listing?.path && !readOnly && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
+          <Menu label={t('More')} items={[
+            { key: 'view', label: view === 'list' ? t('Show as icons') : t('Show as list'), onSelect: () => setView(view === 'list' ? 'icons' : 'list') },
+            ...(listing?.path ? [{ key: 'type', label: typing ? t('Hide the path box') : t('Type a path'), onSelect: () => setTyping(!typing) }] : []),
+            ...(newFolders && !discs && !!listing?.path && !readOnly ? [{ key: 'new', label: t('New folder'), onSelect: () => setMaking('') }] : []),
+          ]} trigger={(props) => <IconButton {...props} label={t('More')} hideTip><IconMore /></IconButton>} />
         </div>
         {making !== null && (
           <form className="fb-path" onSubmit={(e) => void create(e)}>
             <Input aria-label={t('Name of the new folder')} placeholder={t('Name of the new folder')} value={making} autoFocus onChange={(e) => setMaking(e.target.value)} />
             <Button type="submit" variant="primary">{t('Make folder')}</Button>
+            <Button variant="ghost" onClick={() => setMaking(null)}>{t('Cancel')}</Button>
           </form>
         )}
         {failed ? (
@@ -260,10 +285,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
                     {f.readable === false ? <IconLock /> : f.disc ? <IconDisc /> : f.link ? <IconLink /> : <IconFolder />}
                     <span>
                       <bdi>{f.name}</bdi>
-                      <small>
-                        {f.readable === false ? t('The server can’t open it') : f.disc ? discWords(f.disc) + (f.size != null ? ' · ' + fileSizeText(f.size) : '') : f.items != null ? tn('{count} item', '{count} items', f.items) : ''}
-                        {f.link && <> · <bdi>{t('Leads to {path}', { path: f.link })}</bdi></>}
-                      </small>
+                      {(() => {
+                        const about = f.readable === false ? t('The server can’t open it') : f.disc ? discWords(f.disc) + (f.size != null ? ' · ' + fileSizeText(f.size) : '') : f.items != null ? tn('{count} item', '{count} items', f.items) : ''
+                        return <small>{about}{about && f.link ? ' · ' : ''}{f.link && <bdi>{t('Leads to {path}', { path: f.link })}</bdi>}</small>
+                      })()}
                     </span>
                   </button>
                   {discs && f.disc && f.dir && <Button size="sm" variant="primary" onClick={() => onDisc?.(f.path, f.name)} aria-label={t('Choose {name}', { name: f.name })}>{t('Choose')}</Button>}

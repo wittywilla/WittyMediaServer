@@ -1373,7 +1373,7 @@ async fn spreading_writes_a_wittyinfos_skips_and_pictures_beside_the_media_and_l
     })
     .unwrap();
     file.put_picture("poster", png(), false).unwrap();
-    w.library.info_save(InfoTarget::Item(id), file, "Someone", "1", "2026-12-18T10:00:00Z", false).await.unwrap();
+    w.library.info_save(InfoTarget::Item(id), file, "1", "2026-12-18T10:00:00Z", false).await.unwrap();
 
     let (s, _) = sources(&w, lantern_fetch(), config());
     let s = with_saving(s);

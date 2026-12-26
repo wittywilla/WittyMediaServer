@@ -78,7 +78,7 @@ html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 
 
 /* The More sheet: one column of headed parts. */
 .kar-portal { display: contents; }
-.kar-sheet .ui-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-5); }
+.kar-sheet .ui-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-5); padding-inline: var(--sp-2); }
 .kar-sheet section { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-2); }
 .kar-sheet h3, .kar-sheet summary { margin: 0; font-size: var(--text-md); font-weight: 700; }
 .kar-sheet summary { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 2.75rem; cursor: pointer; }
@@ -90,6 +90,13 @@ html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 
 .kar-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-2); inline-size: 100%; }
 .kar-slider input { grid-area: 2 / 1 / 3 / -1; inline-size: 100%; min-inline-size: 0; margin: 0; }
 .kar-slider .mu-num { grid-area: 1 / 2; text-align: end; }
+/* The ring round a slider hugs it, so no edge of the sheet cuts it into two stray lines. */
+.kar-sheet .kar-slider input:focus-visible { outline-offset: 0; border-radius: var(--r-sm); }
+/* The sheet at the side covers nothing: the words and buttons move over by its width and wrap again. */
+@media (min-width: 760px) {
+  .kar:has(> .kar-portal) { padding-inline-end: calc(26rem + var(--sp-4)); }
+  html.tv-mode .kar:has(> .kar-portal) { padding-inline-end: calc(var(--tvu) * 710); }
+}
 .kar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .kar-sheet :is(.kar-row, .ui-dialog-head) .btn.btn { min-inline-size: 3rem; min-block-size: 3rem; }
 .kar-row .mu-num { min-inline-size: 4.5em; text-align: center; }

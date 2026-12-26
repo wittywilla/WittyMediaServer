@@ -2153,7 +2153,7 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
     assert_eq!(file.doc.report.problems, vec![]);
     server
         .library
-        .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-18T10:00:00Z", true)
+        .info_save(wms_library::InfoTarget::Item(film), file, "1", "2026-12-18T10:00:00Z", true)
         .await
         .unwrap();
 
@@ -3151,6 +3151,32 @@ async fn a_subtitle_the_folder_cannot_take_is_kept_by_the_server_and_says_why() 
 }
 
 #[tokio::test]
+async fn a_file_for_several_cuts_plays_with_the_times_of_the_one_there_is() {
+    use witty_format::{Package, WITTYINFO};
+    let Some(server) = Server::start_media().await else { return };
+    let folder = tempfile::tempdir().unwrap();
+    let media = folder.path().join("long cut.mkv");
+    std::fs::write(&media, b"film").unwrap();
+    let film = seed_film(&server, 700_000, &[&media]).await;
+    let mut file = Package::new(&WITTYINFO);
+    let manifest = json!({
+        "cuts": [{"id": "short", "duration": 600},
+                 {"id": "long", "duration": 700, "pieces": [{"start": 0, "end": 300, "baseStart": 0},
+                                                            {"start": 400, "end": 700, "baseStart": 300}]}],
+        "segments": [{"type": "intro", "start": 10, "end": 20}, {"type": "credits", "start": 500, "end": 590}],
+        "chapters": [{"title": "One", "start": 0}, {"title": "Two", "start": 350}]
+    });
+    file.change(|m| m.extend(manifest.as_object().cloned().unwrap_or_default())).unwrap();
+    let target = wms_library::InfoTarget::Item(film);
+    server.library.info_save(target, file, "1", "2026-12-26T00:00:00Z", false).await.unwrap();
+    let plays = server.library.wittyinfo_playback(film).await.unwrap();
+    assert_eq!(plays.fit.unwrap().cut.as_deref(), Some("long"));
+    let times: Vec<_> = plays.segments[0].markers.iter().map(|m| (m.start_ms, m.end_ms)).collect();
+    assert_eq!(times, [(10_000, 20_000), (600_000, 690_000)]);
+    assert_eq!(plays.scenes.iter().map(|s| s.start_ms).collect::<Vec<_>>(), [0, 450_000]);
+}
+
+#[tokio::test]
 async fn a_titles_translations_are_shown_in_the_readers_language_to_whoever_may_see_it() {
     use witty_format::{Package, WITTYINFO};
     let Some(server) = Server::start_media().await else { return };
@@ -3178,7 +3204,7 @@ async fn a_titles_translations_are_shown_in_the_readers_language_to_whoever_may_
     assert_eq!(file.doc.report.problems, vec![]);
     server
         .library
-        .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-24T10:00:00Z", true)
+        .info_save(wms_library::InfoTarget::Item(film), file, "1", "2026-12-24T10:00:00Z", true)
         .await
         .unwrap();
 

@@ -32,6 +32,9 @@ wms-log.workspace = true
 wms-update.workspace = true
 wms-words.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
 base64.workspace = true
 ed25519-dalek.workspace = true

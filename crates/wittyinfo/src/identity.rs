@@ -55,6 +55,14 @@ pub struct Match {
     pub message: String,
 }
 
+/// What a file with several cuts calls one of them; none when it has only one.
+fn cut_name(doc: &Document, id: Option<&str>) -> Option<String> {
+    let cuts = doc.entries("/cuts");
+    let cut =
+        cuts.iter().map(|(_, c)| *c).filter(|_| cuts.len() > 1).find(|c| c.get("id").and_then(Value::as_str) == id)?;
+    ["label", "kind", "id"].iter().find_map(|k| cut.get(*k).and_then(Value::as_str)).map(str::to_owned)
+}
+
 /// Compares a file with the video it is about to be used on.
 pub fn match_video(doc: &Document, video: &Video) -> Match {
     let media = Media {
@@ -65,7 +73,7 @@ pub fn match_video(doc: &Document, video: &Video) -> Match {
         ids: Vec::new(),
     };
     let found = fit::fit(doc, &media);
-    let made_for = fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(time::seconds);
+    let made_for = found.made_for;
     let result = match found.outcome {
         Outcome::Exact => "exact",
         Outcome::SameId | Outcome::SameLength | Outcome::LengthOnly => "same-cut",
@@ -81,7 +89,7 @@ pub fn match_video(doc: &Document, video: &Video) -> Match {
         ),
         ("unchecked", None) => "The file doesn't say which cut it was made for.".to_owned(),
         ("unchecked", Some(_)) => "The video's length isn't known, so the cut wasn't checked.".to_owned(),
-        _ => String::new(),
+        _ => cut_name(doc, found.cut.as_deref()).map(|n| format!("Its cut \"{n}\".")).unwrap_or_default(),
     };
     Match { result, usable: found.usable == Use::Yes, message }
 }

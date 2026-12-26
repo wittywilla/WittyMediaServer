@@ -79,14 +79,14 @@ Known id systems, by key in `ids`: `imdb`, `tmdb`, `tvdb`, `eidr`, `wikidata`, `
 
 | Field | What it is | Status |
 | --- | --- | --- |
-| `id` (required) | Its id. | kept |
+| `id` (required) | Its id. | used |
 | `kind` | Which it is. Known: `cinema`, `directors`, `extended`, `broadcast`, `home`, `unrated`, `album`, `single`, `radio-edit`, `live`, `remaster`. | kept |
 | `label` | What to call it. | kept |
 | `duration` (required) | Its length in seconds. | used |
 | `tolerance` | How far the length may differ. Default: see container-2.md. | used |
 | `frameRate` | Frames a second, such as 24000/1001. | kept |
 | `fingerprints` | Its fingerprints. | used |
-| `pieces` | What it shares with the base cut. Not on the base cut itself. | kept |
+| `pieces` | What it shares with the base cut. Not on the base cut itself. | used |
 
 The first cut is the **base cut**. All times in the file are on its clock, unless an entry names another cut in `cut`. So what the cuts share is written once.
 
@@ -94,18 +94,21 @@ Another cut says with `pieces` what it shares with the base cut:
 
 | Field | What it is | Status |
 | --- | --- | --- |
-| `start` (required) | Where it starts in this cut. | kept |
-| `end` (required) | Where it ends in this cut. | kept |
-| `baseStart` (required) | Where the same moment is in the base cut. | kept |
-| `rate` | Seconds of the base cut for each second of this one. Default 1. | kept |
+| `start` (required) | Where it starts in this cut. | used |
+| `end` (required) | Where it ends in this cut. | used |
+| `baseStart` (required) | Where the same moment is in the base cut. | used |
+| `rate` | Seconds of the base cut for each second of this one. Default 1. | used |
 
-Between `start` and `end` of a piece, a moment `t` of that cut is `baseStart + (t - start) * rate` on the base cut. Pieces are in order of `start` and do not overlap.
+Between `start` and `end` of a piece, a moment `t` of that cut is `baseStart + (t - start) * rate` on the base cut. Pieces are in order of `start` and do not overlap; a cut where they do is set aside.
 
 To play another cut, a reader moves each mark over:
 1. Marks with `cut` naming this cut are used as they are. Marks naming any other cut are left out.
 2. Marks without `cut` are moved through the pieces. A mark with no part in any piece is left out.
 3. If only part of a mark is there, it runs from its first to its last moment that is. For filters and safety marks that covers more, never less.
 4. A cut without `pieces` shares nothing.
+5. A subtitle file without `cut` belongs to the base cut alone, for it would drift.
+
+The server does this today for a film's segments, chapters, filters, subtitles and `startAt`. The web page's editor works on the base cut.
 
 Example: the director's cut has ten more minutes at 50:00.
 
@@ -166,7 +169,7 @@ A reader gives a result, a certainty, and an offset and rate. The sure ways come
 - A found offset is `found = moment in the media - moment in the cut`. The reader adds it to every time.
 - Season, show, album and artist files have no cut. They hold defaults and are always `defaults`, certainty 0.8.
 
-**Today** only `sha256-headtail-v1` and the length are used, with the first cut.
+**Today** only `sha256-headtail-v1` and the length are used, of every cut. The nearest length wins; of two as near, the first.
 
 ### The list of versions belongs to the format
 
@@ -187,7 +190,7 @@ Which list says what the media is, and how it is matched, is a hook of each form
 | `removed` | Entries taken out. | kept |
 | `basedOn` | SHA-256 of the manifest this one was edited from. | kept |
 
-- A maker's `name` is what the person typed for this purpose. It starts empty. It is never the account's name.
+- A maker's `name` is what the person typed for this purpose. It starts empty. It is never the account's name. The server has no place to type one yet, so it writes only its own (`program`).
 - `license` covers only what the makers added. Pictures, clips, subtitles, lyrics and texts have a `license` and `source` of their own, for they usually belong to someone else.
 
 ### Who says so
@@ -245,12 +248,15 @@ No badges where people watch or listen, and no percentages. Only the editor and 
 
 Never in a file: watched state or resume points, a person's own settings, names of accounts, profiles or servers, paths, server addresses, stream addresses, tokens. File names are not kept either (version 1 did). A person's own copy of a game file (wittyplay-2.md) is the one place for their settings and play time, under `extensions`. `beside` is the one exception, and the summary shows it.
 
-Writers take EXIF, XMP and other added data out of pictures and clips. Orientation is applied first.
+Writers take EXIF, XMP, comments and other added data out of a picture they put in, with anything that lies after its end. Its colour profile stays. Orientation is applied first. For clips this is not built yet.
 
 **Before sharing** a small sheet opens: the summary sentence on top ("12 marks, 3 pictures, English lyrics, made by 'Wren'. Names 1 file beside it."), then one tick for each thing that can stay out (lyrics, unticked; the maker's name; pictures), then "Cancel" and "Share". A person must see the name that goes out. Saves of a game are named in the summary. The copy to share leaves out:
-- `extensions` and members of other tools,
+- `extensions`, members of other tools and the signature,
+- `record.basedOn`, and the makers' names unless ticked,
 - `notes`, unless ticked,
 - pictures, clips, subtitles, lyrics and texts without a free licence, unless ticked. The words by the tick: "These may belong to someone else."
+
+`wittyinfo share` makes that copy today; the sheet is not built yet.
 
 ## 5. Reading a stranger's file
 
@@ -329,7 +335,9 @@ The nearest language wins: the same tag, then the same language, then the file's
 | `archive`, `limits`, `names`, `json` | the ZIP and its limits, member and `beside` names, strict reading that keeps order |
 | `check` | problems, entries set aside and hints, by each format's schema |
 | `file` | open (manifest only, members on request), change, save |
-| `fit` | `sha256-headtail-v1`, the length and the first cut |
+| `fit`, `cut` | `sha256-headtail-v1` and the length: which cut it is; the marks on that cut's clock |
+| `picture` | pictures without what a camera wrote in them |
+| `share` | the copy to share, and the sentence that says what is in it |
 | `info`, `audio` | typed views on the manifest |
 | `convert` | NFO, skip file, EDL, chapters, LRC and ReplayGain in; NFO, skip file and LRC out |
 
@@ -341,4 +349,4 @@ The nearest language wins: the same tag, then the same language, then the file's
 
 ## 9. Not built yet
 
-`pieces`, `disc-structure-v1`, translations of songs, merging, `sound-bands-v1`, the copy to share, TTML and cue sheets, signatures, checking a clip's length, size and sound, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.
+The sheet before sharing, `disc-structure-v1`, translations of songs, merging, `sound-bands-v1`, TTML and cue sheets, signatures, checking a clip's length, size and sound and taking out what was added to it, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.

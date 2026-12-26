@@ -1562,7 +1562,6 @@ impl Library {
     pub async fn save_music_info(
         &self,
         touched: &MusicTouched,
-        author: &str,
         tool_version: &str,
         at: &str,
         s: &Sources,
@@ -1574,7 +1573,7 @@ impl Library {
             .chain(touched.albums.iter().map(|id| InfoTarget::Album(*id)));
         let mut n = 0;
         for t in targets {
-            match self.save_one_info(t, &touched.fields, (author, tool_version, at), s).await {
+            match self.save_one_info(t, &touched.fields, (tool_version, at), s).await {
                 Ok(wrote) => n += usize::from(wrote),
                 Err(Error::NotFound) => {}
                 Err(error) => tracing::warn!(%error, "couldn't save a song's details beside it"),
@@ -1587,7 +1586,7 @@ impl Library {
         &self,
         t: InfoTarget,
         about: &BTreeSet<String>,
-        (author, tool_version, at): (&str, &str, &str),
+        (tool_version, at): (&str, &str),
         s: &Sources,
     ) -> Result<bool, Error> {
         let loaded = self.info_load(t).await?;
@@ -1624,6 +1623,10 @@ impl Library {
             .ok()
             .flatten()
             .filter(|b| witty_format::edit::picture_ext(b).is_some());
+            // As it would be in the file, so that one that is there already is not written again.
+            let name = |b: &[u8]| format!("images/a{}", witty_format::edit::picture_ext(b).unwrap_or_default());
+            let bytes =
+                bytes.map(|b| witty_format::archive::cleaned_member(&name(&b), b)).transpose().map_err(refused)?;
             if let Some(bytes) = bytes {
                 let have = file.pictures_of("poster").first().and_then(|n| file.files.get(n)).cloned();
                 if have.as_ref() != Some(&bytes) {
@@ -1635,7 +1638,7 @@ impl Library {
         if !picture && was == file.doc.manifest {
             return Ok(false);
         }
-        Ok(self.info_save(t, file, author, tool_version, at, true).await?.beside)
+        Ok(self.info_save(t, file, tool_version, at, true).await?.beside)
     }
 }
 

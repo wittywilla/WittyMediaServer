@@ -3,7 +3,7 @@
 // Looking through the server's folders comes with a module, WittyIntegratedFileBrowser. With it, the browser; without
 // it, a box for the path, the computer's own folder window for whoever sits at the server, and the way to install it.
 
-import { useState, type ComponentProps, type FormEvent } from 'react'
+import { lazy, Suspense, useState, type ComponentProps, type FormEvent } from 'react'
 import { t } from '../../i18n'
 import { IconDownload, IconFolder } from '../../icons'
 import { Button } from '../../ui/Button'
@@ -18,6 +18,8 @@ import { why } from '../words'
 import { FileBrowser, lookOnlyWhenAsked } from './FileBrowser'
 import './filebrowser.css'
 
+const TurnOn = lazy(() => import('./TurnOn'))
+
 export const BROWSER = 'wittyintegratedfilebrowser'
 
 /** Whether the browser module is installed and on; undefined while that isn't known. */
@@ -28,11 +30,21 @@ export function useBrowser(): boolean | undefined {
   return value ?? undefined
 }
 
-/** Installs a module from the store, where the store has it; `else` is said where it can't be had now. */
+/** Whether a module is installed but turned off; undefined while that isn't known. */
+export function useModuleOff(id: string): boolean | undefined {
+  const { http } = useSession()
+  const { value, reload } = useReload(() => listModules(http).then((l) => l.modules.some((m) => m.id === id && !m.enabled), () => false))
+  useChanges(['module', 'tasks'], reload)
+  return value ?? undefined
+}
+
+/** Installs a module from the store, where the store has it, or turns it on where it is installed; `else` is said where
+    it can't be had now. */
 export function GetModule({ id, label, else: otherwise }: { id: string; label: string; else?: string }) {
   const { http } = useSession()
   const { value, reload } = useReload(() => getStore(http).then((s) => s.modules.find((m) => m.id === id) ?? null, () => null))
   useChanges(['module', 'tasks'], reload)
+  const off = useModuleOff(id)
   const [busy, setBusy] = useState(false)
   const install = async () => {
     setBusy(true)
@@ -42,7 +54,8 @@ export function GetModule({ id, label, else: otherwise }: { id: string; label: s
     } catch (e) { toast(why(e), { tone: 'danger' }) }
     setBusy(false)
   }
-  if (value === undefined || value?.installed) return null
+  if (off) return <Suspense fallback={null}><TurnOn id={id} /></Suspense>
+  if (off === undefined || value === undefined || value?.installed) return null
   if (!value) return otherwise ? <p className="muted">{otherwise}</p> : null
   return <Button size="sm" icon={<IconDownload />} busy={busy} onClick={() => void install()}>{label}</Button>
 }

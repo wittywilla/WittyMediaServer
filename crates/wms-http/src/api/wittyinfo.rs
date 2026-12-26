@@ -213,23 +213,11 @@ impl App {
     }
 
     /// Saves a file for a target, then takes what it says into the title at once.
-    async fn info_keep(
-        &self,
-        caller: &Caller,
-        t: lib::InfoTarget,
-        file: Package,
-    ) -> Result<Option<&'static str>, Problem> {
-        let viewer = caller.viewer()?;
-        let author = viewer
-            .account
-            .display_name
-            .clone()
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| viewer.account.name.clone());
+    async fn info_keep(&self, t: lib::InfoTarget, file: Package) -> Result<Option<&'static str>, Problem> {
         let allowed = self.info_may_write().await?;
         let saved = self
             .library
-            .info_save(t, file, &author, env!("CARGO_PKG_VERSION"), &witty_format::record::now(), allowed)
+            .info_save(t, file, env!("CARGO_PKG_VERSION"), &witty_format::record::now(), allowed)
             .await
             .map_err(library_problem)?;
         if let lib::InfoTarget::Item(id) | lib::InfoTarget::Show(id) = t {
@@ -239,13 +227,8 @@ impl App {
     }
 
     /// Saves a changed file and answers with what is now in use, saying why when the server had to keep it.
-    async fn info_saved(
-        &self,
-        caller: &Caller,
-        (target, t): (&str, lib::InfoTarget),
-        file: Package,
-    ) -> Result<api::WittyInfo, Problem> {
-        let kept = self.info_keep(caller, t, file).await?;
+    async fn info_saved(&self, (target, t): (&str, lib::InfoTarget), file: Package) -> Result<api::WittyInfo, Problem> {
+        let kept = self.info_keep(t, file).await?;
         let mut answer = self.info_answer(target, t).await?;
         answer.kept_because = kept.map(str::to_owned);
         Ok(answer)
@@ -296,7 +279,6 @@ impl App {
 
     pub(super) async fn wittyinfo_put(
         &self,
-        caller: &Caller,
         (target, id, season): (&str, &str, Option<i32>),
         info: Map<String, Value>,
     ) -> Result<api::WittyInfo, Problem> {
@@ -316,7 +298,7 @@ impl App {
             return Err(invalid(format!("This has to stay a {} file.", next.doc.format.extension)));
         }
         next.change(|m| *m = sent).map_err(refused)?;
-        self.info_saved(caller, (target, t), next).await
+        self.info_saved((target, t), next).await
     }
 
     pub(super) async fn wittyinfo_delete(
@@ -362,7 +344,6 @@ impl App {
 
     pub(super) async fn wittyinfo_import(
         &self,
-        caller: &Caller,
         (target, id, season): (&str, &str, Option<i32>),
         preview: bool,
         body: &[u8],
@@ -400,7 +381,7 @@ impl App {
             answer.info = Some(a.doc.manifest.clone());
             return Ok(answer);
         }
-        self.info_saved(caller, (target, t), a).await
+        self.info_saved((target, t), a).await
     }
 
     pub(super) async fn wittyinfo_force(
@@ -418,7 +399,6 @@ impl App {
 
     pub(super) async fn wittyinfo_image(
         &self,
-        caller: &Caller,
         (target, id, season): (&str, &str, Option<i32>),
         role: &str,
         change: Result<ImageChange, Problem>,
@@ -432,12 +412,11 @@ impl App {
             ImageChange::Remove(name) => a.remove_pictures(role, name.as_deref()),
         }
         .map_err(refused)?;
-        self.info_saved(caller, (target, t), a).await
+        self.info_saved((target, t), a).await
     }
 
     pub(super) async fn wittyinfo_subtitle(
         &self,
-        caller: &Caller,
         (target, id, season): (&str, &str, Option<i32>),
         name: &str,
         put: Option<(Vec<u8>, Map<String, Value>)>,
@@ -470,7 +449,7 @@ impl App {
                 a.remove_subtitle(&member).map_err(refused)?;
             }
         }
-        self.info_saved(caller, (target, t), a).await
+        self.info_saved((target, t), a).await
     }
 
     /// The video a subtitle call is about: one the caller may see.
@@ -618,7 +597,7 @@ impl App {
             }
         })
         .map_err(refused)?;
-        self.info_saved(caller, (target, t), a).await
+        self.info_saved((target, t), a).await
     }
 
     pub(super) async fn wittyinfo_file(

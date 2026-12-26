@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use common::{NOW, info, package, png};
 use serde_json::{Value, json};
 use witty_format::fit::{Media, Medium, Outcome, Use, fit};
+use witty_format::share::{Along, summary};
 use witty_format::{Package, audio, info as views};
 
 const DOCS: [&str; 4] = [
@@ -199,6 +200,30 @@ fn saving_a_change_drops_the_signature_and_what_nothing_names() {
 }
 
 #[test]
+fn another_picture_under_the_same_name_is_a_change() {
+    let mut p = info();
+    let name = p.put_picture("poster", png(), false).unwrap();
+    p.add_file("signature.json", b"{}".to_vec()).unwrap();
+    let signed = p.to_bytes_at(NOW).unwrap();
+    // New files lose a signature too: it was made for something else.
+    assert!(!Package::load(&signed).unwrap().files.contains_key("signature.json"));
+
+    let text = r#"{"format": "wittyinfo", "version": 2,
+        "pictures": [{"id": "p1", "role": "poster", "file": "images/poster.png"}]}"#;
+    let signed = common::zip_with(text, &[("images/poster.png", &png()), ("signature.json", b"{}")]);
+    let mut p = Package::load(&signed).unwrap();
+    p.add_file(&name, png()).unwrap();
+    assert!(!p.changed(), "the same picture again is none");
+    let mut other = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(3, 3).write_to(&mut other, image::ImageFormat::Png).unwrap();
+    p.put_picture("poster", other.into_inner(), false).unwrap();
+    assert!(p.changed());
+    let saved = Package::load(&p.to_bytes_at(NOW).unwrap()).unwrap();
+    assert!(!saved.files.contains_key("signature.json"));
+    assert!(saved.doc.get("/record/basedOn").is_some());
+}
+
+#[test]
 fn a_writer_refuses_a_wrong_entry_and_gives_ids() {
     let mut p = info();
     let entry = |v: Value| v.as_object().unwrap().clone();
@@ -309,4 +334,40 @@ fn a_persons_copy_holds_large_save_states() {
     let back = Package::load(&p.to_bytes().unwrap()).unwrap();
     assert!(back.doc.report.problems.is_empty() && back.doc.report.hints.is_empty(), "{:?}", back.doc.report);
     assert_eq!(back.files["saves/state-1.state"], state);
+}
+
+#[test]
+fn a_copy_to_share_leaves_out_what_is_private_or_someone_elses() {
+    let text = json!({"format": "wittyinfo", "version": 2,
+        "record": {"basedOn": "ab", "makers": [{"id": "m", "kind": "person", "name": "Wren"},
+                                               {"id": "n", "kind": "program", "name": "wittyinfo"}]},
+        "segments": [{"type": "intro", "start": 1, "end": 2}, {"type": "intro", "start": 9, "end": 2}],
+        "pictures": [{"id": "a", "role": "poster", "file": "images/a.png", "license": "CC-BY-SA-4.0"},
+                     {"id": "b", "role": "logo", "file": "images/b.png"}],
+        "extras": [{"id": "t", "kind": "trailer", "beside": "trailer.mkv"}],
+        "access": {"scripts": [{"id": "s", "kind": "description-script", "lines": [{"text": "Rain."}]}]},
+        "translations": {"de": {"entries": {"b": {"alt": "Schrift"}}}},
+        "notes": "for me", "extensions": {"tool.key": "mine"}});
+    let picture = png();
+    let members: [(&str, &[u8]); 4] =
+        [("images/a.png", &picture), ("images/b.png", &picture), ("tool/x.bin", b"mine"), ("signature.json", b"{}")];
+    let p = Package::load(&common::zip_with(&text.to_string(), &members)).unwrap();
+
+    let shared = p.to_share(Along::default()).unwrap();
+    assert_eq!(summary(&shared.doc), "2 marks, 1 picture, words in 1 more language. It names 1 file beside it.");
+    let saved = Package::load(&shared.to_bytes_at(NOW).unwrap()).unwrap();
+    assert_eq!(saved.files.keys().collect::<Vec<_>>(), ["images/a.png"]);
+    let text = Value::Object(saved.doc.manifest.clone()).to_string();
+    for gone in ["Wren", "basedOn", "for me", "mine", "Rain.", "logo", "Schrift"] {
+        assert!(!text.contains(gone), "{gone} in {text}");
+    }
+    assert_eq!(saved.doc.report.problems.len(), 1, "what is wrong stays, and stays aside");
+
+    let all = p.to_share(Along { unlicensed: true, notes: true, names: true }).unwrap();
+    assert_eq!(
+        summary(&all.doc),
+        "2 marks, 2 pictures, 1 description script, words in 1 more language, made by \"Wren\". It has notes. It names 1 file beside it."
+    );
+    assert_eq!(all.files.len(), 2);
+    assert!(!all.doc.manifest.contains_key("extensions"));
 }

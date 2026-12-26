@@ -52,7 +52,7 @@
         "$ref": "#/$defs/cut"
       },
       "maxItems": 32,
-      "description": "The cuts it knows, the base cut first. Used today: the first one.",
+      "description": "The cuts it knows, the base cut first. The one that fits the media is used.",
       "x-status": "used"
     },
     "record": {
@@ -566,7 +566,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 60,
-          "description": "How far the length may differ. Default: see CONTAINER.md.",
+          "description": "How far the length may differ. Default: see container-2.md.",
           "x-status": "used"
         },
         "frameRate": {

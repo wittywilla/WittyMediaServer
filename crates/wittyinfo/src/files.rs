@@ -8,7 +8,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
-use witty_format::archive::check_member;
+use witty_format::archive::cleaned_member;
 use witty_format::limits::{MAX_FILE, MAX_IMAGE, MAX_MEMBERS, MAX_UNPACKED};
 use witty_format::names::valid_member_name;
 use witty_format::{MANIFEST, Package, WITTYAUDIO, WITTYINFO};
@@ -220,10 +220,12 @@ pub fn read_folder(dir: &Path) -> Result<Package, FileError> {
         return Err(FileError::Said(format!("{} has no {MANIFEST}", dir.display())));
     };
     let manifest = files.swap_remove(i);
-    // Every member is checked here, including ones packing would drop.
-    for (name, data) in &files {
-        check_member(name, data)?;
+    // Every member is checked here, including ones packing would drop, and pictures lose what a camera wrote in them.
+    for (name, data) in &mut files {
+        *data = cleaned_member(name, std::mem::take(data))?;
     }
+    // A signature is for the file as it was before it was unpacked.
+    files.retain(|(name, _)| name != "signature.json");
     let zipped = zip_up(std::iter::once(&manifest).chain(&files))
         .map_err(|e| FileError::Said(format!("the folder can't be packed: {e}")))?;
     let x = Package::load(&zipped)?;

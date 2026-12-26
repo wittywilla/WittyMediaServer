@@ -105,11 +105,26 @@ impl Deep<'_> {
                 }
                 _ => {}
             }
+            if key == "pieces" && self.at.len() > 1 {
+                self.pieces(v);
+            }
             // A tool's own data is its own business.
             if !(self.at.len() == 1 && key == "extensions") {
                 self.value(v);
             }
             self.at.pop();
+        }
+    }
+
+    /// A cut's pieces are in order and don't overlap, or a moment would be in two places.
+    fn pieces(&mut self, v: &Value) {
+        let at = |p: &Value, key: &str| p.get(key).and_then(time::seconds);
+        for (i, w) in v.as_array().into_iter().flatten().collect::<Vec<_>>().windows(2).enumerate() {
+            if at(w[0], "end").zip(at(w[1], "start")).is_some_and(|(end, next)| next < end) {
+                self.at.push(Step::Index(i + 1));
+                self.say(Weight::Wrong, "it starts before the piece before it ends");
+                self.at.pop();
+            }
         }
     }
 

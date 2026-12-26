@@ -203,13 +203,17 @@ pub struct Match {
     pub delta_sec: f64,
     /// Seconds of the video for each second of the file: not 1 after a change of frame rate.
     pub rate: f64,
+    /// The cut of the file it is, by its id; none when no cut fits.
+    pub cut: Option<String>,
 }
 
-/// Whether the file's base cut names a fingerprint, so that working out the video's is worth it.
+/// Whether one of the file's cuts names a fingerprint, so that working out the video's is worth it.
 pub fn has_fingerprint(doc: &Document) -> bool {
-    fit::base_cut(doc).and_then(|c| c.get("fingerprints")).and_then(|f| f.as_array()).is_some_and(|list| {
-        list.iter().any(|p| p.get("kind").and_then(serde_json::Value::as_str) == Some(fit::HEADTAIL))
-    })
+    doc.entries("/cuts")
+        .iter()
+        .filter_map(|(_, c)| c.get("fingerprints")?.as_array())
+        .flatten()
+        .any(|p| p.get("kind").and_then(serde_json::Value::as_str) == Some(fit::HEADTAIL))
 }
 
 /// Compares a file with the video (or song) it is about to be used on: `duration_sec` is its length (0 when not
@@ -223,7 +227,7 @@ pub fn match_media(doc: &Document, duration_sec: f64, fingerprint: Option<String
         ids: Vec::new(),
     };
     let found = fit::fit(doc, &media);
-    let made = fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(witty_format::time::seconds);
+    let made = found.made_for;
     let result = match found.outcome {
         Outcome::Exact => Fit::Exact,
         Outcome::SameId | Outcome::SameLength | Outcome::LengthOnly => Fit::SameCut,
@@ -251,6 +255,7 @@ pub fn match_media(doc: &Document, duration_sec: f64, fingerprint: Option<String
         message,
         delta_sec: (delta * 1000.0).round() / 1000.0,
         rate: found.rate,
+        cut: found.cut,
     }
 }
 

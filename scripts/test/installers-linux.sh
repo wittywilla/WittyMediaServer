@@ -9,7 +9,7 @@
 #
 # The folder holds:
 #   wittymediaserver-<new>-linux-amd64.{deb,rpm}       the packages being tested
-#   upgrade/wittymediaserver-*-linux-amd64.{deb,rpm}   the same packaged as version 9.9.9
+#   upgrade/wittymediaserver-*-linux-amd64.{deb,rpm}   the same packaged as a later version: 9.9.9, or a later day for a dated build
 #   archive/wittymediaserver-*-linux-amd64.tar.gz        (optional) the plain archive
 #
 # Runs where Docker runs Linux containers. Writes each run's listings to <folder>/results/.
@@ -98,7 +98,8 @@ say "upgrade: $new, which keeps the port, the library and other files"
 install_pkg "$new"
 wait_up 8181
 if [ "$KIND" = deb ]; then dpkg-query -W -f '${Version}\n' wittymediaserver; else rpm -q --qf '%{VERSION}\n' wittymediaserver; fi | tee /tmp/v
-grep -q '^9.9.9' /tmp/v || fail "still the old version"
+newer=$(basename "$new"); newer=${newer#wittymediaserver-}; newer=${newer%%-*}
+grep -qF "$newer" /tmp/v || fail "still the old version"
 [ -f /var/lib/wittymediaserver/server.db ] || fail "the upgrade lost the database"
 [ -f /var/lib/wittymediaserver/my-own-notes.txt ] || fail "the upgrade lost a file"
 systemctl is-enabled wittymediaserver || fail "not enabled after upgrade"

@@ -95,7 +95,7 @@ function TypePath({ start, selected, onToggle, onAt, discs, onDisc }: ComponentP
         <GetBrowser />
       </form>
       {failed && <p role="alert">{failed}</p>}
-      {atTheServer && onToggle && <Button variant="ghost" icon={<IconFolder />} busy={busy} onClick={() => void inWindow()}>{t('Open this computer’s folder window')}</Button>}
+      {atTheServer && !container && onToggle && <Button variant="ghost" icon={<IconFolder />} busy={busy} onClick={() => void inWindow()}>{t('Open this computer’s folder window')}</Button>}
     </div>
   )
 }

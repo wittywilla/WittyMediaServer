@@ -15,7 +15,7 @@ import {
 } from './api/client.generated'
 import { askBeside } from './beside'
 import { useChanges } from './events'
-import { ServerBrowser } from './files/Browse'
+import { ServerBrowser, useBrowser } from './files/Browse'
 import { rememberFolders } from './files/FileBrowser'
 import { focusInvalid, useReload, wrongField } from './forms'
 import { kindName, LIBRARY_KINDS } from './roles'
@@ -164,6 +164,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
   const [open, setOpen] = useState('')
   const [askFirst, setAskFirst] = useState(false)
   const [atTop, setAtTop] = useState(false)
+  const browsing = useBrowser()
   const [typed, setTyped] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [into, setInto] = useState('')
@@ -294,7 +295,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
       {step < 4 && <p className="al-stepof">{t('Step {at} of {of}', { at: step, of: 3 })}</p>}
       {step === 2 && (
         <section>
-          <h3 tabIndex={-1}>{t('Where are your {kind}?', { kind: label(kind).toLocaleLowerCase() })}</h3>
+          <h3 tabIndex={-1}>{kind === 'music' ? t('Where is your music?') : t('Where are your {kind}?', { kind: label(kind).toLocaleLowerCase() })}</h3>
           <p className="muted">{t('Choose one folder or several on the server. Your files stay where they are.')}</p>
           {wrong === 'folders' && <p className="error" role="alert">{problem}</p>}
           <div className="al-where" ref={sized}>
@@ -305,7 +306,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
                   <li key={f}><IconFolder /><bdi>{f}</bdi><IconButton size="sm" label={t('Take {name} out', { name: f })} onClick={() => toggle(f)}><IconClose /></IconButton></li>
                 ))}</ul>
               )}
-              {look ? <Looked key={look} path={look} kind={kind} ask={askFirst && !folders.includes(look)} onSwitch={(k) => { setKind(k); setInto('') }} /> : <p className="muted">{t('Open a folder to see what the server finds in it.')}</p>}
+              {look ? <Looked key={look} path={look} kind={kind} ask={askFirst && !folders.includes(look)} onSwitch={(k) => { setKind(k); setInto('') }} /> : browsing && <p className="muted">{t('Open a folder to see what the server finds in it.')}</p>}
             </aside>
           </div>
           <div className="al-foot pinned">

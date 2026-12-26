@@ -72,8 +72,12 @@
 /* A phone: the folders are what matters, so the chrome around them gives way. */
 .al-stepof { display: none; }
 @media (max-width: 760px) {
-  html:has(.al) .tabbar { display: none; }
-  html:has(.al) { --tabbar-space: 0px; }
+  /* The menu's bar along the foot: hidden, and not reachable, until the library is added or given up on. */
+  .app-framed:has(.al) .sdui-frame { clip-path: inset(0 0 var(--frame-bottom, 0px)); }
+  .app-framed:has(.al) .sdui-frame [data-frame-node="frame.nav"] { visibility: hidden; }
+  .app-framed:has(.al) > .main { padding-bottom: 0; }
+  html:not(.tv-mode) .app-framed:has(.al)::before { display: none; }
+  .app .content:has(.al) { padding-bottom: var(--sp-4); }
   .app-settings:has(.al) .set-head, .al-steps, .al > section > h3 + p { display: none !important; }
   .al-stepof { display: block; margin: 0 0 var(--sp-1); text-align: center; color: var(--fg-2); font-size: var(--text-sm); }
   .al > section > h3 { font-size: var(--text-lg); }

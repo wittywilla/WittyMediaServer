@@ -98,7 +98,7 @@ export function Diagnoser() {
           {missing && (
             <div className="dc-missing" role="status">
               <p>{t('No module for this kind of disc is installed. {name} checks it.', { name: missing.name })}</p>
-              <GetModule id={missing.id} label={t('Get {name}', { name: missing.name })} />
+              <GetModule id={missing.id} label={t('Get {name}', { name: missing.name })} else={t('It can be added later in Settings, Modules.')} />
             </div>
           )}
           <div className="dc-go">

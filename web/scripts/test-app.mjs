@@ -359,14 +359,19 @@ async function givePath(folder) {
   await a.type('Path on the server', folder)
   await a.press('Use this path')
 }
+async function add() {
+  await a.press('Add library')
+  await a.page.until(`window.see.has('Write into your media folders?') || !!window.see.button('Done')`, 40000, 'the library to be added')
+  if (await a.has('Write into your media folders?')) await a.press('Don’t write there')
+  await a.press('Done')
+}
 async function addLibrary(name, kind, folder) {
   await a.press('Add a library')
   await pickKind(kind)
   await givePath(folder)
   await a.press('Continue with 1 folder')
   await a.type('Name', name)
-  await a.press('Add library')
-  await a.press('Done')
+  await add()
 }
 
 test('a library is added, changed and removed, and removing asks first', async () => {
@@ -386,8 +391,7 @@ test('a library is added, changed and removed, and removing asks first', async (
   await a.press('Add library')
   await a.see('Type a name for this library.')
   await a.type('Name', 'Evenings')
-  await a.press('Add library')
-  await a.press('Done')
+  await add()
   await a.see('Evenings')
   await a.see('TV shows')
   await a.press('More for Evenings')
@@ -414,7 +418,7 @@ test('without folder browsing, a library’s folder is typed, and can be taken o
   await pickKind('Movies')
   await a.see('Type the folder’s path on the server’s computer.')
   await givePath(data)
-  ok(await a.offers('Continue with 1 folder'), 'the folder was not taken')
+  await a.page.until(`!!window.see.button('Continue with 1 folder')`, 40000, 'the folder to be taken')
   await a.press(`Take ${data} out`)
   await a.gone('Continue with 1 folder')
 })
@@ -434,31 +438,33 @@ test('an administrator reads the legal notice once', async () => {
 
 test('people are added, each with what their kind needs', async () => {
   await a.go('/settings/people')
-  await a.press('Add a profile')
+  await a.press('Add a person')
   await a.press('Add')
   await a.see('Type a name to sign in with.')
   await a.type('Name to sign in with', 'robin')
   await a.press('No password')
   await a.press('Add')
   await a.told('robin added')
+  await a.press('Done')
   await a.see('robin Kids')
   await a.see('Tap to sign in')
-  await a.press('Add a profile')
+  await a.press('Add a person')
   await a.type('Name to sign in with', 'sam')
   await a.choose('What kind of account', 'adult')
   ok(!await a.offers('No password'), 'an adult can be made with no password')
   await a.type('Password', 'short')
   await a.press('Add')
-  ok((await a.wrong()).some((w) => w.startsWith('Your password needs at least')), 'a short password is not said')
+  ok((await a.wrong()).some((w) => w.startsWith('The password needs at least')), 'a short password is not said')
   await a.type('Password', adultWord)
   await a.press('Add')
   await a.told('sam added')
+  await a.press('Done')
   await a.see('sam Adult')
 })
 
 test('a profile’s name is changed, and nothing about yourself can be removed', async () => {
   await a.press('Edit robin')
-  same([await a.field('Name to sign in with', 'maxLength'), await a.field('Name people see', 'maxLength')], [64, 64], 'the longest names the server takes')
+  same([await a.field('Name to sign in with', 'maxLength'), await a.field('Name people see', 'maxLength')], [40, 60], 'the longest names the server takes')
   await a.type('Name to sign in with', '')
   await a.press('Save')
   await a.see('Type a name to sign in with.')
@@ -469,7 +475,7 @@ test('a profile’s name is changed, and nothing about yourself can be removed',
   await a.see('Signs in as robin')
   const all = await a.buttons()
   ok(all.includes('Edit alex') && all.includes('Remove Robin R') && all.includes('Limits for Robin R'), `the buttons are ${all.join(', ')}`)
-  ok(!all.includes('Remove alex') && !all.includes('New password for alex') && !all.includes('Limits for sam'), 'something is offered that shouldn’t be')
+  ok(!all.includes('Remove alex') && !all.includes('New password for alex') && !all.includes('Limits for alex'), 'something is offered that shouldn’t be')
 })
 
 test('a password is given to someone, and taken away again', async () => {
@@ -501,7 +507,7 @@ test('a profile’s limits are saved, or left alone with Cancel', async () => {
   same(await limited(), first, 'the limit after Cancel')
   if (first !== 'true') await a.press('Limit by age rating')
   await a.choose('Highest age rating', '9')
-  await a.press('Save')
+  await a.press('Save limits')
   await a.told('Limits saved')
   await a.press('Limits for Robin R')
   await a.see('Highest age rating')
@@ -521,7 +527,9 @@ test('a kid’s screen time today is shown, and more is given', async () => {
 test('a wrong password says so, and a code or Someone else goes back to the profiles', async () => {
   await a.go('/sign-out')
   await a.see('Who’s watching?')
-  ok(await a.offers('Sign in with another account') && await a.offers('Sign in with your phone'), 'the ways to sign in are missing')
+  ok(await a.offers('Sign in with another account'), 'no way to another account')
+  await a.press('Other ways to sign in')
+  ok(await a.offers('Sign in with your phone'), 'the ways to sign in are missing')
   await a.press('sam')
   // The cursor is in the password, and stays there: the heading takes the focus only where there is nothing to type in.
   await a.page.until(`!!window.see.field('Password')`, 40000, 'the password')
@@ -548,7 +556,7 @@ test('an adult sees the kids’ accounts and their own, and not the server’s p
   await a.see('Robin R')
   ok(!await a.has('alex'), 'an adult sees the administrator')
   ok(!await a.offers('General') && !await a.offers('Libraries'), 'an adult is offered the server’s settings')
-  await a.press('Add a profile')
+  await a.press('Add a child')
   same(await a.field('What kind of account', 'options.length'), 1, 'the kinds an adult can add')
   await a.press('Cancel')
   await a.go('/settings/libraries')
@@ -592,7 +600,7 @@ test('two-step sign-in is turned on, asked for, and turned off', async () => {
   await a.type('Code', '000000')
   await a.tryAt('Sign in')
   await a.see('That code isn’t right, or it has been used already.')
-  ok(await a.field('Code', 'isConnected') && await a.offers('Someone else'), 'a wrong code closed the step')
+  ok(await a.field('Code', 'isConnected') && await a.offers('Back'), 'a wrong code closed the step')
   await a.type('Code', spare)
   await a.tryAt('Sign in')
   await a.is('alex')
@@ -658,7 +666,7 @@ test('your own password is changed, with the old one asked for', async () => {
 
 test('an administrator is removed only with your own password again', async () => {
   await a.go('/settings/people')
-  await a.press('Add a profile')
+  await a.press('Add a person')
   await a.type('Name to sign in with', 'jo')
   await a.choose('What kind of account', 'admin')
   await a.type('Password', word())
@@ -666,6 +674,7 @@ test('an administrator is removed only with your own password again', async () =
   await a.page.until(`window.see.has('Confirm it’s you') || window.see.toast('jo added')`)
   if (await a.has('Confirm it’s you')) await a.confirm(ownWord)
   await a.told('jo added')
+  await a.press('Done')
   // Signed in afresh, so that nothing confirmed a moment ago still counts.
   await a.go('/sign-out')
   await a.press('alex')

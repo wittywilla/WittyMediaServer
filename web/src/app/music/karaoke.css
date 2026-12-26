@@ -86,10 +86,10 @@ html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 
 .kar-sheet summary:dir(rtl)::before { content: '◂' / ''; }
 .kar-sheet details[open] summary::before { content: '▾' / ''; }
 .kar-sheet .mu-set { inline-size: 100%; flex-wrap: wrap; min-block-size: 2.75rem; }
-.kar-slider { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); inline-size: 100%; }
-.kar-slider > span:first-child { flex: 1 1 7rem; }
-.kar-slider input { flex: 3 1 9rem; min-inline-size: 0; }
-.kar-slider .mu-num { min-inline-size: 3.5em; text-align: end; }
+/* The name and how much on one line, the slider whole under them, at any width. */
+.kar-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-2); inline-size: 100%; }
+.kar-slider input { grid-area: 2 / 1 / 3 / -1; inline-size: 100%; min-inline-size: 0; margin: 0; }
+.kar-slider .mu-num { grid-area: 1 / 2; text-align: end; }
 .kar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .kar-sheet :is(.kar-row, .ui-dialog-head) .btn.btn { min-inline-size: 3rem; min-block-size: 3rem; }
 .kar-row .mu-num { min-inline-size: 4.5em; text-align: center; }

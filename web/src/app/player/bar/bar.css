@@ -17,6 +17,7 @@
 .pb-chip, .pb-ibtn { text-shadow: none; }
 .pb-ibtn svg { filter: drop-shadow(0 0 2px var(--picture-bg)); }
 .pb-head { flex: 1; min-inline-size: 0; }
+.pb-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
 .pb-title { margin: 0; font-size: var(--text-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-sub { margin: 0; font-size: var(--text-xs); color: color-mix(in srgb, var(--on-image) 78%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-top .pb-lbl { display: inline; }
@@ -62,7 +63,8 @@
 .pb-pop .pb-item.pb-fit { display: none; }
 .pb-ctl[data-fit~="remote"] ~ .pb-pop .pb-fit-remote, .pb-ctl[data-fit~="chapters"] ~ .pb-pop .pb-fit-chapters, .pb-ctl[data-fit~="speed"] ~ .pb-pop .pb-fit-speed, .pb-ctl[data-fit~="quality"] ~ .pb-pop .pb-fit-quality,
 .pb-ctl[data-fit~="subtitles"] ~ .pb-pop .pb-fit-subtitles, .pb-ctl[data-fit~="audio"] ~ .pb-pop .pb-fit-audio, .pb-ctl[data-fit~="jump"] ~ .pb-pop .pb-fit-jump { display: flex; }
-@media (max-width: 44rem) { .pb-top .pb-chip .pb-lbl:not(.pb-always), .pb-sub-rest { display: none; } .pb-top .pb-chip:has(svg) { min-inline-size: 2.75rem; } .pb-sub:has(.pb-sub-how) { overflow: visible; white-space: normal; } .pb-sub-how { position: relative; text-align: start; line-height: 1.25; } .pb-sub-how::after { content: ''; position: absolute; inset: -4px 0 -20px; } }
+/* Narrow, the title has its line to itself, with the year or the episode under it, and the buttons stand below. */
+@media (max-width: 44rem) { .pb-top { flex-wrap: wrap; } .pb-acts { flex: 1 0 100%; } .pb-top .pb-chip .pb-lbl:not(.pb-always) { display: none; } .pb-top .pb-chip:has(svg) { min-inline-size: 2.75rem; } .pb-sub:has(.pb-sub-how) { overflow: visible; white-space: normal; } .pb-sub-how { position: relative; text-align: start; line-height: 1.25; } .pb-sub-how::after { content: ''; position: absolute; inset: -4px 0 -20px; } }
 
 /* The volume: a short line with a knob, filled as far as it is set. */
 .pb-vol { --pct: 100%; appearance: none; inline-size: 5.5rem; block-size: 1.5rem; margin: 0; background: transparent; cursor: pointer; }
@@ -158,7 +160,7 @@
 .pb-tile-detail { font-size: var(--text-xs); color: var(--fg-2); }
 .pb-tile-check { position: absolute; inset-block-start: var(--sp-2); inset-inline-end: var(--sp-3); }
 .pb-tile-check svg { inline-size: 1.125rem; block-size: 1.125rem; fill: currentColor; }
-.pb-picker-close { min-inline-size: 8rem; }
+.pb-picker-close { min-inline-size: 8rem; margin-block-start: var(--sp-5); }
 @media (max-width: 32rem) { .pb-picker-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); } }
 
 /* ---- the phone and tablet bar (bar/SimpleChrome.tsx): the same top and timeline, −10, play and +30 large over the
@@ -209,6 +211,8 @@
 .pbi-set .ap-none { padding-inline: var(--sp-2); }
 .pb-sub-how { padding: 0 var(--sp-1); border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 0.2em; }
 .pb-sub-how:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+/* A finger has a larger target around the small words, at any width. */
+@media (pointer: coarse) { .pb-sub-how { position: relative; } .pb-sub-how::after { content: ''; position: absolute; inset: -12px 0 -14px; } }
 
 /* ---- The mini player (bar/MiniChrome.tsx): the docked player's controls over its small picture. The title and the
    buttons show on hover and on focus, and always where nothing hovers (touch); the thin line along the bottom stays.

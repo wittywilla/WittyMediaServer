@@ -30,11 +30,14 @@ export function PlayerTop({ title, sub, onBack, party, onPlayOn, onNextEpisode, 
           ? <p className="pb-sub"><span className="pb-sub-rest">{sub.slice(0, -1).map((s) => s + ' · ').join('')}</span><button type="button" className="pb-sub-how" data-menu="info" aria-haspopup="dialog" aria-expanded={!!howOpen} title={t('How this is playing')} onClick={onHow}>{sub[sub.length - 1]}</button></p>
           : <p className="pb-sub">{sub.join(' · ')}</p>)}
       </div>
-      {extra}
-      {party}
-      {onPlayOn && <button type="button" className="pb-chip" onClick={onPlayOn} aria-label={t('Play on another device')}><IconDevices /><span className="pb-lbl">{t('Play on…')}</span></button>}
-      {onNextEpisode && <button type="button" className="pb-chip" onClick={onNextEpisode}><span className="pb-lbl pb-always">{t('Next episode')}</span><IconNext /></button>}
-      {onMini && <button type="button" className="pb-chip" onClick={onMini} aria-label={t('Mini player')}><IconMini /><span className="pb-lbl">{t('Mini')}</span></button>}
+      {/* The buttons move as one: on a narrow screen to a line of their own, so the title keeps its room. */}
+      <div className="pb-acts">
+        {extra}
+        {party}
+        {onPlayOn && <button type="button" className="pb-chip" onClick={onPlayOn} aria-label={t('Play on another device')}><IconDevices /><span className="pb-lbl">{t('Play on…')}</span></button>}
+        {onNextEpisode && <button type="button" className="pb-chip" onClick={onNextEpisode}><span className="pb-lbl pb-always">{t('Next episode')}</span><IconNext /></button>}
+        {onMini && <button type="button" className="pb-chip" onClick={onMini} aria-label={t('Mini player')}><IconMini /><span className="pb-lbl">{t('Mini')}</span></button>}
+      </div>
     </div>
   )
 }

@@ -71,6 +71,15 @@ function MenuFrame({ children }: { children: ReactNode }) {
   // "letter" is the default choice, drawn as the logo; only letters the owner asked for stand in its place.
   const mark = server.mark.kind === 'initials' || server.mark.kind === 'text' ? server.mark.shown : ''
   const tv = useTvMode()
+  // The browser tab wears the server's icon too: the owner's letters or picture, or else the logo.
+  const picture = server.mark.kind === 'image' ? server.mark.picture : ''
+  useEffect(() => {
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (!link) link = document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' }))
+    link.removeAttribute('type')
+    const letters = mark.replace(/[<>&]/g, '')
+    link.href = letters ? 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2b2b33"/><text x="16" y="22" font-family="system-ui,sans-serif" font-size="${letters.length > 2 ? 12 : 16}" font-weight="700" text-anchor="middle" fill="#fff">${letters}</text></svg>`) : picture || '/icon.svg'
+  }, [mark, picture])
   // The bell is the app's own entry: the server's menu has none.
   const belled = useMemo(() => menu && withBell(menu, t('Notifications')), [menu, t('Notifications')]) // eslint-disable-line react-hooks/exhaustive-deps
   // A TV's bar holds four tabs; the rest go under More.

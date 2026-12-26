@@ -163,15 +163,15 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                     field("nameColouring", &s.name_colouring, "text", "auto"),
                 ),
                 with_control(
-                    item("markKind", "Badge beside the name", "What the little badge shows"),
+                    item("markKind", "Server icon", "Beside the name in every app and in the browser tab"),
                     select(
                         "markKind",
                         &word(&s.name_mark.kind),
                         &[
-                            ("letter", "The WittyMediaServer logo"),
-                            ("initials", "Initials"),
-                            ("text", "A few characters of your own"),
-                            ("image", "A picture"),
+                            ("letter", "WittyMediaServer logo"),
+                            ("initials", "Letters: initials"),
+                            ("text", "Letters: your own"),
+                            ("image", "Your own picture"),
                         ],
                     ),
                 ),

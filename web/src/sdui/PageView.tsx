@@ -10,7 +10,8 @@ import { bringCard } from './render/longGrid'
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { slot } from './host'
-import { IconInfo } from '../icons'
+import { IconInfo, IconMore } from '../icons'
+import { Menu } from '../ui/Menu'
 import { type Device } from './device'
 import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
 import { LookContext, uprightCards } from './uprightCards'
@@ -279,8 +280,11 @@ export function PageView({ doc: sent, device, handlers, width, headTools, childr
     setOver({ ways: wayEntries })
     return () => setOver({ ways: [] })
   }, [wayEntries, inert])
-  const wayButtons = !listed && wayEntries.map((w) => <button key={w.id} type="button" className="btn sm" onClick={w.open}>{w.label}</button>)
-  const own = actions.length > 0 || (!!wayButtons && wayButtons.length > 0)
+  // Several ways, or a narrow page, are one "More" button: a button for each module crowded the title out of its row.
+  const wayButtons = listed || !wayEntries.length ? null
+    : wayEntries.length === 1 && l.breakpoint !== 'compact' ? <button type="button" className="btn sm" onClick={wayEntries[0].open}>{wayEntries[0].label}</button>
+    : <Menu label={t('More')} items={wayEntries.map((w) => ({ key: w.id, label: w.label, onSelect: w.open }))} trigger={(p) => <button {...p} type="button" className="btn sm icon" aria-label={t('More')} title={t('More')}><IconMore size={16} /></button>} />
+  const own = actions.length > 0 || !!wayButtons
   const pageButtons = <>{actions.length ? <ActionButtons buttons={actions} view={model.root} className="screen-title-tools" /> : null}{wayButtons}</>
   return (
     <Ctx.Provider value={ctx}>

@@ -128,7 +128,12 @@ pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool)
         // A single file given to the container is no place to start from.
         // Where the server keeps its own things is no place for media.
         let own = std::env::var("WITTY_DATA_DIR").unwrap_or_default();
-        found.extend(mounted(&text).into_iter().filter(|p| Path::new(&p.path).is_dir() && p.path != own));
+        let program = std::env::current_exe().unwrap_or_default();
+        found.extend(
+            mounted(&text)
+                .into_iter()
+                .filter(|p| Path::new(&p.path).is_dir() && p.path != own && !program.starts_with(&p.path)),
+        );
         found.push(Place::new("/", "/", PlaceKind::System));
     } else {
         found.extend(drives());

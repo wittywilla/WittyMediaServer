@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tn } from '../i18n'
-import { IconBack, IconBook, IconCalendar, IconCamera, IconChannels, IconCheck, IconClose, IconDisc, IconFilm, IconFolder, IconGamepad, IconHeadphones, IconImage, IconLibrary, IconMic, IconPlug, IconRadio, IconShorts, IconSparkles, IconStar, IconTv, IconVolume } from '../icons'
+import { IconBack, IconBook, IconCalendar, IconCamera, IconChannels, IconCheck, IconClose, IconDisc, IconFilm, IconFolder, IconGamepad, IconHeadphones, IconImage, IconLibrary, IconMic, IconMusic, IconPlug, IconRadio, IconShorts, IconSparkles, IconStar, IconTv } from '../icons'
 import { Button, IconButton, LinkButton } from '../ui/Button'
 import { Field, Input, Select, Switch } from '../ui/Field'
 import { toast } from '../ui/Toast'
@@ -49,7 +49,7 @@ export const KIND_LINES = (): Record<string, string> => ({
 
 export const kindIcon = (kind: string): ReactNode => {
   const Icon = ({
-    movies: IconFilm, shows: IconTv, music: IconVolume, photos: IconImage, books: IconBook, games: IconGamepad, videos: IconCamera,
+    movies: IconFilm, shows: IconTv, music: IconMusic, photos: IconImage, books: IconBook, games: IconGamepad, videos: IconCamera,
     anime: IconSparkles, discs: IconDisc, audiobooks: IconHeadphones, podcasts: IconMic, musicvideos: IconStar, commercials: IconCalendar,
     shorts: IconShorts, channels: IconChannels, radio: IconRadio,
   } as Record<string, typeof IconFilm>)[kind] ?? IconLibrary
@@ -101,6 +101,23 @@ function Looked({ path, kind, onSwitch }: { path: string; kind: LibraryKind; onS
       )}
     </div>
   )
+}
+
+/** What all the chosen folders hold between them, for the card. */
+function Counted({ folders, kind }: { folders: string[]; kind: LibraryKind }) {
+  const { http } = useSession()
+  const [words, setWords] = useState('')
+  const key = folders.join('\n')
+  useEffect(() => {
+    let on = true
+    setWords('')
+    void Promise.all(key.split('\n').map((path) => lookFolder(http, { path, kind }))).then((all) => {
+      const sum = all.reduce((a, b) => ({ ...a, videos: a.videos + b.videos, episodes: a.episodes + b.episodes, music: a.music + b.music, photos: a.photos + b.photos, books: a.books + b.books, games: a.games + b.games, other: 0, more: a.more || b.more }))
+      if (on) setWords(found({ ...sum, other: 0 }, kind))
+    }, () => undefined)
+    return () => { on = false }
+  }, [http, key, kind])
+  return words ? <span>{words}</span> : null
 }
 
 /** The kinds that come from modules in the store: those on offer and not yet installed. */
@@ -232,7 +249,6 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
               </li>
             ))}
           </ul>
-          {!more && <div className="al-foot"><Button onClick={() => setMore(true)}>{t('More kinds')}</Button></div>}
           {more && offers.length > 0 && (
             <ul className="al-offers">
               {offers.map((m) => (
@@ -240,7 +256,12 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
               ))}
             </ul>
           )}
-          {onCancel && <div className="al-foot"><Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button></div>}
+          {(!more || onCancel) && (
+            <div className="al-foot">
+              {!more && <Button onClick={() => setMore(true)}>{t('More kinds')}</Button>}
+              {onCancel && <Button variant="ghost" onClick={onCancel}>{t('Cancel')}</Button>}
+            </div>
+          )}
         </section>
       )}
 
@@ -250,7 +271,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
           <p className="muted">{t('Choose one folder or several on the server. Your files stay where they are.')}</p>
           {wrong === 'folders' && <p className="error" role="alert">{problem}</p>}
           <div className="al-where">
-            <FileBrowser selected={folders} onToggle={toggle} onAt={setOpen} />
+            <FileBrowser selected={folders} onToggle={toggle} onAt={setOpen} chooser={false} />
             <aside aria-label={t('What is chosen')}>
               {folders.length > 0 && (
                 <ul className="al-chosen">{folders.map((f) => (
@@ -260,9 +281,10 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
               {look ? <Looked path={look} kind={kind} onSwitch={(k) => { setKind(k); setInto('') }} /> : <p className="muted">{t('Open a folder to see what the server finds in it.')}</p>}
             </aside>
           </div>
-          <div className="al-foot">
+          <div className="al-foot pinned">
             <Button variant="ghost" icon={<IconBack />} onClick={() => setStep(1)}>{t('Back')}</Button>
-            <Button variant="primary" disabled={!folders.length && !optional} onClick={() => setStep(3)}>{folders.length ? tn('Continue with {count} folder', 'Continue with {count} folders', folders.length) : optional ? t('Continue without a folder') : t('Choose a folder to continue')}</Button>
+            {open && !folders.includes(open) && <Button variant={folders.length ? undefined : 'primary'} icon={<IconFolder />} onClick={() => toggle(open)}>{folders.length ? t('Also choose “{name}”', { name: lastName(open) || open }) : t('Choose “{name}”', { name: lastName(open) || open })}</Button>}
+            {(folders.length > 0 || optional) && <Button variant="primary" onClick={() => setStep(3)}>{folders.length ? tn('Continue with {count} folder', 'Continue with {count} folders', folders.length) : t('Continue without a folder')}</Button>}
           </div>
         </section>
       )}
@@ -277,6 +299,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
                 <b><bdi>{joined ? joined.name : name || label(kind)}</bdi></b>
                 <span>{label(kind)}{joined ? ' · ' + tn('{count} title', '{count} titles', joined.titles) : ''}</span>
                 <ul>{folders.map((f) => <li key={f}><bdi>{f}</bdi></li>)}</ul>
+                {folders.length > 0 && <Counted folders={folders} kind={kind} />}
               </div>
             </div>
             <div className="al-choices">

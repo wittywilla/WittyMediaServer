@@ -67,7 +67,7 @@ function Example({ words }: { words: string }) {
   )
 }
 
-export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true, discs = false, onDisc }: {
+export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true, discs = false, onDisc, chooser = true }: {
   /** The folder to open first. */
   start?: string
   /** The folders chosen so far, when several can be. */
@@ -81,6 +81,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   discs?: boolean
   /** Told the disc that was picked, when discs are looked for. */
   onDisc?: (path: string, name: string) => void
+  /** Whether the open folder has its own button to choose it; a page with a button of its own says no. */
+  chooser?: boolean
 }) {
   const { http } = useSession()
   const [at, setAt] = useState(start ?? '')
@@ -94,6 +96,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   const [sort, setSort] = useState('name')
   const [view, setView] = useState<'list' | 'icons'>('list')
   const [typed, setTyped] = useState('')
+  const [typing, setTyping] = useState(false)
   const [making, setMaking] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const begun = useRef(!!start)
@@ -164,7 +167,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
             </>
           )}
           <div className="fb-note-actions">
-            <Button size="sm" onClick={() => { setAt(''); setAgain((n) => n + 1) }}>{t('Look again')}</Button>
+            <Button size="sm" onClick={() => { setAt(''); setAgain((n) => n + 1) }}>{t('Check for new folders')}</Button>
             <Button size="sm" variant="ghost" aria-pressed={everything} onClick={() => setEverything(!everything)}>{everything ? t('Show only my folders') : t('Show everything')}</Button>
           </div>
         </div>
@@ -184,7 +187,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
                       {p.readable === false ? <IconLock /> : placeIcon(p.kind ?? '')}
                       <span>
                         <bdi>{p.name}</bdi>
-                        <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', p.free != null ? t('{size} free', { size: fileSizeText(p.free) }) : ''].filter(Boolean).join(' · ')}</small>
+                        <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', p.free != null && p.readable !== false ? t('{size} free', { size: fileSizeText(p.free) }) : ''].filter(Boolean).join(' · ')}</small>
                       </span>
                     </button>
                   </li>
@@ -201,10 +204,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         )}
       </nav>
       <div className="fb-main">
-        <form className="fb-path" onSubmit={go}>
+        {(typing || !listing?.path) && <form className="fb-path" onSubmit={go}>
           <Input aria-label={t('Path on the server')} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
           <Button type="submit">{t('Go')}</Button>
-        </form>
+        </form>}
         {listing?.path && (
           <nav className="fb-crumbs" aria-label={t('Where you are')}>
             <ol>{crumbs(listing.path, listing.sep).map((c, i, all) => <li key={c.path}><button type="button" aria-current={i === all.length - 1 ? 'page' : undefined} onClick={() => open(c.path)}><bdi>{c.name}</bdi></button></li>)}</ol>
@@ -213,7 +216,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         <div className="fb-tools">
           <Input aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
           <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: t('Name') }, { value: 'date', label: t('Newest first') }, { value: 'items', label: t('Most items first') }]} />
-          <Button aria-pressed={view === 'icons'} onClick={() => setView(view === 'list' ? 'icons' : 'list')}>{view === 'list' ? t('Icons') : t('List')}</Button>
+          <Button onClick={() => setView(view === 'list' ? 'icons' : 'list')}>{view === 'list' ? t('Show as icons') : t('Show as list')}</Button>
+          <Button aria-expanded={typing} onClick={() => setTyping(!typing)}>{t('Type a path')}</Button>
           {newFolders && !discs && !!listing?.path && !readOnly && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
         </div>
         {making !== null && (
@@ -256,7 +260,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
             </ul>
           )}
         {listing?.more && <p className="muted">{t('There are more folders than fit here. Type the path instead.')}</p>}
-        {onToggle && !!listing?.path && (
+        {chooser && onToggle && !!listing?.path && (
           <Button variant={chosen(listing.path) ? undefined : 'primary'} icon={chosen(listing.path) ? <IconCheck /> : <IconFolder />} aria-pressed={chosen(listing.path)} onClick={() => onToggle(listing.path)}>
             {chosen(listing.path) ? t('This folder is chosen') : t('Choose this folder')}
           </Button>

@@ -611,9 +611,8 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide:is([data-edges=bevel], [data-look=receiver]) .sdui-guide-preview { background: var(--g-panel); }
 .sdui-guide:is([data-edges=bevel], [data-edges=rules], [data-look=cinema]) .sdui-guide-preview { border-bottom: var(--g-rule) solid var(--g-line); }
 [data-look=receiver] .sdui-guide-preview { border-color: var(--g-accent); }
-/* The picture behind the words has no edge of its own: it eases away at both sides and the top. A straight ramp that
-   stops shows as a line where it stops. */
-.sdui-guide-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; --g-fade: transparent, rgb(0 0 0 / .06) 5%, rgb(0 0 0 / .2) 10%, rgb(0 0 0 / .45) 16%, rgb(0 0 0 / .7) 22%, rgb(0 0 0 / .9) 29%, #000 36%; mask-image: linear-gradient(90deg, var(--g-fade)), linear-gradient(270deg, var(--g-fade)), linear-gradient(var(--g-fade)); mask-composite: intersect; }
+/* The picture behind the words has no edge of its own: it eases away to nothing at both sides and the top. */
+.sdui-guide-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; mask-image: radial-gradient(50% 100% at 50% 100%, #000 35%, #0008 70%, #0000); }
 .sdui-guide-art > img { width: 100%; height: 100%; object-fit: cover; }
 .sdui-guide-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--g-background) 82%, transparent), var(--g-background)); }
 .sdui-guide-box { position: relative; flex: none; width: clamp(180px, var(--g-wide), var(--g-most)); }

@@ -156,7 +156,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, pic
         </>}
 
         <div className="ne-lab" id="ne-letters">{t('Choose letters or words to color')}</div>
-        <div ref={chips} className="ne-chips" role="group" aria-labelledby="ne-letters" aria-describedby="ne-letters-help" onKeyDown={onKey}>
+        <div ref={chips} className="ne-chips" dir="auto" role="group" aria-labelledby="ne-letters" aria-describedby="ne-letters-help" onKeyDown={onKey}>
           {wordsOf(letters).map((g, gi) => (
             <span key={gi} className="ne-group">{g.map((i) => {
               const l = letters[i], on = sel.includes(i)

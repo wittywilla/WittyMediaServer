@@ -163,9 +163,9 @@ export function ReadyStep({ head, actions }: StepProps) {
       {head}
       {libraries && people && modules && (
         <ul className="app-setup-libs" aria-label={t('What you’ve set up')}>
-          <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b><div className="muted su-names">{libraries.map((l) => <bdi key={l.id}>{l.name}</bdi>)}</div></div></li>
-          <li><div><b>{tn('{count} person', '{count} people', people.length)}</b><div className="muted su-names">{people.map((p) => <bdi key={p.id}>{p.displayName || p.name}</bdi>)}</div></div></li>
-          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b><div className="muted su-names">{modules.map((m) => <bdi key={m.id}>{m.name}</bdi>)}</div></div></li>}
+          <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b><div className="muted su-names">{libraries.map((l) => <span key={l.id}><bdi>{l.name}</bdi></span>)}</div></div></li>
+          <li><div><b>{tn('{count} person', '{count} people', people.length)}</b><div className="muted su-names">{people.map((p) => <span key={p.id}><bdi>{p.displayName || p.name}</bdi></span>)}</div></div></li>
+          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b><div className="muted su-names">{modules.map((m) => <span key={m.id}><bdi>{m.name}</bdi></span>)}</div></div></li>}
         </ul>
       )}
       <Addresses />

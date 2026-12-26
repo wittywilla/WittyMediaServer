@@ -77,7 +77,9 @@ export function Updates() {
             onChange={(e) => void act('channel', () => setUpdateChannel(http, e.target.value ? { channel: e.target.value } : {}))}
             options={[{ value: '', label: t('Same as this version') }, ...CHANNEL_ORDER.map((c) => ({ value: c, label: channelName(c) }))]} />
         </Row>
-        {status.channel !== 'stable' && <Notice tone="warn" title={channelName(status.channel as Channel)}>{channelWords(status.channel as Channel)}{(status.channel === 'testing' || status.channel === 'nightly' || status.channel === 'alpha') && ' ' + t('Make a backup before installing one: going back isn’t offered.')}</Notice>}
+        {status.channel !== 'stable' && <Notice tone="warn" title={channelName(status.channel as Channel)}>{status.channel === 'alpha' /* its own sentence asks for backups: said once, with why */
+          ? t('A steadier nightly, released at set milestones. Make a backup before each update: you can’t go back to an older version without one.')
+          : <>{channelWords(status.channel as Channel)}{(status.channel === 'testing' || status.channel === 'nightly') && ' ' + t('Make a backup before installing one: going back isn’t offered.')}</>}</Notice>}
         {settings.value && <Row label={t('Look for new versions')} desc={t('Twice a day the server asks GitHub whether there’s a newer one. It never installs one by itself.')}>
           <Switch label={t('Look for new versions')} checked={settings.value.updateCheck} onChange={(v) => void auto(v)} />
         </Row>}

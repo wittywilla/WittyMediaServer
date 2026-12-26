@@ -22,7 +22,7 @@ import { mainOffer, pick, shownAs, storeName, type Item } from './list'
 import { ModuleChoices } from './ModuleSettings'
 import { Pictures } from './Pictures'
 import { InstallAgain, OnOff, useTrouble } from './Start'
-import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, RemoveDialog, useInstall, Working } from './parts'
+import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, RemoveDialog, useInstall, Working, asleep, riskWords } from './parts'
 import { WaivedBanner } from './WaivedBanner'
 
 const refusal = (r: ModuleRefusal): string => {
@@ -90,7 +90,7 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       </div>
       <Working task={modules.working} />
       {m && managed?.damaged && <Note tone="danger" title={t('{name} is damaged', { name: item.name })} action={<InstallAgain m={m} modules={modules} />}><bdi>{managed.damaged}</bdi><br />{t('It stays stopped until it’s installed again.')}</Note>}
-      {m?.enabled && m.why && !managed?.damaged && <Note tone={m.state === 'disabled' ? 'danger' : 'warn'} title={t('{name} says', { name: item.name })}>{m.why}</Note>}
+      {m?.enabled && m.why && !asleep(m) && !managed?.damaged && <Note tone={m.state === 'disabled' ? 'danger' : 'warn'} title={t('{name} says', { name: item.name })}>{m.why}</Note>}
       {managed?.withdrawn && <Note tone="danger" title={t('Its makers took this version back')}>{managed.withdrawn}</Note>}
       {managed?.needsUpdate && <Note tone="warn" title={t('It was made for another version of the server')}>{t('It stays off until it’s updated.')}</Note>}
       {pending && <Note title={t('Version {version} asks for more', { version: pending.version })} action={<>
@@ -100,6 +100,7 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       {!pending && latest && <Note title={managed.pinned ? t('Version {version} is out, and this one is kept', { version: latest.version }) : t('Version {version} is ready', { version: latest.version })}
         action={<Button size="sm" variant="primary" disabled={off} busy={busy === item.id} onClick={() => void install(offer, latest)}>{t('Update')}</Button>} />}
       {!!managed?.accepted.length && <Note tone="warn" title={t('It runs because someone accepted a risk')} action={<Button size="sm" disabled={off} busy={doing === 'take'} onClick={() => void act('take', () => takeBackAcceptance(http, item.id), t('That is taken back'))}>{t('Take that back')}</Button>}>
+        {managed.accepted.map((r) => <span key={r} className="mod-risk">{riskWords(r)}</span>)}
         {managed.previous ? t('Taking it back brings version {version} back.', { version: managed.previous }) : t('Taking it back turns the module off.')}</Note>}
       {managed?.failed.map((f) => <Note key={f.version} tone="warn" title={t('Version {version} kept failing here', { version: f.version })}>{f.why}</Note>)}
 

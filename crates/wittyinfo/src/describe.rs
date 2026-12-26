@@ -41,6 +41,11 @@ fn write_to(x: &Package, w: &mut String) -> std::fmt::Result {
     if let Some(made) = witty_format::fit::base_cut(doc).and_then(|c| c.get("duration")).and_then(time::seconds) {
         writeln!(w, "Made for: {} long", time::clock(made))?;
     }
+    for (_, cut) in doc.entries("/cuts").iter().skip(1) {
+        let name = ["label", "kind", "id"].iter().find_map(|k| cut.get(*k).and_then(Value::as_str)).unwrap_or("?");
+        let long = cut.get("duration").and_then(time::seconds).unwrap_or_default();
+        writeln!(w, "Also for: {name}, {} long", time::clock(long))?;
+    }
     for maker in doc.entries("/record/makers") {
         if let Some(name) = maker.1.get("name").and_then(Value::as_str) {
             writeln!(w, "By: {name}")?;

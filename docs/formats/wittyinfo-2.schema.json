@@ -48,7 +48,7 @@
         "$ref": "#/$defs/cut"
       },
       "maxItems": 32,
-      "description": "The cuts it knows, the base cut first. Used today: the first one.",
+      "description": "The cuts it knows, the base cut first. The one that fits the media is used.",
       "x-status": "used"
     },
     "record": {
@@ -555,24 +555,24 @@
         "start": {
           "$ref": "#/$defs/time",
           "description": "Where it starts in this cut.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "end": {
           "$ref": "#/$defs/time",
           "description": "Where it ends in this cut.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "baseStart": {
           "$ref": "#/$defs/time",
           "description": "Where the same moment is in the base cut.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "rate": {
           "type": "number",
           "minimum": 0.5,
           "maximum": 2,
           "description": "Seconds of the base cut for each second of this one. Default 1.",
-          "x-status": "kept"
+          "x-status": "used"
         }
       },
       "required": [
@@ -588,7 +588,7 @@
         "id": {
           "$ref": "#/$defs/id",
           "description": "Its id.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "kind": {
           "$ref": "#/$defs/word",
@@ -624,7 +624,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 60,
-          "description": "How far the length may differ. Default: see CONTAINER.md.",
+          "description": "How far the length may differ. Default: see container-2.md.",
           "x-status": "used"
         },
         "frameRate": {
@@ -649,7 +649,7 @@
           },
           "maxItems": 500,
           "description": "What it shares with the base cut. Not on the base cut itself.",
-          "x-status": "kept"
+          "x-status": "used"
         }
       },
       "required": [
@@ -1259,7 +1259,7 @@
         "cut": {
           "$ref": "#/$defs/id",
           "description": "The cut whose clock the times are on. Left out: the base cut.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "label": {
           "$ref": "#/$defs/text",
@@ -1606,7 +1606,7 @@
         "cut": {
           "$ref": "#/$defs/id",
           "description": "The cut whose clock the times are on. Left out: the base cut.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "label": {
           "$ref": "#/$defs/text",
@@ -2169,7 +2169,7 @@
         "cut": {
           "$ref": "#/$defs/id",
           "description": "The cut it is timed for.",
-          "x-status": "kept"
+          "x-status": "used"
         },
         "offset": {
           "type": "number",

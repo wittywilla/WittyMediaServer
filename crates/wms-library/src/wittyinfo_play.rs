@@ -5,7 +5,10 @@
 //! season's and the show's files an episode falls back on, the video's own chapters, and everything playing takes from
 //! the files: skip ranges, scenes in place of chapters, content filters and where to start.
 
+use std::borrow::Cow;
+
 use witty_format::Document;
+use witty_format::cut::on_cut;
 use witty_format::info;
 use wms_db::rusqlite::{self, OptionalExtension};
 use wms_scan::markers::{self, Layer, Source};
@@ -298,6 +301,8 @@ impl Library {
         };
         if let Some(doc) = infos.usable() {
             let doc = &*info::in_language(doc, wanted);
+            let cut = infos.fit.as_ref().and_then(|m| m.cut.as_deref());
+            let doc = &*cut.map_or(Cow::Borrowed(doc), |id| on_cut(doc, id));
             let rate = infos.fit.as_ref().map_or(1.0, |m| m.rate);
             let at = |sec: f64| ms(sec * rate);
             out.segments.push(layer(doc, Source::Wittyinfo, rate));

@@ -2153,7 +2153,7 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
     assert_eq!(file.doc.report.problems, vec![]);
     server
         .library
-        .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-18T10:00:00Z", true)
+        .info_save(wms_library::InfoTarget::Item(film), file, "1", "2026-12-18T10:00:00Z", true)
         .await
         .unwrap();
 
@@ -3178,7 +3178,7 @@ async fn a_titles_translations_are_shown_in_the_readers_language_to_whoever_may_
     assert_eq!(file.doc.report.problems, vec![]);
     server
         .library
-        .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-24T10:00:00Z", true)
+        .info_save(wms_library::InfoTarget::Item(film), file, "1", "2026-12-24T10:00:00Z", true)
         .await
         .unwrap();
 

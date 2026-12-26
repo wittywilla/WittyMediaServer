@@ -55,7 +55,7 @@ An episode's own file beats the season's, which beats the show's. Season and sho
 | `id` | A random id of this file (UUID), kept when it is edited. | kept |
 | `language` | The language of the file's own words. | kept |
 | `work` | Which work it belongs to. | kept |
-| `cuts` | The cuts it knows, the base cut first. Used today: the first one. | used |
+| `cuts` | The cuts it knows, the base cut first. The one that fits the media is used. | used |
 | `record` | Who made it, from what. | kept |
 | `origins` | Who says so, for single fields: by JSON Pointer, such as "/details/overview". | kept |
 | `details` | Corrected details. | used |
@@ -95,7 +95,7 @@ An episode's own file beats the season's, which beats the show's. Season and sho
 | `id` | Its id, unique in the whole file. | kept |
 | `start` (required) | Where it starts. | used |
 | `end` | Where it ends. Left out: the end of the video. | used |
-| `cut` | The cut whose clock the times are on. Left out: the base cut. | kept |
+| `cut` | The cut whose clock the times are on. Left out: the base cut. | used |
 | `label` | What to call it. Used on `custom`. | used |
 | `note` | Free text. | kept |
 | `origin` | Who or what says so. | kept |
@@ -114,7 +114,7 @@ An episode's own file beats the season's, which beats the show's. Season and sho
 | `id` | Its id, unique in the whole file. | kept |
 | `start` (required) | Where it starts. | used |
 | `end` | Where it ends. Left out: where the next one starts. | kept |
-| `cut` | The cut whose clock the times are on. Left out: the base cut. | kept |
+| `cut` | The cut whose clock the times are on. Left out: the base cut. | used |
 | `label` | What to call it. | kept |
 | `note` | Free text. | kept |
 | `origin` | Who or what says so. | kept |
@@ -286,12 +286,12 @@ A **safety mark** is about harm. It is not hidden behind the filters' settings.
 | `label` | What to call it. | used |
 | `kind` | What it is for. Default `full`. Known: `full`, `forced`, `sdh`, `easy-read`, `signs`, `commentary`, `karaoke`. | used |
 | `style` | A style in `access.subtitleStyles`. | kept |
-| `cut` | The cut it is timed for. | kept |
+| `cut` | The cut it is timed for. | used |
 | `offset` | Seconds to show it later. | kept |
 | `source` | A source. | kept |
 | `license` | Its licence. | kept |
 
-A file in the item's own `.wittyinfo` (`file`, on the base cut) is offered while playing, with its `language`, `label` and `kind` (`forced`, `sdh` and `commentary` mark the track). `offset` is not applied yet.
+A file in the item's own `.wittyinfo` (`file`, timed for the cut that plays) is offered while playing, with its `language`, `label` and `kind` (`forced`, `sdh` and `commentary` mark the track). `offset` is not applied yet.
 
 ### Styles
 

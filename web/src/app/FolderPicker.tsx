@@ -7,7 +7,8 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Overlay'
 import { toast } from '../ui/Toast'
 import { pickFolder } from './api/client.generated'
-import { FileBrowser, rememberFolders } from './files/FileBrowser'
+import { ServerBrowser } from './files/Browse'
+import { rememberFolders } from './files/FileBrowser'
 import { useSession } from './session'
 import { why } from './words'
 
@@ -38,7 +39,7 @@ export function FolderPicker({ onPick, onClose }: { onPick: (path: string) => vo
       <Button variant="ghost" onClick={onClose}>{t('Cancel')}</Button>
       <Button variant="primary" disabled={!at} onClick={() => take(at)}>{t('Choose this folder')}</Button>
     </>}>
-      <FileBrowser onAt={setAt} />
+      <ServerBrowser onAt={setAt} />
     </Dialog>
   )
 }

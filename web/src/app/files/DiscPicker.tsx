@@ -15,7 +15,7 @@ import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { why } from '../words'
-import { FileBrowser } from './FileBrowser'
+import { ServerBrowser } from './Browse'
 import './discpicker.css'
 
 export type PickedDisc = { path: string; title: string; kind: string; picture?: string }
@@ -99,8 +99,7 @@ export function DiscPicker({ discs, onPick }: { discs: DiagnoserDisc[]; onPick: 
           </>
         ) : (
           <>
-            <p className="muted">{t('Only folders and disc images are shown.')}</p>
-            <FileBrowser key={start} start={start || undefined} discs onDisc={(path, name) => onPick({ path, title: name, kind: '' })} newFolders={false} />
+            <ServerBrowser key={start} start={start || undefined} discs onDisc={(path, name) => onPick({ path, title: name, kind: '' })} newFolders={false} />
             {atTheServer && <Button variant="ghost" icon={<IconFolder />} busy={windowed} onClick={() => void inWindow()}>{windowed ? t('Waiting for the folder window…') : t('Open this computer’s folder window')}</Button>}
           </>
         )}

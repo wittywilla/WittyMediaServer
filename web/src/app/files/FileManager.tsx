@@ -19,6 +19,7 @@ import { listFolder, type FolderEntry, type FolderListing, type FolderPlace } fr
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { GetBrowser, useBrowser } from './Browse'
 import { crumbs, recentFolders } from './FileBrowser'
 import { filesLevel } from './platform'
 import './filemanager.css'
@@ -219,11 +220,22 @@ export function FilesPage() {
   const own = search.get('window') === '1'
   const [open, setOpen] = useState(true)
   const full = filesLevel() === 'full'
+  const has = useBrowser()
   const inWindow = () => {
     if (window.open('/settings/files?window=1', 'witty-files', 'popup,width=1100,height=780')) setOpen(false)
     else toast(t('The browser didn’t let a window open.'), { tone: 'danger' })
   }
   if (filesLevel() === 'none') return <p className="muted">{t('Files is for computers, phones and tablets.')}</p>
+  if (has === undefined) return <Spinner />
+  if (!has) {
+    return (
+      <div className="fm-page">
+        <h1>{t('Files')}</h1>
+        <p className="muted">{t('The file manager comes with a module, WittyIntegratedFileBrowser. Install it to look through the folders of the server’s computer.')}</p>
+        <div className="fm-page-actions"><GetBrowser /></div>
+      </div>
+    )
+  }
   return (
     <div className="fm-page">
       <h1>{t('Files')}</h1>

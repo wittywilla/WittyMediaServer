@@ -15,7 +15,8 @@ import {
 } from './api/client.generated'
 import { askBeside } from './beside'
 import { useChanges } from './events'
-import { FileBrowser, rememberFolders } from './files/FileBrowser'
+import { ServerBrowser } from './files/Browse'
+import { rememberFolders } from './files/FileBrowser'
 import { focusInvalid, useReload, wrongField } from './forms'
 import { kindName, LIBRARY_KINDS } from './roles'
 import { useSession } from './session'
@@ -292,7 +293,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
           <p className="muted">{t('Choose one folder or several on the server. Your files stay where they are.')}</p>
           {wrong === 'folders' && <p className="error" role="alert">{problem}</p>}
           <div className="al-where" ref={sized}>
-            <FileBrowser selected={folders} onToggle={toggle} onAt={(path, ask) => { setOpen(path); setAskFirst(!!ask) }} chooser={false} />
+            <ServerBrowser selected={folders} onToggle={toggle} onAt={(path, ask) => { setOpen(path); setAskFirst(!!ask) }} chooser={false} />
             <aside aria-label={t('What is chosen')}>
               {folders.length > 0 && (
                 <ul className="al-chosen">{folders.map((f) => (

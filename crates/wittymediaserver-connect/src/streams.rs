@@ -8,7 +8,8 @@ use std::{net::SocketAddr, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures::io::AsyncWriteExt;
-use libp2p::{PeerId, Stream};
+use libp2p::PeerId;
+use libp2p_stream::Stream;
 use subtle::ConstantTimeEq;
 use tokio::{
     io::AsyncWriteExt as _,
@@ -154,10 +155,18 @@ pub async fn serve_where(ctx: Ctx, peer: PeerId, mut stream: Stream) {
     if !ctx.shared.listed(&peer) {
         return;
     }
+    // This computer's own address leads nobody here from another one, and took the place of a relay's.
+    let local = ctx.shared.live(|l| l.local);
+    let useful = |a: &str| local || !["/ip4/127.", "/ip6/::1/"].iter().any(|own| a.starts_with(own));
     let mut addrs = best_addrs(&ctx);
+    addrs.retain(|a| useful(a));
     addrs.truncate(10);
-    // A browser finds its own at the end; an app leaves those alone.
-    addrs.extend(web_addrs(&ctx.shared, &ctx.handle).iter().take(6).map(ToString::to_string));
+    // A browser finds its own at the end, both straight ones and relays'; an app leaves those alone. All of it has to
+    // fit a small message.
+    let (relays, straight): (Vec<_>, Vec<_>) =
+        web_addrs(&ctx.shared, &ctx.handle).into_iter().partition(|a| crate::node::relay_of(a).is_some());
+    let straight = straight.iter().map(ToString::to_string).filter(|a| useful(a)).take(4);
+    addrs.extend(straight.chain(relays.iter().take(4).map(ToString::to_string)));
     let _ = timeout(Duration::from_secs(10), write_message(&mut stream, &Where { v: 1, addrs }, SMALL)).await;
     let _ = stream.close().await;
 }
@@ -166,15 +175,15 @@ pub async fn serve_where(ctx: Ctx, peer: PeerId, mut stream: Stream) {
 const KNOCKS: u32 = 30;
 const KNOCK_EVERY: Duration = Duration::from_millis(200);
 
-/// When the router was opened last, and for whom: once in half a minute for each browser, ten times a minute in all.
+/// When the router was opened last, and for whom: four times a minute for each browser, as a page that is loaded again
+/// asks anew, and twenty times in all.
 #[derive(Debug, Default)]
 pub struct Meetings(Vec<(PeerId, Instant)>);
 
 impl Meetings {
     fn may(&mut self, peer: PeerId) -> bool {
         self.0.retain(|(_, at)| at.elapsed() < Duration::from_secs(60));
-        let again = self.0.iter().any(|(p, at)| *p == peer && at.elapsed() < Duration::from_secs(30));
-        if again || self.0.len() >= 10 {
+        if self.0.iter().filter(|(p, _)| *p == peer).count() >= 4 || self.0.len() >= 20 {
             return false;
         }
         self.0.push((peer, Instant::now()));
@@ -208,12 +217,15 @@ pub async fn serve_meet(ctx: Ctx, peer: PeerId, mut stream: Stream) {
     if seen.is_empty() || !ctx.shared.live(|l| l.meetings.may(peer)) {
         return;
     }
+    let relayed = || ctx.handle.status.path_of(&peer).is_some_and(|(path, _)| path == "relayed");
+    // A page that was closed or loaded again may still seem to be here straight: that says nothing of the new one.
+    let before = relayed();
     for _ in 0..KNOCKS {
         for at in &seen {
             ctx.handle.opener.knock(*at).await;
         }
         tokio::time::sleep(KNOCK_EVERY).await;
-        if ctx.handle.status.path_of(&peer).is_none_or(|(path, _)| path != "relayed") {
+        if before && !relayed() {
             break;
         }
     }

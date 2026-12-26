@@ -171,3 +171,7 @@
 @media (max-width: 600px) {
   body:has(.ui-dialog) .toast { inset-block: calc(env(safe-area-inset-top, 0px) + var(--sp-3)) auto; }
 }
+
+/* The camera reading a QR code (Scanner.tsx). */
+.away-scan { display: grid; justify-items: center; gap: var(--sp-3); }
+.away-scan video { inline-size: min(100%, 22rem); aspect-ratio: 1; object-fit: cover; border-radius: var(--r-lg); background: var(--bg-3); }

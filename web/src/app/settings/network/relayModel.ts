@@ -4,12 +4,12 @@
 import { t, tn } from '../../../i18n'
 import type { P2pRelay } from '../../api/client.generated'
 
-type Said = { tone: 'ok' | 'warn' | 'fail' | 'wait' | 'off'; title: string; text: string; next: 'code' | 'on' | 'away' | 'port' | 'none' }
+type Said = { tone: 'ok' | 'warn' | 'fail' | 'wait' | 'off'; title: string; text: string; next: 'code' | 'on' | 'away' | 'none' }
 
 export function relaySays(r: P2pRelay, away: boolean): Said {
   if (!away) return { tone: 'off', title: t('Nobody can come in through this server yet'), text: t('It isn’t connected to anything outside your home. One step turns on both that and the relay.'), next: 'away' }
   if (!r.on) return { tone: 'off', title: t('The relay is off'), text: t('Friends’ servers can’t use yours as their way in. Your own devices don’t need it.'), next: 'on' }
-  if (r.reached === 'no') return { tone: 'warn', title: t('Friends can’t reach it'), text: t('Your router or internet provider lets nobody in from outside, so your server can’t help a friend yet. Your own devices have other ways in. If you open a port in your router, this page notices within a few minutes.'), next: 'port' }
+  if (r.reached === 'no') return { tone: 'warn', title: t('Friends can’t reach it'), text: t('Your router or internet provider lets nobody in from outside, so your server can’t help a friend yet. Your own devices have other ways in. When you change something, this page notices within a few minutes.'), next: 'none' }
   if (r.reached !== 'yes') return { tone: 'wait', title: t('Finding out whether friends can reach it'), text: t('Other computers are asked to try. This takes a few minutes after the server starts.'), next: 'none' }
   if (r.servers.length) return { tone: 'ok', title: tn('One friend’s server uses it', '{count} friends’ servers use it', r.servers.length), text: t('It can be reached from outside. Another computer tried it.'), next: 'none' }
   if (r.codes.length) return { tone: 'ok', title: t('Ready'), text: t('It can be reached from outside. Another computer tried it. No friend’s server is connected at the moment.'), next: 'none' }

@@ -45,8 +45,6 @@
 .away-empty { display: grid; justify-items: center; gap: var(--sp-3); padding-block: var(--sp-4); text-align: center; color: var(--fg-2); }
 .away-empty p { margin: 0; }
 .away-own summary { padding-block: var(--sp-2); cursor: pointer; font-weight: 600; }
-.away-scan { display: grid; justify-items: center; gap: var(--sp-3); }
-.away-scan video { inline-size: min(100%, 22rem); aspect-ratio: 1; object-fit: cover; border-radius: var(--r-lg); background: var(--bg-3); }
 .away-more { padding: 0 var(--sp-6); }
 .away-more > summary { min-block-size: 3rem; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .away-more > .app-actions { padding-block: var(--sp-4); justify-content: flex-start; }
@@ -125,6 +123,7 @@ html.tv-mode .ui-dialog:has(.away-pick, .away-turn, .inv-two, .away-code) h2 { f
 .away-journey li { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--sp-1); }
 .away-journey li > span { display: grid; place-items: center; inline-size: var(--mark); block-size: var(--mark); margin-block-end: var(--sp-2); border-radius: var(--r-full); background: var(--bg-3); color: var(--accent-text, var(--fg)); }
 .away-journey li + li::before { content: ''; position: absolute; inset-block-start: calc(var(--mark) / 2); inset-inline: calc(-50% - var(--sp-4) + var(--mark) / 2 + var(--sp-3)) calc(50% + var(--mark) / 2 + var(--sp-3)); border-block-start: 2px dashed color-mix(in srgb, var(--fg) 42%, transparent); }
+.away-journey b { color: var(--fg); }
 .away-journey small { color: var(--fg-2); max-inline-size: 26ch; line-height: 1.45; font-size: var(--text-sm); }
 @media (max-width: 40rem) {
   .away-journey { grid-template-columns: 1fr; }

@@ -18,7 +18,8 @@ use futures::{
     io::{AsyncReadExt, AsyncWriteExt},
     stream::FuturesUnordered,
 };
-use libp2p::{Multiaddr, PeerId, Stream, StreamProtocol, identity::Keypair, multiaddr::Protocol};
+use libp2p::{Multiaddr, PeerId, StreamProtocol, identity::Keypair, multiaddr::Protocol};
+use libp2p_stream::Stream;
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use tokio::{

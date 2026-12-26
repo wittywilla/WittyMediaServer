@@ -51,7 +51,7 @@ type Props = {
 }
 
 /** How loud the film is, as the element itself says: the volume keys and another device's remote change it too. */
-function useVolume(video: React.RefObject<HTMLVideoElement | null>) {
+export function useVolume(video: React.RefObject<HTMLVideoElement | null>) {
   const [loud, setLoud] = useState({ volume: 1, muted: false })
   useEffect(() => {
     const v = video.current
@@ -64,7 +64,7 @@ function useVolume(video: React.RefObject<HTMLVideoElement | null>) {
   return loud
 }
 
-function useFullscreen() {
+export function useFullscreen() {
   const [on, setOn] = useState(() => !!document.fullscreenElement)
   useEffect(() => {
     const read = () => setOn(!!document.fullscreenElement)

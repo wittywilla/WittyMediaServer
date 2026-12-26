@@ -3,7 +3,7 @@
 // The player's decisions that need no screen.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buttonsOn, commandFor, eyeRects, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, subWindow } from './plan.ts'
+import { buttonsOn, commandFor, discKeyFor, drawnShare, eyeRects, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, subWindow } from './plan.ts'
 
 test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
@@ -118,4 +118,32 @@ test('a series disc keeps a place for each episode that is a title of its own', 
   assert.deepEqual(seriesTitles([3, 4, 3, 5]), [3, 4, 5])
   assert.deepEqual(seriesTitles([1, 1, 1]), [], 'parts of one title keep the film’s place')
   assert.deepEqual(seriesTitles([]), [])
+})
+
+test('a Java menu is up before the film, in a locked loop, and when it draws over the film', () => {
+  const title = (ttn, locks) => ({ kind: 'title', bdj: {}, title: { ttn, locks } })
+  assert.equal(inJavaMenu({ kind: 'menu', bdj: {} }, 1, false), true)
+  assert.equal(inJavaMenu({ kind: 'menu' }, 1, true), false, 'a menu without Java is the player\'s to draw')
+  assert.equal(inJavaMenu(title(20, ['seek', 'pause']), 1, false), true, 'the menu\'s loop')
+  assert.equal(inJavaMenu(title(20, ['seek']), 1, false), false, 'an extra that may be paused')
+  assert.equal(inJavaMenu(title(1, ['seek', 'pause']), 1, false), false, 'the film')
+  assert.equal(inJavaMenu(title(1), 1, true), true, 'a pop-up over the film')
+  assert.equal(inJavaMenu({ kind: 'stop', bdj: {} }, 1, true), false)
+  assert.equal(inJavaMenu(null, 1, true), false)
+})
+
+test('the keys that are the disc\'s in its Java menu: arrows, Enter, colours, digits and Back', () => {
+  assert.deepEqual(['ArrowUp', 'Enter', 'F1', '7', 'Escape', 'Backspace', 'GoBack'].map(discKeyFor), ['up', 'enter', 'red', 'digit7', 'back', 'back', 'back'])
+  for (const k of ['Tab', 'f', ' ']) assert.equal(discKeyFor(k), null)
+})
+
+test('how much of a menu\'s picture is drawn', () => {
+  assert.equal(drawnShare([0, 0, 0, 0, 9, 9, 9, 255, 0, 0, 0, 8, 1, 1, 1, 9]), 0.5)
+  assert.equal(drawnShare([]), 0)
+})
+
+test('a disc\'s label reads as a name', () => {
+  assert.equal(labelName('OUR_HOME__FILM'), 'Our Home Film')
+  assert.equal(labelName('Our Home_Film'), 'Our Home Film')
+  assert.equal(labelName(undefined), '')
 })

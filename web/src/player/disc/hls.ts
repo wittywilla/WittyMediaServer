@@ -25,7 +25,7 @@ export function useSource(video: React.RefObject<HTMLMediaElement | null>, url: 
     missing.current = false
     const v = video.current
     if (!v || !url) return
-    let destroyed = false
+    let destroyed = false, stop = () => {}
     if (Hls.isSupported()) {
       // Where to load from is read when loading begins, and the first piece asked for is the one there: a piece asked
       // for only to be left behind is cut off by the server.
@@ -46,9 +46,22 @@ export function useSource(video: React.RefObject<HTMLMediaElement | null>, url: 
       })
       // A stream the server no longer has (it restarted) would be retried for ever behind a spinner; a busy server is worth waiting for.
       let gone = 0, mediaErrors = 0
-      hls.on(Hls.Events.FRAG_LOADED, () => { gone = 0; missing.current = false })
+      // A server that is busy as the stream begins (the clip before this one is only just being let go of) turns the
+      // first piece away. hls.js then asks again while the stream's opening part is still on its way, cuts that off and
+      // waits for ever, so until a piece has come it is started afresh here instead.
+      let begun = false, tries = 0
+      let again: ReturnType<typeof setTimeout> | undefined
+      stop = () => clearTimeout(again)
+      hls.on(Hls.Events.FRAG_LOADED, (_e, data) => { gone = 0; missing.current = false; if (data.frag.sn !== 'initSegment') begun = true })
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) missing.current = true
+        const code = data.response?.code ?? 0
+        if (!data.fatal && !begun && data.frag && data.type === Hls.ErrorTypes.NETWORK_ERROR && (code < 400 || code >= 500)) {
+          clearTimeout(again)
+          hls.stopLoad()
+          again = setTimeout(() => hls.startLoad(first), Math.min(5000, 500 * 2 ** tries++))
+          return
+        }
         if (!data.fatal) return
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
           if (data.response?.code === 404 && ++gone >= 2) opts.current.onError?.(t('The stream has ended on the server. Start playback again.'), 404)
@@ -58,7 +71,7 @@ export function useSource(video: React.RefObject<HTMLMediaElement | null>, url: 
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && ++mediaErrors <= 2) hls.recoverMediaError()
         else opts.current.onError?.(data.details || t('Playback failed'))
       })
-      return () => { destroyed = true; hls.destroy() }
+      return () => { destroyed = true; stop(); hls.destroy() }
     }
     v.src = url
     const ready = () => opts.current.onReady?.()

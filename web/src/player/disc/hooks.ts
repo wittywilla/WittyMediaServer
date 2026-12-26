@@ -40,7 +40,7 @@ export function useVideoState(video: React.RefObject<HTMLVideoElement | null>, c
 }
 
 // Something open over the picture keeps the controls up: a menu or panel would fade away under the pointer.
-const OVER_PICTURE = '.dp-picker, .dp-remote, .dp-remote-bar, .pb-pop, .pb-scenes, .pb-scrubbing'
+const OVER_PICTURE = '.dp-picker, .dp-remote, .dp-remote-bar, .dp-pad:hover, .pb-pop, .pb-scenes, .pb-scrubbing'
 
 /**
  * Hides the controls after `ms` without activity (0 or less: never): the class goes on the element itself. Pointer, touch
@@ -66,6 +66,7 @@ export function useIdle(ms: number, deps: unknown[] = []) {
     }
     show()
     el.addEventListener('mousemove', show)
+    el.addEventListener('mousedown', show)
     el.addEventListener('touchstart', show, { passive: true })
     el.addEventListener('touchend', show, { passive: true })
     window.addEventListener('keydown', show)
@@ -74,7 +75,7 @@ export function useIdle(ms: number, deps: unknown[] = []) {
     el.addEventListener('play', show, true)
     return () => {
       clearTimeout(timer)
-      el.removeEventListener('mousemove', show); el.removeEventListener('touchstart', show); el.removeEventListener('touchend', show)
+      el.removeEventListener('mousemove', show); el.removeEventListener('mousedown', show); el.removeEventListener('touchstart', show); el.removeEventListener('touchend', show)
       window.removeEventListener('keydown', show); el.removeEventListener('pause', show, true); el.removeEventListener('play', show, true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

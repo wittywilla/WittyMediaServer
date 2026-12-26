@@ -66,6 +66,21 @@
 @media (max-width: 700px) { .dp .hide-narrow { display: none !important; } .dp .remote-toggle span { display: none; } .dp-top { gap: var(--sp-2); padding-left: var(--sp-3); padding-right: var(--sp-3); } }
 @media (max-height: 500px) and (pointer: coarse) { .dp .hide-narrow { display: none !important; } }
 
+/* In a disc's Java menu the picture is the disc's: Back, the sound and full screen stand quietly along the top, and
+   nothing of the player's lies over its foot. */
+.dp.java-menu .dp-top { background: none; pointer-events: none; }
+.dp.java-menu .dp-top > * { pointer-events: auto; }
+.dp.java-menu .dp-top .grow { flex: 0 1 auto; margin-inline-end: auto; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-md); background: var(--dp-c8); }
+.dp.java-menu .dp-top .dp-ibtn { background: var(--dp-c8); }
+.dp.java-menu .dp-top .dp-ibtn:hover { background: var(--bg-3); }
+/* The disc's keys for a mouse or a finger, where the disc takes no pointer. */
+.dp-pad { position: absolute; z-index: 6; inset-inline-end: max(14px, env(safe-area-inset-right)); top: 50%; translate: 0 -50%; display: grid; grid-template-columns: repeat(3, 40px); direction: ltr; transition: opacity var(--dur-3) var(--ease-standard); }
+.dp-pad .dp-ibtn { background: var(--dp-c8); }
+.dp-pad .dp-ibtn:hover { background: var(--bg-3); }
+.dp-pad .u { grid-area: 1 / 2; } .dp-pad .l { grid-area: 2 / 1; } .dp-pad .ok { grid-area: 2 / 2; font: inherit; font-size: var(--text-sm); font-weight: 700; } .dp-pad .r { grid-area: 2 / 3; } .dp-pad .d { grid-area: 3 / 2; }
+@media (pointer: coarse) { .dp-pad { grid-template-columns: repeat(3, 48px); } .dp-pad .dp-ibtn { width: 48px; height: 48px; } }
+.dp.controls-hidden .dp-pad { opacity: 0; pointer-events: none; }
+
 /* Messages, spinner, big play button */
 .dp-msg { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--dp-c8); }
 .dp-msg .box { max-width: min(480px, calc(100% - 32px)); padding: var(--sp-5) var(--sp-6); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line); text-align: center; }
@@ -316,7 +331,7 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 .dp-msg .box h2 { margin: 0 0 var(--sp-2); font-size: var(--text-lg); }
 .dp-msg .box p { margin: 0 0 var(--sp-3); color: var(--fg-2); }
 
-@media (prefers-reduced-motion: reduce) { .dp-top, .dp-bottom, .dp-remote-bar, .dp-mini-bar, .dp-sub-layer { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dp-top, .dp-pad, .dp-bottom, .dp-remote-bar, .dp-mini-bar, .dp-sub-layer { transition: none; } }
 
 /* More contrast asked for: solid bars in place of fades, and no dimmed words. */
 @media (prefers-contrast: more) {

@@ -496,7 +496,9 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
             args.push(Value::Integer(parent.id));
         }
         (None, Some(_)) => {}
-        (None, None) => filters.push("i.parent_id IS NULL AND i.kind != 'extra'".into()),
+        (None, None) if query.kinds.is_empty() => filters.push("i.parent_id IS NULL AND i.kind != 'extra'".into()),
+        // A kind asked for by name is found wherever it is: songs are inside albums.
+        (None, None) => {}
     }
     // What is attached to a title (an extra, another copy) is listed under it, not beside it.
     filters.push("i.id NOT IN (SELECT item_id FROM item_links)".into());

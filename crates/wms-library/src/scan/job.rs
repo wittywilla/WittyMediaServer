@@ -638,6 +638,8 @@ pub(crate) struct Runner {
     pub(crate) taken: HashSet<PathBuf>,
     /// The scan in the list of tasks.
     task: Option<wms_core::Progress>,
+    /// Videos left out because they are as small as a sample.
+    small: u64,
     /// When it was started.
     began: Instant,
 }
@@ -681,6 +683,7 @@ impl Runner {
             scope: None,
             taken: HashSet::new(),
             task: None,
+            small: 0,
             began: Instant::now(),
         }
     }
@@ -1195,7 +1198,7 @@ impl Runner {
         }
         self.inner.hooks.finished(library).await;
         let took = self.started.elapsed();
-        let msg = result_words(self.done, self.failed + self.problems_count(), took);
+        let msg = result_words(self.done, self.failed + self.problems_count(), self.small, took);
         lock(&self.handle.status).result = Some(msg);
         Ok(())
     }
@@ -1331,11 +1334,13 @@ impl Runner {
             walk_opts.playlists = self.kind.is_audio();
             let (tx, mut rx) = mpsc::channel::<WalkItem>(256);
             let walker = tokio::task::spawn_blocking(move || {
-                for item in Walker::new(walk_opts) {
+                let mut walk = Walker::new(walk_opts);
+                for item in walk.by_ref() {
                     if tx.blocking_send(item).is_err() {
                         break; // the scan stopped listening
                     }
                 }
+                walk.left_out_small()
             });
             let mut dir: Option<PathBuf> = None;
             let mut group: Vec<WalkItem> = Vec::new();
@@ -1398,7 +1403,10 @@ impl Runner {
             }
             .await;
             drop(rx);
-            let _ = walker.await;
+            let small = walker.await.unwrap_or(0);
+            if !self.second {
+                self.small += small; // the second pass meets the same ones
+            }
             result?;
             if unreadable > 2000 {
                 // Too many places to name: nothing under the folder can be called gone.
@@ -1539,12 +1547,17 @@ fn minutes(d: Duration) -> String {
 }
 
 /// How a scan went, in a sentence.
-fn result_words(files: u64, problems: u64, took: Duration) -> String {
+fn result_words(files: u64, problems: u64, small: u64, took: Duration) -> String {
     let plural = |n: u64, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
     let s = format!("Looked at {} in {}s", plural(files, "file", "files"), took.as_secs());
-    if problems == 0 {
+    let s = if problems == 0 {
         format!("{s}, with no problems.")
     } else {
         format!("{s}, with {}.", plural(problems, "problem", "problems"))
+    };
+    match small {
+        0 => s,
+        1 => format!("{s} 1 video under 5 MB was left out as a sample."),
+        n => format!("{s} {n} videos under 5 MB were left out as samples."),
     }
 }

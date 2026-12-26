@@ -344,12 +344,11 @@ impl Library {
 
     /// Checks, stamps and keeps a file for a target: beside the media when `allowed` and the library is not read-only,
     /// else in the server. A broken file that was beside the media is kept as `.bak` first. A disk that says no leaves
-    /// the server keeping it, so nothing is lost.
+    /// the server keeping it, so nothing is lost. The file says which program saved it and never whose account.
     pub async fn info_save(
         &self,
         t: InfoTarget,
         mut file: Package,
-        author: &str,
         tool_version: &str,
         at: &str,
         allowed: bool,
@@ -360,7 +359,7 @@ impl Library {
         }
         let invalid = |e: witty_format::Error| Error::invalid("info", e.to_string());
         place_in(&mut file, pl.scope, t.season()).map_err(invalid)?;
-        file.stamp(author, "WittyMediaServer", tool_version, at).map_err(invalid)?;
+        file.stamp("", "WittyMediaServer", tool_version, at).map_err(invalid)?;
         let body = file.to_bytes_at(at).map_err(invalid)?;
         let beside = wittyinfo::may_write(allowed, pl.read_only);
         let target_path = pl.paths.first().cloned();

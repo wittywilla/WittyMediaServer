@@ -333,3 +333,22 @@ fn match_with_a_real_video() {
     assert_eq!(code, 3, "{out}{err}");
     assert_eq!(out, "other-cut: Made for a 0:04 cut; this video is 0:20 long.\n");
 }
+
+#[test]
+fn share_makes_a_copy_without_names_and_says_what_is_in_it() {
+    let (_dir, video) = folder();
+    let mut c = wittyinfo();
+    c.arg("new").arg(&video).args(["--duration", "60", "--author", "Robin"]);
+    assert_eq!(run(&mut c).0, 0);
+    let file = video.with_extension("wittyinfo");
+    let copy = video.with_file_name("copy.wittyinfo");
+    let (code, out, err) = run(wittyinfo().arg("share").arg(&file).arg(&copy));
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("Nothing but what it is for."), "{out}");
+    assert!(!makers(&read(&copy)).contains(&"Robin".to_owned()));
+    assert_eq!(makers(&read(&file)), ["Robin", "wittyinfo"], "the file itself keeps it");
+    assert_eq!(run(wittyinfo().arg("share").arg(&file).arg(&copy)).0, 1, "nothing is written over");
+    let named = video.with_file_name("named.wittyinfo");
+    let (_, out, _) = run(wittyinfo().arg("share").arg(&file).arg(&named).arg("--with-names"));
+    assert!(out.contains("Made by \"Robin\"."), "{out}");
+}

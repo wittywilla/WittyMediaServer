@@ -70,7 +70,7 @@ impl MusicEditApi for App {
             .edit_music(caller.viewer()?, kind, &ids, set, body.revert.unwrap_or_default(), &sources)
             .await
             .map_err(library_problem)?;
-        self.keep_music_info(&caller, &done.batch).await?;
+        self.keep_music_info(&done.batch).await?;
         Ok(MusicEdited {
             batch: done.batch,
             songs: count(done.songs),
@@ -96,7 +96,7 @@ impl MusicEditApi for App {
 impl App {
     /// Brings the `.wittyaudio` files beside the music up to date after a change or its undoing, where the server may
     /// write beside media. The change itself is kept whatever becomes of them.
-    pub(super) async fn keep_music_info(&self, caller: &Caller, batch: &str) -> Result<(), Problem> {
+    pub(super) async fn keep_music_info(&self, batch: &str) -> Result<(), Problem> {
         if !self.info_may_write().await? {
             return Ok(());
         }
@@ -104,15 +104,11 @@ impl App {
         if touched.songs.is_empty() && touched.albums.is_empty() {
             return Ok(());
         }
-        let account = &caller.viewer()?.account;
-        let author = account.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| account.name.clone());
         let (library, sources) = (self.library.clone(), self.scan.sources().await.map_err(problem)?);
         let many = touched.songs.len() > AT_ONCE;
         let work = async move {
             let at = witty_format::record::now();
-            if let Err(error) =
-                library.save_music_info(&touched, &author, env!("CARGO_PKG_VERSION"), &at, &sources).await
-            {
+            if let Err(error) = library.save_music_info(&touched, env!("CARGO_PKG_VERSION"), &at, &sources).await {
                 tracing::warn!(%error, "couldn't save details beside the music");
             }
         };

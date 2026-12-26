@@ -184,7 +184,6 @@ impl App {
             subtitles: body.subtitles.unwrap_or(false),
             retire: body.retire.unwrap_or(false),
             beside: settings.writes_wittyinfo(),
-            author: "WittyMediaServer".into(),
             tool_version: env!("CARGO_PKG_VERSION").into(),
             at: jiff::Timestamp::now().to_string(),
             format: format.clone(),

@@ -63,7 +63,7 @@ A song's file beats the album's, which beats the tags. An audiobook in several f
 | `id` | A random id of this file (UUID), kept when it is edited. | kept |
 | `language` | The language of the file's own words. | kept |
 | `work` | Which work it belongs to. | kept |
-| `cuts` | The cuts it knows, the base cut first. Used today: the first one. | used |
+| `cuts` | The cuts it knows, the base cut first. The one that fits the media is used. | used |
 | `record` | Who made it, from what. | kept |
 | `origins` | Who says so, for single fields: by JSON Pointer, such as "/details/overview". | kept |
 | `details` | Corrected details. | kept |

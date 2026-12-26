@@ -25,7 +25,7 @@ import { why } from '../words'
 import type { Channel } from './modules/channelModel.ts'
 import { percent } from './backupModel'
 import { channelName } from './modules/Channels'
-import { CHANNELS } from './modules/list'
+import { CHANNEL_ORDER, channelWords } from './modules/channelWords.ts'
 import { linked } from '../../ui/linked'
 
 // The server's own updates: which version runs, whether a newer one is out, and how this copy gets it: by itself, with an
@@ -75,11 +75,9 @@ export function Updates() {
         <Row label={t('Release channel')} desc={status.channelChosen ? t('Which releases the server is offered. Choosing one installs nothing: the next check looks there.') : t('Following the channel of the version you have, {channel}. Choosing one installs nothing: the next check looks there.', { channel: channelName(status.channel as Channel) })}>
           <Select aria-label={t('Release channel')} value={status.channelChosen ? status.channel : ''} disabled={working || busy === 'channel'}
             onChange={(e) => void act('channel', () => setUpdateChannel(http, e.target.value ? { channel: e.target.value } : {}))}
-            options={[{ value: '', label: t('Same as this version') }, ...CHANNELS.map((c) => ({ value: c, label: channelName(c) }))]} />
+            options={[{ value: '', label: t('Same as this version') }, ...CHANNEL_ORDER.map((c) => ({ value: c, label: channelName(c) }))]} />
         </Row>
-        {status.channel !== 'stable' && <Notice tone="warn" title={t('This channel is less stable')}>{status.channel === 'beta'
-          ? t('Releases here are newer and less tried than stable ones, and may have faults.')
-          : t('Releases here are unfinished and can break. Make a backup before installing one: going back isn’t offered.')}</Notice>}
+        {status.channel !== 'stable' && <Notice tone="warn" title={channelName(status.channel as Channel)}>{channelWords(status.channel as Channel)}{(status.channel === 'testing' || status.channel === 'nightly' || status.channel === 'alpha') && ' ' + t('Make a backup before installing one: going back isn’t offered.')}</Notice>}
         {settings.value && <Row label={t('Look for new versions')} desc={t('Twice a day the server asks GitHub whether there’s a newer one. It never installs one by itself.')}>
           <Switch label={t('Look for new versions')} checked={settings.value.updateCheck} onChange={(v) => void auto(v)} />
         </Row>}

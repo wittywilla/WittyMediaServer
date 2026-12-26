@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { moduleAddress, moduleAt, moduleLinks, moduleRows, offFor, redirect } from './places.ts'
+import { MOVED, moduleAddress, moduleAt, moduleLinks, moduleRows, offFor, redirect } from './places.ts'
+import { SETTINGS_MENU } from '../../sdui/settingsMenu.ts'
 
 const all = { games: true, sharing: true, watchParties: true, remoteControl: true, activity: true }
 
@@ -47,4 +48,9 @@ test('old addresses, and never out of this site', () => {
   assert.equal(redirect('module-settings/sample', '', 'adult', []), '/settings/modules/sample')
   assert.equal(redirect('module-settings', '', 'admin', []), '/settings/modules')
   assert.equal(redirect('module-settings', '', 'kids', []), '/settings')
+})
+
+test('name and logo has a page of its own, where the menu’s row leads', () => {
+  const rows = SETTINGS_MENU.flatMap((g) => g.rows)
+  assert.equal(MOVED[rows.find((r) => r.id === 'nameAndLogo').path], '/settings/name-and-logo')
 })

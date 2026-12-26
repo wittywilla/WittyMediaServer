@@ -203,7 +203,7 @@ function Editor({ got, entries, kept, lookName, everyone, formFactor, scope, aga
                     options={[...(at?.style ? [] : [{ value: '', label: t('The look’s own') }]), ...region.styles.map((v) => ({ value: v, label: word(v) }))]} />
                 </Row>
               )}
-              {region.id === 'brand' && me.role === 'admin' && <Row label={t('Name and logo')}><LinkButton size="sm" to="/settings/appearance#name">{t('Edit name')}</LinkButton></Row>}
+              {region.id === 'brand' && me.role === 'admin' && <Row label={t('Name and logo')}><LinkButton size="sm" to="/settings/name-and-logo">{t('Edit name')}</LinkButton></Row>}
             </>
           ) : <p className="muted">{t('Select a part to change it.')}</p>}
           {got.regions.filter((r) => ['nav', 'search', 'dock'].includes(r.id) && r.positions?.length).map((r) => (

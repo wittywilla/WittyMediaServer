@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { announce } from '../announce'
-import { markStyle, nameWords, PRESETS, FIXED_SWATCHES, GRADIENT_SWATCHES, ACCENT, cssVarOf, fixed, gradient, isHex, markShown, nameLength, nameWarnings, partsFromCells, presetLabel, sameColor, spanCount, MAX_SPANS, type BrandColor, type Mark, type MarkKind } from '../brandStyle.ts'
+import { markStyle, nameWords, PRESETS, FIXED_SWATCHES, GRADIENT_SWATCHES, ACCENT, cssVarOf, fixed, gradient, isHex, markShown, nameLength, nameWarnings, partsFromCells, presetLabel, sameColor, spanCount, MAX_SPANS, type BrandColor, type Mark } from '../brandStyle.ts'
 import { DEFAULT_NAME } from '../brandName'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Field'
@@ -37,7 +37,9 @@ const range = (a: number, b: number) => Array.from({ length: Math.abs(b - a) + 1
 const hexOf = (c: BrandColor | undefined) => (c?.kind === 'static' ? c.hex || '' : '')
 
 // canUpload: whether the server takes a logo of its own (the Rust server doesn't yet), and maxName its longest name.
-export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, canUpload = true, maxName = 40 }: { draft: BrandDraft; onChange: (d: BrandDraft) => void; logoUrl: string; onLogoError?: (msg: string) => void; onCheck?: (readable: boolean) => void; canUpload?: boolean; maxName?: number }) {
+type IconChoice = 'logo' | 'letters' | 'picture'
+
+export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, picture, maxName = 40 }: { draft: BrandDraft; onChange: (d: BrandDraft) => void; logoUrl: string; onLogoError?: (msg: string) => void; onCheck?: (readable: boolean) => void; picture?: { upload: (f: File) => Promise<boolean>; remove: () => void; busy: boolean }; maxName?: number }) {
   const shown = draft.name.trim() || DEFAULT_NAME
   const letters = useMemo(() => Array.from(shown), [shown])
   const cells = draft.cells.length === letters.length ? draft.cells : Array.from({ length: letters.length }, (_, i) => draft.cells[i] || PRESETS[0].cells(shown)[i])
@@ -96,19 +98,23 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
   const readable = warnings.length === 0 && !tooMany
   useEffect(() => { onCheck?.(readable) }, [readable]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const markText = markShown(shown, draft.mark)
-  const mst = draft.mark.kind === 'image' ? undefined : markStyle(parts)
+  // Three choices: the logo (also a picture kind that has no picture), letters, or the owner's picture.
+  const own = !!logoUrl
+  const choice: IconChoice = draft.mark.kind === 'initials' || draft.mark.kind === 'text' ? 'letters' : draft.mark.kind === 'image' && own ? 'picture' : 'logo'
+  const choose = (c: IconChoice) => {
+    if (c === 'picture' && !own) { file.current?.click(); return }
+    set({ mark: { kind: c === 'letters' ? 'initials' : c === 'picture' ? 'image' : 'letter' } })
+  }
+  const markText = draft.mark.kind === 'text' && !draft.mark.text ? markShown(shown, { kind: 'initials' }) : markShown(shown, draft.mark)
+  const mst = choice !== 'letters' ? undefined : markStyle(parts)
   const Badge = ({ big }: { big?: boolean }) => (
     <span className={'ne-badge' + (big ? ' big' : '')} aria-hidden="true" style={mst as CSSProperties}>
-      {draft.mark.kind === 'image' ? <img src={logoUrl || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} /> : draft.mark.kind === 'letter' ? <img src="/icon.svg" alt="" /> : markText}
+      {choice === 'letters' ? markText : <img src={(choice === 'picture' && logoUrl) || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} />}
     </span>
   )
-  const pickLogo = (f: File | undefined) => {
-    if (!f) return
-    if (!/^image\/(png|jpeg)$/.test(f.type)) { onLogoError?.(t('Use a PNG or JPEG image.')); return }
-    if (f.size > MAX_LOGO) { onLogoError?.(t('The logo must be 2 MB or smaller.')); return }
-    onLogoError?.('')
-    set({ logo: f, mark: { kind: 'image' } })
+  // The picture is chosen only once there is one: cancelling the file picker leaves the choice as it was.
+  const pickLogo = async (f: File | undefined) => {
+    if (f && picture && await picture.upload(f)) set({ mark: { kind: 'image' } })
   }
   const file = useRef<HTMLInputElement | null>(null)
   const colourInput = useRef<HTMLInputElement | null>(null)
@@ -128,6 +134,26 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
         <label className="ne-lab" htmlFor="ne-name">{t('Name')}</label>
         <Input id="ne-name" className="ne-name" value={draft.name} maxLength={maxName} placeholder={DEFAULT_NAME} onChange={(e) => onChange(renameDraft(draft, e.target.value))} />
         <span className="ne-hint">{t('Leave empty to use “{name}”.', { name: DEFAULT_NAME })}</span>
+
+        <div className="ne-lab">{t('Server icon')}</div>
+        <p className="ne-hint">{t('Beside the name in every app and in the browser tab')}</p>
+        <div className="ne-row wrap ne-icon">
+          <Badge big />
+          <Segmented<IconChoice> label={t('Server icon')} value={choice} onChange={choose} options={[
+            { value: 'logo', label: t('WittyMediaServer logo') },
+            { value: 'letters', label: t('Letters') },
+            ...(picture || own ? [{ value: 'picture' as const, label: t('Your own picture') }] : []),
+          ]} />
+        </div>
+        {choice === 'letters' && <div className="ne-row wrap"><Input className="ne-own" aria-label={t('Your own one or two characters')} maxLength={2} placeholder={markShown(shown, { kind: 'initials' })} value={draft.mark.kind === 'text' ? draft.mark.text || '' : ''} onChange={(e) => set({ mark: e.target.value ? { kind: 'text', text: e.target.value } : { kind: 'initials' } })} /></div>}
+        {picture && <>
+          <input ref={file} type="file" accept="image/png,image/jpeg" hidden aria-label={t('Your own picture')} onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = '' }} />
+          <p className="ne-hint">{t('Use a PNG or JPEG image up to 2 MB.')}</p>
+          {choice === 'picture' && <div className="ne-row wrap">
+            <Button disabled={picture.busy} onClick={() => file.current?.click()}>{t('Replace the picture…')}</Button>
+            <Button variant="ghost" disabled={picture.busy} onClick={picture.remove}>{t('Remove the picture')}</Button>
+          </div>}
+        </>}
 
         <div className="ne-lab" id="ne-letters">{t('Choose letters or words to color')}</div>
         <div ref={chips} className="ne-chips" role="group" aria-labelledby="ne-letters" aria-describedby="ne-letters-help" onKeyDown={onKey}>
@@ -186,28 +212,6 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
             return <Button key={p.id} variant={sameCells(cells, c) ? 'primary' : 'default'} aria-pressed={sameCells(cells, c)} onClick={() => { set({ cells: c }); announce(tx(p.label)) }}>{p.id === 'auto' ? sayPreset(presetLabel(shown)) : tx(p.label)}</Button>
           })}
         </div>
-
-        <div className="ne-lab">{t('Mark for the rail and small spaces')}</div>
-        <div className="ne-row wrap">
-          <Badge big />
-          <Segmented<MarkKind> label={t('Mark')} value={draft.mark.kind} onChange={(k) => { if (k === 'image') set({ mark: { kind: 'image' } }); else set({ mark: { kind: k, ...(k === 'text' ? { text: draft.mark.text || '' } : {}) } }) }} options={[
-            { value: 'letter', label: t('The WittyMediaServer logo') },
-            { value: 'initials', label: t('Initials · {mark}', { mark: markShown(shown, { kind: 'initials' }) }) },
-            { value: 'text', label: t('Your own') },
-            { value: 'image', label: t('Logo') },
-          ]} />
-        </div>
-        <div className="ne-row wrap">
-          {draft.mark.kind === 'text' && <Input className="ne-own" aria-label={t('Your own one or two characters')} maxLength={2} placeholder={t('1 to 2 characters')} value={draft.mark.text || ''} onChange={(e) => set({ mark: { kind: 'text', text: e.target.value } })} />}
-          {canUpload && <>
-            <Button onClick={() => file.current?.click()}>{logoUrl || draft.logo instanceof File ? t('Replace the logo…') : t('Upload a logo…')}</Button>
-            {(logoUrl || draft.logo instanceof File) && draft.logo !== 'remove' && <Button variant="ghost" onClick={() => set({ logo: 'remove' })}>{t('Remove the logo')}</Button>}
-            <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = '' }} />
-          </>}
-        </div>
-        <p className="ne-hint">{canUpload
-          ? t('The mark is always centered in a square badge. Logo is the WittyMediaServer logo until you upload your own: a PNG or JPEG up to 2 MB, shown fitted inside the badge. It follows the name’s colors unless you choose fixed ones.')
-          : t('The mark is always centered in a square badge. Logo is the WittyMediaServer logo. Letters follow the name’s colors unless you choose fixed ones.')}</p>
 
       </div>
 

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The server's name: its colours, the badge and the logo beside it, and how it reads in every theme there is.
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { DEFAULT_NAME } from '../../brandName'
 import { cellsFromColouring, cellsFromSpans, PRESETS, spanCount, MAX_SPANS, type BrandColor, type MarkKind } from '../../brandStyle.ts'
 // The same editor the settings' name dialog uses (NameDialog.tsx), here on the page so every theme's preview follows it.
@@ -18,7 +18,7 @@ import { useReload } from '../forms'
 import { useSession } from '../session'
 import { TvPart } from '../tv/OnAComputer'
 import { changeOf } from '../settings/NameDialog'
-import { LoadFailed, Row, SaveBar, Section, Spinner } from '../ui/parts'
+import { LoadFailed, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { colorsOf, nameFaint, NameInTheme, type NameDraft } from './shared'
 
@@ -33,12 +33,13 @@ function draftOf(s: Settings): BrandDraft {
   return { name: s.serverName, cells, mark: { kind: s.nameMark.kind as MarkKind, text: s.nameMark.text }, logo: null }
 }
 
-export function NameSection({ themes }: { themes: ThemeSummary[] }) {
+/** `bare`: the page it is on already says the title and what it is for. */
+export function NameSection({ themes, bare }: { themes: ThemeSummary[]; bare?: boolean }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => getSettings(http))
   useChanges(['server'], reload)
   return (
-    <Section id="name" title={t('Name and logo')} desc={t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The license notice on the About page always stays.')}>
+    <Section title={bare ? undefined : t('Name and logo')} desc={bare ? undefined : t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The license notice on the About page always stays.')}>
       {failed && !value ? <LoadFailed what={t('The name')} why={why(failed)} retry={reload} /> : !value ? <Spinner />
         : <TvPart id="appearance.brand"><Editor key={JSON.stringify([value.serverName, value.nameColouring, value.nameSpans, value.nameMark])} saved={value} themes={themes} reload={reload} /></TvPart>}
     </Section>
@@ -50,7 +51,6 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
   const [draft, setDraft] = useState(() => draftOf(saved))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const file = useRef<HTMLInputElement | null>(null)
   const picture = server.mark.picture
   const name = draft.name.trim() || DEFAULT_NAME
   const shown: NameDraft = { name, cells: draft.cells, mark: draft.mark, picture }
@@ -62,13 +62,13 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
     setBusy(true); setProblem('')
     try { await changeSettings(http, changeOf(draft, saved)); await refresh(); reload(); toast(t('Saved'), { tone: 'ok' }) } catch (e) { setProblem(why(e)) } finally { setBusy(false) }
   }
-  const upload = async (f: File) => {
+  const upload = async (f: File): Promise<boolean> => {
     setProblem('')
     const type = LOGO_TYPES.find((x) => x === f.type)
-    if (!type) { setProblem(t('Use a PNG or JPEG picture.')); return }
-    if (f.size > MAX_LOGO) { setProblem(t('The logo must be 2 MB or smaller.')); return }
+    if (!type) { setProblem(t('Use a PNG or JPEG picture.')); return false }
+    if (f.size > MAX_LOGO) { setProblem(t('The logo must be 2 MB or smaller.')); return false }
     setBusy(true)
-    try { await uploadServerLogo(http, f, type); await refresh(); toast(t('Logo saved'), { tone: 'ok' }) } catch (e) { setProblem(why(e)) } finally { setBusy(false) }
+    try { await uploadServerLogo(http, f, type); await refresh(); toast(t('Logo saved'), { tone: 'ok' }); return true } catch (e) { setProblem(why(e)); return false } finally { setBusy(false) }
   }
   const takeAway = async () => {
     if (!await ask({ title: t('Remove the logo?'), body: t('The app’s own picture is shown instead.'), confirm: t('Remove logo'), danger: true })) return
@@ -76,12 +76,7 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
   }
   return (
     <>
-      <NameEditor draft={draft} onChange={setDraft} logoUrl={picture ?? ''} onLogoError={setProblem} canUpload={false} maxName={LIMITS.SettingsChange.serverName.maxLength} />
-      <Row label={t('Logo')} desc={t('A PNG or JPEG picture up to 2 MB, shown when the mark is set to Logo. It is saved at once.')}>
-        <input ref={file} type="file" accept={LOGO_TYPES.join(',')} hidden aria-label={t('Logo file')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} />
-        <Button disabled={busy} onClick={() => file.current?.click()}>{picture ? t('Replace the logo…') : t('Upload a logo…')}</Button>
-        {picture && <Button variant="ghost" disabled={busy} onClick={() => void takeAway()}>{t('Remove the logo')}</Button>}
-      </Row>
+      <NameEditor draft={draft} onChange={setDraft} logoUrl={picture ?? ''} onLogoError={setProblem} picture={{ upload, remove: () => void takeAway(), busy }} maxName={LIMITS.SettingsChange.serverName.maxLength} />
       <h3 id="ap-name-themes">{t('In every theme')}</h3>
       {faintIn.length > 0 && <Notice tone="warn">{tn('The name is hard to read in {count} theme. Follow the theme, or pick a color that reads in both light and dark.', 'The name is hard to read in {count} themes. Follow the theme, or pick a color that reads in both light and dark.', faintIn.length)}</Notice>}
       <ul className="ap-name-grid" aria-labelledby="ap-name-themes">
@@ -89,7 +84,7 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
       </ul>
       {problem && <div className="error" role="alert">{problem}</div>}
       <div className="panel-actions">
-        <Button variant="ghost" onClick={() => setDraft({ ...draft, name: '', cells: PRESETS[0].cells(DEFAULT_NAME), mark: { kind: 'image' } })}>{t('Reset to default')}</Button>
+        <Button variant="ghost" onClick={() => setDraft({ ...draft, name: '', cells: PRESETS[0].cells(DEFAULT_NAME), mark: { kind: 'letter' } })}>{t('Reset to default')}</Button>
       </div>
       <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(draftOf(saved)); setProblem('') }} />
     </>

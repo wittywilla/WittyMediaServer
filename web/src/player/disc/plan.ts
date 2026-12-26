@@ -34,6 +34,13 @@ export const javaKeyFor = (key: string): string | null => (/^[0-9]$/.test(key) ?
 /** The keys that are a disc's own while its Java menu is up: those its applications take, and Back. */
 export const discKeyFor = (key: string): string | null => javaKeyFor(key) ?? (commandFor(key) === 'back' ? 'back' : null)
 
+/**
+ * Whether a disc's menu is up, so the remote's keys are the disc's: a Java menu, or a DVD's or Blu-ray's own menu from
+ * the moment its picture starts (its buttons may light up seconds later), and a pop-up menu over the film.
+ */
+export const menuHasKeys = (p: Pick<Presentation, 'kind' | 'bdj'> | null, java: boolean, popup: boolean): boolean =>
+  java || (!!p && !p.bdj && (p.kind === 'menu' || popup))
+
 /** How much of its picture a Java menu has to draw, of 1, before it counts as being up over a film. */
 export const DRAWN_SHARE = 0.005
 

@@ -70,9 +70,21 @@ pub fn has_nothing_to_decode(info: &MediaInfo) -> bool {
     })
 }
 
+/// Whether it was the box around FFmpeg that failed, before FFmpeg saw the file.
+fn box_failed(failure: &str) -> bool {
+    ["sandbox_apply", "sandbox-exec:", "FFmpeg's box:", "wms child shim:"].iter().any(|said| failure.contains(said))
+}
+
 /// Says why `path` can't be read. `failure` is what FFmpeg or ffprobe said, and `info` what was read of it, if any.
 /// Nothing of the failure's own text is passed on, as it can name files and folders.
 pub fn explain(path: &Path, failure: &str, info: Option<&MediaInfo>) -> Unreadable {
+    if box_failed(failure) {
+        return Unreadable {
+            detail: "FFmpeg's sandbox didn't start, so FFmpeg didn't either. Nothing is wrong with the file.".into(),
+            fix: "Restart the server. If this comes back, run \"wittymediaserver doctor\", which says what is missing."
+                .into(),
+        };
+    }
     let mut head = [0u8; 200];
     // Only a plain file is looked at: opening a pipe would wait for ever.
     let read = std::fs::metadata(path).is_ok_and(|m| m.is_file())
@@ -125,6 +137,17 @@ pub fn explain(path: &Path, failure: &str, info: Option<&MediaInfo>) -> Unreadab
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_box_that_didnt_start_isnt_blamed_on_the_file() {
+        for said in [
+            "ffprobe: exit code 71: sandbox-exec: sandbox_apply: Operation not permitted",
+            "ffprobe: exit code 127: FFmpeg's box: C:\\x: permission denied",
+        ] {
+            let said = explain(Path::new("/a.mkv"), said, None);
+            assert!(said.detail.contains("Nothing is wrong with the file"), "{}", said.detail);
+        }
+    }
 
     #[test]
     fn it_says_what_the_file_is_and_what_to_do() {

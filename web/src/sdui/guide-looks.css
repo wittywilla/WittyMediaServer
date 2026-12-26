@@ -18,8 +18,6 @@
 .sdui-guide { container-type: inline-size; }
 @container (max-width: 56rem) { .sdui-guide-clock { display: none; } }
 
-.sdui-guide[data-focus=ring] .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide[data-focus=ring] .sdui-guide-slot:focus { --s-ink: var(--g-cell-text); --s-soft: var(--g-cell-soft); --s-ground: var(--g-cell); background: var(--g-cell); outline: var(--g-focus-width) solid var(--g-highlight); outline-offset: calc(-1 * var(--g-focus-width)); }
-.sdui-guide[data-focus] .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide[data-focus] .sdui-guide-slot:focus { outline-width: var(--g-focus-width); }
 
 .sdui-guide[data-progress=line] .sdui-guide-slot .progress { height: 2px; background: none; }
 .sdui-guide[data-progress=blocks] .sdui-guide-slot .progress { height: 4px; mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); } /* design-ok: a mask takes only alpha */
@@ -28,10 +26,9 @@
 .sdui-guide[data-number-blocks][data-narrow] .sdui-guide-channel .sdui-guide-number { align-self: center; margin-block: 0; } /* the name is on a line of its own under it */
 .sdui-guide[data-double-rule] .sdui-guide-times { border-bottom: calc(3 * var(--g-rule)) double var(--g-line); }
 .sdui-guide[data-flat] .sdui-guide-slot:not([data-kind]):not(:focus) { background: none; }
-.sdui-guide[data-plate] .sdui-guide-preview { background: var(--g-panel); padding: var(--sdui-xs, .25rem); }
+.sdui-guide[data-plate] .sdui-guide-preview { background: var(--g-panel); padding: var(--sdui-xs, .25rem); margin-inline: calc(-1 * var(--sdui-xs, .25rem)); }
 
 @media (prefers-reduced-motion: no-preference) { .sdui-guide .sdui-guide-slot { transition: background-color var(--g-motion, 0ms), color var(--g-motion, 0ms); } }
-@media (forced-colors: active) { .sdui-guide[data-focus=ring] .sdui-guide-slot:focus-visible { outline-color: Highlight; } }
 
 /* The big picture: the preview stands beside the grid, with its words under it. On a television it stands
    over the rows instead, which have the whole width (tvmode/tv-mode.css). */
@@ -49,7 +46,6 @@
 .sdui-guide[data-look=satellite] .sdui-guide-times { border-block: 2px solid #c3c8d0; } /* design-ok: the look's silver */
 .sdui-guide[data-look=satellite] .sdui-guide-slot:not(:focus) { clip-path: polygon(.6rem 0, 100% 0, calc(100% - .6rem) 100%, 0 100%); }
 .sdui-guide[data-look=satellite] .sdui-guide-preview { border-block-end: 2px solid #c3c8d0; } /* design-ok: the look's silver */
-.sdui-guide[data-look=satellite] .sdui-guide-channel img { block-size: 80%; max-block-size: 3rem; inline-size: auto; min-inline-size: 3.5rem; object-fit: contain; }
 
 /* Beside a clock the times have their own line: on the name's line they cut the channel's name short. */
 .sdui-guide .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact]) .sdui-guide-of { flex-wrap: wrap; row-gap: 0; }
@@ -63,8 +59,6 @@
 
 /* Beside a clock the picture keeps the look's own share: grown into the spare height it left the words no room. */
 .sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact], [data-own]) .sdui-guide-box { width: clamp(180px, var(--g-wide), 40%); }
-/* Few channels, not a TV: the picture has some of the room the rows leave. */
-html:not(.tv-mode) .sdui-guide.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:has(.sdui-guide-clock):not([data-compact], [data-own]) .sdui-guide-box { width: clamp(180px, max(var(--g-wide), min(46%, var(--guide-spare, 0px) * 16 / 9)), 46%); }
 
 /* Big picture's picture fills its column (the grid's usual widths are for a picture beside words), and what moves in
    it is drawn in the words' own colour, never the app's accent. */

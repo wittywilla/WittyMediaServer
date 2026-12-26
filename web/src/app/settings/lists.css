@@ -25,7 +25,7 @@
 .formats-ffmpeg { font-size: var(--text-xs); overflow-wrap: anywhere; }
 .formats-head { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--text-base); }
 .formats-table { display: flex; flex-direction: column; }
-.formats-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(120px, 1.3fr) minmax(110px, 1fr) minmax(110px, 1fr); gap: var(--sp-3); padding: var(--sp-2, 8px) 0; border-top: 1px solid var(--border); font-size: var(--text-sm); }
+.formats-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); overflow-wrap: break-word; gap: var(--sp-3); padding: var(--sp-2, 8px) 0; border-top: 1px solid var(--border); font-size: var(--text-sm); }
 .formats-title { font-weight: 600; border-top: 0; color: var(--fg-2); font-size: var(--text-xs); }
 .formats-row small { display: block; margin-top: 2px; }
 .formats-exts { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--text-xs); }

@@ -571,7 +571,7 @@ async fn rooms_end_with_the_module_its_process_and_the_permission() {
     // Turned off.
     let first = h.start_room(&start()).await.unwrap().id;
     m.set("player", false, vec!["rooms.run".into()], &Actor::default()).await.unwrap();
-    assert_eq!(fake.there(), [stays.clone()], "gone before the module counts as off");
+    assert_eq!(fake.there(), std::slice::from_ref(&stays), "gone before the module counts as off");
     assert_eq!(m.rooms().len(), 1);
     // It hears of it when it is on again.
     let h = grant(&m, "player", &["rooms.run", "store"]).await;

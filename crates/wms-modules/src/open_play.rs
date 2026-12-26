@@ -766,7 +766,7 @@ impl Modules {
             (None, Some(key)) => {
                 // A guest keeps nothing.
                 let guest = inner.server().await?.person(person).await?.profile.as_deref() == Some("guest");
-                let place = Some(r.position).filter(|_| r.watched != Some(true));
+                let place = (r.watched != Some(true)).then_some(r.position);
                 if guest { Ok(()) } else { inner.keep_place(&module, person, &key, place).await }
             }
             (None, None) => Ok(()),

@@ -105,21 +105,12 @@ fn obj(fields: Vec<(&'static str, J)>) -> J {
 // ---- The targets ----
 
 impl Kit {
-    /// Makes a target's files. `modules` is the catalogue's id to category, for "catalog" (and "server" and "kit", which
-    /// add the module icons when they have it).
+    /// Makes a target's files. `modules` is the catalogue's id to category, for "catalog" (and "kit", which
+    /// adds the module icons when it has it).
     pub(crate) fn build(&self, target: &str, modules: &Modules) -> Result<Files, String> {
         let mut f = Files::new();
         match target {
-            "server" => {
-                self.web_icons(&mut f, Product::Server, "web/public/");
-                // Each module's icon, the picture the catalogue carries, so first-time setup shows it from the server
-                // itself and never fetches one from the internet.
-                for (id, cat) in modules {
-                    if let Some(img) = self.module_icon(id, cat, 128) {
-                        f.insert(format!("web/public/module-icons/{id}.png"), encode_png(&img));
-                    }
-                }
-            }
+            "server" => self.web_icons(&mut f, Product::Server, "web/public/"),
             "server-package" => self.server_package(&mut f),
             "client" => {
                 self.apple(&mut f);

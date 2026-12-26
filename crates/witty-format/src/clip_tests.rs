@@ -25,7 +25,7 @@ struct W {
 impl W {
     fn u(mut self, bits: u32, v: u64) -> W {
         for i in (0..bits).rev() {
-            if self.n % 8 == 0 {
+            if self.n.is_multiple_of(8) {
                 self.bytes.push(0);
             }
             *self.bytes.last_mut().unwrap() |= (((v >> i) & 1) as u8) << (7 - self.n % 8);
@@ -202,7 +202,7 @@ impl Default for Webm {
 
 impl Webm {
     fn draw(&self) -> Vec<u8> {
-        let header = el(0x1A45_DFA3, &join(&[&el(0x4282, b"webm"), &el(0x1234, SECRET)]));
+        let header = el(0x1A45_DFA3, &join(&[&el(0x4282, b"webm"), &el(0x42EE, SECRET)]));
         let info = [
             n(0x2AD7B1, 1_000_000),
             el(0x4489, &self.duration.to_be_bytes()),
@@ -212,7 +212,7 @@ impl Webm {
             el(0x4461, SECRET),
         ]
         .concat();
-        let video = [n(0xB0, self.width), n(0xBA, 64), el(0x1234, SECRET)].concat();
+        let video = [n(0xB0, self.width), n(0xBA, 64), el(0x42EE, SECRET)].concat();
         let track =
             [n(0xD7, 1), n(0x83, self.kind), el(0x86, self.codec), el(0x536E, SECRET), el(0xE0, &video)].concat();
         let frame = if self.codec == b"V_AV1" {

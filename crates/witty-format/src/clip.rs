@@ -895,7 +895,7 @@ fn uint(data: &[u8], e: &Element) -> Res<u64> {
     num(data, e.body, e.end - e.body)
 }
 
-fn first<'a>(list: &'a [Element], id: u64) -> Option<&'a Element> {
+fn first(list: &[Element], id: u64) -> Option<&Element> {
     list.iter().find(|e| e.id == id)
 }
 

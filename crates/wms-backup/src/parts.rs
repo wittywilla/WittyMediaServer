@@ -223,6 +223,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What was found online about artists.
     ("artist_facts", LIBRARY),
     ("album_lookups", LIBRARY),
+    // Which titles were searched for special features: each is searched once.
+    ("special_searches", LIBRARY),
     ("canvas_loops", LIBRARY),
     ("canvases", LIBRARY),
     ("logos", LIBRARY),
@@ -350,6 +352,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - tasks and conversion runs: what ran on this machine, at that time.
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
+/// - special features waiting to be downloaded: a restore must not start fetching files by itself.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - the last update of every module: taking it back needs files a backup leaves out.
 /// - hashes of files: read again from the files when asked.
@@ -369,6 +372,8 @@ pub const NEVER_TABLES: &[&str] = &[
     "queue_entries",
     "library_scans",
     "room_picks",
+    // The queue of special features to download, with files half fetched here. What was fetched is with the titles.
+    "special_downloads",
     // Asked of the services again.
     "listed_shows",
     "listed_episodes",
@@ -837,27 +842,13 @@ fn auto_owner(name: &str) -> Option<&str> {
 ///
 /// Only this server's own are counted and removed: the ones whose names carry its mark. A folder can be shared
 /// ([`crate::check_folder`] accepts one another server has marked), and two servers that each took every scheduled
-/// backup for their own would remove each other's. One with no mark in its name was made before names carried one: it
-/// is this server's while nobody else's are in the folder, and nobody's to remove once someone else's are, since it
-/// can't be told whose it was.
+/// backup for their own would remove each other's. One with no mark, or another's, is nobody's to remove here: a server
+/// from before 0.10 may have left it in this folder.
 pub fn prune(f: &Folders, keep: usize) -> Vec<String> {
     let keep = keep.max(1);
-    let all = list(f);
     let mine = f.owner.as_deref();
-    let shared = all.iter().any(|b| b.auto && auto_owner(&b.name).is_some_and(|o| Some(o) != mine));
-    let mut removed = Vec::new();
-    let mut n = 0;
-    for b in all.iter().filter(|b| b.auto) {
-        let owner = auto_owner(&b.name);
-        if owner != mine && (owner.is_some() || shared) {
-            continue;
-        }
-        n += 1;
-        if n > keep && delete(f, &b.name).is_ok() {
-            removed.push(b.name.clone());
-        }
-    }
-    removed
+    let own = list(f).into_iter().filter(|b| b.auto && auto_owner(&b.name) == mine);
+    own.skip(keep).filter(|b| delete(f, &b.name).is_ok()).map(|b| b.name).collect()
 }
 
 /// Says why a name inside an archive can't be used, as an error.

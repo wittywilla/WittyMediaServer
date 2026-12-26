@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use wms_metadata::Source;
 use wms_metadata::merge::{TitleKind, TitleState};
+use wms_metadata::text::is_wiki_code;
 use wms_scan::names::LibraryKind;
 use wms_scan::sidecars::json::{json_sidecars_read, metadata_json_paths, video_sidecar_for};
 use wms_scan::sidecars::nfo::{self, Facts, NfoKind};
@@ -251,10 +252,12 @@ pub(crate) fn apply_layer(t: &mut TitleState, layer: &Layer, runtime_ms: &mut Op
     if let Some(y) = f.year {
         set(t, "year", &y.to_string());
     }
-    if let Some(v) = &f.overview {
+    // What a person added by hand is taken as it is; other files' wiki code is not.
+    let usable = |v: &&String| *s == Source::WittyInfo || !is_wiki_code(v);
+    if let Some(v) = f.overview.as_ref().filter(usable) {
         set(t, "overview", v);
     }
-    if let Some(v) = &f.tagline {
+    if let Some(v) = f.tagline.as_ref().filter(usable) {
         set(t, "tagline", v);
     }
     if !f.genres.is_empty() {

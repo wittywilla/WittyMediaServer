@@ -712,14 +712,14 @@ fn pruning_keeps_the_newest_scheduled_ones_and_only_a_servers_own() {
     assert_eq!(left.iter().filter(|n| n.contains(&b_owner)).count(), 5);
     assert_eq!(left.iter().filter(|n| n.contains(&tag)).count(), 2);
     assert!(left.iter().any(|n| n.contains(&format!("{tag}-20260105"))));
-    // Alone in the folder, one with no mark is this server's own.
+    // Alone in the folder, one with no mark is still an earlier server's.
     let mut solo = Folders::new(dir.path().join("solo"));
     solo.owner = a.owner.clone();
     fs::create_dir_all(solo.dir()).expect("dir");
     for day in 1..=3 {
         fs::write(solo.dir().join(format!("wms-backup-auto-2026010{day}-030000.zip")), b"x").expect("file");
     }
-    assert_eq!(wms_backup::prune(&solo, 1).len(), 2);
+    assert!(wms_backup::prune(&solo, 1).is_empty());
 }
 
 #[test]

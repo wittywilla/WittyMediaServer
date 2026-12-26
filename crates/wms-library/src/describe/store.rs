@@ -60,6 +60,8 @@ pub(crate) struct Title {
     pub match_word: String,
     /// Its module's rating was put aside to look the title up ([`Title::set_module_rating_aside`]).
     pub aside: bool,
+    /// A stored description was wiki code and has been taken out ([`TitleState::drop_wiki_code`]).
+    pub dropped_text: bool,
 }
 
 /// Everything a change could touch, to put back (LIB-047).
@@ -279,6 +281,7 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
             st.fields.insert(f.clone(), v.clone());
         }
     }
+    let dropped_text = st.drop_wiki_code();
     let ids: BTreeMap<String, String> = serde_json::from_str(&row.19).unwrap_or_default();
     Ok(Title {
         id: row.0,
@@ -293,6 +296,7 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
         facts_asked,
         match_word: row.22,
         aside: false,
+        dropped_text,
     })
 }
 

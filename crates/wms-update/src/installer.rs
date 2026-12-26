@@ -301,6 +301,10 @@ mod tests {
     fn a_version_is_read_from_an_installer_name() {
         assert_eq!(installer_version("wittymediaserver-0.10.0-alpha-linux-amd64.deb").as_deref(), Some("0.10.0-alpha"));
         assert_eq!(installer_version("wittymediaserver-1.0.0-macos-arm64.pkg").as_deref(), Some("1.0.0"));
+        for v in ["2026.12.31-testing.1", "2026.12.31-nightly.12"] {
+            assert_eq!(installer_version(&format!("wittymediaserver-{v}-linux-amd64.rpm")).as_deref(), Some(v));
+            assert_eq!(installer_version(&format!("wittymediaserver-{v}-windows-amd64.msi")).as_deref(), Some(v));
+        }
         assert_eq!(installer_version("wittymediaserver-1.0.0-macos-arm64.pkg.part"), None);
         assert_eq!(installer_version("notes.txt"), None);
     }

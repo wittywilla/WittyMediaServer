@@ -1,0 +1,2 @@
+Added
+- **Find special features.** An administrator can search the Internet Archive and Wikimedia Commons for a title's special features and see each one's picture, length, size, license, source and how sure the match is. Each source is off until turned on, only the title is sent, and anything without a public domain or Creative Commons license is a link only. Nothing is downloaded unless an administrator chooses to.

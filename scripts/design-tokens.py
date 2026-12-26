@@ -209,6 +209,8 @@ def tokens():
     t = block(css, ':root')
     ten = block(css, 'html.using-controller')
     touch = media(css, '(pointer: coarse)')
+    # A page's sections stand further apart from 700px on.
+    wide = media(css, '(min-width: 700px)')
     size_of = lambda name: {k.removeprefix('text-'): px(v) for k, v in t.items() if k.startswith('text-')}
     root_scale = re.search(r'html\.using-controller\s*\{[^}]*font-size:\s*([\d.]+)%', css)
     return {
@@ -224,7 +226,7 @@ def tokens():
             'role': type_roles(t),
         },
         'space': space(t),
-        'layout': {'gutter': clamp(t['gutter']), 'sectionGap': clamp(t['section-gap']), 'pageMax': px(t['page-max']), 'topBar': px(t['topbar-h']), 'sidebar': px(t['sidebar']), 'rail': px(t['rail']), 'tabBar': px(t['tabbar-h']),
+        'layout': {'gutter': clamp(t['gutter']), 'sectionGap': {'min': px(resolve(t, t['section-gap'])), 'max': px(resolve(t, wide['section-gap']))}, 'pageMax': px(t['page-max']), 'topBar': px(t['topbar-h']), 'sidebar': px(t['sidebar']), 'rail': px(t['rail']), 'tabBar': px(t['tabbar-h']),
                    'breakpoints': breakpoints(t)},
         'elevation': elevation(t),
         'density': density(t),

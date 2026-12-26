@@ -51,9 +51,14 @@ impl Sources {
             return self.details(&Source::Tmdb, &first.id).await;
         }
         if self.cfg.wikidata_on {
-            return Ok(crate::clean::clean_details(self.wikidata_film(name, year).await?));
+            return self.lookup_film_wikidata(name, year).await;
         }
         Err(Error::NotAvailable("a movie source".into()))
+    }
+
+    /// What Wikidata and Wikipedia say of a film found by name (and year).
+    pub async fn lookup_film_wikidata(&self, name: &str, year: Option<i32>) -> Result<Details> {
+        Ok(crate::clean::clean_details(self.wikidata_film(name, year).await?))
     }
 
     /// A show's series details found by name (LIB-033): AniList for anime libraries; else TheTVDB

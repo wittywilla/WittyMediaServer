@@ -34,7 +34,7 @@
     <SummaryInformation Description="WittyMediaServer: your own media server" Manufacturer="WittyWilla" />
 
     <!-- Whatever is installed is replaced in place, the same version too. Only a newer one of the same kind of build
-         isn't. The numbers of two kinds don't compare: see build-msi.ps1, which says where a kind's end (KindEnd). -->
+         isn't. The numbers of two kinds don't compare: see msi-version.ps1, which says where a kind's end (KindEnd). -->
     <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="yes" />
     <Upgrade Id="6f3c2a9e-58d1-4b77-9c1e-2d7a40b5e8c3">
       <UpgradeVersion Property="NEWER_OF_ITS_KIND" OnlyDetect="yes"

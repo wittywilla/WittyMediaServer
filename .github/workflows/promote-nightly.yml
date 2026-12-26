@@ -1,0 +1,75 @@
+# Turns a testing build into the nightly of the same commit (scripts/promote-nightly.py; docs/PUBLISHING.md, "From
+# testing to nightly"). Started by hand only, from the testing branch. Left as it is, it only says what it would do. To
+# go on, the nightly's name is typed in `go`, and the owner approves the second job, which starts the Release workflow.
+# When a result is red, missing or of another commit it stops, and the last good nightly stays what it is.
+name: promote nightly
+on:
+  workflow_dispatch:
+    inputs:
+      testing:
+        description: The testing build, without the v (for example 2026.12.31-testing.1)
+        required: true
+        type: string
+      results:
+        description: The results file's whole text (promote-nightly.py --new-results prints one to fill in)
+        required: true
+        type: string
+      go:
+        description: To start its release, the nightly's name (2026.12.31-nightly.1). Empty only checks
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: promote-nightly
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: testing
+      - name: What it would do
+        env:
+          TESTING: ${{ inputs.testing }}
+          RESULTS: ${{ inputs.results }}
+        run: |
+          set -o pipefail
+          printf '%s' "$RESULTS" > "$RUNNER_TEMP/results.json"
+          python3 scripts/promote-nightly.py "$TESTING" --results "$RUNNER_TEMP/results.json" | tee "$GITHUB_STEP_SUMMARY"
+
+  start:
+    needs: check
+    if: ${{ inputs.go != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Its required reviewer is the owner.
+    environment: release
+    permissions:
+      contents: read
+      actions: write # starts the Release workflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: testing
+      # Checked again, as testing or the nightlies may have moved while this waited.
+      - name: Start the release of the nightly
+        env:
+          TESTING: ${{ inputs.testing }}
+          RESULTS: ${{ inputs.results }}
+          GO: ${{ inputs.go }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          printf '%s' "$RESULTS" > "$RUNNER_TEMP/results.json"
+          python3 scripts/promote-nightly.py "$TESTING" --results "$RUNNER_TEMP/results.json" --go "$GO" | tee "$GITHUB_STEP_SUMMARY"

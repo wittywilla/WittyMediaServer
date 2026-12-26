@@ -388,7 +388,7 @@ impl LibrarySources {
             if library > 0 {
                 out.push(button(
                     "scan",
-                    "refresh",
+                    "history",
                     "Scan the library",
                     ws::Action::command("library.scan", library.to_string()),
                 ));

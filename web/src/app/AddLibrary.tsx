@@ -139,6 +139,9 @@ function Counted({ folders, kind }: { folders: string[]; kind: LibraryKind }) {
   return words ? <span>{words}</span> : null
 }
 
+/** The home's folders a kind of library is likeliest kept in. */
+const PREFER: Partial<Record<LibraryKind, string[]>> = { movies: ['Movies', 'Videos'], shows: ['Movies', 'Videos'], videos: ['Movies', 'Videos'], music: ['Music'], photos: ['Pictures'] }
+
 /** The kinds that come from modules in the store: those on offer and not yet installed. */
 const MODULE_FOR: { id: string; kind: LibraryKind }[] = [{ id: 'wittyplay', kind: 'games' }, { id: 'wittyphotos', kind: 'photos' }]
 
@@ -160,6 +163,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
   const [folders, setFolders] = useState<string[]>([])
   const [open, setOpen] = useState('')
   const [askFirst, setAskFirst] = useState(false)
+  const [atTop, setAtTop] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [into, setInto] = useState('')
@@ -287,13 +291,14 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
         </section>
       )}
 
+      {step < 4 && <p className="al-stepof">{t('Step {at} of {of}', { at: step, of: 3 })}</p>}
       {step === 2 && (
         <section>
           <h3 tabIndex={-1}>{t('Where are your {kind}?', { kind: label(kind).toLocaleLowerCase() })}</h3>
           <p className="muted">{t('Choose one folder or several on the server. Your files stay where they are.')}</p>
           {wrong === 'folders' && <p className="error" role="alert">{problem}</p>}
           <div className="al-where" ref={sized}>
-            <ServerBrowser selected={folders} onToggle={toggle} onAt={(path, ask) => { setOpen(path); setAskFirst(!!ask) }} chooser={false} />
+            <ServerBrowser selected={folders} onToggle={toggle} onAt={(path, ask, top) => { setOpen(path); setAskFirst(!!ask); setAtTop(!!top) }} chooser={false} prefer={PREFER[kind]} />
             <aside aria-label={t('What is chosen')}>
               {folders.length > 0 && (
                 <ul className="al-chosen">{folders.map((f) => (
@@ -305,7 +310,8 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
           </div>
           <div className="al-foot pinned">
             <Button variant="ghost" icon={<IconBack />} onClick={() => setStep(1)}>{t('Back')}</Button>
-            {open && !folders.includes(open) && <Button variant={folders.length ? undefined : 'primary'} icon={<IconFolder />} onClick={() => toggle(open)}>{folders.length ? t('Also choose “{name}”', { name: lastName(open) || open }) : t('Choose “{name}”', { name: lastName(open) || open })}</Button>}
+            {open && !folders.includes(open) && atTop && <Button disabled>{t('Pick a folder inside')}</Button>}
+            {open && !folders.includes(open) && !atTop && <Button variant={folders.length ? undefined : 'primary'} icon={<IconFolder />} onClick={() => toggle(open)}>{folders.length ? t('Also choose “{name}”', { name: lastName(open) || open }) : t('Choose “{name}”', { name: lastName(open) || open })}</Button>}
             {(folders.length > 0 || optional) && <Button variant="primary" onClick={() => setStep(3)}>{folders.length ? tn('Continue with {count} folder', 'Continue with {count} folders', folders.length) : t('Continue without a folder')}</Button>}
           </div>
         </section>

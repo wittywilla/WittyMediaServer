@@ -539,9 +539,10 @@ components:
         path: { type: string, description: 'The disc folder or image, for checkDisc.' }
     DiagnoserDiscs:
       type: object
-      required: [discs]
+      required: [discs, checks]
       properties:
         discs: { type: array, items: { $ref: '#/components/schemas/DiagnoserDisc' } }
+        checks: { type: array, items: { type: string }, description: 'The kinds of disc (dvd, bluray, cd) an installed module checks.' }
     DiagnoserTargets:
       type: object
       required: [targets]

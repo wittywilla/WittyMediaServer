@@ -200,7 +200,7 @@ impl DiagnoserApi for App {
     }
 
     async fn list_diagnoser_discs(&self, caller: Caller) -> Outcome<DiagnoserDiscs> {
-        self.checks()?;
+        let checks = self.checks()?.checked_kinds().into_iter().map(str::to_owned).collect();
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         let names: std::collections::HashMap<i64, String> = libraries.into_iter().map(|l| (l.id, l.name)).collect();
         let discs = self.library.whole_discs().await.map_err(library_problem)?;
@@ -217,7 +217,7 @@ impl DiagnoserApi for App {
                 })
             })
             .collect();
-        Ok(DiagnoserDiscs { discs }.into())
+        Ok(DiagnoserDiscs { discs, checks }.into())
     }
 
     async fn check_disc(&self, caller: Caller, body: DiscCheck) -> Outcome<DiagnoserJob> {

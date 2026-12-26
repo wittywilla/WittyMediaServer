@@ -25,7 +25,7 @@ export function useBrowser(): boolean | undefined {
   const { http } = useSession()
   const { value, reload } = useReload(() => listModules(http).then((l) => l.modules.some((m) => m.id === BROWSER && m.enabled), () => false))
   useChanges(['module', 'tasks'], reload)
-  return value
+  return value ?? undefined
 }
 
 /** Installs the browser from the store, where the store has it. */

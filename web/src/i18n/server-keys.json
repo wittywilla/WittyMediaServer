@@ -5811,6 +5811,8 @@
   "{src} couldn't answer just now, so its episode names aren't shown.",
   "{stage} is in the way.",
   "{suggestions} suggestions to choose from",
+  "{s} 1 video under 5 MB was left out as a sample.",
+  "{s} {n} videos under 5 MB were left out as samples.",
   "{s}, with no problems.",
   "{s}, with {problems}.",
   "{target} is already there and isn't this module's.",

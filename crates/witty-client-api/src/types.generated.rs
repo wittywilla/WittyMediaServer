@@ -10107,6 +10107,9 @@ pub struct FolderPlace {
     /// False when the server is not allowed to open it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readable: Option<bool>,
+    /// True for a place of no use to choose: one the server can't open, or a drive of backups or of the system's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aside: Option<bool>,
 }
 
 impl Validate for FolderPlace {

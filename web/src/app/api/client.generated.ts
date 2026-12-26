@@ -2897,6 +2897,8 @@ export interface FolderPlace {
   readOnly?: boolean
   /** False when the server is not allowed to open it. */
   readable?: boolean
+  /** True for a place of no use to choose: one the server can't open, or a drive of backups or of the system's own. */
+  aside?: boolean
 }
 
 export interface FolderLook {

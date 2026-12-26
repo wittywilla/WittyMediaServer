@@ -248,7 +248,9 @@ No badges where people watch or listen, and no percentages. Only the editor and 
 
 Never in a file: watched state or resume points, a person's own settings, names of accounts, profiles or servers, paths, server addresses, stream addresses, tokens. File names are not kept either (version 1 did). A person's own copy of a game file (wittyplay-2.md) is the one place for their settings and play time, under `extensions`. `beside` is the one exception, and the summary shows it.
 
-Writers take EXIF, XMP, comments and other added data out of a picture they put in, with anything that lies after its end. Its colour profile stays. Orientation is applied first. For clips this is not built yet.
+Writers take EXIF, XMP, comments and other added data out of a picture they put in, with anything that lies after its end. Its colour profile stays. Orientation is applied first.
+
+From a clip they take everything that is not the moving picture: names, places and times, tags, chapters, attachments, other tracks (where a phone keeps the places it was at), notes inside the video stream, and anything lying between or after the frames. It is overwritten where it lies, so the video plays as before. A WebM's extra data beside a frame goes too, and with it a VP9 video's transparency.
 
 **Before sharing** a small sheet opens: the summary sentence on top ("12 marks, 3 pictures, English lyrics, made by 'Wren'. Names 1 file beside it."), then one tick for each thing that can stay out (lyrics, unticked; the maker's name; pictures), then "Cancel" and "Share". A person must see the name that goes out. Saves of a game are named in the summary. The copy to share leaves out:
 - `extensions`, members of other tools and the signature,
@@ -291,6 +293,7 @@ Writers take EXIF, XMP, comments and other added data out of a picture they put 
 - Limits hold for what really comes out, not for what the header says.
 - JSON: no key twice in one object, no number that is not finite. Texts hold no control characters but newline and tab.
 - Pictures: the header must be readable and be what the ending says. They are decoded only when shown.
+- Clips: the whole structure is followed. The length is that of the headers and of the frames themselves, the picture size that of the headers and of the video stream. An MP4 has one video track of H.264 (`avc1`, `avc3`), its data in the file, not in fragments. A WebM has one track, VP9 or AV1, without packing, locking or lacing, and says the size of every part but the whole. A clip that can't be followed is refused.
 - **Nothing runs, nothing is fetched.** No scripts, no HTML: texts are shown as plain text. A `url` opens only when a person presses it, and its host is shown. Subtitles are drawn by our own renderer, without outside fonts.
 - A file without `format` is refused in plain words, whatever else it holds.
 - `beside`: a plain name without `/`, `\` or `:` that does not start with a dot. It is looked for in the same folder only, as an ordinary file, not a link, inside the library, and checked by the usual rules for media. Someone who may not see that file does not learn that it is there.
@@ -337,6 +340,7 @@ The nearest language wins: the same tag, then the same language, then the file's
 | `file` | open (manifest only, members on request), change, save |
 | `fit`, `cut` | `sha256-headtail-v1` and the length: which cut it is; the marks on that cut's clock |
 | `picture` | pictures without what a camera wrote in them |
+| `clip` | a clip's limits, and clips without what a camera wrote in them |
 | `share` | the copy to share, and the sentence that says what is in it |
 | `info`, `audio` | typed views on the manifest |
 | `convert` | NFO, skip file, EDL, chapters, LRC and ReplayGain in; NFO, skip file and LRC out |
@@ -349,4 +353,4 @@ The nearest language wins: the same tag, then the same language, then the file's
 
 ## 9. Not built yet
 
-The sheet before sharing, `disc-structure-v1`, translations of songs, merging, `sound-bands-v1`, TTML and cue sheets, signatures, checking a clip's length, size and sound and taking out what was added to it, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.
+The sheet before sharing, `disc-structure-v1`, translations of songs, merging, `sound-bands-v1`, TTML and cue sheets, signatures, WittyPlay reading `.wittyplay` 2, and the program `witty-format`.

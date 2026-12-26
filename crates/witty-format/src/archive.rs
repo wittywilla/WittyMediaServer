@@ -111,11 +111,7 @@ pub fn check_member(name: &str, data: &[u8]) -> Result<(), Error> {
     let ext = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
     match kind {
         Kind::Image => check_picture(&ext, data),
-        Kind::Clip => match ext.as_str() {
-            "mp4" if data.get(4..8) == Some(b"ftyp") => Ok(()),
-            "webm" if data.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) => Ok(()),
-            _ => Err("clips have to be MP4 or WebM videos".into()),
-        },
+        Kind::Clip => crate::clip::check(&ext, data),
         Kind::Subtitle if !["srt", "vtt", "ass", "ssa"].contains(&ext.as_str()) => {
             Err("subtitles have to be .srt, .vtt, .ass or .ssa".into())
         }
@@ -133,13 +129,17 @@ pub fn check_member(name: &str, data: &[u8]) -> Result<(), Error> {
     .map_err(|what| Error::one(name, what))
 }
 
-/// Checks a member that is being put in, and takes out of a picture what isn't the picture.
+/// Checks a member that is being put in, and takes out of a picture or clip what isn't the picture.
 pub fn cleaned_member(name: &str, data: Vec<u8>) -> Result<Vec<u8>, Error> {
     check_member(name, &data)?;
-    if kind_of(name) != Kind::Image {
-        return Ok(data);
+    let data = match kind_of(name) {
+        Kind::Image => crate::picture::clean(data),
+        Kind::Clip => {
+            crate::clip::clean(&name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase()), data)
+        }
+        _ => return Ok(data),
     }
-    let data = crate::picture::clean(data).map_err(|what| Error::one(name, what))?;
+    .map_err(|what| Error::one(name, what))?;
     // A turned picture was packed again.
     check_member(name, &data)?;
     Ok(data)

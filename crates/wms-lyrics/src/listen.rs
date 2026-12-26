@@ -53,8 +53,8 @@ impl Curve {
         let per = RATE * STEP_MS as usize / 1000;
         let mut data = std::mem::take(&mut self.carry);
         data.extend_from_slice(bytes);
-        let mut frames = data.chunks_exact(4);
-        for f in &mut frames {
+        let (frames, rest) = data.as_chunks::<4>();
+        for f in frames {
             let (l, r) = (f64::from(i16::from_le_bytes([f[0], f[1]])), f64::from(i16::from_le_bytes([f[2], f[3]])));
             self.mid += ((l + r) / 2.0).powi(2);
             self.side += ((l - r) / 2.0).powi(2);
@@ -65,7 +65,7 @@ impl Curve {
                 (self.mid, self.side, self.n) = (0.0, 0.0, 0);
             }
         }
-        self.carry = frames.remainder().to_vec();
+        self.carry = rest.to_vec();
     }
 
     /// The curve.

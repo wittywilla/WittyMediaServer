@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_feed_is_read_and_only_what_is_on_the_web_is_taken() {
-        let feed = read(FEED.as_bytes()).unwrap();
+        let feed = read(FEED.as_bytes()).expect("the feed");
         assert_eq!((feed.title.as_str(), feed.author.as_str()), ("Made & Up", "Nobody"));
         assert_eq!(feed.description, "All invented.");
         assert_eq!(feed.image.as_deref(), Some("https://pictures.example/large.png"));

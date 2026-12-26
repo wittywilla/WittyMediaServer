@@ -261,7 +261,7 @@ mod tests {
             for px in [16, 32, 64] {
                 let img = k.tile(p, px).image(px, px);
                 assert_eq!((img.w, img.h), (px, px));
-                assert!(img.pix.chunks_exact(4).any(|c| c[3] == 255), "{} at {px} is empty", p.id());
+                assert!(img.pix.as_chunks::<4>().0.iter().any(|c| c[3] == 255), "{} at {px} is empty", p.id());
             }
         }
     }
@@ -329,7 +329,7 @@ mod tests {
     fn store_icons_are_opaque_and_png_round_trips() {
         let k = kit();
         let img = image::opaque(&k.full(Product::Client, 512).image(180, 180), k.pal.night);
-        assert!(img.pix.chunks_exact(4).all(|c| c[3] == 255));
+        assert!(img.pix.as_chunks::<4>().0.iter().all(|c| c[3] == 255));
         let png = image::encode_png(&img);
         let (w, h, rgba) = image::decode_png(&png).unwrap_or_default();
         assert_eq!((w, h), (180, 180));

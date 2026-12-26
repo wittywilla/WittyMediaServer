@@ -168,9 +168,9 @@ mod tests {
     /// Plays a song through in pieces of 128, and gives back what came out, interleaved.
     fn play(handle: u32, song: &[f32]) -> Vec<f32> {
         let mut heard = Vec::new();
-        for piece in song.chunks_exact(2 * 128) {
+        for piece in song.as_chunks::<{ 2 * 128 }>().0 {
             with(handle, (), |p| {
-                for (i, pair) in piece.chunks_exact(2).enumerate() {
+                for (i, pair) in piece.as_chunks::<2>().0.iter().enumerate() {
                     (p.input[i], p.input[CAPACITY + i]) = (pair[0], pair[1]);
                 }
             });

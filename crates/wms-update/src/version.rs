@@ -92,7 +92,7 @@ pub fn shown(version: &str) -> String {
 /// The release line a server of this version is on. One named by its date is taken to be of this source's, [`LINE`].
 pub fn line_of(version: &str) -> Option<Line> {
     let v = read(version)?;
-    v.line(Some(LINE).filter(|_| v.in_progress())).ok()
+    v.line(v.in_progress().then_some(LINE)).ok()
 }
 
 #[cfg(test)]

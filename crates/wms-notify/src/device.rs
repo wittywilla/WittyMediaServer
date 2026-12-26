@@ -345,7 +345,7 @@ mod tests {
     use super::*;
 
     fn at(text: &str) -> i64 {
-        text.parse::<Timestamp>().unwrap().as_second()
+        text.parse::<Timestamp>().expect("a time").as_second()
     }
 
     #[test]
@@ -359,7 +359,7 @@ mod tests {
             days: vec![4],
             let_urgent: true,
         };
-        quiet.check().unwrap();
+        quiet.check().expect("quiet hours");
         assert_eq!(quiet.ends(at("2026-12-24T20:59:00Z")), None);
         assert_eq!(quiet.ends(at("2026-12-24T21:00:00Z")), Some(at("2026-12-25T06:30:00Z")));
         assert_eq!(quiet.ends(at("2026-12-25T06:29:00Z")), Some(at("2026-12-25T06:30:00Z")));

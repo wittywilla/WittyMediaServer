@@ -427,8 +427,8 @@ impl LibrarySources {
             return Ok(Some(id.to_string()));
         }
         let query = wms_library::SongQuery {
-            album: Some(id).filter(|_| item.kind == "album"),
-            artist: Some(id).filter(|_| item.kind == "artist"),
+            album: (item.kind == "album").then_some(id),
+            artist: (item.kind == "artist").then_some(id),
             view: wms_library::SongView::MostPlayed,
             limit: Some(1),
             ..Default::default()

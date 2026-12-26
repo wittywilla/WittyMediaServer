@@ -165,7 +165,7 @@ impl ReadAloudApi for App {
             return Err(Problem::not_found());
         }
         if !found.file.is_empty() {
-            return Err(problem(wms_core::Error::Conflict("Its sound is here already.".into())));
+            return Err(problem(wms_core::Error::Conflict("Its sound is here already.")));
         }
         let tools = self.engine()?.tools.clone();
         let name = self.read_aloud_name().await?;

@@ -194,7 +194,7 @@ pub(crate) fn joined(parts: &[&[u8]]) -> Vec<u8> {
 /// The PTS of each PES start of a PID in the output, in order.
 pub(crate) fn pts_of(b: &[u8], pid: u16) -> Vec<i64> {
     let mut out = Vec::new();
-    for p in b.chunks_exact(PACKET_SIZE) {
+    for p in b.as_chunks::<PACKET_SIZE>().0 {
         if let Some(h) = parse_packet(p)
             && h.pid == pid
             && h.start

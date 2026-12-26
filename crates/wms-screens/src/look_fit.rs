@@ -90,11 +90,12 @@ fn small_cards(layout: &mut ws::Layout) {
 /// Tells someone who may make a collection how, where there is none. And keeps the hint and the button of a built-in
 /// page's empty states in a look that draws rows as lists: the renderer's lists keep what an empty one says, not those.
 pub(crate) fn page(page: &mut ws::Page, look: &ws::Experience, grown_up: bool) {
-    if page.id == "collections" && grown_up {
-        if let Some(all) = page.sections.iter_mut().find(|s| s.id == "all") {
-            all.props.insert("emptyHint".into(), MAKE_HINT.into());
-            all.props.insert("emptyAction".into(), json!({"label": MAKE_LABEL, "to": "/smart-list"}));
-        }
+    if page.id == "collections"
+        && grown_up
+        && let Some(all) = page.sections.iter_mut().find(|s| s.id == "all")
+    {
+        all.props.insert("emptyHint".into(), MAKE_HINT.into());
+        all.props.insert("emptyAction".into(), json!({"label": MAKE_LABEL, "to": "/smart-list"}));
     }
     if !look.pages.rows_as_lists {
         return;

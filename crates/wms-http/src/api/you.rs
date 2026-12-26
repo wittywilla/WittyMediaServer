@@ -569,7 +569,7 @@ impl App {
                 }
                 l.validate("")?;
                 // First, so that a refusal leaves the rest as it was. A switch that isn't in the form stays as it is.
-                let switches = module_switches(&form);
+                let switches = module_switches(form);
                 if op == "profiles.do" && !switches.is_empty() {
                     self.set_module_switches(c.clone(), id.clone(), ModuleSwitchesChange { switches }).await?;
                 }

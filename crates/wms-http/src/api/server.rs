@@ -45,7 +45,8 @@ impl App {
             ("midi", self.midi.get().is_some()),
         ]
         .into_iter()
-        .filter_map(|(name, can)| can.then(|| name.to_owned()))
+        .filter(|&(_, can)| can)
+        .map(|(name, _)| name.to_owned())
         .collect()
     }
 }

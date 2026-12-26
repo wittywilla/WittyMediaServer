@@ -81,8 +81,12 @@ async fn convert(tools: &Tools, read: &[OsString], write: &[OsString], mut remov
             let n = decoded.read(&mut buf).await?;
             bytes.extend_from_slice(&buf[..n]);
             let whole = bytes.len() / 8 * 8;
-            let samples: Vec<f32> =
-                bytes[..whole].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let samples: Vec<f32> = bytes[..whole]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
             bytes.drain(..whole);
             waiting.extend(samples.iter().copied());
             if n == 0 {
@@ -91,7 +95,7 @@ async fn convert(tools: &Tools, read: &[OsString], write: &[OsString], mut remov
                 remover.push(&samples, &mut ready);
             }
             out.clear();
-            for pair in ready.chunks_exact(2) {
+            for pair in ready.as_chunks::<2>().0 {
                 let song = [waiting.pop_front().unwrap_or(0.0), waiting.pop_front().unwrap_or(0.0)];
                 for sample in [pair[0], pair[1], song[0], song[1]] {
                     out.extend_from_slice(&sample.to_le_bytes());

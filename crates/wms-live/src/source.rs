@@ -87,7 +87,7 @@ pub enum What {
         /// The picture's shape, such as 16 to 9, whatever its header says.
         aspect: Option<(u32, u32)>,
         /// What is drawn and mixed over it.
-        over: Over,
+        over: Box<Over>,
     },
     /// A picture, as a file FFmpeg reads.
     Still(PathBuf),

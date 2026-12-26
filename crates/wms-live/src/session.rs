@@ -111,7 +111,10 @@ struct Inner {
 
 /// What probes found of sources lately, by how they are opened.
 #[derive(Clone, Default)]
-struct Known(Arc<Mutex<HashMap<Vec<std::ffi::OsString>, (Instant, (Facts, Tracks))>>>);
+struct Known(Arc<Mutex<Found>>);
+
+/// When each source was probed, and what was found.
+type Found = HashMap<Vec<std::ffi::OsString>, (Instant, (Facts, Tracks))>;
 
 impl Known {
     fn get(&self, of: &[std::ffi::OsString]) -> Option<(Facts, Tracks)> {

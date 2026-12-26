@@ -129,7 +129,7 @@ impl Tracks {
                 let _ = write!(s, ",LANGUAGE=\"{}\"", t.language);
             }
             let on = if n == default { "YES" } else { "NO" };
-            let _ = write!(s, ",DEFAULT={on},AUTOSELECT=YES,URI=\"a{n}.m3u8\"\n");
+            let _ = writeln!(s, ",DEFAULT={on},AUTOSELECT=YES,URI=\"a{n}.m3u8\"");
         }
         // With no language known there is still one to choose, which takes whatever a programme has.
         let unnamed = [String::new()];
@@ -139,7 +139,7 @@ impl Tracks {
             if !language.is_empty() {
                 let _ = write!(s, ",LANGUAGE=\"{language}\"");
             }
-            let _ = write!(s, ",DEFAULT=NO,AUTOSELECT=NO,URI=\"s-{key}.m3u8\"\n");
+            let _ = writeln!(s, ",DEFAULT=NO,AUTOSELECT=NO,URI=\"s-{key}.m3u8\"");
         }
         s.push_str("#EXT-X-STREAM-INF:BANDWIDTH=8000000");
         if !self.audio.is_empty() {
@@ -188,7 +188,7 @@ pub(crate) fn moved(words: &str, start: f64, offset: f64, length: Option<f64>) -
         if b <= 0.0 || b <= a {
             continue;
         }
-        let _ = write!(out, "{} --> {}\n", time(a.max(0.0) + offset), time(b + offset));
+        let _ = writeln!(out, "{} --> {}", time(a.max(0.0) + offset), time(b + offset));
         for line in lines {
             let _ = writeln!(out, "{line}");
         }

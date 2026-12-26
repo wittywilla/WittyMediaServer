@@ -1171,7 +1171,7 @@ impl Inner {
         {
             let (path, offset) = (place.path.clone(), place.offset);
             let looked = tokio::task::spawn_blocking(move || wms_media::places::find(&path, offset, length));
-            written = match looked.await.map_err(|e| Problem::new(500, "WM5000", "It failed", &e.to_string()))? {
+            written = match looked.await.map_err(|e| Problem::new(500, "WM5000", "It failed", e.to_string()))? {
                 Place::Nowhere => None,
                 Place::Written(patches) => Some(patches),
                 Place::Withheld(_) => {

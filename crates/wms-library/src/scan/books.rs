@@ -139,7 +139,7 @@ fn pdf_string(raw: &[u8]) -> String {
         i += 1;
     }
     if out.starts_with(&[0xFE, 0xFF]) {
-        let units: Vec<u16> = out[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = out[2..].as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8(out.clone()).unwrap_or_else(|_| out.iter().map(|b| char::from(*b)).collect())

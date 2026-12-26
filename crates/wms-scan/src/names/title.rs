@@ -262,7 +262,9 @@ mod tests {
 
     #[test]
     fn titles_that_would_be_the_same_keep_what_tells_them_apart() {
-        let cases: [(&str, Option<i32>, &[&str], &[&str]); 6] = [
+        /// A title, its year, the files that would be called so, and what each is called then.
+        type Case<'a> = (&'a str, Option<i32>, &'a [&'a str], &'a [&'a str]);
+        let cases: [Case; 6] = [
             (
                 "Harbour Lights sample",
                 None,

@@ -250,7 +250,7 @@ async fn extras_are_told_with_their_title_and_only_to_whom_may_see_both() {
     let aged =
         |age| wms_core::Limits { ages: Some(wms_core::AgeLimit { age, unrated: true }), ..wms_core::Limits::default() };
     let told = async |limits| w.library.extras_told(vec![film, trailer], limits).await.unwrap();
-    assert!(told(None).await.get(&trailer).is_none());
+    assert!(!told(None).await.contains_key(&trailer));
     w.library.attach(trailer, film, Link::Extra, "trailer", "").await.unwrap();
     let words = |all: &std::collections::HashMap<i64, Vec<wms_library::ToldExtra>>| -> Vec<(i64, String, Option<i64>)> {
         all.get(&film).map(|all| all.iter().map(|e| (e.id, e.kind.clone(), e.min_age)).collect()).unwrap_or_default()

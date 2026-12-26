@@ -494,7 +494,7 @@ async fn a_child_asks_for_one_title_and_hears_the_same_whether_it_is_here() {
         let one = all.iter().find(|a| a.request.id == id).unwrap();
         one.matches.iter().map(|m| m.id.clone()).collect::<Vec<_>>()
     };
-    assert_eq!(meant(&here.id), [film.clone()]);
+    assert_eq!(meant(&here.id), std::slice::from_ref(&film));
     assert!(meant(&gone.id).is_empty());
     assert_eq!(meant(&named.id)[0], film);
 

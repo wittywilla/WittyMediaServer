@@ -436,7 +436,10 @@ impl Shared {
             let Some(library) = next else { return Ok(measured) };
             let total = self.library.songs_to_measure(library).await?;
             let (mut after, mut done) = (0, 0u64);
-            while total > 0 {
+            if total == 0 {
+                continue;
+            }
+            loop {
                 let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
                 progress.report_count(count(done), count(total.max(done)), "songs");
                 // Only one thing listens at a time: this lets episodes have a turn between a few songs.

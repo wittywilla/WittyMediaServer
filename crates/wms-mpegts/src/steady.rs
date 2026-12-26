@@ -555,7 +555,9 @@ mod tests {
 
     /// Lists each packet that went out: its PID, and its PES time (-1 for none).
     fn out_packets(b: &[u8]) -> Vec<OutPacket> {
-        b.chunks_exact(PACKET_SIZE)
+        b.as_chunks::<PACKET_SIZE>()
+            .0
+            .iter()
             .map(|c| {
                 let h = parse_packet(c).expect("a packet");
                 let pts = if h.start && h.pid != PID_PAT { pes_pts(h.payload).unwrap_or(-1) } else { -1 };
@@ -751,8 +753,10 @@ mod tests {
         ]);
         let out = run(input, &[]);
         let got: Vec<u8> = out
-            .chunks_exact(PACKET_SIZE)
-            .filter(|c| parse_packet(c).is_some_and(|h| h.pid == 0x100))
+            .as_chunks::<PACKET_SIZE>()
+            .0
+            .iter()
+            .filter(|c| parse_packet(*c).is_some_and(|h| h.pid == 0x100))
             .map(|c| c[3] & 0x0f)
             .collect();
         assert_eq!(got, vec![4, 5, 6, 7, 8], "counters on the programme's picture PID");

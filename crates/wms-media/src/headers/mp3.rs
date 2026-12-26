@@ -231,7 +231,9 @@ fn text_bytes(enc: u8, b: &[u8]) -> Option<String> {
                 _ => return None,
             };
             let units: Vec<u16> = rest
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
                 .collect();
             String::from_utf16(&units).ok()?
@@ -251,7 +253,7 @@ fn decode(data: &[u8]) -> Option<String> {
 /// The end of a string in the encoding, and where the next thing starts.
 fn terminator(enc: u8, b: &[u8]) -> Option<(usize, usize)> {
     if enc == 1 || enc == 2 {
-        let i = b.chunks_exact(2).position(|c| c == [0, 0])?;
+        let i = b.as_chunks::<2>().0.iter().position(|c| *c == [0, 0])?;
         Some((i * 2, i * 2 + 2))
     } else {
         let i = b.iter().position(|&c| c == 0)?;

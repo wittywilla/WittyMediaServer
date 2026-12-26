@@ -140,7 +140,7 @@ impl Feed {
 
 /// What the first H.264 picture in some packets is.
 fn first_picture(packets: &[u8]) -> Option<H264Picture> {
-    packets.chunks_exact(PACKET_SIZE).find_map(|p| {
+    packets.as_chunks::<PACKET_SIZE>().0.iter().find_map(|p| {
         let h = parse_packet(p).filter(|h| h.start && h.has_payload)?;
         // A picture's packet: stream ids 0xE0 to 0xEF.
         let id = h.payload.get(3).filter(|_| h.payload.starts_with(&[0, 0, 1]))?;

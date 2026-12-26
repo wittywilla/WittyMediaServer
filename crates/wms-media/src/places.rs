@@ -488,7 +488,7 @@ impl Scan {
             }
             let body = section.get(..length.checked_sub(4)?)?;
             if pid == 0 {
-                let named = body.get(8..)?.chunks_exact(4).filter(|p| p[0] != 0 || p[1] != 0);
+                let named = body.get(8..)?.as_chunks::<4>().0.iter().filter(|p| p[0] != 0 || p[1] != 0);
                 tables = Some(named.map(|p| u16::from(p[2] & 0x1F) << 8 | u16::from(p[3])).collect());
             } else if body.first() == Some(&2) && !read.contains(&pid) {
                 let mut from = 12 + (usize::from(body[10] & 0x0F) << 8 | usize::from(body[11]));
@@ -919,7 +919,7 @@ fn described(body: &[u8]) -> usize {
     let Some(&coding) = body.first() else { return 0 };
     let rest = &body[1..];
     let end = if coding == 1 || coding == 2 {
-        rest.chunks_exact(2).position(|c| c == [0, 0]).map(|n| n * 2)
+        rest.as_chunks::<2>().0.iter().position(|c| *c == [0, 0]).map(|n| n * 2)
     } else {
         rest.iter().position(|b| *b == 0)
     };
@@ -928,7 +928,7 @@ fn described(body: &[u8]) -> usize {
 
 /// The Vorbis comments named for places, as (where, what to write there instead).
 fn comments(held: &[u8]) -> Option<Vec<(usize, Vec<u8>)>> {
-    let number = |at: usize| Some(usize::try_from(le(held.get(at..at + 4)?)).ok()?);
+    let number = |at: usize| usize::try_from(le(held.get(at..at + 4)?)).ok();
     let mut at = 4usize.checked_add(number(0)?)?;
     let count = number(at)?;
     at += 4;

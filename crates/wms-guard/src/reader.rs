@@ -386,7 +386,9 @@ impl GuardedReader {
         match self.mode {
             Mode::Ps => ps_unit_scrambled(unit).then_some(Mark::Css),
             Mode::Aacs => (whole && stream::unit_encrypted(unit)).then_some(Mark::Aacs).or_else(|| {
-                unit.chunks_exact(SOURCE_PACKET)
+                unit.as_chunks::<SOURCE_PACKET>()
+                    .0
+                    .iter()
                     .any(|p| packet_scrambled(p, SOURCE_PACKET))
                     .then_some(Mark::TransportScrambling)
             }),

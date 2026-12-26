@@ -364,7 +364,7 @@ async fn a_scrambled_stream_ends_and_a_lost_one_is_opened_again() {
     let dir = tempfile::tempdir().unwrap();
     let air = broadcast(&t, dir.path(), 4, "-c:v mpeg2video").await;
     let mut locked = air.to_vec();
-    for p in locked.chunks_exact_mut(188).skip(400) {
+    for p in locked.as_chunks_mut::<188>().0.iter_mut().skip(400) {
         p[3] |= 0x80;
     }
     let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
@@ -418,7 +418,11 @@ async fn a_recording_is_what_came() {
 /// How many packets of a transport stream say that it broke there.
 fn breaks(file: &Path) -> usize {
     let all = std::fs::read(file).unwrap();
-    all.chunks_exact(188).filter(|p| p[0] == 0x47 && p[3] & 0x30 == 0x20 && p[4] == 183 && p[5] & 0x80 != 0).count()
+    all.as_chunks::<188>()
+        .0
+        .iter()
+        .filter(|p| p[0] == 0x47 && p[3] & 0x30 == 0x20 && p[4] == 183 && p[5] & 0x80 != 0)
+        .count()
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -57,6 +57,19 @@ const LEAST_WINDOW: f64 = 30.0;
 /// The most pixels of a slate's picture.
 const MOST_PIXELS: u64 = 50_000_000;
 
+/// A live stream to start.
+struct Wanted {
+    origin: Origin,
+    window: f64,
+    shape: Shape,
+    low_power: bool,
+    channel: Option<ChannelKind>,
+    /// The module asked for the picture to be copied.
+    asked: bool,
+    /// The place among the conversions taken for it beforehand.
+    place: Option<wms_live::Slot>,
+}
+
 /// Whether a request is one for this file: anything the library's own engine, which makes a film's segments as they are
 /// asked for, doesn't do.
 pub(crate) fn is_live(b: &TranscodeRequest) -> bool {
@@ -172,17 +185,9 @@ impl Inner {
             Some(to) => self.record(c, origin, to, asked),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                let made = self.show(
-                    c,
-                    origin,
-                    window,
-                    shape,
-                    b.low_power == Some(true),
-                    channel,
-                    (title, shown),
-                    asked,
-                    place,
-                )?;
+                let wanted =
+                    Wanted { origin, window, shape, low_power: b.low_power == Some(true), channel, asked, place };
+                let made = self.show(c, wanted, (title, shown))?;
                 if let (Some(broke), Some(id), Some(me)) = (broke, &made.session, self.me.upgrade()) {
                     me.watch_broken(id.clone(), broke);
                 }
@@ -336,7 +341,7 @@ impl Inner {
             start: s.start,
             deinterlace: s.deinterlace || b.deinterlace == Some(true),
             aspect: s.disc.aspect,
-            over,
+            over: Box::new(over),
         };
         let mut also = s.also;
         also.parts.extend(s.part);
@@ -375,7 +380,7 @@ impl Inner {
             start,
             deinterlace: b.deinterlace == Some(true),
             aspect: None,
-            over: Over::default(),
+            over: Box::default(),
         };
         Ok(Piece { what, length, squeeze: None })
     }
@@ -509,18 +514,8 @@ impl Inner {
     }
 
     /// Starts a stream apps can play.
-    fn show(
-        &self,
-        c: &Call,
-        origin: Origin,
-        window: f64,
-        shape: Shape,
-        low: bool,
-        channel: Option<ChannelKind>,
-        (title, shown): (Title, Shown),
-        asked: bool,
-        place: Option<wms_live::Slot>,
-    ) -> Result<TranscodeStream, Problem> {
+    fn show(&self, c: &Call, wanted: Wanted, (title, shown): (Title, Shown)) -> Result<TranscodeStream, Problem> {
+        let Wanted { origin, window, shape, low_power, channel, asked, place } = wanted;
         let engine = self.engine()?;
         let id = session_id();
         let bound = vec![Self::bound(c)?];
@@ -549,7 +544,7 @@ impl Inner {
                 inner.tell_ended(&module, &ended, why.word());
             }
         });
-        if !engine.start(Start { id: id.clone(), origin, window, shape, low_power: low, place, on_end }) {
+        if !engine.start(Start { id: id.clone(), origin, window, shape, low_power, place, on_end }) {
             self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
             return Err(Problem::new(
                 503,
@@ -1001,7 +996,7 @@ impl Playing {
             start: s.start,
             deinterlace: s.deinterlace || self.deinterlace,
             aspect: s.disc.aspect,
-            over: Over { beside, ..Over::default() },
+            over: Box::new(Over { beside, ..Over::default() }),
         };
         let squeeze = match squeezed_for(e) {
             Some(next) => {

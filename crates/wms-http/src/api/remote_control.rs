@@ -439,7 +439,7 @@ impl RemoteControlApi for App {
         let sub = service.hub().subscribe(who.id).map_err(hub_problem)?;
         let (tx, rx) = mpsc::channel(8);
         let account = viewer.account.clone();
-        tokio::spawn(watching(self.core.clone(), service.clone(), account, viewer.session, who, sub, signed_in, tx));
+        tokio::spawn(watching(self.core.clone(), service.clone(), (account, viewer.session), who, sub, signed_in, tx));
         Ok(events::fed(rx).into())
     }
 }
@@ -530,8 +530,7 @@ async fn channel(
 async fn watching(
     core: core::Core,
     service: Service,
-    account: core::Account,
-    session: i64,
+    (account, session): (core::Account, i64),
     mut who: Controller,
     sub: wms_together::Sub,
     mut signed_in: Events,

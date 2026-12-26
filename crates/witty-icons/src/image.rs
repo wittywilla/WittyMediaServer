@@ -27,7 +27,7 @@ impl Rgba {
 
     /// Every pixel set to an opaque colour.
     fn fill(&mut self, c: Colour) {
-        for p in self.pix.chunks_exact_mut(4) {
+        for p in self.pix.as_chunks_mut::<4>().0 {
             p.copy_from_slice(&[c.r, c.g, c.b, 255]);
         }
     }
@@ -74,7 +74,7 @@ impl Rgba {
     }
 
     fn is_opaque(&self) -> bool {
-        self.pix.chunks_exact(4).all(|p| p[3] == 255)
+        self.pix.as_chunks::<4>().0.iter().all(|p| p[3] == 255)
     }
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn opaque(img: &Rgba, under: Colour) -> Rgba {
 pub(crate) fn encode_png(img: &Rgba) -> Vec<u8> {
     let opaque = img.is_opaque();
     let mut raw = Vec::with_capacity(img.pix.len());
-    for p in img.pix.chunks_exact(4) {
+    for p in img.pix.as_chunks::<4>().0 {
         if opaque {
             raw.extend_from_slice(&p[..3]);
         } else if p[3] == 0 {
@@ -131,9 +131,11 @@ pub(crate) fn decode_png(data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     buf.truncate(info.buffer_size());
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+        png::ColorType::Rgb => buf.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
         png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+        png::ColorType::GrayscaleAlpha => {
+            buf.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
+        }
         png::ColorType::Indexed => return None,
     };
     Some((info.width, info.height, rgba))

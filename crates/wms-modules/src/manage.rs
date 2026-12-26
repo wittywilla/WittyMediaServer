@@ -475,7 +475,7 @@ impl Kept {
 
     /// The channel it's on, unless it has still to move there.
     pub(crate) fn settled(&self) -> Option<Channel> {
-        Some(self.follows).filter(|_| self.moving_to.is_none())
+        self.moving_to.is_none().then_some(self.follows)
     }
 }
 
@@ -1251,7 +1251,7 @@ impl Modules {
                 let bad = || Error::Package(format!("the servers it's for can't be read: {}", m.server));
                 version = a_server_in(&m.server).ok_or_else(bad)?;
             }
-            let line = Some(version::LINE).filter(|_| channel_of(&version).in_progress());
+            let line = channel_of(&version).in_progress().then_some(version::LINE);
             let scratch = tempfile::Builder::new().prefix(".in-").tempdir_in(&root)?;
             let server = Server { version: &version, line, api: witty_schemas::API };
             let host = package::Host { server, platform: &platform };

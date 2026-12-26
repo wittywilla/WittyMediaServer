@@ -93,7 +93,7 @@ pub fn clean(dir: &Path, today: Date, limits: Limits, growing: Option<&str>) -> 
             files.push((at, size, growing == Some(name), entry.path()));
         }
     }
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|f| std::cmp::Reverse(f.0));
     let mut total = files.iter().filter(|f| f.2).map(|f| f.1.max(limits.file_size())).sum::<u64>();
     let mut removed = 0;
     for ((day, _), size, growing, path) in files {

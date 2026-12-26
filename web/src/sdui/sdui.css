@@ -627,7 +627,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide-about b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--g-title); line-height: 1.25; }
 [data-compact] .sdui-guide-about b { -webkit-line-clamp: 1; }
 [data-look=teletext] .sdui-guide-about b { color: var(--g-accent); }
-.sdui-guide-about .sdui-guide-small { font-size: var(--sdui-text-caption); white-space: nowrap; }
+.sdui-guide-about .sdui-guide-small { font-size: max(var(--sdui-text-caption), .875rem); line-height: 1.25rem; white-space: nowrap; }
 .sdui-guide-about .sdui-guide-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 @media (forced-colors: active) { .sdui-guide-slot { border: 1px solid CanvasText; } .sdui-guide-now { background: Highlight; } }
 

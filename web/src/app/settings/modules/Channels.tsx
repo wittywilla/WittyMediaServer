@@ -12,7 +12,7 @@ import { Section } from '../../ui/parts'
 import { why } from '../../words'
 import { channelRoutes } from './channelsApi'
 import { newestOn, planDefault, planModule, published, risky, type Channel, type FollowedChannel, type ModuleChannels, type Outcome, type Plan } from './channelModel.ts'
-import { CHANNELS } from './list'
+import { CHANNEL_ORDER, channelWords } from './channelWords.ts'
 import './modules.css'
 
 export const channelName = (c: Channel): string => {
@@ -22,14 +22,6 @@ export const channelName = (c: Channel): string => {
     case 'alpha': return t('Alpha')
     case 'beta': return t('Beta')
     default: return t('Stable')
-  }
-}
-
-const warning = (c: Channel): string => {
-  switch (c) {
-    case 'nightly': return t('Built every night from work in progress. It can break at any time.')
-    case 'testing': return t('Work in progress, for trying out. It can break.')
-    default: return t('Early releases. Expect faults and unfinished parts.')
   }
 }
 
@@ -50,8 +42,8 @@ function Picker({ label, now, choices, off, ask }: { label: string; now: Channel
       {about && (
         <div className="mod-channel-about" role="status">
           <span><b>{channelName(about.channel)}</b>{now === about.channel && <span className="set-pill live">{t('In use')}</span>}</span>
+          <span className={risky(about.channel) ? 'mod-why' : undefined}>{channelWords(about.channel)}</span>
           <span className="muted">{about.line}</span>
-          {risky(about.channel) && <span className="mod-why">{warning(about.channel)}</span>}
         </div>
       )}
       <Button disabled={!chosen || chosen === now} onClick={() => chosen && ask(chosen)}>
@@ -81,7 +73,7 @@ function Confirm({ title, plan, note, send, close }: { title: string; plan: Plan
   return (
     <Dialog alert title={title} onClose={close}
       actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button variant={plan.risky || plan.older ? 'danger' : 'primary'} busy={busy} onClick={() => void go()}>{t('Switch')}</Button></>}>
-      {plan.risky && <p className="mod-why">{warning(plan.channel)}</p>}
+      {plan.risky && <p className="mod-why">{channelWords(plan.channel)}</p>}
       {note && <p>{note}</p>}
       {plan.outcomes.length > 0 && <ul>{plan.outcomes.map((o) => <li key={o.name}>{said(o)}</li>)}</ul>}
       <p className="muted">{t('A module whose data is too new or too old for a build stays as it is, and its page says why.')}</p>
@@ -99,7 +91,7 @@ export function DefaultChannel({ channels, off, changed, follow }: Props) {
   const set = channelRoutes.setDefaultModuleChannel
   if (!set) return null
   const plan = asking && planDefault(channels, asking)
-  const choices = CHANNELS.map((channel) => {
+  const choices = CHANNEL_ORDER.map((channel) => {
     const p = published(channels.modules, channel)
     const line = !channels.modules.length ? '' : !p.count ? t('Nothing published yet')
       : tn('{count} of your modules has a build here', '{count} of your modules have a build here', p.count)
@@ -130,7 +122,7 @@ export function ModuleChannel({ module: m, channels, off, changed, follow }: Pro
   const [asking, setAsking] = useState<{ choice: Channel | undefined } | null>(null)
   const set = channelRoutes.setModuleChannel
   if (!set) return null
-  const choices = CHANNELS.map((channel) => {
+  const choices = CHANNEL_ORDER.map((channel) => {
     const n = newestOn(m, channel)
     const line = !n?.version ? t('Nothing published yet')
       : t('Newest: {version}', { version: n.shown || n.version }) + (n.publishedAt ? ' · ' + day(n.publishedAt) : '')

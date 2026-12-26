@@ -87,10 +87,17 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         vec![list("settings-rows", "", "server.updateSettings", json!({}), "")],
     ));
     s.push(heading("channel-heading", "The server's channel"));
-    if u.channel.as_str() == "nightly" || u.channel.as_str() == "testing" {
-        let words = "Nightly and testing builds are made while work is going on, and can break.";
-        s.push(notice("channel-note", "warning", "Builds in progress", words));
-    }
+    // The same sentence for each channel as the web app and the website (design).
+    let (tone, title, words) = match u.channel.as_str() {
+        "stable" => ("info", "Stable", "Rock solid. Not open yet."),
+        "beta" => ("info", "Beta", "Big, solid milestones with few surprises. Not open yet."),
+        "alpha" => ("warning", "Alpha", "A steadier nightly, released at set milestones. Keep backups."),
+        "nightly" => {
+            ("warning", "Nightly", "The newest work that has been tested not to break the server. Expect rough edges.")
+        }
+        _ => ("warning", "Testing", "Major work still in progress. The newest and roughest; things will break."),
+    };
+    s.push(notice("channel-note", tone, title, words));
     s.push(form(
         "channel",
         "",

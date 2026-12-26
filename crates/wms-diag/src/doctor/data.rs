@@ -165,9 +165,9 @@ fn check_database(env: &DoctorEnv) -> Vec<Issue> {
                 env.set_damaged(Some("the data is a 0.9 server's".into()));
                 return vec![
                     Issue::new("database:old-server", Severity::Problem, Safety::Manual, "This folder holds the data of an older server")
-                        .what("wms.db is the database of a WittyMediaServer from before 0.10, which this version can't use. Nothing in it was changed.")
-                        .fix("Choose another data folder, or use the version of the server that made it.")
-                        .steps(["Start this server with --data pointing at a new folder.".to_string()]),
+                        .what("wms.db is the database of a WittyMediaServer from before 0.10. Nothing in it was changed. First-time setup offers to bring it over.")
+                        .fix("Start the server and follow first-time setup.")
+                        .steps(["Start the server, open it in a browser, and choose what to bring over.".to_string()]),
                 ];
             }
             env.set_damaged(Some("there's no database yet".into()));

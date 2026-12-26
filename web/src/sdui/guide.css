@@ -239,8 +239,6 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --gui
 html.tv-mode .sdui-guide .sdui-guide-now b { display: none; }
 html.tv-mode .sdui-guide .sdui-guide-head > .sdui-guide-now { inset-block-start: 78%; } /* under the hour, not through it */
 
-/* A programme's times are on the ruler, and in full in the band: a cell repeats them only with room to spare. */
-@container (max-width: 17em) { .sdui-guide-slot .sdui-guide-when:not([data-alone]) { display: none; } }
 
 /* A channel with no logo, or one that didn't load, shows its initials. */
 .sdui-guide .sdui-guide-logo { display: grid; place-items: center; }
@@ -326,3 +324,6 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:not([d
 
 /* Beside a big clock the words have a narrow column: the name steps down, so two lines hold a long one. */
 html.tv-mode .sdui-guide.sdui-guide .sdui-guide-preview:has(.sdui-guide-clock) .sdui-guide-about b { font-size: calc(.85 * var(--g-title)); overflow-wrap: anywhere; }
+/* The top is the same however few the channels: the picture is at most 40% wide and a third of the window high, unless a
+   size was chosen. */
+.sdui-guide.sdui-guide[data-whole] .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { max-width: min(40%, 59vh); }

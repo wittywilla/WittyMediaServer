@@ -6,7 +6,7 @@
 import type { GuideLook, GuidePreview } from './screens.ts'
 
 export type GuideShape = {
-  name: string; rows: number[]; column: number[]; preview: number; tall: number; left: boolean; art: boolean; details: boolean; rowHighlight: boolean
+  name: string; rows: number[]; column: number[]; preview: number; tall: number; left: boolean; art: boolean; rowHighlight: boolean
   family: string; numbers: string; capitals: boolean; weight: number; corner: string; edges: string; rule: number; stripes: boolean; title: string
   titleWeight?: number; titleScale?: number; titleFamily?: string; split?: boolean; plate?: boolean; doubleRule?: boolean; flat?: boolean
   numberBlocks?: boolean; accentWords?: boolean; clock?: 'none' | 'big'; clockSide?: 'start' | 'end'; clockStyle?: 'type' | 'digits' | 'blocks'
@@ -53,9 +53,5 @@ export function previewWide(shape: GuideShape | undefined, set: Pick<GuidePrevie
 /** The preview's side: what was chosen, else the shape's own. */
 export const previewLeft = (shape: GuideShape | undefined, look: GuideLook | undefined): boolean => (look?.side ? look.side === 'left' : !!shape?.left)
 
-/** Which of a slot's lines is drawn under its title. */
-export function secondLine(shape: Pick<GuideShape, 'details'> | undefined, look: GuideLook | undefined): 'details' | 'subtitle' | null {
-  // Episode names off means one line, whatever the shape draws under a title.
-  if (look?.episodes === false) return null
-  return shape?.details ? 'details' : 'subtitle'
-}
+/** Whether a slot's episode name is drawn under its title. */
+export const secondLine = (look: GuideLook | undefined): boolean => look?.episodes !== false

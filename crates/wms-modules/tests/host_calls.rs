@@ -380,6 +380,9 @@ async fn a_module_waits_for_the_feature_it_needs_and_only_one_offers_it() {
     m.stop().await;
 }
 
+/// A program that does nothing, as the module has it.
+const TRUE: &str = if cfg!(windows) { "true.exe" } else { "true" };
+
 #[tokio::test(flavor = "multi_thread")]
 async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_told() {
     let dir = tempfile::tempdir().unwrap();
@@ -390,13 +393,16 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
         "arch": std::env::consts::ARCH, "kind": "program", "size": bytes.len()})
     };
     let here = std::env::consts::OS;
-    // A program every Unix has, as one it downloaded.
-    let real = ["/usr/bin/true", "/bin/true"].iter().find_map(|p| std::fs::read(p).ok()).unwrap_or_default();
+    // A program every such computer has, as one it downloaded.
+    let real = ["/usr/bin/true", "/bin/true", "C:/Windows/System32/whoami.exe"]
+        .iter()
+        .find_map(|p| std::fs::read(p).ok())
+        .unwrap_or_default();
     let list = json!([
         entry("core", here, b"good"),
         entry("other", here, b"good"),
         entry("alien", "plan9", b"good"),
-        entry("true", here, &real)
+        entry(TRUE, here, &real)
     ]);
     // The one tool every computer that runs these tests has on its path.
     let tool = if cfg!(windows) { "cmd" } else { "sh" };
@@ -439,17 +445,18 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     // Compared as paths: Windows writes them with either slash.
     assert_eq!(Path::new(seen["native"].as_str().unwrap()), dir.path().join("data/module-native/games"));
 
-    #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        put("true", &real);
-        std::fs::set_permissions(data.join("true"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        put(TRUE, &real);
+        #[cfg(unix)]
+        std::fs::set_permissions(data.join(TRUE), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let tries = |path: String| {
-            let r = Request::get(format!("/hello?run={path}")).body(Body::empty()).unwrap();
+            let r = Request::get(format!("/hello?run={path}").replace('\\', "/")).body(Body::empty()).unwrap();
             async { read(m.request("games", Some(sam()), None, r).await).await.1["tried"]["run"].clone() }
         };
-        assert_eq!(tries(data.join("true").to_string_lossy().into_owned()).await, false, "nobody checked it");
-        let checked = check("true").await.unwrap().path;
+        // Windows has no folder that a program may write in and run nothing from.
+        #[cfg(unix)]
+        assert_eq!(tries(data.join(TRUE).to_string_lossy().into_owned()).await, false, "nobody checked it");
+        let checked = check(TRUE).await.unwrap().path;
         assert_eq!(tries(checked).await, true, "the server did");
     }
 
@@ -992,10 +999,9 @@ async fn only_an_administrator_browses_and_a_module_writes_only_where_it_may() {
         assert_eq!(code(h.put_settings(&set(k, films.clone())).await), "WM2007", "a module picks no folder itself");
     }
     // Its program tries, in its box: it gets to a folder once it was picked, and no longer than that.
-    #[cfg(unix)]
     let tries = {
         let m = &m;
-        let ask = format!("/hello?read={films}/a&write={kept}/b");
+        let ask = format!("/hello?read={films}/a&write={kept}/b").replace('\\', "/");
         move |want: Value| {
             let ask = ask.clone();
             async move {
@@ -1009,18 +1015,14 @@ async fn only_an_administrator_browses_and_a_module_writes_only_where_it_may() {
             }
         }
     };
-    #[cfg(unix)]
     tries(json!({"read": false, "write": false})).await;
     as_ada.put_settings(&set("from", films.clone())).await.unwrap();
-    #[cfg(unix)]
     tries(json!({"read": true, "write": false})).await;
     let as_ada = m.host_client("tv", Some(ada())).unwrap();
     as_ada.put_settings(&set("into", kept.clone())).await.unwrap();
-    #[cfg(unix)]
     tries(json!({"read": true, "write": true})).await;
     let as_ada = m.host_client("tv", Some(ada())).unwrap();
     as_ada.put_settings(&set("from", String::new())).await.unwrap();
-    #[cfg(unix)]
     tries(json!({"read": false, "write": true})).await;
     let h = m.host_client("tv", None).unwrap();
     let room = h.get_folder_space("into").await.unwrap();

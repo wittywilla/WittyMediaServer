@@ -317,7 +317,7 @@ Asked for by the module rewrites, for RS5:
 |---|---|---|---|---|
 | **Linux** | Landlock | seccomp refuses sockets; Landlock's port rules leave only the module's way out | Landlock for what it starts, signals and sockets; seccomp for the rest | Yes |
 | **macOS** | Seatbelt | Seatbelt | Seatbelt | Yes |
-| **Windows** | AppContainer and folder permissions | AppContainer without the network capability, and a named pipe to the way out | The supervisor's Job object, which also limits memory | Only the Job object. The rest is on WittyModule's branch `sandbox/windows` |
+| **Windows** | AppContainer and folder permissions | AppContainer without the network capability, and a named pipe to the way out | The box itself, and the supervisor's Job object | Yes (`wms-modules`, `windows_box.rs`) |
 | **FreeBSD** | None | None | A limit on starting programs | That much |
 
 Memory is measured and limited by the supervisor on every system.
@@ -335,7 +335,8 @@ Limits worth knowing:
 
 - Landlock names a port and not an address, so a module allowed its way out's port could reach that port on another computer. Only macOS can allow it on this computer alone.
 - An older kernel lacks parts: ports before 6.7, signals before 6.12, other programs' sockets before ABI 9. `Launcher::check` tries the box out before the first module starts. While a part is missing, no module with programs starts, unless an administrator let modules run without that part by its name (`PUT /store/box`, which takes the password and is audited). The health page and `GET /modules` say what is missing and what was let go for as long as it is.
-- Where there is no box at all (Windows and FreeBSD today), only this project's own modules run, and only with every part let go.
+- On Windows the box is put round the program from outside, with `witty-hostkit`'s `contained`: each program has an AppContainer of its own, the Host API and its way out at pipes only it may open. What it may open is written on the folders, so the server keeps a list of what each was given and takes back what it no longer has before the next start. A module that uses the whole network, or takes connections from it, could use ports it didn't list there, so it doesn't start unless an administrator let modules run without `ports` and `packets`. One device, such as a tuner, can't be given. What a module writes in its data folder can be run there, in its box, if it may start programs at all: Windows has no folder that is written and never run from.
+- Where there is no box at all (FreeBSD today), only this project's own modules run, and only with every part let go.
 - Before each start the launcher compares the files of the package, and native files, to the digests its publisher signed. A module whose files differ is marked as damaged and stays stopped until it is installed again.
 - macOS can't start one sandbox inside another, so a module there can't box in what it starts itself.
 - **Windows has Unix sockets, but Tokio doesn't support them there,** so the module contract's transport is a named pipe on Windows.

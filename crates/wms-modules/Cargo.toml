@@ -57,6 +57,9 @@ wms-pictures.workspace = true
 wms-play.workspace = true
 wms-sandbox.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+witty-sandbox.workspace = true
+
 # Puts the tests' modules in the box, as the server does for real ones. It isn't part of the server.
 [[bin]]
 name = "wms-modules-launcher"

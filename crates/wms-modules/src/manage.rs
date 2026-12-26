@@ -1493,6 +1493,9 @@ impl Modules {
                 Ok(copy_folder(&from, &data)?)
             };
             blocking(again).await?;
+            // The folder is another one now, and its program has to be let into it again.
+            #[cfg(windows)]
+            self.give(id, now).await?;
         }
         let name = now.manifest.data.as_ref().map(|d| d.migrations.as_str()).unwrap_or_default();
         let process = now.processes.get(name).ok_or_else(|| Error::Invalid(format!("{id} has no process {name}")))?;
@@ -1545,6 +1548,8 @@ impl Modules {
             }
             now => now?,
         };
+        #[cfg(windows)]
+        self.give(&row.id, &now).await?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
             self.0.signer.revoke(&row.id);
@@ -1963,6 +1968,8 @@ impl Modules {
             note(tx, &row, "removed", Some(&was.version), &by, (!keep_data).then_some("Its data went too."))
         });
         write.await?;
+        #[cfg(windows)]
+        self.close_boxes(id).await?;
         cleared(self.0.root.join(id)).await?;
         cleared(self.0.before.join(id)).await?;
         cleared(self.0.events.join(id)).await?;

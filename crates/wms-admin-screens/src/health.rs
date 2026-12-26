@@ -4,7 +4,7 @@
 //! Health and the system: whether the server and its drives are well, what it runs on and what it is doing now. Its
 //! other tabs are the Legal page and the short legal notices the apps show beside content.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use serde::Deserialize;
 
@@ -470,6 +470,14 @@ fn module_box(b: &ModuleBox) -> Check {
     let (state, words) = if !b.starts {
         let could = without(false);
         (State::Bad, format!("Modules don't start here: this system can't keep them from what they could do: {could}"))
+    } else if b.parts.iter().any(|p| !p.there && !p.waived) {
+        // Said first, as those are the modules somebody looks for.
+        let mut words =
+            format!("Modules that use the whole network don't start here, as they could: {}", without(false));
+        if b.parts.iter().any(|p| !p.there && p.waived) {
+            let _ = write!(words, ". An administrator lets modules run although they could: {}", without(true));
+        }
+        (State::Look, words)
     } else if b.parts.iter().any(|p| !p.there) {
         (State::Look, format!("An administrator lets modules run although they could: {}", without(true)))
     } else {

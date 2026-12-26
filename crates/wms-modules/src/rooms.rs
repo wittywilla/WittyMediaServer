@@ -289,7 +289,13 @@ impl Inner {
             let none = crate::boxed::own(self.run.path().join(".none"));
             none.map_err(|e| Problem::new(500, "WM5001", "The process didn't start", e.to_string()))?
         };
-        let owner = Owner { module: c.module.clone(), rooms: m.manifest.rooms.clone(), package: m.dir.clone(), data };
+        // Where the system says on the channel itself who may open it, it is told which box may.
+        #[cfg(windows)]
+        let sandbox = m.boxes.get(&c.process).map(|b| b.contained.sandbox.clone());
+        #[cfg(not(windows))]
+        let sandbox = None;
+        let owner =
+            Owner { module: c.module.clone(), rooms: m.manifest.rooms.clone(), package: m.dir.clone(), data, sandbox };
         let finder = Finder::new(self.me.clone(), c, m.clone());
         let taken = self.take_room(c, &m, &b)?;
         // Apart from the call: one that is given up neither leaves a room nobody knows of nor keeps the place.

@@ -13,6 +13,8 @@ import { getStore, installFromStore, listFolder, listModules, pickFolder } from 
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { useModules } from '../settings/modules/data'
+import { OnOff } from '../settings/modules/Start'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { FileBrowser, lookOnlyWhenAsked } from './FileBrowser'
@@ -28,11 +30,28 @@ export function useBrowser(): boolean | undefined {
   return value ?? undefined
 }
 
-/** Installs a module from the store, where the store has it; `else` is said where it can't be had now. */
+/** Whether a module is installed but turned off; undefined while that isn't known. */
+export function useModuleOff(id: string): boolean | undefined {
+  const { http } = useSession()
+  const { value, reload } = useReload(() => listModules(http).then((l) => l.modules.some((m) => m.id === id && !m.enabled), () => false))
+  useChanges(['module', 'tasks'], reload)
+  return value ?? undefined
+}
+
+/** The button that turns an installed module on, asking first for what nobody agreed to yet. */
+function TurnOn({ id }: { id: string }) {
+  const modules = useModules()
+  const m = modules.installed?.find((x) => x.id === id)
+  return m && !m.enabled ? <OnOff m={m} modules={modules} button /> : null
+}
+
+/** Installs a module from the store, where the store has it, or turns it on where it is installed; `else` is said where
+    it can't be had now. */
 export function GetModule({ id, label, else: otherwise }: { id: string; label: string; else?: string }) {
   const { http } = useSession()
   const { value, reload } = useReload(() => getStore(http).then((s) => s.modules.find((m) => m.id === id) ?? null, () => null))
   useChanges(['module', 'tasks'], reload)
+  const off = useModuleOff(id)
   const [busy, setBusy] = useState(false)
   const install = async () => {
     setBusy(true)
@@ -42,7 +61,8 @@ export function GetModule({ id, label, else: otherwise }: { id: string; label: s
     } catch (e) { toast(why(e), { tone: 'danger' }) }
     setBusy(false)
   }
-  if (value === undefined || value?.installed) return null
+  if (off) return <TurnOn id={id} />
+  if (off === undefined || value === undefined || value?.installed) return null
   if (!value) return otherwise ? <p className="muted">{otherwise}</p> : null
   return <Button size="sm" icon={<IconDownload />} busy={busy} onClick={() => void install()}>{label}</Button>
 }

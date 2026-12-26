@@ -5,7 +5,13 @@
 //! much room there is where a folder setting points (`getFolderSpace`), and which folders a module may be given to
 //! write to. Only names, sizes and times are read, never what is in a file.
 
-use crate::{Inner, LibraryFolders, data::Failed, host::Call, native::apart};
+use crate::{
+    Inner, LibraryFolders,
+    data::Failed,
+    folder_places::{self, PlaceKind},
+    host::Call,
+    native::apart,
+};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -62,39 +68,28 @@ fn whole_number(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// The drives, and the folders people keep things in.
-fn places() -> Places {
-    let disks = sysinfo::Disks::new_with_refreshed_list().ok();
-    let drive = |d: &sysinfo::Disk| Drive {
-        path: d.mount_point().to_string_lossy().into_owned(),
-        label: d.name().to_string_lossy().into_owned(),
-        free: whole_number(d.available_space()),
-        total: whole_number(d.total_space()),
-    };
-    // An empty card reader has no room at all.
-    let mut drives: Vec<Drive> = disks.iter().flatten().filter(|d| d.total_space() > 0).map(drive).collect();
-    drives.sort_by(|a, b| a.path.cmp(&b.path));
-    drives.dedup_by(|a, b| a.path == b.path);
-    let mut folders = Vec::new();
-    if let Some(home) = std::env::home_dir().filter(|h| h.is_absolute()) {
-        let named = |kind: &'static str, names: &'static [&'static str]| {
-            let home = home.clone();
-            names.iter().map(move |n| (kind, *n, home.join(n)))
+/// A list of places as a module is told it: the drives with their room, and the usual folders or what a container was
+/// given. What is of no use to choose is left out, and so is the top of a container.
+fn listed(found: Vec<folder_places::Place>) -> Places {
+    let mut all = Places::default();
+    for p in found.into_iter().filter(|p| !p.aside) {
+        let kind = match p.kind {
+            PlaceKind::Drive => {
+                // An empty card reader has no room at all.
+                if let (Some(free), Some(total @ 1..)) = (p.free, p.size) {
+                    let (free, total) = (whole_number(free), whole_number(total));
+                    all.drives.push(Drive { path: p.path, label: p.name, free, total });
+                }
+                continue;
+            }
+            PlaceKind::Home if p.name == "Home" => "home",
+            PlaceKind::Home => "media",
+            PlaceKind::Mount => "folder",
+            PlaceKind::Library | PlaceKind::System => continue,
         };
-        let all = [("home", "Home", home.clone())]
-            .into_iter()
-            .chain(named("media", &["Movies", "Music", "Pictures", "Videos"]))
-            .chain(named("folder", &["Desktop", "Documents", "Downloads"]));
-        folders = all
-            .filter(|(_, _, path)| path.is_dir())
-            .map(|(kind, name, path)| Place {
-                kind: kind.into(),
-                name: name.into(),
-                path: path.to_string_lossy().into_owned(),
-            })
-            .collect();
+        all.folders.push(Place { kind: kind.into(), name: p.name, path: p.path });
     }
-    Places { drives, folders }
+    all
 }
 
 /// What the server is, as far as a folder it can't read depends on it.
@@ -254,7 +249,7 @@ fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
 }
 
 /// The bytes free and in all on the volume a folder is on, or will be on once it's made.
-fn space(folder: &Path) -> Option<FolderSpace> {
+pub(crate) fn space(folder: &Path) -> Option<FolderSpace> {
     let real = folder.ancestors().find_map(|a| a.canonicalize().ok())?;
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     // Windows writes real paths in its long form, and its mount points without.
@@ -505,7 +500,8 @@ impl Inner {
     /// `listPlaces`.
     pub(crate) async fn list_places(&self, c: &Call) -> Result<Places, Problem> {
         for_admins(c)?;
-        apart(places).await
+        let data = self.own_folder();
+        apart(move || listed(folder_places::starting_places(Vec::new(), folder_places::in_container_here(), &data))).await
     }
 
     /// `listFolder`.
@@ -667,6 +663,35 @@ mod tests {
             std::os::unix::fs::symlink(at("srv/data"), at("link")).unwrap();
             assert!(not_to_read(&at("link"), &own).is_some(), "where a link leads counts");
         }
+    }
+
+    #[test]
+    fn a_module_is_told_no_place_of_no_use_and_no_top_of_a_container() {
+        let at = |name: &str, kind, aside| folder_places::Place {
+            name: name.into(),
+            path: format!("/{name}"),
+            kind,
+            free: Some(1),
+            size: Some(2),
+            read_only: None,
+            readable: None,
+            aside,
+        };
+        let found = vec![
+            at("films", PlaceKind::Library, false),
+            at("given", PlaceKind::Mount, false),
+            at("shut", PlaceKind::Mount, true),
+            at("Home", PlaceKind::Home, false),
+            at("Music", PlaceKind::Home, false),
+            at("disk", PlaceKind::Drive, false),
+            at("Recovery", PlaceKind::Drive, true),
+            at("", PlaceKind::System, false),
+        ];
+        let told = listed(found);
+        let folders: Vec<_> = told.folders.iter().map(|p| (p.kind.as_str(), p.name.as_str())).collect();
+        assert_eq!(folders, [("folder", "given"), ("home", "Home"), ("media", "Music")]);
+        let drives: Vec<_> = told.drives.iter().map(|d| (d.label.as_str(), d.free, d.total)).collect();
+        assert_eq!(drives, [("disk", 1, 2)]);
     }
 
     #[test]

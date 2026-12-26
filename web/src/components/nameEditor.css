@@ -14,6 +14,7 @@
 .ne-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .ne-group { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; gap: var(--sp-1); }
 .ne-chip { inline-size: 32px; min-block-size: 44px; padding: 0; border-radius: var(--r-sm); border: 0; background: var(--bg-2); color: var(--chip, var(--fg)); font: inherit; font-size: var(--text-xl); font-weight: 800; cursor: pointer; }
+@media (pointer: coarse), (max-width: 600px) { .ne-chip { inline-size: 48px; min-block-size: 48px; } }
 .ne-chip.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--focus); }
 .ne-chip:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 .ne-word { all: unset; cursor: pointer; text-decoration: underline; color: var(--fg); border-radius: var(--r-xs); }
@@ -38,7 +39,7 @@
 .ne-badge { display: inline-grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; border-radius: var(--r-md); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--brand-accent); font-weight: 800; font-size: var(--text-xl); line-height: 1; overflow: hidden; }
 .ne-badge.big { inline-size: 52px; block-size: 52px; }
 .ne-badge img { inline-size: 100%; block-size: 100%; object-fit: contain; padding: 4px; box-sizing: border-box; }
-.ne-badge.long { font-size: var(--text-md); } /* three initials fit the square */
+.ne-badge.long { font-size: var(--text-md); padding: var(--sp-1); } /* three initials fit the square */
 .ne-note { margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--warn-soft); font-size: var(--text-sm); line-height: var(--leading-snug); }
 .ne-note b { color: var(--warn); }
 .ne-note.bad { background: var(--danger-soft); }

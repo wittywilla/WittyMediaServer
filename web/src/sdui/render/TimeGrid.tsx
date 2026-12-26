@@ -99,6 +99,9 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const compact = page.layout.breakpoint === 'compact'
   const second = secondLine(look?.shape, worn)
   const vars = useMemo(() => (look ? lookVars(look, worn, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, worn, page.tv, compact])
+  // A phone draws from now on: what has gone by would take room from what is on.
+  const from = compact && w && now > w.start && w.end - now >= 3600 ? now - (now % 300) : w?.start ?? 0
+  const span = useMemo(() => w && { start: from, end: w.end }, [from, w?.end]) // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLElement | null>(null)
   const highlight = useRef<(row: string | null, slot?: string) => void>(() => {})
   // Where focus goes once the grid has moved on in time: the row it was on, and the time it was going to.
@@ -136,7 +139,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
     there?.focus({ preventScroll: true })
   }, [w?.start]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useClearRuler(box, now, w?.start, view.children.length)
+  useClearRuler(box, now, from, view.children.length)
   const id = 'sdui-h-' + view.id
   // Twelve hours or twenty-four, as the server wrote the ruler's times.
   const twelve = /[ap]\.?m/i.test(p.ticks?.[0]?.label || '')
@@ -173,8 +176,8 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
   const slotOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeSlot"]')?.getAttribute('data-node') || ''
   return (
-    <section ref={box} {...drawn(view)} className="sdui-guide" style={{ ...vars, '--g-halves': w ? Math.max(1, Math.round((w.end - w.start) / 1800)) : 4 } as CSSProperties} data-lines={second ? '2' : undefined} data-narrow={compact ? '' : undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
-      data-row-highlight={look?.shape.rowHighlight ? '' : undefined} data-focus={look?.shape.focus} data-progress={look?.shape.progress} data-accent={look?.shape.accentWords ? '' : undefined} data-number-blocks={look?.shape.numberBlocks ? '' : undefined}
+    <section ref={box} {...drawn(view)} className="sdui-guide" style={{ ...vars, '--g-halves': span ? Math.max(1, Math.round((span.end - span.start) / 1800)) : 4 } as CSSProperties} data-lines={second ? '2' : undefined} data-narrow={compact ? '' : undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
+      data-progress={look?.shape.progress} data-accent={look?.shape.accentWords ? '' : undefined} data-number-blocks={look?.shape.numberBlocks ? '' : undefined}
       data-double-rule={look?.shape.doubleRule ? '' : undefined} data-flat={look?.shape.flat ? '' : undefined} data-plate={look?.shape.plate ? '' : undefined} data-split={look?.shape.split && !compact ? '' : undefined} data-shifts={p.shift ? '' : undefined} data-whole={whole ? '' : undefined} data-remote={remote ? '' : undefined} data-sdui-section={view.id} aria-busy={waiting || undefined}>
       {title && (
         <div className={'hub-head' + (p.shift && w ? ' sr-only' : '')} data-sdui-head>
@@ -190,14 +193,14 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
           <div className="sdui-guide-all">
           {w && <div className="sdui-guide-head">
             {p.shift && <Tools w={w} now={now} go={go} inert={!!page.inert} box={box} act={act} preview={!!p.preview && !p.preview.corner && !compact} narrow={compact} />}
-            <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>
-            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, w) < (compact ? 0.16 : 0.04) ? '' : undefined} style={{ '--at': across(now, w) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
+            <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).filter((k) => k.at >= from).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, span!)), width: percent(1800 / (span!.end - from)) }}>{k.label}</span>)}</div></div>
+            {!waiting && now >= w.start && now < w.end && worn?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" data-edge={across(now, span!) < (compact ? 0.16 : 0.04) ? '' : undefined} style={{ '--at': across(now, span!) } as CSSProperties}><b>{clock.format(new Date(now * 1000))}</b></i>}
           </div>}
           <div ref={grid} onKeyDown={page.tv ? undefined : (e) => moveInGrid(e, stopAt)} role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
             id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) { mark(row, slotOf(e)); keep(e); if (e.target.matches(':focus-visible')) shrink(rows.findIndex((r) => r.id === row)) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { mark(null); if (e.relatedTarget) barBack(false) } }}
             onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e), slotOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
             {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
-              : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} second={second} narrow={compact} />)}
+              : span && rows.map((r, i) => <Row key={r.id} view={r} w={span} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={worn?.logos !== false} progress={worn?.progress !== false} nowLine={worn?.nowLine !== false} names={worn?.names !== false} second={second} narrow={compact} />)}
           </div>
           </div>
         </div>
@@ -211,7 +214,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
 
 // The guide is as high as what the window has left under it and over the music bar or a phone's tabs, so its rows
 // scroll inside it and the page never does.
-// Its picture may grow into what few rows leave under them (--guide-spare, guide.css); data-roomy when that is a lot.
+// A list longer than that ends on a whole row.
 function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number) {
   useLayoutEffect(() => {
     const el = box.current
@@ -220,6 +223,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
     const fit = () => {
       const sheet = el.querySelector<HTMLElement>('.sdui-guide-sheet')
       const down = sheet?.scrollTop ?? 0, side = sheet?.scrollLeft ?? 0
+      if (sheet) sheet.style.maxBlockSize = ''
       // Measured while too tall, when what follows the guide on the page is all there is under it.
       el.style.blockSize = window.innerHeight + 'px'
       const r = el.getBoundingClientRect()
@@ -233,23 +237,24 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
       // Too little for a picture and rows both (a phone on its side with music on): the rows have it.
       el.toggleAttribute('data-tight', room < 240)
       el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
-      const top = el.querySelector<HTMLElement>('.sdui-guide-preview'), all = el.querySelector<HTMLElement>('.sdui-guide-all')
-      // Rows are the height their size says, however few the channels: the picture has what is left.
-      el.style.setProperty('--guide-spare', '0px')
+      const all = el.querySelector<HTMLElement>('.sdui-guide-all')
       el.removeAttribute('data-tall-rows')
-      if (all && all.offsetHeight && !el.hasAttribute('aria-busy')) {
+      const row = all?.querySelector<HTMLElement>('.sdui-guide-row')
+      if (row?.offsetHeight && !el.hasAttribute('aria-busy')) {
         // The description has as many lines (two at most) as a tall row has room for, whole.
-        const row = all.querySelector<HTMLElement>('.sdui-guide-row'), line = all.querySelector<HTMLElement>('.sdui-guide-words > b')
+        const line = row.querySelector<HTMLElement>('.sdui-guide-words > b')
         const size = line ? parseFloat(getComputedStyle(line).fontSize) : 0
-        const lines = row && size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
+        const lines = size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
         if (lines > 0) el.setAttribute('data-tall-rows', String(lines))
       }
-      // The sheet's own height follows the preview's, so what is left is reckoned from the rows.
-      const spare = top && sheet && all && !el.hasAttribute('aria-busy')
-        ? Math.max(0, Math.floor(el.getBoundingClientRect().bottom - top.getBoundingClientRect().top - (sheet.getBoundingClientRect().top - top.getBoundingClientRect().bottom) - all.offsetHeight - 16)) : 0
-      el.style.setProperty('--guide-spare', spare + 'px')
-      el.toggleAttribute('data-roomy', spare >= 360)
-      if (sheet) { sheet.scrollTop = down; sheet.scrollLeft = side }
+      if (!sheet) return
+      if (row?.offsetHeight && sheet.scrollHeight > sheet.clientHeight) {
+        const head = row.getBoundingClientRect().top - all!.getBoundingClientRect().top
+        const whole = head + Math.floor((sheet.clientHeight - head) / row.offsetHeight) * row.offsetHeight
+        if (whole > head) sheet.style.maxBlockSize = Math.ceil(whole + sheet.offsetHeight - sheet.clientHeight) + 'px'
+      }
+      sheet.scrollTop = down
+      sheet.scrollLeft = side
     }
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit) }
     fit()
@@ -258,9 +263,8 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
     seen?.observe(document.body)
     const page = el.closest('.sdui')
     if (page) seen?.observe(page)
-    const all = el.querySelector('.sdui-guide-all')
-    if (all) seen?.observe(all)
-    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
+    el.querySelectorAll('.sdui-guide-all, .sdui-guide-preview').forEach((part) => seen?.observe(part))
+    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight') }
   }, [box, on, rows])
 }
 
@@ -298,7 +302,9 @@ function useStrip(box: { current: HTMLElement | null }, on: boolean): (row: numb
     if (on && row > 0 && document.documentElement.classList.contains('tv-mode')) barBack(true)
     const down = row > was.current
     was.current = row
-    if (!on || !el || el.hasAttribute('data-roomy') || row < 2 || (!down && !el.hasAttribute('data-strip'))) return
+    const list = el?.querySelector('.sdui-guide-sheet')
+    // Only a list that runs past the window needs the room.
+    if (!on || !el || !list || (list.scrollHeight <= list.clientHeight && !el.hasAttribute('data-strip')) || row < 2 || (!down && !el.hasAttribute('data-strip'))) return
     el.setAttribute('data-strip', '')
     window.clearTimeout(rest.current)
     rest.current = window.setTimeout(() => {
@@ -461,7 +467,7 @@ const tip = (on: HTMLElement, words: HTMLElement | null, title: string | undefin
   on.title = words && (words.scrollWidth > words.clientWidth || words.scrollHeight > words.clientHeight + 1) ? title || '' : ''
 }
 
-const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second; narrow: boolean }) {
+const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, names, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; names: boolean; second: Second; narrow: boolean }) {
   const p = view.node.props || {}
   const page = usePress()
   const play = page.inert ? undefined : p.play
@@ -472,7 +478,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
         {play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {channel}', { channel: p.title || p.number || '' })} />}
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
         {logos && <span className="sdui-guide-logo">{p.logo && picture(p.logo, undefined, true)}<i className="sdui-guide-mono" aria-hidden="true">{monogram(p.title, p.number)}</i></span>}
-        <span className="sdui-guide-name" dir="auto" onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget, p.title)}>{p.title}</span>
+        <span className={names ? 'sdui-guide-name' : 'sr-only'} dir="auto" onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget, p.title)}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
         {view.children.map((c) => (c.type === 'TimeSlot' && !(cut && (c.node.props?.end ?? 0) === cut) ? <Slot key={c.id} from={cut && c.node.props?.start === cut ? w.start : undefined} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
@@ -561,7 +567,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second,
   const about = cellAbout((p as { description?: string }).description, view.text.title, view.text.subtitle, view.text.details)
   return <>
     <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
-      data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
+      data-sliver={at.wide < 0.08 ? '' : undefined} data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
       aria-label={slotLabel(p, !!now)} aria-haspopup={more ? 'menu' : undefined} aria-expanded={more ? !!menu : undefined}
       tabIndex={focus || does || more ? 0 : undefined} onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget.querySelector<HTMLElement>('[data-part="title"]'), p.title)} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
       onClick={() => { if (held.current) { held.current = false; return } act() }}
@@ -719,17 +725,18 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
     .map((x) => { const d = new Date(x.start * 1000); return clockText(d, sameDay(d, new Date()) ? {} : { weekday: 'short' }) }).join(', ')
   const known = [more?.programme?.year || '', more?.programme?.genre || ''].filter(Boolean).join(', ')
   const long = slot_?.kind !== 'gap' && slot_?.start && slot_.end ? t('{count} min', { count: Math.round((slot_.end - slot_.start) / 60) }) : ''
-  const facts = [said ? said[1] : cur?.text.details || known, long, p.rating].filter(Boolean).join(' · ')
+  const facts = [said ? said[1] : (cur?.text.details !== p.text && cur?.text.details) || known, long, p.rating].filter(Boolean).join(' · ')
   const next = /^(\d{1,2}[:.]\d{2}(?:\s?[AP]M)?) (.+)$/i.exec(p.next || '')
   const then = next ? t('Next, {time}: {title}', { time: next[1], title: next[2] }) : p.next
   // A channel with no picture of what is on sends its logo: that stays in the box, and isn't washed across the band.
   const bare = (url: string | undefined) => (url || '').replace(/[?&]w=\d+/, '')
-  const art = shape?.art && chosen?.art !== false && p.picture && bare(p.picture.url) !== bare(row.logo?.url)
+  const logo = !!p.picture && bare(p.picture.url) === bare(row.logo?.url)
+  const art = shape?.art && chosen?.art !== false && p.picture && !logo
   return (
     <div ref={whole} className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-own={(width || set.width) && !compact ? '' : undefined} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
       {art && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
       <div className="sdui-guide-box">
-        <div className="sdui-guide-screen" ref={box}>
+        <div className="sdui-guide-screen" data-logo={logo ? '' : undefined} ref={box}>
           {p.slate ? <span className="sdui-guide-slate">{p.slateText || t('Back soon')}</span> : picture(p.picture, p.title)}
           {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
         </div>

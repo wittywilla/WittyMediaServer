@@ -461,9 +461,9 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
 }
 
 
-// A hover label only where the title isn't readable in full.
+// A hover label only where the title isn't readable in full, a cell too narrow for any words included.
 const tip = (on: HTMLElement, words: HTMLElement | null, title: string | undefined) => {
-  on.title = words && (words.scrollWidth > words.clientWidth || words.scrollHeight > words.clientHeight + 1) ? title || '' : ''
+  on.title = !words?.offsetWidth || (words.scrollWidth > words.clientWidth || words.scrollHeight > words.clientHeight + 1) ? title || '' : ''
 }
 
 const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, names, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; names: boolean; second: boolean; narrow: boolean }) {
@@ -568,7 +568,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second,
     <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
       data-sliver={at.wide < 0.08 ? '' : undefined} data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
       aria-label={slotLabel(p, !!now)} aria-haspopup={more ? 'menu' : undefined} aria-expanded={more ? !!menu : undefined}
-      tabIndex={focus || does || more ? 0 : undefined} onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget.querySelector<HTMLElement>('[data-part="title"]'), p.title)} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
+      tabIndex={focus || does || more ? 0 : undefined} onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget.querySelector<HTMLElement>('[data-part="title"]'), p.title || slotLabel(p, !!now))} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
       onClick={() => { if (held.current) { held.current = false; return } act() }}
       onKeyDown={keys} onKeyUp={(e) => { if (more && (e.key === 'Enter' || e.key === ' ') && !held.current) { e.preventDefault(); act() } held.current = false }}
       onContextMenu={(e: MouseEvent<HTMLElement>) => { if (more) { e.preventDefault(); stopHold(); open(e.currentTarget, e.clientX, e.clientY); held.current = false } }}

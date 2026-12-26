@@ -103,7 +103,7 @@ function Looked({ path, kind, onSwitch }: { path: string; kind: LibraryKind; onS
 }
 
 /** The kinds that come from modules in the store: those on offer and not yet installed. */
-const MODULE_FOR: { id: string; kind: LibraryKind }[] = [{ id: 'wittyplay', kind: 'games' }, { id: 'photos', kind: 'photos' }]
+const MODULE_FOR: { id: string; kind: LibraryKind }[] = [{ id: 'wittyplay', kind: 'games' }, { id: 'wittyphotos', kind: 'photos' }]
 
 export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled, onMade }: {
   /** The libraries there are. */

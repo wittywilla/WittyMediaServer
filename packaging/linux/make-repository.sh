@@ -26,7 +26,7 @@ rpms=("$IN"/*.rpm)
 # Everyone who uses a repository is updated to the newest it has, so one for testing builds holds nothing else, and so
 # does one for nightly builds.
 kinds="$(for f in ${debs[@]+"${debs[@]}"} ${rpms[@]+"${rpms[@]}"}; do
-  case "${f##*/}" in *-testing.*) echo testing ;; *-nightly.*) echo nightly ;; *) echo numbered ;; esac
+  case "${f##*/}" in (*-testing.*) echo testing ;; (*-nightly.*) echo nightly ;; (*) echo numbered ;; esac
 done | sort -u | tr '\n' ' ')"
 case "$kinds" in
   *' '?*) echo "these packages are of different channels (${kinds% }): make a repository for each" >&2; exit 1 ;;

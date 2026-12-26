@@ -874,7 +874,7 @@ impl Library {
 
 /// A title that is a whole disc, kept as a folder or an image.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiscTitle {
+pub struct WholeDisc {
     pub id: i64,
     pub library_id: i64,
     pub title: String,
@@ -886,7 +886,7 @@ pub struct DiscTitle {
 
 impl Library {
     /// Every disc the libraries hold, by title. For administrators: it says where files are.
-    pub async fn whole_discs(&self) -> Result<Vec<DiscTitle>, Error> {
+    pub async fn whole_discs(&self) -> Result<Vec<WholeDisc>, Error> {
         self.db
             .read(move |c| {
                 let mut found = c.prepare(
@@ -903,7 +903,7 @@ impl Library {
                         f if f.starts_with("cd") => "cd",
                         _ => "bluray",
                     };
-                    Ok(DiscTitle { id: r.get(0)?, library_id: r.get(1)?, title: r.get(2)?, kind, path: r.get(4)? })
+                    Ok(WholeDisc { id: r.get(0)?, library_id: r.get(1)?, title: r.get(2)?, kind, path: r.get(4)? })
                 })?;
                 Ok(rows.collect::<Result<Vec<_>, _>>()?)
             })

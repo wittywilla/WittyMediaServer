@@ -14,7 +14,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, LibraryDraft, LibraryKind, Limits, MAX_NAME, Mark, Role, Span, Turn, accounts, libraries, limits, settings};
+use crate::{
+    Core, Error, LibraryDraft, LibraryKind, Limits, MAX_NAME, Mark, Role, Span, Turn, accounts, libraries, limits,
+    settings,
+};
 
 /// The note of an import that is under way.
 const NOTE: &str = "goImport";
@@ -248,7 +251,11 @@ mod tests {
         let new = upgrade_settings(&old);
         assert_eq!(
             new,
-            [("server-name", "Attic".to_owned()), ("saveMetadata", "0".to_owned()), ("profiles-away", "true".to_owned())]
+            [
+                ("server-name", "Attic".to_owned()),
+                ("saveMetadata", "0".to_owned()),
+                ("profiles-away", "true".to_owned())
+            ]
         );
         assert!(new.iter().all(|(key, _)| UPGRADE_SETTINGS.contains(key)));
     }

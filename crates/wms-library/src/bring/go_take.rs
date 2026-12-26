@@ -240,7 +240,8 @@ fn details(c: &Connection, t: &OldTitle, item: i64, plan: &GoPlan, n: &mut GoRep
         here.state.meta.sources.insert((*field).to_owned(), source);
         changed = true;
     }
-    for field in t.locked.iter().filter(|f| here.state.has_field(f)) {
+    let locks: Vec<&String> = t.locked.iter().filter(|f| here.state.has_field(f)).collect();
+    for field in locks {
         here.state.meta.locks.insert(field.clone());
         changed = true;
     }
@@ -335,7 +336,8 @@ fn limits(
         l.channels = Some(Channels { library: live && on("libraryChannels"), tuner: live && on("tunerChannels") });
     }
     // What the old server didn't have stays as a new account of the kind starts.
-    let mut off: BTreeSet<Feature> = l.off.iter().copied().filter(|f| matches!(f, Feature::SeePlaces | Feature::Activity)).collect();
+    let mut off: BTreeSet<Feature> =
+        l.off.iter().copied().filter(|f| matches!(f, Feature::SeePlaces | Feature::Activity)).collect();
     for word in words(a.get("off")) {
         let word = match word.as_str() {
             "remote" => "away",

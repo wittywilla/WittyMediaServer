@@ -10276,6 +10276,107 @@ export interface UpdateStatus {
   beforeUpdate?: BeforeUpdate
 }
 
+export interface Upgrade {
+  /** There is an earlier server's data here. */
+  found: boolean
+  state: UpgradeState
+  /** What there is. Only with the setup code. */
+  old?: UpgradeOld
+  /** While it is running. */
+  step?: UpgradeStep
+  /** Libraries scanned so far. */
+  done?: number
+  /** Libraries to scan. */
+  total?: number
+  /** Once it is done. */
+  report?: UpgradeReport
+  /** Why it failed, or why the old database can't be read. */
+  error?: string
+}
+
+export type UpgradeState = 'none' | 'waiting' | 'running' | 'done' | 'failed' | (string & {})
+
+export type UpgradeStep = 'starting' | 'scanning' | 'saving' | (string & {})
+
+export interface UpgradeOld {
+  serverName: string
+  libraries: UpgradeLibrary[]
+  titles: number
+  people: number
+  administrators: UpgradeAdmin[]
+}
+
+export interface UpgradeLibrary {
+  /** Its number there. */
+  library: string
+  name: string
+  kind: string
+  /** This server has libraries of this kind. */
+  supported: boolean
+  folders: UpgradeFolder[]
+}
+
+export interface UpgradeFolder {
+  path: string
+  /** The server finds a folder there now. */
+  there: boolean
+}
+
+export interface UpgradeAdmin {
+  /** Their number there. */
+  person: string
+  name: string
+}
+
+export interface UpgradeStart {
+  settings: boolean
+  people: boolean
+  /** Libraries and their details. */
+  libraries: boolean
+  /** What was watched, rated and listed. */
+  history: boolean
+  /** Libraries to leave behind. */
+  leaveOut?: string[]
+  /** Folders that are somewhere else now. */
+  folders?: UpgradeMoved[]
+  /** The old administrator who carries on. Left out, one named adminName is made. */
+  admin?: string
+  adminName: string
+  /** Their new password: none is brought over. */
+  password: string
+}
+
+export interface UpgradeMoved {
+  library: string
+  from: string
+  to: string
+}
+
+export interface UpgradeReport {
+  /** The name to sign in with. */
+  adminName: string
+  libraries: number
+  people: number
+  /** Titles found again. */
+  found: number
+  /** Titles not found, which the server looks up anew. */
+  notFound: number
+  /** Titles whose details came over. */
+  details: number
+  /** Chosen pictures that couldn't be brought. */
+  picturesLeft: number
+  watched: number
+  positions: number
+  ratings: number
+  lists: number
+  /** Libraries that didn't come over. */
+  librariesLeft: string[]
+  /** People whose limits are to be looked over. */
+  limitsChanged: string[]
+  /** The old port, used from the next start. */
+  port?: number
+}
+
 export interface SettingsFile {
   /** The whole path. Without a file, where one would be read from. */
   path: string
@@ -11483,6 +11584,18 @@ export const LIMITS = {
   },
   TranscodeManagerSend: {
     items: { maxItems: 10000 },
+  },
+  UpgradeStart: {
+    leaveOut: { maxItems: 500 },
+    folders: { maxItems: 500 },
+    admin: { maxLength: 20 },
+    adminName: { minLength: 1, maxLength: 40 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  UpgradeMoved: {
+    library: { maxLength: 20 },
+    from: { maxLength: 4096 },
+    to: { maxLength: 4096 },
   },
 } as const
 
@@ -15627,6 +15740,22 @@ export const getUpdateInstallerPath = (): string => '/update/installer'
 
 /** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
 export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)
+
+/** Whether an earlier server's data is here to bring over, and how that is going. */
+export const getUpgrade = (http: Http, options?: Options): Promise<Upgrade> => http.json('GET', '/upgrade', undefined, options)
+
+/** Bring the earlier server's data over. */
+export const startUpgrade = (http: Http, body: UpgradeStart, options?: Options): Promise<void> => http.none('POST', '/upgrade/start', body, options)
+
+/**
+ * A ZIP with a copy of the earlier server's database and its settings file.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadOldDataPath = (): string => '/upgrade/download'
+
+/** A ZIP with a copy of the earlier server's database and its settings file. */
+export const downloadOldData = (http: Http, options?: Options): Promise<Response> => http.raw('GET', downloadOldDataPath(), undefined, options)
 
 /** Where the server's settings file is, and what is wrong in it. */
 export const getSettingsFile = (http: Http, options?: Options): Promise<SettingsFile> => http.json('GET', '/settings-file', undefined, options)

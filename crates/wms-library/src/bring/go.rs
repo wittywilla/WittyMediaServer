@@ -55,16 +55,50 @@ const READS: &[(&str, &[&str])] = &[
     (
         "items",
         &[
-            "id", "library_id", "kind", "path", "title", "sort_title", "year", "overview", "tagline", "genres",
-            "rating", "content_rating", "studio", "poster", "backdrop", "provider", "provider_id", "show_id",
-            "season", "episode", "artist", "album", "missing",
+            "id",
+            "library_id",
+            "kind",
+            "path",
+            "title",
+            "sort_title",
+            "year",
+            "overview",
+            "tagline",
+            "genres",
+            "rating",
+            "content_rating",
+            "studio",
+            "poster",
+            "backdrop",
+            "provider",
+            "provider_id",
+            "show_id",
+            "season",
+            "episode",
+            "artist",
+            "album",
+            "missing",
         ],
     ),
     (
         "shows",
         &[
-            "id", "library_id", "path", "title", "sort_title", "year", "overview", "genres", "rating",
-            "content_rating", "network", "status", "poster", "backdrop", "provider", "provider_id",
+            "id",
+            "library_id",
+            "path",
+            "title",
+            "sort_title",
+            "year",
+            "overview",
+            "genres",
+            "rating",
+            "content_rating",
+            "network",
+            "status",
+            "poster",
+            "backdrop",
+            "provider",
+            "provider_id",
         ],
     ),
     ("progress", &["user_id", "item_id", "position_sec", "watched", "updated_at"]),
@@ -286,7 +320,8 @@ fn read(mut file: File) -> Result<OldServer, Unread> {
         if old.libraries.len() >= MOST_PEOPLE {
             return Err(Unread::TooMuch);
         }
-        let library = OldLibrary { id: r.whole(0).unwrap_or_default(), name: r.text(1), kind: r.text(2), folders: Vec::new() };
+        let library =
+            OldLibrary { id: r.whole(0).unwrap_or_default(), name: r.text(1), kind: r.text(2), folders: Vec::new() };
         old.libraries.push(library);
         Ok(())
     })?;
@@ -310,9 +345,29 @@ fn read(mut file: File) -> Result<OldServer, Unread> {
         if text > 8 * super::MOST_TEXT { Err(Unread::TooMuch) } else { Ok(()) }
     };
     let columns = [
-        "id", "library_id", "kind", "path", "title", "sort_title", "year", "overview", "tagline", "genres", "rating",
-        "content_rating", "studio", "poster", "backdrop", "provider", "provider_id", "show_id", "season", "episode",
-        "artist", "album", "missing",
+        "id",
+        "library_id",
+        "kind",
+        "path",
+        "title",
+        "sort_title",
+        "year",
+        "overview",
+        "tagline",
+        "genres",
+        "rating",
+        "content_rating",
+        "studio",
+        "poster",
+        "backdrop",
+        "provider",
+        "provider_id",
+        "show_id",
+        "season",
+        "episode",
+        "artist",
+        "album",
+        "missing",
     ];
     file.each("items", &columns, "", |r| {
         if r.yes(22) {
@@ -353,8 +408,22 @@ fn read(mut file: File) -> Result<OldServer, Unread> {
         Ok(())
     })?;
     let columns = [
-        "id", "library_id", "path", "title", "sort_title", "year", "overview", "genres", "rating", "content_rating",
-        "network", "status", "poster", "backdrop", "provider", "provider_id",
+        "id",
+        "library_id",
+        "path",
+        "title",
+        "sort_title",
+        "year",
+        "overview",
+        "genres",
+        "rating",
+        "content_rating",
+        "network",
+        "status",
+        "poster",
+        "backdrop",
+        "provider",
+        "provider_id",
     ];
     file.each("shows", &columns, "", |r| {
         if old.titles.len() >= MOST_KEPT {
@@ -389,18 +458,23 @@ fn read(mut file: File) -> Result<OldServer, Unread> {
     })?;
 
     let at: HashMap<(bool, i64), usize> = old.titles.iter().enumerate().map(|(i, t)| ((t.is_show, t.id), i)).collect();
-    file.each("title_meta", &["target", "target_id", "locks", "sources", "director", "edition", "tags", "banner", "logo"], "", |r| {
-        let Some(&i) = at.get(&(r.text(0) == "show", r.whole(1).unwrap_or_default())) else { return Ok(()) };
-        let title = &mut old.titles[i];
-        title.locked.extend(r.text(2).split('|').filter(|f| !f.is_empty()).map(str::to_owned));
-        if let Some(serde_json::Value::Object(sources)) = r.json(3) {
-            title.edited.extend(sources.into_iter().filter(|(_, s)| s == "you").map(|(f, _)| f));
-        }
-        for (column, name) in [(4, "director"), (5, "edition"), (6, "tags"), (7, "banner"), (8, "logo")] {
-            put(&mut title.fields, name, r.text(column));
-        }
-        Ok(())
-    })?;
+    file.each(
+        "title_meta",
+        &["target", "target_id", "locks", "sources", "director", "edition", "tags", "banner", "logo"],
+        "",
+        |r| {
+            let Some(&i) = at.get(&(r.text(0) == "show", r.whole(1).unwrap_or_default())) else { return Ok(()) };
+            let title = &mut old.titles[i];
+            title.locked.extend(r.text(2).split('|').filter(|f| !f.is_empty()).map(str::to_owned));
+            if let Some(serde_json::Value::Object(sources)) = r.json(3) {
+                title.edited.extend(sources.into_iter().filter(|(_, s)| s == "you").map(|(f, _)| f));
+            }
+            for (column, name) in [(4, "director"), (5, "edition"), (6, "tags"), (7, "banner"), (8, "logo")] {
+                put(&mut title.fields, name, r.text(column));
+            }
+            Ok(())
+        },
+    )?;
     file.each("item_edits", &["item_id", "field"], "", |r| {
         if let Some(&i) = at.get(&(false, r.whole(0).unwrap_or_default())) {
             old.titles[i].locked.insert(r.text(1));

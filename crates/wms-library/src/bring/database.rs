@@ -144,7 +144,10 @@ impl File {
     }
 
     /// Opens a database of which only the columns named in `reads` can be read.
-    pub(super) fn open_with(path: &Path, reads: &'static [(&'static str, &'static [&'static str])]) -> Result<File, Unread> {
+    pub(super) fn open_with(
+        path: &Path,
+        reads: &'static [(&'static str, &'static [&'static str])],
+    ) -> Result<File, Unread> {
         let bad = |e: wms_db::rusqlite::Error| unread(&e);
         // As an address, so that SQLite is told nobody changes the file: it then makes no files beside it either.
         let text = path.to_str().ok_or(Unread::Broken)?.replace('\\', "/");
@@ -201,7 +204,9 @@ impl File {
         // From here on only what is in `READS` can be read, and no function run.
         let only = move |asked: AuthContext<'_>| match asked.action {
             AuthAction::Select => Authorization::Allow,
-            AuthAction::Read { table_name, column_name } if may_read(reads, table_name, column_name) => Authorization::Allow,
+            AuthAction::Read { table_name, column_name } if may_read(reads, table_name, column_name) => {
+                Authorization::Allow
+            }
             _ => Authorization::Deny,
         };
         c.authorizer(Some(only)).map_err(bad)?;

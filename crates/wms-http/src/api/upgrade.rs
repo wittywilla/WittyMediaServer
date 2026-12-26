@@ -39,7 +39,11 @@ struct Read {
 enum Job {
     #[default]
     Waiting,
-    Running { step: UpgradeStep, done: i32, total: i32 },
+    Running {
+        step: UpgradeStep,
+        done: i32,
+        total: i32,
+    },
     Done(Box<UpgradeReport>),
     Failed(String),
 }
@@ -145,8 +149,14 @@ fn looked_over(old: &lib::OldServer, body: &UpgradeStart) -> Asked {
     let save = set.iter().find(|(k, _)| *k == "saveMetadata").map_or_else(|| "1".to_owned(), |(_, v)| v.clone());
     set.retain(|(k, _)| *k != "saveMetadata");
     set.push(("saveMetadata", "0".to_owned()));
-    let mut asked =
-        Asked { set, last: vec![("saveMetadata", save)], add: Vec::new(), old_ids: Vec::new(), folders: HashMap::new(), left: Vec::new() };
+    let mut asked = Asked {
+        set,
+        last: vec![("saveMetadata", save)],
+        add: Vec::new(),
+        old_ids: Vec::new(),
+        folders: HashMap::new(),
+        left: Vec::new(),
+    };
     let left_out: Vec<&String> = body.leave_out.iter().flatten().collect();
     for library in old.libraries.iter().filter(|_| body.libraries) {
         let id = library.id.to_string();
@@ -199,7 +209,13 @@ impl App {
         self.core.check_setup_code(code, caller.origin.address).map_err(problem)
     }
 
-    async fn bring_over(&self, data: PathBuf, port: u16, read: Arc<Read>, body: UpgradeStart) -> Result<UpgradeReport, String> {
+    async fn bring_over(
+        &self,
+        data: PathBuf,
+        port: u16,
+        read: Arc<Read>,
+        body: UpgradeStart,
+    ) -> Result<UpgradeReport, String> {
         let words = |e: core::Error| e.to_string();
         let old = read.old.clone().ok_or_else(|| "The old database can’t be read.".to_owned())?;
         let admin: i64 = body.admin.as_deref().and_then(|a| a.parse().ok()).unwrap_or(-1);
@@ -210,7 +226,11 @@ impl App {
         let ids = self.core.upgrade_begin(asked.set, asked.add).await.map_err(words)?;
         let done = async {
             self.scan_all(&ids).await?;
-            self.upgrading.set(Job::Running { step: UpgradeStep::Saving, done: count(ids.len()), total: count(ids.len()) });
+            self.upgrading.set(Job::Running {
+                step: UpgradeStep::Saving,
+                done: count(ids.len()),
+                total: count(ids.len()),
+            });
             let pictures = self.logo_dir.parent().map_or_else(|| data.join("cache").join("images"), Path::to_owned);
             let libraries: HashMap<i64, i64> = asked.old_ids.iter().copied().zip(ids.iter().copied()).collect();
             let plan = lib::GoPlan {
@@ -260,7 +280,11 @@ impl App {
         }
         loop {
             let done = ids.iter().filter(|id| !scanner.running(**id)).count();
-            self.upgrading.set(Job::Running { step: UpgradeStep::Scanning, done: count(done), total: count(ids.len()) });
+            self.upgrading.set(Job::Running {
+                step: UpgradeStep::Scanning,
+                done: count(done),
+                total: count(ids.len()),
+            });
             if done == ids.len() {
                 return Ok(());
             }
@@ -325,7 +349,9 @@ impl UpgradeApi for App {
         }
         self.proven(&caller)?;
         match job {
-            Job::Running { step, done, total } => (view.step, view.done, view.total) = (Some(step), Some(done), Some(total)),
+            Job::Running { step, done, total } => {
+                (view.step, view.done, view.total) = (Some(step), Some(done), Some(total))
+            }
             Job::Done(report) => view.report = Some(*report),
             Job::Failed(why) => view.error = Some(why),
             Job::Waiting => {}
@@ -356,7 +382,11 @@ impl UpgradeApi for App {
             let work = tokio::spawn(async move { run.bring_over(data, port, read, body).await });
             match work.await {
                 Ok(Ok(report)) => {
-                    tracing::info!(libraries = report.libraries, people = report.people, "an earlier server's data was brought over");
+                    tracing::info!(
+                        libraries = report.libraries,
+                        people = report.people,
+                        "an earlier server's data was brought over"
+                    );
                     // The copy holds what the old database did.
                     if let Err(error) = tokio::fs::remove_dir_all(scratch).await {
                         tracing::warn!(%error, "the copy of the old data couldn't be removed");

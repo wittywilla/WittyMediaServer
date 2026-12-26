@@ -46,3 +46,12 @@ html.tv-mode .su-card-main :is(.muted, p, label, .btn) { font-size: var(--text-l
 
 /* A library's scan, beside its name. */
 .app-setup-libs .app-setup-scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+
+/* Bringing an earlier server over: two groups side by side, centered, one under the other on a phone. */
+.su-from-old { inline-size: min(100%, 56rem); margin-inline: auto; text-align: center; }
+.su-old { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-4); margin-block: var(--sp-4); }
+.su-old > section { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); overflow-wrap: anywhere; }
+.su-old h2 { margin: 0; }
+.su-old ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.su-old :is(.field, label) { text-align: start; }
+.su-missing fieldset { border: 1px solid var(--border); border-radius: var(--r-lg); margin-block-end: var(--sp-3); text-align: start; min-inline-size: 0; overflow-wrap: anywhere; }

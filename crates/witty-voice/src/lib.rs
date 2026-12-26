@@ -212,7 +212,7 @@ impl VoiceRemover {
     /// Takes interleaved stereo samples and adds to `out` what is ready, interleaved too. It runs a
     /// little behind; [`VoiceRemover::finish`] gives the rest.
     pub fn push(&mut self, samples: &[f32], out: &mut Vec<f32>) {
-        for pair in samples.chunks_exact(2) {
+        for pair in samples.as_chunks::<2>().0 {
             let (l, r) = (f64::from(pair[0]), f64::from(pair[1]));
             self.difference += (l - r) * (l - r);
             self.total += l * l + r * r;

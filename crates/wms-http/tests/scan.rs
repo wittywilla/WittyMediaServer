@@ -901,6 +901,7 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
     assert_eq!(info["segments"][0]["type"], "intro");
     let makers = info["record"]["makers"].as_array().unwrap();
     assert!(makers.iter().any(|m| m["name"] == "WittyMediaServer" && m["kind"] == "program"), "{makers:?}");
+    assert!(makers.iter().all(|m| m["kind"] == "program"), "nobody's account is named: {makers:?}");
     let bad = serde_json::json!({"format": "wittyinfo", "version": 2, "segments": [{"type": "intro", "start": 50, "end": 5}]});
     let bad = WittyInfoEdit { info: bad.as_object().unwrap().clone() };
     assert_eq!(code(owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &bad).await), "invalid");

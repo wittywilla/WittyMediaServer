@@ -375,13 +375,13 @@ impl LibrariesApi for App {
 
     async fn put_wittyinfo(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         query: PutWittyinfoQuery,
         body: WittyInfoEdit,
     ) -> Outcome<WittyInfo> {
-        Ok(self.wittyinfo_put(&caller, (&target, &id, query.season), body.info).await?.into())
+        Ok(self.wittyinfo_put((&target, &id, query.season), body.info).await?.into())
     }
 
     async fn delete_wittyinfo(
@@ -406,14 +406,14 @@ impl LibrariesApi for App {
 
     async fn import_wittyinfo(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         query: ImportWittyinfoQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
         let target = (target.as_str(), id.as_str(), query.season);
-        Ok(self.wittyinfo_import(&caller, target, query.preview.unwrap_or(false), &body.all().await?).await?.into())
+        Ok(self.wittyinfo_import(target, query.preview.unwrap_or(false), &body.all().await?).await?.into())
     }
 
     async fn use_wittyinfo_anyway(
@@ -429,7 +429,7 @@ impl LibrariesApi for App {
 
     async fn put_wittyinfo_image(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         role: String,
@@ -439,31 +439,31 @@ impl LibrariesApi for App {
         let kind = body.kind.clone();
         let bytes = body.all().await?;
         let change = wittyinfo::picture_change(&kind, &bytes, query.add.unwrap_or(false));
-        Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, change).await?.into())
+        Ok(self.wittyinfo_image((&target, &id, query.season), &role, change).await?.into())
     }
 
     async fn delete_wittyinfo_image(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         role: String,
         query: DeleteWittyinfoImageQuery,
     ) -> Outcome<WittyInfo> {
         let change = ImageChange::Remove(query.name.filter(|n| !n.is_empty()));
-        Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
+        Ok(self.wittyinfo_image((&target, &id, query.season), &role, Ok(change)).await?.into())
     }
 
     async fn show_wittyinfo_image_first(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         role: String,
         query: ShowWittyinfoImageFirstQuery,
     ) -> Outcome<WittyInfo> {
         let change = ImageChange::First(query.name);
-        Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
+        Ok(self.wittyinfo_image((&target, &id, query.season), &role, Ok(change)).await?.into())
     }
 
     async fn list_wittyinfo_subtitles(
@@ -499,7 +499,7 @@ impl LibrariesApi for App {
 
     async fn put_wittyinfo_subtitle(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         name: String,
@@ -519,18 +519,18 @@ impl LibrariesApi for App {
             entry.insert("kind".into(), "sdh".into());
         }
         let put = Some((body.all().await?.to_vec(), entry));
-        Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, put).await?.into())
+        Ok(self.wittyinfo_subtitle((&target, &id, query.season), &name, put).await?.into())
     }
 
     async fn delete_wittyinfo_subtitle(
         &self,
-        caller: Caller,
+        _: Caller,
         target: String,
         id: String,
         name: String,
         query: DeleteWittyinfoSubtitleQuery,
     ) -> Outcome<WittyInfo> {
-        Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, None).await?.into())
+        Ok(self.wittyinfo_subtitle((&target, &id, query.season), &name, None).await?.into())
     }
 
     async fn get_wittyinfo_file(

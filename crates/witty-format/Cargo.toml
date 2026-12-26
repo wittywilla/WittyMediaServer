@@ -17,8 +17,9 @@ workspace = true
 [dependencies]
 crc32fast.workspace = true
 flate2.workspace = true
-# Only a picture's header, for its size.
+# A picture's size, and turning one that was held sideways.
 image.workspace = true
+img-parts.workspace = true
 jiff.workspace = true
 quick-xml.workspace = true
 regex-lite.workspace = true

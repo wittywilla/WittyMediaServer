@@ -105,6 +105,7 @@ flate2 = { version = "1", features = ["zlib-rs"] }  # zlib-rs: the fastest defla
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 # Reads and writes pictures. Only the four formats a poster comes in, and none of the rest (no threads, no colour tables).
+img-parts = "0.4" # takes notes such as the place out of pictures without packing them again
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 # Reads what a camera noted in a photo (EXIF, BSD-2-Clause): when, with what, and where.
 kamadak-exif = "0.6"

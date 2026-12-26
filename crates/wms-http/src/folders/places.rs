@@ -118,13 +118,17 @@ pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool)
     let mut found: Vec<Place> =
         libraries.into_iter().map(|(name, path)| Place::new(name, path, PlaceKind::Library)).collect();
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-    if let Some(home) = home.filter(|h| h.is_absolute() && h.is_dir()).and_then(|h| h.to_str().map(str::to_owned)) {
+    // A home at the top is the top itself, which is listed already.
+    let home = home.filter(|h| h.is_absolute() && h.parent().is_some() && h.is_dir());
+    if let Some(home) = home.and_then(|h| h.to_str().map(str::to_owned)) {
         found.push(Place::new("Home", home, PlaceKind::Home));
     }
     if container {
         let text = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
         // A single file given to the container is no place to start from.
-        found.extend(mounted(&text).into_iter().filter(|p| Path::new(&p.path).is_dir()));
+        // Where the server keeps its own things is no place for media.
+        let own = std::env::var("WITTY_DATA_DIR").unwrap_or_default();
+        found.extend(mounted(&text).into_iter().filter(|p| Path::new(&p.path).is_dir() && p.path != own));
         found.push(Place::new("/", "/", PlaceKind::System));
     } else {
         found.extend(drives());

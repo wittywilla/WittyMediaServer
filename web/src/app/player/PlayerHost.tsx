@@ -35,13 +35,16 @@ export type PlayerHostActions = {
   expand: () => void
   close: () => void
   handOver: (to: string) => void
+  /** A page's own place for the picture (a guide's preview): while there is one, a docked video plays there. */
+  place: (el: HTMLElement | null) => void
 }
 
 /** What the app can read of the host. */
 export type PlayerHostState = { kind: string; id: string; docked: boolean } | null
 
 const noop = () => {}
-const ActionsContext = createContext<PlayerHostActions>({ register: noop, dock: noop, expand: noop, close: noop, handOver: noop })
+const ActionsContext = createContext<PlayerHostActions>({ register: noop, dock: noop, expand: noop, close: noop, handOver: noop, place: noop })
+const PlacedContext = createContext(false)
 const StateContext = createContext<PlayerHostState>(null)
 const RunningContext = createContext(false)
 
@@ -49,6 +52,8 @@ const RunningContext = createContext(false)
 export const usePlayerHostActions = () => useContext(ActionsContext)
 /** Whether sound or picture is running in the held player: false while it is paused, ended or not yet started. */
 export const usePlayerRunning = () => useContext(RunningContext)
+/** Whether the held player's picture is in a page's own place. */
+export const usePlayerPlaced = () => useContext(PlacedContext)
 /** Actions and state: what is playing, and whether it is docked. */
 export function usePlayerHost(): PlayerHostActions & { playing: PlayerHostState } {
   const actions = useContext(ActionsContext)
@@ -77,10 +82,13 @@ export function PlayerHost({ children }: { children: ReactNode }) {
     stopped.current = undefined
   }, [here])
 
+  const [spot, setSpot] = useState<HTMLElement | null>(null)
+
   const actions = useMemo<PlayerHostActions>(() => {
     // Back to where the viewer came from when that is inside the app, else home.
     const leave = () => { if ((window.history.state?.idx ?? 0) > 0) live.current.navigate(-1); else live.current.navigate('/', { replace: true }) }
     return {
+      place: setSpot,
       register: ({ render: draw, ...held }) => {
         if (stopped.current === live.current.here) return
         render.current = draw
@@ -129,6 +137,30 @@ export function PlayerHost({ children }: { children: ReactNode }) {
     return () => events.forEach((e) => layer.removeEventListener(e, look, true))
   }, [layer, mounted])
 
+  // A docked video goes to the page's place for it, and follows that place: the same element, so nothing starts again.
+  const [placed, setPlaced] = useState(false)
+  useEffect(() => {
+    if (!layer || !spot || !state.docked) { setPlaced(false); return }
+    const draw = () => {
+      const on = !!layer.querySelector('.ap-docked:not(.ap-sound) .ap-video')
+      layer.toggleAttribute('data-placed', on)
+      setPlaced(on)
+      if (!on) return
+      const r = spot.getBoundingClientRect()
+      for (const [k, v] of [['x', r.left], ['y', r.top], ['w', r.width], ['h', r.height]] as const) layer.style.setProperty('--place-' + k, v + 'px')
+    }
+    const sized = new ResizeObserver(draw)
+    sized.observe(spot)
+    sized.observe(document.body)
+    const changed = new MutationObserver(draw)
+    changed.observe(layer, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+    window.addEventListener('scroll', draw, true)
+    window.addEventListener('resize', draw)
+    spot.addEventListener('transitionend', draw)
+    draw()
+    return () => { sized.disconnect(); changed.disconnect(); window.removeEventListener('scroll', draw, true); window.removeEventListener('resize', draw); spot.removeEventListener('transitionend', draw); layer.removeAttribute('data-placed') }
+  }, [layer, spot, state.docked, mounted])
+
   // The docked bar is a landmark: Escape from inside it hands the keys back to the page.
   const escape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !state.docked || e.defaultPrevented) return
@@ -140,7 +172,9 @@ export function PlayerHost({ children }: { children: ReactNode }) {
     <ActionsContext.Provider value={actions}>
       <StateContext.Provider value={playing}>
         <RunningContext.Provider value={running}>
+        <PlacedContext.Provider value={placed}>
         {children}
+        </PlacedContext.Provider>
         </RunningContext.Provider>
         {state.held && render.current && (
           <div ref={takeLayer} className="player-host" role={state.docked ? 'region' : undefined} aria-label={state.docked ? t('Mini player') : undefined} onKeyDown={escape}>

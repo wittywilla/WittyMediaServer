@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // The stream in a guide's preview box (sdui slot livePreview): this server's, muted unless the page says otherwise, with
-// no controls. One stream plays at a time: while the app's own player is running (not paused or ended), this shows
-// nothing and the guide's picture stays, as it does where the browser can't play it. It lets go of the stream while the window is
+// no controls. One stream plays at a time: while the app's own player is running (not paused or ended), or its picture
+// is in this box, this shows
+// nothing, as it does where the browser can't play it. It lets go of the stream while the window is
 // hidden, so nothing is sent for nobody.
 
 import { useEffect, useRef, useState } from 'react'
 import { isHls, ownHlsWhole, streamPlayback } from './media'
-import { usePlayerRunning } from './PlayerHost'
+import { usePlayerPlaced, usePlayerRunning } from './PlayerHost'
 
 export default function LivePreview({ url, muted, title }: { url: string; muted: boolean; title: string }) {
   const running = usePlayerRunning()
+  const placed = usePlayerPlaced()
   const [hidden, setHidden] = useState(document.hidden)
   useEffect(() => {
     const look = () => setHidden(document.hidden)
     document.addEventListener('visibilitychange', look)
     return () => document.removeEventListener('visibilitychange', look)
   }, [])
-  return running || hidden ? null : <Stream url={url} muted={muted} title={title} />
+  return running || placed || hidden ? null : <Stream url={url} muted={muted} title={title} />
 }
 
 function Stream({ url, muted, title }: { url: string; muted: boolean; title: string }) {

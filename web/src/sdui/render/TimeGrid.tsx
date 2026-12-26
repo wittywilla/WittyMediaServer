@@ -4,11 +4,11 @@
 // now, with the highlighted row's picture above it, playing live and muted once the highlight settles. Its rules are in
 // ../timeGrid.ts; how focus moves over it, in ../focus.ts. What plays in the preview is the app's (slot livePreview).
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { IconCalendar, IconLeft, IconMore, IconMute, IconRight, IconVolume } from '../../icons'
-import { usePlayerRunning } from '../../app/player/PlayerHost'
+import { usePlayerHostActions, usePlayerRunning } from '../../app/player/PlayerHost'
 import { useSession } from '../../app/session'
 import { t, tx, date, sameDay, useRegion } from '../../i18n'
 import { Select } from '../../ui/Field'
@@ -684,6 +684,9 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const [sound, turnSound] = useSound(!!set.sound)
   const [width, setWidth] = useState(keptWidth)
   const screen = useRef<HTMLDivElement | null>(null)
+  // The box is also where the app's own player goes while it runs on this page (PlayerHost).
+  const { place } = usePlayerHostActions()
+  const box = useCallback((el: HTMLDivElement | null) => { screen.current = el; place(el) }, [place])
   const whole = useRef<HTMLDivElement | null>(null)
   const Live = slot('livePreview')
   const shape = look?.shape
@@ -725,7 +728,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
     <div ref={whole} className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-own={(width || set.width) && !compact ? '' : undefined} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
       {art && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
       <div className="sdui-guide-box">
-        <div className="sdui-guide-screen" ref={screen}>
+        <div className="sdui-guide-screen" ref={box}>
           {p.slate ? <span className="sdui-guide-slate">{p.slateText || t('Back soon')}</span> : picture(p.picture, p.title)}
           {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
         </div>

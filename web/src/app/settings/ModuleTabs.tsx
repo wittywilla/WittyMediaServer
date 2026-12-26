@@ -21,7 +21,8 @@ export function ModuleTabs({ module }: { module: ModuleHere }) {
   const tab = (to: string, title: string) => <Link key={to} to={to} className={to === open ? 'on' : undefined} aria-current={to === open ? 'page' : undefined}><bdi>{title}</bdi></Link>
   return (
     <nav ref={row} className="mod-tabs" aria-label={module.name}>
-      {tab(home, t('Overview'))}
+      {/* Not "Overview": a module's own page may well begin with a heading of that name. */}
+      {tab(home, t('Settings'))}
       {pages.map((p) => tab(p.to, p.title))}
     </nav>
   )

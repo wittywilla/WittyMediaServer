@@ -28,7 +28,7 @@ import { roleName } from '../roles'
 import { menuWords, why } from '../words'
 import { leaveTvMode } from '../../tvmode/mode'
 import type { SearchEntry } from './form/search'
-import { hiddenPages, moduleAt, moduleHome, moduleLinks, moduleRows, offFor, redirect, type ModuleHere } from './places'
+import { hiddenPages, MOVED, moduleAt, moduleHome, moduleLinks, moduleRows, offFor, redirect, type ModuleHere } from './places'
 import { readModules } from './moduleHere'
 import { ModulesContext } from './ModulesContext'
 import { ModuleTabs } from './ModuleTabs'
@@ -55,13 +55,14 @@ const SERVER_HAS: Record<string, string> = { remote: 'remote', watchParties: 'pa
 // draws. Nothing, when this app can't open it.
 function where(row: MenuRow, me: Account): string {
   if (Object.hasOwn(ELSEWHERE, row.id)) return ELSEWHERE[row.id]
-  const slug = ownSlug(row, BY_ROW, SLUGS)
+  const address = MOVED[row.path ?? ''] ?? row.path
+  const slug = ownSlug({ ...row, path: address }, BY_ROW, SLUGS)
   if (slug) {
     if (!PAGES.find((p) => p.slug === slug)!.shown(me)) return ''
-    const part = (row.path || '').split('#')[1]
+    const part = (address || '').split('#')[1]
     return `/settings/${slug}${BY_ROW[row.id] ? '#' + row.id : part ? '#' + part : ''}`
   }
-  const path = (row.path || '').split('#')[0]
+  const path = (address || '').split('#')[0]
   if (!path || path.startsWith('/settings')) return ''
   if (APP_ROUTES.has(path)) return inSettings(path)
   const at = resolve(path)

@@ -33,12 +33,13 @@ function draftOf(s: Settings): BrandDraft {
   return { name: s.serverName, cells, mark: { kind: s.nameMark.kind as MarkKind, text: s.nameMark.text }, logo: null }
 }
 
-export function NameSection({ themes }: { themes: ThemeSummary[] }) {
+/** `bare`: the page it is on already says the title and what it is for. */
+export function NameSection({ themes, bare }: { themes: ThemeSummary[]; bare?: boolean }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => getSettings(http))
   useChanges(['server'], reload)
   return (
-    <Section id="name" title={t('Name and logo')} desc={t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The license notice on the About page always stays.')}>
+    <Section title={bare ? undefined : t('Name and logo')} desc={bare ? undefined : t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The license notice on the About page always stays.')}>
       {failed && !value ? <LoadFailed what={t('The name')} why={why(failed)} retry={reload} /> : !value ? <Spinner />
         : <TvPart id="appearance.brand"><Editor key={JSON.stringify([value.serverName, value.nameColouring, value.nameSpans, value.nameMark])} saved={value} themes={themes} reload={reload} /></TvPart>}
     </Section>

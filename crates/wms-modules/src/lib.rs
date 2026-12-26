@@ -73,6 +73,8 @@ mod ui;
 mod uploads;
 mod views;
 mod wakes;
+#[cfg(windows)]
+mod windows_box;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use ailing::Ailing;
@@ -155,7 +157,7 @@ pub use witty_api::module::{
     PersonChannelsOff, PersonKindsOff, PlayRef, Reached,
 };
 pub use witty_hostkit::process::{State, platform};
-pub use wms_sandbox::{Launcher, Layers, run_if_asked};
+pub use wms_sandbox::{Launcher, Layers};
 pub use wms_update::version::{Channel, shown};
 
 /// The area of the database this crate keeps its tables in.
@@ -524,6 +526,9 @@ pub(crate) struct Inner {
     settling: tokio::sync::Mutex<()>,
     /// The Host API's socket.
     host: String,
+    /// What answers the Host API, which each box on Windows has at an address of its own.
+    #[cfg(windows)]
+    router: OnceLock<axum::Router>,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
     /// Goes up whenever a module starts or stops.
     generation: AtomicU64,
@@ -692,7 +697,18 @@ struct Running {
     /// When it was turned on, or the server started with it on.
     since: Timestamp,
     delivering: Vec<JoinHandle<()>>,
+    /// The box of each of its programs.
+    #[cfg(windows)]
+    boxes: BTreeMap<String, windows_box::Boxed>,
     _egress: Option<Egress>,
+}
+
+/// Call this first thing in `main`, before any thread starts. When this process was started to put a module's program in
+/// its box, or to lead one to its way out, it does only that and never comes back.
+pub fn run_if_asked() {
+    #[cfg(windows)]
+    witty_hostkit::contained::bridge_if_asked();
+    wms_sandbox::run_if_asked();
 }
 
 /// A job run going on: whose it is, and who hears how far it got.
@@ -848,6 +864,8 @@ impl Modules {
             running: RwLock::default(),
             generation: AtomicU64::new(1),
             serving: std::sync::Mutex::default(),
+            #[cfg(windows)]
+            router: OnceLock::new(),
             gathered: Mutex::default(),
             tasks: tokio::runtime::Handle::current(),
             bell: Arc::default(),
@@ -922,6 +940,8 @@ impl Modules {
         };
         let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard);
         let router = router.layer(axum::middleware::from_fn(host::with_token));
+        #[cfg(windows)]
+        let _ = m.0.router.set(router.clone());
         let serving = tokio::spawn(async move {
             if let Err(error) = axum::serve(l, router).await {
                 tracing::error!(%error, "the Host API stopped");
@@ -1219,6 +1239,8 @@ impl Modules {
         let (plain, with_native) = (signed(false)?, signed(native.is_some())?);
         let platform = platform();
         let mut processes = BTreeMap::new();
+        #[cfg(windows)]
+        let mut boxes = BTreeMap::new();
         for (name, p) in &manifest.processes {
             let capabilities = granted(&manifest, name, &row.grants);
             let mut env = vec![];
@@ -1265,7 +1287,8 @@ impl Modules {
             // and must not load them. So the box hands them on.
             let mut helper = helper;
             let mut libraries = None;
-            if self.0.launcher.is_some()
+            if cfg!(not(windows))
+                && self.0.launcher.is_some()
                 && let Some(h) = helper.take()
             {
                 env.push((witty_api::wire::env::BUNDLED.to_owned(), h.dir.to_string_lossy().into_owned()));
@@ -1277,6 +1300,8 @@ impl Modules {
             // There before the process starts, whose box opens it.
             let rooms =
                 capabilities.iter().any(|c| c == "rooms.run").then(|| self.0.rooms.folder(&row.id)).transpose()?;
+            #[cfg(windows)]
+            let mut contained = None;
             if let Some(l) = &self.0.launcher {
                 let given = boxed::Given {
                     package: &dir,
@@ -1300,10 +1325,39 @@ impl Modules {
                 if p.helper && capabilities.iter().any(|c| c == DIRECT) {
                     limits.read.extend_from_slice(&folders.libraries);
                 }
-                limits.waived = waived.to_vec();
-                limits.files.clone_from(files);
-                command = l.wrap(&limits, command);
+                #[cfg(not(windows))]
+                {
+                    limits.waived = waived.to_vec();
+                    limits.files.clone_from(files);
+                    command = l.wrap(&limits, command);
+                }
+                #[cfg(windows)]
+                {
+                    let ask = windows_box::Ask {
+                        root: &self.0.root,
+                        cache: &self.0.cache,
+                        module: &row.id,
+                        process: name,
+                        program: Path::new(command.first().map_or("", String::as_str)),
+                        policy: &limits,
+                        sockets: &sockets,
+                        server: l.program(),
+                        way_out: egress.as_ref().filter(|_| given.way_out.is_some()),
+                        router: self.0.router.get().cloned().unwrap_or_default(),
+                    };
+                    let made = windows_box::make(ask, waived)?;
+                    contained = Some(made.contained.clone());
+                    boxes.insert(name.clone(), made);
+                }
             }
+            #[cfg(windows)]
+            let (host, before) = match boxes.get(name) {
+                Some(b) => (b.host.clone(), windows_box::before(files.clone())),
+                None => (self.0.host.clone(), None),
+            };
+            #[cfg(not(windows))]
+            // The program that puts it in its box looks at its files.
+            let (host, before, contained) = (self.0.host.clone(), None, None);
             let claims = Claims { module: row.id.clone(), process: name.clone(), person: None, capabilities };
             let signer = self.0.signer.clone();
             let (module, process) = (row.id.clone(), name.clone());
@@ -1327,14 +1381,15 @@ impl Modules {
                 } else {
                     socket::address(&sockets, &format!("{}-{name}", row.id))
                 },
-                host: self.0.host.clone(),
+                host,
                 always: p.run == "always",
                 // A process that runs only with an optional permission never starts while it isn't granted.
                 unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
                 policy,
                 helper,
-                // Where there's a sandbox, the command goes through it.
-                sandbox: None,
+                // On other systems than Windows the command goes through its box.
+                sandbox: contained,
+                before,
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
                 log_topics: topics,
                 log: Arc::new(move |line: String| said::log(&module, &process, &line, &declared, || topics_on())),
@@ -1381,6 +1436,8 @@ impl Modules {
             native,
             engine,
             delivering: Vec::new(),
+            #[cfg(windows)]
+            boxes,
             sockets: Sockets::new(SocketLimits::default()),
             since: jobs::this_second(),
             opened: folders.libraries.clone(),

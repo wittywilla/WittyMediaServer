@@ -236,7 +236,7 @@ fn by() -> Actor {
 
 /// Every module of these tests runs in its box, as it would on the server.
 fn launcher() -> Option<wms_modules::Launcher> {
-    cfg!(unix).then(|| wms_modules::Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()))
+    cfg!(any(unix, windows)).then(|| wms_modules::Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()))
 }
 
 async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
@@ -1314,12 +1314,15 @@ async fn no_module_starts_without_a_part_of_the_box_nobody_let_go() {
     let m = on(&s, Layers { sockets: false, packets: false, ..Layers::ALL }).await;
     let why = |i: wms_modules::Installed| i.state.unwrap().1;
     let told = why(m.get("one").await.unwrap());
-    assert!(told.contains("sockets, packets"), "on from before, it says why it doesn't run: {told}");
+    // On Windows only a module that uses the whole network needs the last two parts.
+    let lacks = if cfg!(windows) { "without: sockets." } else { "sockets, packets" };
+    assert!(told.contains(lacks), "on from before, it says why it doesn't run: {told}");
     let on = async || m.set("one", true, vec!["data".into()], &by()).await;
     assert!(matches!(on().await, Err(Error::Unboxed(_))));
     // Another part, or only one of them, doesn't do.
-    m.waive(&["files".into(), "sockets".into()], &by()).await.unwrap();
-    assert!(matches!(on().await, Err(Error::Unboxed(w)) if w.ends_with("without: packets.")));
+    m.waive(&["files".into(), if cfg!(windows) { "packets" } else { "sockets" }.into()], &by()).await.unwrap();
+    let still = if cfg!(windows) { "without: sockets." } else { "without: packets." };
+    assert!(matches!(on().await, Err(Error::Unboxed(w)) if w.ends_with(still)));
     assert!(matches!(m.waive(&["everything".into()], &by()).await, Err(Error::Invalid(_))));
     let now = m.waive(&["sockets".into(), "packets".into()], &by()).await.unwrap();
     assert!(now.starts() && now.waived().len() == 2);
@@ -1344,7 +1347,7 @@ async fn where_there_is_no_box_others_modules_dont_run() {
     m.stop().await;
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_whose_files_were_changed_isnt_started_until_its_installed_again() {
     let s = Server::with(&[made("one", "1.0.0").file("LICENSE", "Do as you like.")]).await;

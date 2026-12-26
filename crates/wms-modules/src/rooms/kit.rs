@@ -30,6 +30,8 @@ pub struct Owner {
     pub package: PathBuf,
     /// Its data folder.
     pub data: PathBuf,
+    /// The box its program is in, where the channel itself has to say who may open it.
+    pub sandbox: Option<witty_hostkit::contained::Sandbox>,
 }
 
 /// Finds what only the host knows.
@@ -125,9 +127,8 @@ mod closed {
             start: RoomStart,
         ) -> Doing<'a, Result<RoomStarted, Problem>> {
             Box::pin(async move {
-                let Owner { module, rooms, package, data } = owner.clone();
-                // A module's box is the server's own, not one of the host kit's.
-                let owner = kit::Owner { module, rooms, package, data, sandbox: None };
+                let Owner { module, rooms, package, data, sandbox } = owner.clone();
+                let owner = kit::Owner { module, rooms, package, data, sandbox };
                 kit::Rooms::start(self, &owner, &Asked(find), start).await
             })
         }

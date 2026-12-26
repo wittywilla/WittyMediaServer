@@ -234,20 +234,15 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
       el.toggleAttribute('data-tight', room < 240)
       el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
       const top = el.querySelector<HTMLElement>('.sdui-guide-preview'), all = el.querySelector<HTMLElement>('.sdui-guide-all')
-      // Few channels: the rows grow first, up to twice their height, and the picture has what is left after that. Not where
-      // the picture stands beside them (data-split), which a television's never does.
+      // Rows are the height their size says, however few the channels: the picture has what is left.
       el.style.setProperty('--guide-spare', '0px')
-      el.style.removeProperty('--guide-grow')
       el.removeAttribute('data-tall-rows')
-      if (sheet && all && all.offsetHeight && !el.hasAttribute('aria-busy') && !(el.hasAttribute('data-split') && !document.documentElement.classList.contains('tv-mode'))) {
-        const extra = el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top - all.offsetHeight - 16
-        const grow = Math.min(2, Math.max(1, 1 + extra / all.offsetHeight))
-        if (grow > 1.02) el.style.setProperty('--guide-grow', String(Math.floor(grow * 100) / 100))
-        // The description has as many lines (two at most) as the grown row has room for, whole.
+      if (all && all.offsetHeight && !el.hasAttribute('aria-busy')) {
+        // The description has as many lines (two at most) as a tall row has room for, whole.
         const row = all.querySelector<HTMLElement>('.sdui-guide-row'), line = all.querySelector<HTMLElement>('.sdui-guide-words > b')
         const size = line ? parseFloat(getComputedStyle(line).fontSize) : 0
         const lines = row && size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
-        if (grow >= 1.3 && lines > 0) el.setAttribute('data-tall-rows', String(lines))
+        if (lines > 0) el.setAttribute('data-tall-rows', String(lines))
       }
       // The sheet's own height follows the preview's, so what is left is reckoned from the rows.
       const spare = top && sheet && all && !el.hasAttribute('aria-busy')
@@ -265,7 +260,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
     if (page) seen?.observe(page)
     const all = el.querySelector('.sdui-guide-all')
     if (all) seen?.observe(all)
-    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.style.removeProperty('--guide-grow'); el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
+    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
   }, [box, on, rows])
 }
 

@@ -56,6 +56,7 @@ export const previewLeft = (shape: GuideShape | undefined, look: GuideLook | und
 
 /** Which of a slot's lines is drawn under its title. */
 export function secondLine(shape: Pick<GuideShape, 'details'> | undefined, look: GuideLook | undefined): 'details' | 'subtitle' | null {
-  if (shape?.details) return 'details'
-  return look?.episodes === false ? null : 'subtitle'
+  // Episode names off means one line, whatever the shape draws under a title.
+  if (look?.episodes === false) return null
+  return shape?.details ? 'details' : 'subtitle'
 }

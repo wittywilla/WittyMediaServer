@@ -57,8 +57,10 @@
   .screen-shuffle img { inline-size: min(8rem, 40%); block-size: auto; aspect-ratio: 2 / 3; object-fit: cover; }
 }
 /* An empty library: the server's button and the way to its folders stand side by side. */
-.sdui .sdui-empty-state:has(> a) { display: flex; flex-wrap: wrap; justify-content: center; }
-.sdui .sdui-empty-state:has(> a) > :is(p, span) { flex-basis: 100%; }
+.sdui .sdui-empty-state:has(> a) { display: flex; flex-wrap: wrap; justify-content: center; padding-block: var(--sp-8); text-align: center; }
+.sdui .sdui-empty-state:has(> a) > p { flex-basis: 100%; max-inline-size: none; text-wrap: balance; }
+.sdui .sdui-empty-state:has(> a) > .sdui-empty-text { font-size: var(--text-xl); }
+.sdui .sdui-empty-state:has(> a) > .sdui-empty-hint { box-sizing: border-box; padding-inline: max(0px, 50% - 23ch); margin-block-end: var(--sp-3); }
 
 /* Said on Home while libraries are being read; nothing, and no room, otherwise. */
 /* Its own line above the spotlight picture, on the page's ground so art never covers it. */

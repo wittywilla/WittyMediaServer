@@ -229,6 +229,12 @@ async fn start(
     };
     let diagnoser = commands::diag::diagnoser(&config, &db, modules.clone());
     let core = Core::new(db.clone()).await?;
+    // An import of an earlier server's data that was cut off is taken back before anything else.
+    if core.upgrade_undo().await? {
+        tracing::warn!("bringing over the earlier server's data was cut off; it was taken back and is offered again");
+    }
+    // What a setup left of its copy of the old data.
+    let _ = std::fs::remove_dir_all(config.data_dir.join("from-go"));
     // Without the modules there is nothing to choose about them, and nobody is kept out.
     let choices = match modules.clone() {
         Some(m) => wms_modules::AfterUpdate::look(m)
@@ -478,6 +484,7 @@ async fn start(
         .ffmpeg(find.clone())
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
+        .from_old(config.data_dir.clone(), address.port())
         .allow_network_paths(config.allow_network_paths)
         .import_folders(config.import_folders.clone())
         .folder_picker(commands::pick_folder)

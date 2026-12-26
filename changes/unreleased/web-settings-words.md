@@ -1,3 +1,3 @@
-Changed
+Fixed
 Group: Web app
-- Settings search finds everyday words such as dark mode, password, sound and subtitles.
+- The settings menu says "Licenses", and the Alpha release box asks for a backup once, with the reason.

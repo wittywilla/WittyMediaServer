@@ -91,6 +91,11 @@ html.tv-mode .sdui-shelf.focus-grow { --grow: 1.45; }
 }
 .sdui-control-row .sdui-row-text { flex: 1; min-inline-size: 0; display: grid; }
 .sdui-control { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: flex-end; }
+/* A drop-down is as wide as its longest choice: a list of countries took the whole row, pushed its own label out and ran
+   off a phone. It gets most of the row at the most, and cuts its own words. */
+.sdui-control-row .sdui-control:has(select) { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 60%; }
+.sdui-control-row .sdui-control:has(select) > * { min-inline-size: 0; max-inline-size: 100%; }
+.sdui-control-row .sdui-control select { min-inline-size: 0; max-inline-size: 100%; text-overflow: ellipsis; }
 .sdui-control-error { font-size: var(--text-xs); color: var(--danger); max-inline-size: 16rem; text-align: end; }
 .sdui-control-why { font-size: var(--text-xs); max-inline-size: 16rem; text-align: end; }
 .sdui-slider { inline-size: 10rem; accent-color: var(--accent); }

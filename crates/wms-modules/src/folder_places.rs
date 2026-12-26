@@ -6,9 +6,15 @@
 //! `listPlaces` both start from this list.
 
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError, mpsc},
+    time::{Duration, Instant},
 };
+
+/// How long the places are waited for. One that takes longer, such as a network drive that is away, is not measured.
+const WAIT: Duration = Duration::from_secs(3);
 
 /// What kind of place it is, in the order they are listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,7 +46,7 @@ impl PlaceKind {
 }
 
 /// A place to start from.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Place {
     /// What it is called.
     pub name: String,
@@ -73,25 +79,119 @@ impl Place {
             aside: false,
         }
     }
+}
 
-    /// Asks the system about the place.
-    fn measure(&mut self) {
-        let path = Path::new(&self.path);
-        // One of a Mac's private folders is not opened only to say whether it can be: that asks whoever sits there.
-        if !private_folder(path) {
-            self.readable = Some(fs::read_dir(path).is_ok());
-        }
-        if path.is_dir() {
-            let disk = crate::folders::space(path);
-            let bytes = |n: i64| u64::try_from(n).unwrap_or(0);
-            self.free = disk.as_ref().map(|d| bytes(d.free));
-            self.size = disk.map(|d| bytes(d.total));
-            if self.read_only.is_none() {
-                self.read_only = read_only(path);
+/// Asks the system about a place. `None` when there is no folder to list there.
+fn look(mut place: Place) -> Option<Place> {
+    let path = PathBuf::from(&place.path);
+    let there = fs::metadata(&path);
+    if matches!(place.kind, PlaceKind::Mount | PlaceKind::Home | PlaceKind::Drive) {
+        match &there {
+            // A single file given to a container is no place to start from.
+            Ok(m) if !m.is_dir() => return None,
+            Ok(_) => {}
+            // An empty card reader or disc drive answers with a fault of its own.
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    || place.kind == PlaceKind::Home
+                    || cfg!(windows) && place.kind == PlaceKind::Drive =>
+            {
+                return None;
             }
+            Err(_) => {}
         }
-        self.aside = self.readable == Some(false) || self.kind == PlaceKind::Drive && of_the_system(&self.name, path);
     }
+    #[cfg_attr(not(target_os = "macos"), expect(unused_mut, reason = "only a Mac has more to ask about"))]
+    let mut asks = private_folder(&path);
+    #[cfg(target_os = "macos")]
+    if place.kind == PlaceKind::Drive {
+        use std::os::unix::fs::MetadataExt;
+        let own = fs::symlink_metadata(&path).ok()?;
+        // A folder left in /Volumes with nothing mounted on it is no drive.
+        if own.is_dir() && fs::metadata("/Volumes").is_ok_and(|above| above.dev() == own.dev()) {
+            return None;
+        }
+        // Opening a removable or network volume asks whoever sits there.
+        asks |= there.as_ref().ok().map(MetadataExt::dev) != fs::metadata("/").ok().map(|m| m.dev());
+    }
+    // A private folder is not opened only to say whether it can be.
+    if !asks {
+        place.readable = Some(fs::read_dir(&path).is_ok());
+    }
+    if there.is_ok_and(|m| m.is_dir()) {
+        // Windows' drives have their room already, from the drive list.
+        if !(cfg!(windows) && place.kind == PlaceKind::Drive) {
+            let disk = crate::folders::space(&path);
+            let bytes = |n: i64| u64::try_from(n).unwrap_or(0);
+            place.free = disk.as_ref().map(|d| bytes(d.free));
+            place.size = disk.map(|d| bytes(d.total));
+        }
+        if place.read_only.is_none() {
+            place.read_only = read_only(&path);
+        }
+    }
+    place.aside |= place.readable == Some(false) || place.kind == PlaceKind::Drive && of_the_system(&place.name, &path);
+    Some(place)
+}
+
+/// The questions not answered yet, by what was asked about, and since when.
+static ASKING: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+
+fn asking() -> std::sync::MutexGuard<'static, BTreeMap<String, Instant>> {
+    ASKING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `ask` about each item, each on a thread of its own, for at most `wait` in all. The answers come in the items'
+/// order; `None` for one that didn't answer in time. One that has not answered an earlier question for that long is not
+/// asked again, so that stuck threads don't pile up.
+fn each<I, T>(items: Vec<(String, I)>, wait: Duration, ask: fn(I) -> T) -> Vec<Option<T>>
+where
+    I: Send + 'static,
+    T: Send + 'static,
+{
+    let mut answers: Vec<Option<T>> = items.iter().map(|_| None).collect();
+    let (send, answered) = mpsc::channel();
+    for (at, (key, item)) in items.into_iter().enumerate() {
+        {
+            let mut asking = asking();
+            if asking.get(&key).is_some_and(|since| since.elapsed() >= wait) {
+                continue;
+            }
+            asking.entry(key.clone()).or_insert_with(Instant::now);
+        }
+        let send = send.clone();
+        let asked = key.clone();
+        let started = std::thread::Builder::new().name("place".into()).spawn(move || {
+            let answer = ask(item);
+            asking().remove(&asked);
+            // Nobody is listening any more when the answer is late.
+            let _ = send.send((at, answer));
+        });
+        if started.is_err() {
+            asking().remove(&key);
+        }
+    }
+    drop(send);
+    let until = Instant::now() + wait;
+    while let Ok((at, answer)) = answered.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        answers[at] = Some(answer);
+    }
+    answers
+}
+
+/// [`look`] at every place, all at once. A library or a mount that doesn't answer in time is listed without what
+/// wasn't learned; a drive or a folder of the home that doesn't is left out, as it may not be there.
+fn measured(places: Vec<Place>) -> Vec<Place> {
+    let asked = places.iter().map(|p| (p.path.clone(), p.clone())).collect();
+    each(asked, WAIT, look)
+        .into_iter()
+        .zip(places)
+        .filter_map(|(answer, place)| {
+            answer.unwrap_or_else(|| {
+                matches!(place.kind, PlaceKind::Library | PlaceKind::Mount | PlaceKind::System).then_some(place)
+            })
+        })
+        .collect()
 }
 
 #[cfg(unix)]
@@ -156,32 +256,30 @@ pub fn starting_places(libraries: Vec<(String, String)>, container: bool, data: 
         libraries.into_iter().map(|(name, path)| Place::new(name, path, PlaceKind::Library)).collect();
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     // A home at the top is the top itself, which is listed already.
-    let home = home.filter(|h| h.is_absolute() && h.parent().is_some() && h.is_dir());
+    let home = home.filter(|h| h.is_absolute() && h.parent().is_some());
     if let Some(home) = home.and_then(|h| h.to_str().map(str::to_owned)) {
         found.push(Place::new("Home", home.clone(), PlaceKind::Home));
         for name in ["Movies", "Videos", "Music", "Pictures"] {
             let at = Path::new(&home).join(name);
-            if let Some(at) = at.to_str().filter(|_| at.is_dir()) {
+            if let Some(at) = at.to_str() {
                 found.push(Place::new(name, at, PlaceKind::Home));
             }
         }
     }
     if container {
         let text = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-        // A single file given to the container is no place to start from.
         // Where the server keeps its own things is no place for media.
         let program = std::env::current_exe().unwrap_or_default();
         found.extend(mounted(&text).into_iter().filter(|p| {
             let at = Path::new(&p.path);
-            at.is_dir() && !program.starts_with(at) && (data.as_os_str().is_empty() || !at.starts_with(data))
+            !program.starts_with(at) && (data.as_os_str().is_empty() || !at.starts_with(data))
         }));
         found.push(Place::new("/", "/", PlaceKind::System));
     } else {
         found.extend(drives());
     }
     found.sort_by_key(|p| p.kind);
-    found.iter_mut().for_each(Place::measure);
-    found
+    measured(found)
 }
 
 /// Whether `path` is the desktop, documents, downloads or pictures of the server's user on a Mac, which the system asks
@@ -208,7 +306,6 @@ fn drives() -> Vec<Place> {
     let Ok(read) = fs::read_dir("/Volumes") else { return Vec::new() };
     let mut found: Vec<Place> = read
         .flatten()
-        .filter(|e| e.path().is_dir())
         .filter_map(|e| {
             let name = e.file_name().into_string().ok().filter(|n| !n.starts_with('.'))?;
             Some(Place::new(name, e.path().to_str()?, PlaceKind::Drive))
@@ -220,16 +317,47 @@ fn drives() -> Vec<Place> {
 
 #[cfg(target_os = "linux")]
 fn drives() -> Vec<Place> {
-    fs::read_to_string("/proc/self/mounts").map(|text| mounts(&text)).unwrap_or_default()
+    fs::read_to_string("/proc/self/mountinfo").map(|text| mounts(&text)).unwrap_or_default()
 }
 
+/// Every drive letter, with the name and the room of those in the system's drive list. A network drive isn't in that
+/// list, so each letter is still looked at, within the deadline.
 #[cfg(windows)]
 fn drives() -> Vec<Place> {
+    /// The volumes by where they are mounted: their label, free bytes and size.
+    fn volumes(_: ()) -> BTreeMap<String, (String, u64, u64)> {
+        let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return BTreeMap::new() };
+        disks
+            .iter()
+            .map(|d| {
+                let at = d.mount_point().to_string_lossy().to_uppercase();
+                let label = d.name().to_string_lossy().into_owned();
+                (at, (label, d.available_space(), d.total_space()))
+            })
+            .collect()
+    }
+    let listed = each(vec![("the volumes".to_owned(), ())], WAIT, volumes);
+    let listed = listed.into_iter().flatten().next().unwrap_or_default();
     ('A'..='Z')
-        .map(|letter| format!(r"{letter}:\"))
-        .filter(|root| Path::new(root).exists())
-        .map(|root| Place::new(root.trim_end_matches('\\'), root.clone(), PlaceKind::Drive))
+        .map(|letter| {
+            let root = format!(r"{letter}:\\");
+            let volume = listed.get(&root);
+            let label = volume.map_or("", |v| v.0.as_str());
+            let mut place = Place::new(windows_name(label, letter), root.clone(), PlaceKind::Drive);
+            // An empty card reader may be listed with no room at all.
+            if let Some((_, free, total)) = volume.filter(|v| v.2 > 0) {
+                (place.free, place.size) = (Some(*free), Some(*total));
+            }
+            place.aside = label.eq_ignore_ascii_case("Recovery");
+            place
+        })
         .collect()
+}
+
+/// A Windows drive as people know it: its label with its letter, or the letter alone.
+#[cfg(any(windows, test))]
+fn windows_name(label: &str, letter: char) -> String {
+    if label.is_empty() { format!("{letter}:") } else { format!("{label} ({letter}:)") }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
@@ -248,9 +376,14 @@ const NOT_DISKS: &[&str] = &[
     "devpts",
     "devtmpfs",
     "efivarfs",
+    "fuse.gvfsd-fuse",
+    "fuse.lxcfs",
+    "fuse.portal",
+    "fuse.snapfuse",
     "fusectl",
     "hugetlbfs",
     "mqueue",
+    "nfsd",
     "nsfs",
     "overlay",
     "proc",
@@ -275,32 +408,101 @@ fn named(at: &str) -> String {
     if at == "/" { "/".to_owned() } else { at.rsplit('/').next().unwrap_or(at).to_owned() }
 }
 
-/// The mount points of real file systems in what `/proc/self/mounts` says.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn mounts(text: &str) -> Vec<Place> {
-    let mut found: Vec<Place> = Vec::new();
-    let mut disks: Vec<&str> = Vec::new();
+/// One mount in what `/proc/self/mountinfo` says.
+struct Mount<'a> {
+    at: String,
+    /// The disk's numbers, the same for every mount of one disk.
+    disk: &'a str,
+    /// The folder of the disk that is mounted.
+    root: &'a str,
+    kind: &'a str,
+    read_only: bool,
+}
+
+/// What is seen at each mount point: what was mounted there last.
+fn mount_table(text: &str) -> Vec<Mount<'_>> {
+    let mut found: Vec<Mount<'_>> = Vec::new();
     for line in text.lines() {
-        let mut fields = line.split_whitespace();
-        let (Some(disk), Some(at), Some(kind)) = (fields.next(), fields.next(), fields.next()) else { continue };
-        if NOT_DISKS.contains(&kind) {
+        // "id parent device root mount-point options [more…] - type source super-options"
+        let Some((before, after)) = line.split_once(" - ") else { continue };
+        let mut before = before.split_whitespace().skip(2);
+        let (Some(disk), Some(root), Some(at), Some(options)) =
+            (before.next(), before.next(), before.next(), before.next())
+        else {
             continue;
-        }
+        };
+        let mut after = after.split_whitespace();
+        let Some(kind) = after.next() else { continue };
+        let above = after.nth(1).unwrap_or_default();
         let at = unescape(at);
-        if within(&at, &["/proc", "/sys", "/dev"]) || found.iter().any(|p| p.path == at) {
-            continue;
-        }
-        // Each disk once: a second mount of one (a subvolume, a folder bound elsewhere) is reached through the first.
-        // What a person mounted to reach it stays.
-        if disks.contains(&disk) && !within(&at, &["/mnt", "/media", "/run/media"]) {
-            continue;
-        }
-        if disk.starts_with("/dev/") {
-            disks.push(disk);
-        }
-        found.push(Place::new(named(&at), at, PlaceKind::Drive));
+        let read_only = [options, above].iter().any(|list| list.split(',').any(|o| o == "ro"));
+        found.retain(|m| m.at != at);
+        found.push(Mount { at, disk, root, kind, read_only });
     }
     found
+}
+
+/// Whether a Linux mount point is one of the system's own. A disk mounted further down under /var, such as one of the
+/// people's, is not.
+fn system_mount(at: &str) -> bool {
+    const TREES: &[&str] = &[
+        "/boot",
+        "/efi",
+        "/recovery",
+        "/etc",
+        "/usr",
+        "/sysroot",
+        "/nix/store",
+        "/snap",
+        "/tmp",
+        "/var/tmp",
+        "/var/log",
+        "/var/cache",
+        "/var/lib/docker",
+        "/var/lib/containers",
+        "/var/lib/snapd",
+    ];
+    at == "/var" || within(at, TREES)
+}
+
+/// How useful a mount point is of one disk: the smallest is kept.
+fn rank<'a>(m: &'a Mount<'_>) -> (bool, u8, bool, usize, &'a str) {
+    let at = m.at.as_str();
+    let system = system_mount(at);
+    let class = if at == "/" {
+        0
+    } else if within(at, &["/mnt", "/media", "/run/media", "/var/mnt", "/var/run/media"]) {
+        1
+    } else if within(at, &["/home", "/var/home", "/srv"]) {
+        2
+    } else {
+        3
+    };
+    (system, class, m.root != "/", at.len(), at)
+}
+
+/// The mount points of real file systems, each disk once at its most useful one, the system's own set aside.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn mounts(text: &str) -> Vec<Place> {
+    let mut table = mount_table(text);
+    table.retain(|m| !NOT_DISKS.contains(&m.kind) && !within(&m.at, &["/proc", "/sys", "/dev"]));
+    let mut best: BTreeMap<&str, &Mount<'_>> = BTreeMap::new();
+    for m in &table {
+        let kept = best.entry(m.disk).or_insert(m);
+        if rank(m) < rank(kept) {
+            *kept = m;
+        }
+    }
+    table
+        .iter()
+        .filter(|m| best[m.disk].at == m.at)
+        .map(|m| {
+            let mut place = Place::new(named(&m.at), m.at.clone(), PlaceKind::Drive);
+            place.read_only = Some(m.read_only);
+            place.aside = system_mount(&m.at);
+            place
+        })
+        .collect()
 }
 
 /// What a container was given, in what `/proc/self/mountinfo` says: every mount but its top folder, the kernel's and
@@ -319,25 +521,15 @@ fn mounted(text: &str) -> Vec<Place> {
         "/run/secrets",
         "/var/run/secrets",
     ];
-    let mut found: Vec<Place> = Vec::new();
-    for line in text.lines() {
-        // "id parent device root mount-point options [more…] - type source super-options"
-        let Some((before, after)) = line.split_once(" - ") else { continue };
-        let mut before = before.split_whitespace().skip(4);
-        let (Some(at), Some(options)) = (before.next(), before.next()) else { continue };
-        let mut after = after.split_whitespace();
-        let Some(kind) = after.next() else { continue };
-        let above = after.nth(1).unwrap_or_default();
-        let at = unescape(at);
-        // What is mounted last at a place is what is seen there.
-        found.retain(|p| p.path != at);
-        if at == "/" || NOT_DISKS.contains(&kind) || within(&at, OWN) {
-            continue;
-        }
-        let mut place = Place::new(named(&at), at, PlaceKind::Mount);
-        place.read_only = Some([options, above].iter().any(|list| list.split(',').any(|o| o == "ro")));
-        found.push(place);
-    }
+    let mut found: Vec<Place> = mount_table(text)
+        .into_iter()
+        .filter(|m| m.at != "/" && !NOT_DISKS.contains(&m.kind) && !within(&m.at, OWN))
+        .map(|m| {
+            let mut place = Place::new(named(&m.at), m.at, PlaceKind::Mount);
+            place.read_only = Some(m.read_only);
+            place
+        })
+        .collect();
     found.sort_by_cached_key(|p| p.path.to_lowercase());
     found
 }
@@ -371,29 +563,109 @@ fn unescape(field: &str) -> String {
 mod tests {
     use super::*;
 
+    fn paths(places: &[Place]) -> Vec<(&str, &str, bool)> {
+        places.iter().map(|p| (p.name.as_str(), p.path.as_str(), p.aside)).collect()
+    }
+
     #[test]
     fn mounts_are_the_real_file_systems() {
-        let text = "sysfs /sys sysfs rw 0 0\nproc /proc proc rw 0 0\n/dev/sda1 / ext4 rw 0 0\ntmpfs /run tmpfs rw 0 0\n\
-                    /dev/sdb1 /mnt/My\\040Disk ext4 rw 0 0\nC:\\ /mnt/c 9p rw 0 0\n/dev/sdb1 /mnt/My\\040Disk ext4 rw 0 0\n\
-                    overlay /var/lib/x overlay rw 0 0\n";
-        let paths: Vec<_> = mounts(text).into_iter().map(|p| (p.name, p.path)).collect();
+        let text = "\\
+20 1 0:20 / /sys rw - sysfs sysfs rw\n\\
+21 1 0:21 / /proc rw - proc proc rw\n\\
+22 1 8:1 / / rw - ext4 /dev/sda1 rw\n\\
+23 22 0:25 / /run rw - tmpfs tmpfs rw\n\\
+24 22 8:17 / /mnt/My\\040Disk rw - ext4 /dev/sdb1 rw\n\\
+25 22 0:40 / /mnt/c rw - 9p C:\\ rw\n\\
+26 22 0:41 / /var/lib/x rw - overlay overlay rw\n\\
+27 23 0:42 / /run/user/1000/doc rw - fuse.portal portal rw\n\\
+28 22 8:33 / /media/card ro - vfat /dev/sdc1 rw\n";
+        let found = mounts(text);
         assert_eq!(
-            paths,
+            paths(&found),
             [
-                ("/".to_owned(), "/".to_owned()),
-                ("My Disk".to_owned(), "/mnt/My Disk".to_owned()),
-                ("c".to_owned(), "/mnt/c".to_owned())
+                ("/", "/", false),
+                ("My Disk", "/mnt/My Disk", false),
+                ("c", "/mnt/c", false),
+                ("card", "/media/card", false)
+            ]
+        );
+        assert_eq!(found[3].read_only, Some(true));
+    }
+
+    #[test]
+    fn a_disk_mounted_several_times_is_listed_once_at_its_most_useful_place() {
+        // Subvolumes of one disk, a disk bound a second time elsewhere, and a disk seen only through folders.
+        let text = "\\
+30 1 0:30 /root / rw - btrfs /dev/sda3 rw\n\\
+31 30 0:30 /home /home rw - btrfs /dev/sda3 rw\n\\
+32 30 0:30 /log /var/log rw - btrfs /dev/sda3 rw\n\\
+33 30 8:17 /shows /srv/shows rw - ext4 /dev/sdb1 rw\n\\
+34 30 8:17 / /mnt/data rw - ext4 /dev/sdb1 rw\n\\
+35 30 8:33 /one /opt/a-long-way/one rw - ext4 /dev/sdc1 rw\n\\
+36 30 8:33 /two /opt/two rw - ext4 /dev/sdc1 rw\n";
+        assert_eq!(paths(&mounts(text)), [("/", "/", false), ("data", "/mnt/data", false), ("two", "/opt/two", false)]);
+    }
+
+    #[test]
+    fn the_systems_own_volumes_are_aside_and_no_other_disk_is_hidden() {
+        // An image-based system: its top folder is a layer, and one disk is under several of its folders.
+        let text = "\\
+40 1 0:50 / / rw - overlay composefs ro\n\\
+41 40 0:30 / /sysroot ro - btrfs /dev/sda3 rw\n\\
+42 40 0:30 /etc /etc rw - btrfs /dev/sda3 rw\n\\
+43 40 0:30 /var /var rw - btrfs /dev/sda3 rw\n\\
+44 40 0:30 /home /var/home rw - btrfs /dev/sda3 rw\n\\
+45 40 259:2 / /boot rw - ext4 /dev/sda2 rw\n\\
+46 45 259:1 / /boot/efi rw - vfat /dev/sda1 rw\n\\
+47 40 8:17 / /var/lib/films rw - xfs /dev/sdb1 rw\n\\
+48 40 8:33 / /var rw - xfs /dev/sdc1 rw\n";
+        assert_eq!(
+            paths(&mounts(text)),
+            [
+                ("home", "/var/home", false),
+                ("boot", "/boot", true),
+                ("efi", "/boot/efi", true),
+                ("films", "/var/lib/films", false),
+                ("var", "/var", true),
             ]
         );
     }
 
+    fn nap(milliseconds: u64) -> u64 {
+        std::thread::sleep(Duration::from_millis(milliseconds));
+        milliseconds
+    }
+
     #[test]
-    fn each_disk_is_listed_once() {
-        let text = "/dev/sda3 / btrfs rw,subvol=/root 0 0\n/dev/sda3 /home btrfs rw,subvol=/home 0 0\n\
-                    /dev/sda3 /var/lib/y btrfs rw 0 0\n/dev/sda3 /mnt/films btrfs rw 0 0\nnas:/a /srv/a nfs4 rw 0 0\n\
-                    nas:/b /srv/b nfs4 rw 0 0\n";
-        let paths: Vec<_> = mounts(text).into_iter().map(|p| p.path).collect();
-        assert_eq!(paths, ["/", "/mnt/films", "/srv/a", "/srv/b"]);
+    fn a_place_that_hangs_holds_up_nothing_and_is_not_asked_again() {
+        let wait = Duration::from_millis(500);
+        let items = || vec![("test: quick".to_owned(), 0), ("test: stuck".to_owned(), 60_000)];
+        let started = Instant::now();
+        assert_eq!(each(items(), wait, nap), [Some(0), None]);
+        assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+        // Still stuck: only the quick one is asked, so the answer is there at once.
+        let again = Instant::now();
+        assert_eq!(each(items(), Duration::from_millis(400), nap), [Some(0), None]);
+        assert!(again.elapsed() < wait, "{:?}", again.elapsed());
+    }
+
+    #[test]
+    fn what_is_no_folder_is_no_place_unless_it_is_a_librarys() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("file"), "x").unwrap();
+        for name in ["file", "gone"] {
+            let at = root.path().join(name);
+            for kind in [PlaceKind::Mount, PlaceKind::Home, PlaceKind::Drive] {
+                assert_eq!(look(Place::new(name, at.to_str().unwrap(), kind)), None, "{name} {kind:?}");
+            }
+            assert!(look(Place::new(name, at.to_str().unwrap(), PlaceKind::Library)).is_some());
+        }
+    }
+
+    #[test]
+    fn a_windows_drive_is_known_by_its_label_and_letter() {
+        assert_eq!(windows_name("", 'C'), "C:");
+        assert_eq!(windows_name("Spare", 'D'), "Spare (D:)");
     }
 
     #[test]

@@ -170,7 +170,7 @@ mod tests {
         let mut heard = Vec::new();
         for piece in song.as_chunks::<{ 2 * 128 }>().0 {
             with(handle, (), |p| {
-                for (i, pair) in piece.as_chunks::<2>().0.enumerate() {
+                for (i, pair) in piece.as_chunks::<2>().0.iter().enumerate() {
                     (p.input[i], p.input[CAPACITY + i]) = (pair[0], pair[1]);
                 }
             });

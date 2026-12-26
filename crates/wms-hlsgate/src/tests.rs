@@ -655,7 +655,8 @@ async fn dropping_the_gate_ends_it() {
     let addr = g.local_addr();
     drop(g);
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let res = tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect(addr)).await;
+    // Windows tries for two seconds before it says that nobody is there.
+    let res = tokio::time::timeout(Duration::from_secs(10), tokio::net::TcpStream::connect(addr)).await;
     assert!(matches!(res, Ok(Err(_))), "the gate still listens: {res:?}");
     let _ = Response::<()>::new(());
 }

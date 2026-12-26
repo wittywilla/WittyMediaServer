@@ -84,11 +84,13 @@ impl Places {
             });
             looked.extend(scans.map(|e| e.path()));
         }
+        // By where it really is, as the folders are.
+        let cover: BTreeSet<_> = self.cover.iter().filter_map(|c| std::fs::canonicalize(c).ok()).collect();
         let mut found = BTreeMap::new();
         for folder in looked {
             for extra in extras_in(&folder, true) {
                 let path = folder.join(&extra.name);
-                if self.cover.contains(&path) || found.len() >= MOST {
+                if cover.contains(&path) || found.len() >= MOST {
                     continue;
                 }
                 let from = path.strip_prefix(&base).ok().and_then(Path::to_str);

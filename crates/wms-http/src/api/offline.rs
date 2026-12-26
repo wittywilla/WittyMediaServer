@@ -448,7 +448,8 @@ pub(super) fn send_range_written(
             }
         }
     });
-    let mut response = Response::new(Body::from_stream(stream));
+    // Fused, as every stream of this kind here: one asked again after its end would panic.
+    let mut response = Response::new(Body::from_stream(futures_util::StreamExt::fuse(stream)));
     *response.status_mut() = status;
     *response.headers_mut() = headers;
     Ok(response.into())
@@ -476,5 +477,27 @@ impl IntoParts for (StatusCode, HeaderMap) {
         *response.status_mut() = self.0;
         *response.headers_mut() = self.1;
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What sends an answer may ask once more after its end. That is the end again, for a whole file and for a piece.
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn a_file_that_has_been_sent_can_be_asked_for_more() {
+        use futures_util::StreamExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.m4a");
+        std::fs::write(&path, [7u8; 1000]).unwrap();
+        for (range, size) in [(None, 1000), (Some("bytes=10-109"), 100)] {
+            let Ok(answer) = send_range(path.clone(), 1000, range, "audio/mp4") else { panic!("no answer") };
+            let mut body = wms_api::rt::raw(answer).into_body().into_data_stream();
+            assert_eq!(body.next().await.unwrap().unwrap().len(), size);
+            assert!(body.next().await.is_none());
+            assert!(body.next().await.is_none(), "and again");
+        }
     }
 }

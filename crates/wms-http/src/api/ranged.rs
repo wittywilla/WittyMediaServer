@@ -194,7 +194,7 @@ pub(crate) async fn serve_written(
             Err(e) => Some((Err(e), None)),
         }
     });
-    let mut response = Response::new(Body::from_stream(body));
+    let mut response = Response::new(Body::from_stream(futures_util::StreamExt::fuse(body)));
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
@@ -276,7 +276,7 @@ pub(crate) async fn serve_far(
             Err(_) => Some((Err(std::io::Error::other("the podcast's site stopped")), None)),
         }
     });
-    let mut response = Response::new(Body::from_stream(body));
+    let mut response = Response::new(Body::from_stream(futures_util::StreamExt::fuse(body)));
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(sound.mime));

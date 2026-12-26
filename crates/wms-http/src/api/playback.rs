@@ -1355,7 +1355,7 @@ impl PlaybackApi for App {
             let n = usize::try_from(left).unwrap_or(CHUNK).min(CHUNK);
             Some((Ok::<_, std::io::Error>(Bytes::from_static(&ZEROS[..n])), left - n as u64))
         });
-        let mut response = Response::new(Body::from_stream(body));
+        let mut response = Response::new(Body::from_stream(futures_util::StreamExt::fuse(body)));
         let headers = response.headers_mut();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from(total));

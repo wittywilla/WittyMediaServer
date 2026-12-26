@@ -25,7 +25,6 @@ sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
-rustix = { workspace = true, features = ["fs"] }
 tracing.workspace = true
 wms-db.workspace = true
 wms-settings.workspace = true
@@ -33,6 +32,9 @@ zeroize.workspace = true
 # The deflate code the HTTP layer already uses, so the program carries one.
 flate2.workspace = true
 zip.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 wms-modules.workspace = true

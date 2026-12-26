@@ -373,7 +373,7 @@ impl App {
                     Err(e) => Some((Err(std::io::Error::other(e)), None)),
                 }
             });
-            let mut out = Response::new(Body::from_stream(pieces));
+            let mut out = Response::new(Body::from_stream(futures_util::StreamExt::fuse(pieces)));
             *out.status_mut() = status;
             out.headers_mut().extend(kept);
             out

@@ -248,13 +248,34 @@ fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
     Ok(Folder { path: given, more, total: whole_number(total as u64), entries, note: None, access: None })
 }
 
-/// The bytes free and in all on the volume a folder is on, or will be on once it's made.
+/// The bytes free and in all on the volume a folder is on, or will be on once it's made. Free is what is plainly free
+/// to the server: macOS's disk list also counts what it could clear away.
 pub(crate) fn space(folder: &Path) -> Option<FolderSpace> {
     let real = folder.ancestors().find_map(|a| a.canonicalize().ok())?;
+    volume(&real)
+}
+
+#[cfg(target_os = "macos")]
+fn volume(real: &Path) -> Option<FolderSpace> {
+    // Not statvfs: on macOS its block counts are 32 bits.
+    let s = rustix::fs::statfs(real).ok()?;
+    let bytes = |blocks: u64| whole_number(blocks.saturating_mul(u64::from(s.f_bsize)));
+    Some(FolderSpace { free: bytes(s.f_bavail), total: bytes(s.f_blocks) })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn volume(real: &Path) -> Option<FolderSpace> {
+    let s = rustix::fs::statvfs(real).ok()?;
+    let bytes = |blocks: u64| whole_number(blocks.saturating_mul(s.f_frsize));
+    Some(FolderSpace { free: bytes(s.f_bavail), total: bytes(s.f_blocks) })
+}
+
+#[cfg(not(unix))]
+fn volume(real: &Path) -> Option<FolderSpace> {
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     // Windows writes real paths in its long form, and its mount points without.
     let plain = |p: &Path| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"));
-    let real = plain(&real);
+    let real = plain(real);
     let on = disks.iter().filter(|d| real.starts_with(plain(d.mount_point())));
     let d = on.max_by_key(|d| d.mount_point().as_os_str().len())?;
     Some(FolderSpace { free: whole_number(d.available_space()), total: whole_number(d.total_space()) })

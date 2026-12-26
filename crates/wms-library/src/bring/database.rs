@@ -116,8 +116,8 @@ const READS: &[(&str, &[&str])] = &[
     ("sets", &["idSet", "strSet"]),
 ];
 
-fn may_read(table: &str, column: &str) -> bool {
-    READS.iter().any(|(t, columns)| {
+fn may_read(reads: &[(&str, &[&str])], table: &str, column: &str) -> bool {
+    reads.iter().any(|(t, columns)| {
         // An empty column is a table read for how many rows it has.
         t.eq_ignore_ascii_case(table) && (column.is_empty() || columns.iter().any(|c| c.eq_ignore_ascii_case(column)))
     })
@@ -131,7 +131,7 @@ fn unread(error: &wms_db::rusqlite::Error) -> Unread {
     }
 }
 
-struct File {
+pub(super) struct File {
     c: Connection,
     /// The plain tables that are known here, with the columns each has, in lower case.
     tables: HashMap<String, HashSet<String>>,
@@ -140,6 +140,11 @@ struct File {
 
 impl File {
     fn open(path: &Path) -> Result<File, Unread> {
+        File::open_with(path, READS)
+    }
+
+    /// Opens a database of which only the columns named in `reads` can be read.
+    pub(super) fn open_with(path: &Path, reads: &'static [(&'static str, &'static [&'static str])]) -> Result<File, Unread> {
         let bad = |e: wms_db::rusqlite::Error| unread(&e);
         // As an address, so that SQLite is told nobody changes the file: it then makes no files beside it either.
         let text = path.to_str().ok_or(Unread::Broken)?.replace('\\', "/");
@@ -179,7 +184,7 @@ impl File {
             let mut rows = q.query([]).map_err(bad)?;
             while let Some(r) = rows.next().map_err(bad)? {
                 let (Ok(name), Ok(sql)) = (r.get::<_, String>(0), r.get::<_, String>(1)) else { continue };
-                let known = READS.iter().any(|(t, _)| t.eq_ignore_ascii_case(&name));
+                let known = reads.iter().any(|(t, _)| t.eq_ignore_ascii_case(&name));
                 let plain = sql.trim_start().get(..12).is_some_and(|s| s.eq_ignore_ascii_case("CREATE TABLE"));
                 if known && plain {
                     tables.insert(name.to_ascii_lowercase(), HashSet::new());
@@ -194,21 +199,21 @@ impl File {
             c.pragma(None, "table_info", name, each).map_err(bad)?;
         }
         // From here on only what is in `READS` can be read, and no function run.
-        let only = |asked: AuthContext<'_>| match asked.action {
+        let only = move |asked: AuthContext<'_>| match asked.action {
             AuthAction::Select => Authorization::Allow,
-            AuthAction::Read { table_name, column_name } if may_read(table_name, column_name) => Authorization::Allow,
+            AuthAction::Read { table_name, column_name } if may_read(reads, table_name, column_name) => Authorization::Allow,
             _ => Authorization::Deny,
         };
         c.authorizer(Some(only)).map_err(bad)?;
         Ok(File { c, tables, rows: 0 })
     }
 
-    fn has(&self, table: &str) -> bool {
+    pub(super) fn has(&self, table: &str) -> bool {
         self.tables.contains_key(&table.to_ascii_lowercase())
     }
 
     /// Every row of a table, in no order. A column this version of the file doesn't have reads as nothing.
-    fn each(
+    pub(super) fn each(
         &mut self,
         table: &str,
         columns: &[&str],
@@ -237,14 +242,14 @@ impl File {
 }
 
 /// One row, read without minding which type a value has.
-struct Cells<'a, 'b>(&'a Row<'b>);
+pub(super) struct Cells<'a, 'b>(&'a Row<'b>);
 
 impl Cells<'_, '_> {
-    fn value(&self, at: usize) -> ValueRef<'_> {
+    pub(super) fn value(&self, at: usize) -> ValueRef<'_> {
         self.0.get_ref(at).unwrap_or(ValueRef::Null)
     }
 
-    fn text(&self, at: usize) -> String {
+    pub(super) fn text(&self, at: usize) -> String {
         match self.value(at) {
             ValueRef::Text(t) => String::from_utf8_lossy(&t[..t.len().min(4096)]).into_owned(),
             ValueRef::Integer(n) => n.to_string(),
@@ -253,11 +258,19 @@ impl Cells<'_, '_> {
         }
     }
 
-    fn some_text(&self, at: usize) -> Option<String> {
+    /// A text that may be longer than a name or a path.
+    pub(super) fn long_text(&self, at: usize, most: usize) -> String {
+        match self.value(at) {
+            ValueRef::Text(t) => String::from_utf8_lossy(&t[..t.len().min(most)]).into_owned(),
+            _ => String::new(),
+        }
+    }
+
+    pub(super) fn some_text(&self, at: usize) -> Option<String> {
         Some(self.text(at)).filter(|t| !t.trim().is_empty())
     }
 
-    fn real(&self, at: usize) -> Option<f64> {
+    pub(super) fn real(&self, at: usize) -> Option<f64> {
         match self.value(at) {
             ValueRef::Integer(n) => Some(n as f64),
             ValueRef::Real(n) => Some(n),
@@ -267,14 +280,14 @@ impl Cells<'_, '_> {
         .filter(|n: &f64| n.is_finite())
     }
 
-    fn whole(&self, at: usize) -> Option<i64> {
+    pub(super) fn whole(&self, at: usize) -> Option<i64> {
         match self.value(at) {
             ValueRef::Integer(n) => Some(n),
             _ => self.real(at).map(|n| n as i64),
         }
     }
 
-    fn yes(&self, at: usize) -> bool {
+    pub(super) fn yes(&self, at: usize) -> bool {
         self.whole(at).is_some_and(|n| n != 0)
     }
 
@@ -294,7 +307,7 @@ impl Cells<'_, '_> {
         }
     }
 
-    fn json(&self, at: usize) -> Option<serde_json::Value> {
+    pub(super) fn json(&self, at: usize) -> Option<serde_json::Value> {
         match self.value(at) {
             ValueRef::Text(b) | ValueRef::Blob(b) => serde_json::from_slice(b).ok(),
             _ => None,

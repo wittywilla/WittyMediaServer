@@ -100,8 +100,8 @@ pub use begun::Begun;
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use bookmarks::{Bookmark, Place as BookmarkPlace};
 pub use bring::{
-    BringSource, Brought, BroughtCounts, BroughtMatches, BroughtPerson, BroughtRun, MOST_LIST_BYTES, TakeIn, Undone,
-    Unread, read_brought,
+    BringSource, Brought, BroughtCounts, BroughtMatches, BroughtPerson, BroughtRun, GoPlan, GoReport, MOST_LIST_BYTES,
+    OldLibrary, OldPerson, OldServer, TakeIn, Undone, Unread, old_database, old_port, pack_old, read_brought, read_old,
 };
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, Letter, MAX_BROWSE, Marker, OnDisc, OnlyBooks, Person, SeasonRow,

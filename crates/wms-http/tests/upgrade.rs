@@ -99,6 +99,12 @@ async fn nothing_is_told_without_the_setup_code_and_the_import_leaves_the_old_fi
     let view = finished(&server, &code).await;
     assert_eq!(view["state"], "done", "{view}");
     let report = &view["report"];
+    let seen = server.db.read(|c| {
+        let mut q = c.prepare("SELECT i.kind || ' ' || i.title || ' ' || COALESCE(f.path, '-') || ' ' || i.missing || i.hidden FROM items i LEFT JOIN media_files f ON f.item_id = i.id")?;
+        let all = q.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok::<_, wms_db::Error>(all)
+    });
+    eprintln!("SEEN {:?} {}", seen.await.unwrap(), movies.path().display());
     let came = (&report["libraries"], &report["people"], &report["found"], &report["watched"]);
     assert_eq!(came, (&json!(1), &json!(2), &json!(1), &json!(1)), "{report}");
     assert_eq!(report["librariesLeft"], json!(["Gone"]));

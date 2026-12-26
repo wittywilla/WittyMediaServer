@@ -141,6 +141,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   const mounts = places.filter((p) => p.kind === 'mount')
   const shown = places.filter((p) => everything || p.kind !== 'system')
   const recent = recentFolders()
+  // Nothing new can be made on storage given to be read only.
+  const readOnly = !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
 
   return (
     <div className="fb" onKeyDown={keys}>
@@ -206,7 +208,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
           <Input aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
           <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: t('Name') }, { value: 'date', label: t('Newest first') }, { value: 'items', label: t('Most items first') }]} />
           <Button aria-pressed={view === 'icons'} onClick={() => setView(view === 'list' ? 'icons' : 'list')}>{view === 'list' ? t('Icons') : t('List')}</Button>
-          {newFolders && !!listing?.path && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
+          {newFolders && !!listing?.path && !readOnly && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
         </div>
         {making !== null && (
           <form className="fb-path" onSubmit={(e) => void create(e)}>

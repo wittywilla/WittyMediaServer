@@ -57,6 +57,7 @@ export const kindIcon = (kind: string): ReactNode => {
 }
 
 const lastName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) ?? path
+const capital = (words: string) => words.charAt(0).toLocaleUpperCase() + words.slice(1)
 
 /** What a look found, in one line: "about 420 videos, 12 other files". */
 const found = (look: FolderLook, kind: LibraryKind): string => {
@@ -147,7 +148,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
   const offers = (store.value ?? []).filter((m) => !m.installed && MODULE_FOR.some((x) => x.id === m.id))
   const same = libraries.filter((l) => l.kind === kind)
   const joined = same.find((l) => l.id === into)
-  const name = typed ?? (folders.length === 1 && same.length ? lastName(folders[0]) : label(kind))
+  const name = typed ?? (folders.length === 1 && same.length ? capital(lastName(folders[0])) : label(kind))
   const optional = NO_FOLDER.includes(kind)
   const filled = step < 4 && (folders.length > 0 || typed !== null)
 

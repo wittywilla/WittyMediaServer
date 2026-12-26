@@ -16,7 +16,7 @@ import { StereoLayer, SubtitleLayer } from './Layers'
 import { MiniBar } from './MiniBar'
 import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
-import { buttonsOn, commandFor, discKeyFor, DRAWN_SHARE, drawnShare, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, skipKey, stepChapter, type Rect } from './plan'
+import { buttonsOn, commandFor, discKeyFor, DRAWN_SHARE, drawnShare, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, menuHasKeys, neighbour, pictureRect, savesProgress, seriesTitles, skipKey, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
 import { useScenesPause } from '../useScenesPause'
 import { RemoteBar, RemoteFloat, RemoteSheet } from './Remote'
@@ -1024,11 +1024,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // The picture and the disc's menus have the arrow keys until the viewer goes to the controls.
   useEffect(() => { if (!mini) root.current?.focus({ preventScroll: true }) }, [mini, root])
 
-  // While a Java menu is up its keys are the disc's from the first moment, wherever the page left the focus: heard before
+  // While a disc's menu is up its keys are the disc's from the first moment, wherever the page left the focus: heard before
   // anything else on the page. The player's own buttons get them after Tab, or while the pointer is over them.
   const tabbed = useRef(false), over = useRef(false)
+  const discMenu = menuHasKeys(pres, javaMenu, inMenu)
   useEffect(() => {
-    if (mini || !javaMenu) { tabbed.current = over.current = false; return }
+    if (mini || !discMenu) { tabbed.current = over.current = false; return }
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || picker || settingsOpen || fail || needClick || inserting) return
       if (document.querySelector('.modal-backdrop, [aria-modal="true"]:not(.dp-picker):not(.dp-remote)')) return
@@ -1037,19 +1038,30 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement) return
       const own = !!at?.closest(OWN_CONTROLS)
       if (!own) tabbed.current = false
-      const key = discKeyFor(isBack(e) ? 'Escape' : e.key)
+      // A Java menu's applications have keys of their own (the colours); the other menus take what a remote has.
+      const cmd = isBack(e) ? 'back' : commandFor(e.key)
+      const key = javaMenu ? discKeyFor(isBack(e) ? 'Escape' : e.key)
+        : cmd && (/^(up|down|left|right|enter|menu|back)$/.test(cmd) || cmd.startsWith('digit')) ? cmd : null
       if (!key) return
       if (own && (tabbed.current || over.current)) {
         // Back goes from the player's buttons to the disc.
-        if (key === 'back' && !at?.closest('.dp-remote')) { e.preventDefault(); e.stopPropagation(); tabbed.current = over.current = false; root.current?.focus({ preventScroll: true }) }
+        if (key === 'back' && !at?.closest('.dp-remote')) { e.preventDefault(); e.stopPropagation(); tabbed.current = over.current = false; toPicture() }
         return
       }
       e.preventDefault()
       e.stopPropagation()
-      if (own) root.current?.focus({ preventScroll: true })
-      if (key === 'back') { if (!e.repeat) javaBack(); return }
+      if (own) toPicture()
+      if (key === 'back') { if (!e.repeat) { if (javaMenu) javaBack(); else goBack(null) } return }
       backs.current = 0
-      bdjKey(key)
+      if (javaMenu) { bdjKey(key); return }
+      // Until the menu's buttons light up there is nothing to choose: the keys wait.
+      if (key === 'up' || key === 'down' || key === 'left' || key === 'right') {
+        move(key)
+        // Past the disc's own buttons are the player's: the keys are theirs from here.
+        if (document.activeElement?.closest(OWN_CONTROLS)) tabbed.current = true
+      } else if (key === 'enter') { if (inMenu && !e.repeat) pressButton(selected) }
+      else if (key === 'menu') menuKey()
+      else onRemote(key as RemoteKey)
     }
     const onPointer = (e: PointerEvent) => { over.current = !!(e.target as Element | null)?.closest?.(OWN_CONTROLS) }
     window.addEventListener('keydown', onKey, true)

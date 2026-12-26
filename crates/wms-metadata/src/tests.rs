@@ -618,3 +618,73 @@ fn a_source_that_hangs_does_not_hold_the_others_back() {
     assert_eq!(res.results.first().map(|c| c.id.as_str()), Some("3"), "{res:?}");
     assert!(res.warnings.iter().any(|w| w.starts_with("TMDB")), "{res:?}");
 }
+
+/// A made-up article whose box got into its text, with templates inside templates.
+const RAW_PAGE: &str = "{{Infobox film | name = The Paper Lantern | image = {{image|{{small|a.jpg}}}} | alt = A lamp \
+    | caption = }} The Paper Lantern is a film.";
+
+#[test]
+fn wiki_code_is_told_from_words() {
+    use crate::text::is_wiki_code;
+    for raw in [
+        RAW_PAGE,
+        "A lamp. {{citation needed}}",
+        "A [[lamp]].",
+        "}} A lamp.",
+        "A lamp.\n| runtime = 90",
+        "x | name = y",
+    ] {
+        assert!(is_wiki_code(raw), "{raw}");
+    }
+    for words in ["A lamp [1] is lit: {really}.", "Name = nobody | or so they say.", "A lamp.\n\nIt goes out."] {
+        assert!(!is_wiki_code(words), "{words}");
+    }
+}
+
+#[test]
+fn a_description_with_wiki_code_is_refused_whoever_sends_it() {
+    let d = crate::clean::clean_details(crate::model::Details {
+        overview: RAW_PAGE.into(),
+        tagline: "{{tagline}}".into(),
+        ..Default::default()
+    });
+    assert_eq!((d.overview.as_str(), d.tagline.as_str(), d.refused_overview), ("", "", true));
+    let mut c = crate::model::Candidate::new(Source::Tmdb, "1", Kind::Movie, "The Paper Lantern");
+    c.overview = RAW_PAGE.into();
+    crate::clean::clean_candidate(&mut c);
+    assert_eq!(c.overview, "");
+    let answer = json!({"title": "The Paper Lantern", "overview": RAW_PAGE}).to_string();
+    assert_eq!(crate::agents::parse_agent_answer(answer.as_bytes()).unwrap().overview, "");
+}
+
+#[test]
+fn a_stored_description_with_wiki_code_counts_as_missing_unless_a_person_wrote_it() {
+    use crate::merge::TitleState;
+    let fields = [("title", "The Paper Lantern"), ("overview", RAW_PAGE)];
+    let mut t = TitleState::new(TitleKind::Film, &fields);
+    t.meta.sources.insert("overview".into(), Source::Wikidata);
+    assert!(t.drop_wiki_code());
+    assert_eq!((t.field("overview"), t.meta.sources.get("overview")), ("", None));
+    let mut typed = TitleState::new(TitleKind::Film, &fields);
+    typed.meta.sources.insert("overview".into(), Source::You);
+    let mut locked = TitleState::new(TitleKind::Film, &fields);
+    locked.meta.locks.insert("overview".into());
+    for mut mine in [typed, locked] {
+        assert!(!mine.drop_wiki_code());
+        assert_eq!(mine.field("overview"), RAW_PAGE);
+    }
+}
+
+#[test]
+fn a_raw_extract_leaves_the_short_description() {
+    let entity = json!({"entities": {"Q9": {
+        "labels": {"en": {"value": "The Paper Lantern"}},
+        "descriptions": {"en": {"value": "2011 film"}},
+        "sitelinks": {"enwiki": {"title": "The Paper Lantern"}},
+        "claims": {}
+    }}});
+    let f = FixtureFetch::new().json("wbgetentities", entity).json("page/summary", json!({"extract": RAW_PAGE}));
+    let (s, _) = sources(Config { pacing: Pacing::off(), ..Default::default() }, f);
+    let d = run(s.details(&Source::Wikidata, "Q9")).unwrap();
+    assert_eq!(d.overview, "2011 film");
+}

@@ -201,6 +201,11 @@ pub fn parse_agent_answer(raw: &[u8]) -> Result<AgentResult> {
     if r.title.is_empty() && r.overview.is_empty() && r.poster.is_empty() {
         return Err(Error::NotFound);
     }
+    for text in [&mut r.overview, &mut r.tagline] {
+        if crate::text::is_wiki_code(text) {
+            text.clear();
+        }
+    }
     r.overview = clip(&r.overview, 10000);
     r.tagline = clip(&r.tagline, 500);
     r.genres.truncate(12);

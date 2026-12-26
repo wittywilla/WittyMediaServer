@@ -406,13 +406,17 @@ impl Sources {
         if !valid_provider_id(id) {
             return Err(Error::Refused("that isn't an id".into()));
         }
-        match self.svc_named(source) {
+        let mut list = match self.svc_named(source) {
             Some(Svc::TmdbShows) => self.tmdb_episodes(id).await,
             Some(Svc::Tvdb) => self.tvdb_episodes(id).await,
             Some(Svc::Tvmaze) => self.tvmaze_episodes(id).await,
             Some(Svc::Anilist) => self.anilist_episodes(id).await,
             _ => Err(Error::NotAvailable(source.label())),
+        }?;
+        for episode in list.values_mut().filter(|e| crate::text::is_wiki_code(&e.overview)) {
+            episode.overview.clear();
         }
+        Ok(list)
     }
 
     /// Searches every source at once for a title, or finds the exact thing if the query is an id

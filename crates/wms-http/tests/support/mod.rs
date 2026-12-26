@@ -508,6 +508,7 @@ impl Server {
         let reset = wms_backup::reset::Folders { data: folder.path().to_path_buf(), ..Default::default() };
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
+                .from_old(folder.path().to_path_buf(), 9)
                 .repair(repair.clone())
                 .reset(reset)
                 .setup_from_home(setup_from_home)

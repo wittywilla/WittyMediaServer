@@ -85,8 +85,8 @@ pub fn upgrade_settings(old: &BTreeMap<String, String>) -> Vec<(&'static str, St
     word("uploadMaxMb", "uploadMaxMb", &|v| v.parse::<u32>().is_ok_and(|n| (1..=65_536).contains(&n)));
     word("uploadAccountMb", "uploadAccountMb", &|v| v.parse::<u32>().is_ok_and(|n| n <= 1 << 30));
     word("loginStyle", "sign-in-screen", &|v| v == "names" || v == "profiles");
-    word("legalOwnerNotice", "legalOwnerNotice", &|v| v.chars().count() <= crate::MAX_OWNER_NOTICE);
-    word("legalOwnerContact", "legalOwnerContact", &|v| v.chars().count() <= crate::MAX_OWNER_CONTACT);
+    word("legalOwnerNotice", "legalOwnerNotice", &|v| v.chars().count() <= crate::settings::MAX_OWNER_NOTICE);
+    word("legalOwnerContact", "legalOwnerContact", &|v| v.chars().count() <= crate::settings::MAX_OWNER_CONTACT);
     let yes = |on: bool| if on { "true" } else { "false" }.to_owned();
     new.extend(get("kidsManagedBy").map(|v| ("adults-manage-kids", yes(v == "adults"))));
     new.extend(get("profilesRemote").map(|v| ("profiles-away", yes(v == "1"))));

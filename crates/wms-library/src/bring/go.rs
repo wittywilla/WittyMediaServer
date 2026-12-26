@@ -203,6 +203,13 @@ fn copy_old(data: &Path, into: &Path) -> Result<PathBuf, Unread> {
     if journal.is_file() {
         std::fs::copy(journal, into.join(format!("{OLD}-wal"))).map_err(io)?;
     }
+    // Copying keeps the old file's permissions, and the copy is written to.
+    #[cfg(unix)]
+    for file in [copy.clone(), into.join(format!("{OLD}-wal"))] {
+        if file.is_file() {
+            std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o600)).map_err(io)?;
+        }
+    }
     let c = Connection::open(&copy).map_err(sql)?;
     c.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false).map_err(sql)?;
     c.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false).map_err(sql)?;
@@ -458,4 +465,86 @@ fn read(mut file: File) -> Result<OldServer, Unread> {
 /// A number as the editor writes it, or nothing for none and 0.
 fn number(r: &Cells<'_, '_>, at: usize) -> String {
     r.real(at).filter(|n| *n > 0.0).map(|n| n.to_string()).unwrap_or_default()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// The tables of each old release that is read, as that release made them.
+    const RELEASES: [(&str, &str); 3] = [
+        ("0.8.3", include_str!("go_fixtures/0.8.3.sql")),
+        ("0.9.0", include_str!("go_fixtures/0.9.0.sql")),
+        ("0.9.5", include_str!("go_fixtures/0.9.5.sql")),
+    ];
+
+    const ROWS: &str = r#"
+        INSERT INTO settings (key, value) VALUES ('serverName', 'Attic'), ('tmdbKey', 'made-up');
+        INSERT INTO users (id, name, is_admin, kind, restrictions) VALUES (1, 'ada', 1, 'adult', ''),
+            (2, 'kim', 0, 'kids', '{"maxAge":12}');
+        INSERT INTO libraries (id, name, type) VALUES (1, 'Movies', 'movies');
+        INSERT INTO library_paths (id, library_id, path) VALUES (1, 1, '/old/movies');
+        INSERT INTO items (id, library_id, kind, path, title, year, missing)
+            VALUES (1, 1, 'video', '/old/movies/The Quiet Harbor (2001).mp4', 'The Quiet Harbor', 2001, 0);
+        INSERT INTO progress (user_id, item_id, position_sec, watched, updated_at) VALUES (2, 1, 61.5, 0, 1700000000);
+    "#;
+
+    /// Every file of the folder, with its bytes and when it was changed.
+    fn all(data: &Path) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)> {
+        let mut all: Vec<_> = std::fs::read_dir(data)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.is_file())
+            .map(|p| (p.clone(), std::fs::read(&p).unwrap(), p.metadata().unwrap().modified().unwrap()))
+            .collect();
+        all.sort();
+        all
+    }
+
+    fn made(data: &Path, schema: &str) {
+        let c = Connection::open(data.join(OLD)).unwrap();
+        c.execute_batch(schema).unwrap();
+        c.execute_batch(ROWS).unwrap();
+    }
+
+    #[test]
+    fn each_old_release_is_read_and_its_files_stay_as_they_were() {
+        for (release, schema) in RELEASES {
+            let dir = tempfile::tempdir().unwrap();
+            let data = dir.path();
+            made(data, schema);
+            std::fs::write(data.join("settings.ini"), "port = 8200\n").unwrap();
+            let before = all(data);
+            let (old, copy) = read_old(data, &data.join("from-go")).unwrap();
+            pack_old(data, &copy, &data.join("from-go").join("old-data.zip")).unwrap();
+            assert_eq!(old.people.len(), 2, "{release}");
+            assert_eq!(old.title_count(), 1, "{release}");
+            assert_eq!(old.libraries[0].folders, ["/old/movies"], "{release}");
+            assert_eq!(old.progress.len(), 1, "{release}");
+            assert_eq!(old.settings.len(), 1, "{release}: nothing is read that isn't asked for");
+            assert_eq!(old_port(data), Some(8200));
+            assert_eq!(all(data), before, "{release}");
+        }
+    }
+
+    #[test]
+    fn a_missing_table_is_left_out_and_a_damaged_database_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        assert_eq!(old_database(data), None);
+        made(data, RELEASES[2].1);
+        Connection::open(data.join(OLD)).unwrap().execute_batch("DROP TABLE progress; DROP TABLE title_meta").unwrap();
+        let (old, _) = read_old(data, &data.join("from-go")).unwrap();
+        assert!(old.progress.is_empty() && old.people.len() == 2);
+
+        // Cut off halfway.
+        let whole = std::fs::read(data.join(OLD)).unwrap();
+        std::fs::write(data.join(OLD), &whole[..whole.len() / 2]).unwrap();
+        let before = all(data);
+        assert!(read_old(data, &data.join("from-go")).is_err());
+        assert_eq!(all(data), before);
+        std::fs::write(data.join(OLD), "not a database at all").unwrap();
+        assert!(read_old(data, &data.join("from-go")).is_err());
+    }
 }

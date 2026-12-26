@@ -157,6 +157,8 @@ async fn every_route_is_for_administrators_only() {
 
     owner.list_diagnoser_targets().await.unwrap();
     owner.list_diagnoser_jobs().await.unwrap();
+    owner.list_diagnoser_discs().await.unwrap();
+    assert_eq!(code(bea.list_diagnoser_discs().await), "forbidden");
     owner.get_diagnoser_report(&id, &GetDiagnoserReportQuery::default()).await.unwrap();
     assert_eq!(code(bea.list_diagnoser_targets().await), "forbidden");
     assert_eq!(code(bea.list_diagnoser_jobs().await), "forbidden");
@@ -227,7 +229,7 @@ async fn browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_r
     // Without discs, nothing is marked.
     let plain =
         owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: None, hidden: None }).await.unwrap();
-    assert!(plain.entries.iter().all(|e| e.disc.is_none() && e.size.is_none()));
+    assert!(plain.entries.iter().all(|e| e.disc.is_none() && e.size.is_some() != e.dir));
     assert!(plain.entries.iter().any(|e| e.name == "notes.txt"));
 
     // The same refusals as listFolder's.

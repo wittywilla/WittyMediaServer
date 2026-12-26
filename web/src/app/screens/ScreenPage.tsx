@@ -75,7 +75,7 @@ import { missingWords } from './words'
 import { modulePlayPath } from '../listen/modulePlay'
 import { streamPath, playPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
-import { IconBrush, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconMic, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconSubs, IconWand } from '../../icons'
+import { IconBrush, IconDisc, IconEdit, IconHistory, IconImage, IconInfo, IconLink, IconMic, IconPlug, IconPlus, IconRefresh, IconSearch, IconStack, IconSubs, IconWand } from '../../icons'
 import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
@@ -722,9 +722,18 @@ function TitleManage({ about, open }: { about: About; open: (what: ManageKey) =>
   const now = useRef({ open, run, modules })
   now.current = { open, run, modules }
   const home = useHomeVideo(about)
-  const which = keys.join(' ') + String(home) + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
+  // A title that is a disc can be checked from here, by an administrator.
+  const [disc, setDisc] = useState('')
+  const ask = me.role === 'admin' && !isMusic(about) && about.kind !== 'show' ? about.id : ''
+  useEffect(() => {
+    let live = true
+    if (ask) void getItem(http, ask).then((i) => { if (live && i.disc) setDisc(ask) }, () => { /* no entry */ })
+    return () => { live = false }
+  }, [http, ask])
+  const which = keys.join(' ') + String(home) + String(disc === about.id) + '\n' + modules.map((a) => a.module + '.' + a.id + ' ' + a.label).join('\n')
   useEffect(() => {
     const list: OwnAction[] = keys.flatMap((key) => { const e = MANAGE[key]; return e ? [{ key: 'manage-' + key, label: e.label(about.kind, home), icon: e.icon, dialog: true, onSelect: () => now.current.open(key) }] : [] })
+    if (disc === about.id) list.push({ key: 'check-disc', label: t('Check this disc'), icon: <IconDisc />, onSelect: () => go('/settings/diagnoser?item=' + encodeURIComponent(about.id)) })
     now.current.modules.forEach((a, n) => list.push({ key: 'module-' + a.module + '.' + a.id, label: a.label, icon: <IconPlug />, onSelect: () => { const at = now.current.modules[n]; if (at) void now.current.run(at, { item: about.id }) } }))
     offerTitleActions('manage', list)
     return () => offerTitleActions('manage', [])

@@ -145,7 +145,7 @@ pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use history_file::{Kept, TakenIn};
 pub use house::{HouseAdded, HouseEntry, HouseState, MOST_HOUSE};
-pub use items::{Item, ItemKind, Page, Query, Size, Sort};
+pub use items::{Item, ItemKind, Page, Query, Size, Sort, WholeDisc};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use karaoke_ahead::{Ahead, AheadSong, MAX_AHEAD};
 pub use links::{Attached, Link};

@@ -47,6 +47,10 @@
 .al-more > summary { display: flex; align-items: center; min-block-size: 44px; width: fit-content; cursor: pointer; color: var(--accent-text); }
 .al-more > :not(summary) { margin-block-end: var(--sp-4); }
 
+@media (min-width: 761px) { .al .fb-list { max-block-size: clamp(12rem, calc(100dvh - 44rem), 24rem); } }
+.al-foot.pinned { position: sticky; inset-block-end: 0; z-index: 3; padding-block: var(--sp-3); background: var(--bg); }
+@media (max-width: 760px) { @media (min-width: 761px) { .al .fb-list { max-block-size: clamp(12rem, calc(100dvh - 44rem), 24rem); } }
+.al-foot.pinned { inset-block-end: 5.75rem; } }
 .al-foot { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-block-start: var(--sp-5); }
 .al-reading { display: grid; justify-items: center; text-align: center; gap: var(--sp-3); }
 .al-reading .al-art { inline-size: min(100%, 22rem); }
@@ -54,3 +58,5 @@
 
 @container (max-width: 56rem) { .al-where { grid-template-columns: minmax(0, 1fr); } .al-where aside { position: static; } }
 @container (max-width: 44rem) { .al-check { grid-template-columns: minmax(0, 1fr); } .al-kinds li { flex-basis: calc(50% - var(--sp-3)); min-inline-size: 0; } .al-kinds button { padding: var(--sp-4) var(--sp-2); } }
+
+@media (min-width: 761px) { .al .fb-places { max-block-size: clamp(14rem, calc(100dvh - 34rem), 32rem); } }

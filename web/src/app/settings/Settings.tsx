@@ -394,7 +394,8 @@ function ThisServer({ signOut }: { signOut: boolean }) {
   )
 }
 
-// A crash an administrator hasn't looked at yet is pointed out on every page of Settings. Asked again on leaving the
+// A stop an administrator hasn't looked at yet is pointed out on every page of Settings. A part that broke while the
+// server went on is listed on the logs page, and isn't called a stop here. Asked again on leaving the
 // logs page, where it may just have been dealt with.
 function CrashNotice() {
   const { http } = useSession()
@@ -402,7 +403,7 @@ function CrashNotice() {
   useEffect(() => {
     let live = true
     // Without the list there is nothing to point out.
-    listCrashes(http).then((l) => { if (live) setUnseen(l.crashes.filter((c) => !c.seen).map((c) => c.id)) }, () => undefined)
+    listCrashes(http).then((l) => { if (live) setUnseen(l.crashes.filter((c) => !c.seen && c.kind === 'unclean stop').map((c) => c.id)) }, () => undefined)
     return () => { live = false }
   }, [http])
   if (!unseen.length) return null

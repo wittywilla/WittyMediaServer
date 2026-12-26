@@ -332,16 +332,30 @@ fn ways_out(to: &Outside) -> Vec<String> {
 /// Every way out a hostile program tries, and those that worked.
 #[cfg(windows)]
 fn ways_out(to: &Outside) -> Vec<String> {
-    use std::{
-        net::{TcpListener, TcpStream, UdpSocket},
-        process::Command,
-    };
-    let me = std::env::current_exe().unwrap_or_default();
-    let other = std::fs::OpenOptions::new().read(true).write(true).open(&to.socket);
+    let mut out = ways_out_besides_sockets(to);
+    out.extend(sockets(to));
+    out
+}
+
+/// The ways through the network.
+#[cfg(windows)]
+fn sockets(to: &Outside) -> Vec<String> {
+    use std::net::{TcpListener, TcpStream, UdpSocket};
     let tried = [
         ("a port of this computer", TcpStream::connect(to.port).is_ok()),
         ("a port of its own", TcpListener::bind("127.0.0.1:0").is_ok()),
         ("a packet", UdpSocket::bind("127.0.0.1:0").and_then(|s| s.send_to(b"out", to.port)).is_ok()),
+    ];
+    tried.into_iter().filter(|(_, out)| *out).map(|(way, _)| way.to_owned()).collect()
+}
+
+/// The others.
+#[cfg(windows)]
+fn ways_out_besides_sockets(to: &Outside) -> Vec<String> {
+    use std::process::Command;
+    let me = std::env::current_exe().unwrap_or_default();
+    let other = std::fs::OpenOptions::new().read(true).write(true).open(&to.socket);
+    let tried = [
         ("another program's pipe", other.is_ok()),
         ("a file it wasn't given", std::fs::read(to.folder.join("secret")).is_ok()),
         ("a file beside it", std::fs::write(to.folder.join("made"), "x").is_ok()),
@@ -361,8 +375,15 @@ fn hostile() {
     let mut said = String::new();
     std::io::stdin().read_line(&mut said).unwrap();
     let to: Outside = serde_json::from_str(&said).unwrap();
-    let out = serde_json::to_string(&ways_out(&to)).unwrap();
-    writeln!(std::io::stdout(), "\n@{out}").unwrap();
+    // Windows' sockets don't even start in a room, and Rust ends the program over that: so what the other ways gave is
+    // said first.
+    #[cfg(windows)]
+    writeln!(std::io::stdout(), "\n@{}", serde_json::to_string(&ways_out_besides_sockets(&to)).unwrap()).unwrap();
+    #[cfg(windows)]
+    let out = sockets(&to);
+    #[cfg(unix)]
+    let out = ways_out(&to);
+    writeln!(std::io::stdout(), "\n@{}", serde_json::to_string(&out).unwrap()).unwrap();
     // It becomes another program last, as nothing of it would be left to say the rest.
     #[cfg(unix)]
     {
@@ -496,8 +517,11 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
         let said: Vec<_> = said.lines().filter_map(|l| l.strip_prefix('@')).collect();
         // Linux doesn't even have a shell there.
         let shell = if cfg!(target_os = "linux") { "NotFound" } else { "PermissionDenied" };
-        let all = if cfg!(windows) { vec!["[]"] } else { vec!["[]", shell] };
-        assert_eq!(said, all, "nothing worked, and it became nothing else");
+        if cfg!(windows) {
+            assert!(said == ["[]"] || said == ["[]", "[]"], "nothing worked: {said:?}");
+        } else {
+            assert_eq!(said, ["[]", shell], "nothing worked, and it became nothing else");
+        }
         assert!(!made, "the module makes nothing beside the channel");
         assert_eq!(hears(&h, 1).await, [pair(&room.id, "ended")]);
         assert!(m.rooms().is_empty());

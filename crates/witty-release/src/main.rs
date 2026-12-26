@@ -15,6 +15,7 @@
 //!
 //! The key file is `--key`, else `WMS_SIGNING_KEY`, else `~/.wms-signing/release.key`. It is never committed or shared.
 
+mod own;
 mod pack;
 mod sign;
 
@@ -31,7 +32,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Write an archive of a folder, with the right permissions on any build machine.
+    /// Write an archive of a folder, with the right permissions on any build machine. Refused when a file in it names
+    /// the home folder of whoever builds.
     Pack { folder: PathBuf, out: PathBuf },
     /// Make the release signing key, once.
     Keygen {

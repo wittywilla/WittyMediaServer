@@ -169,6 +169,35 @@ EOF
   cygpath -w "$(cd "$dir" && pwd)/$name.res"
 }
 
+# hide_paths <os>: what is compiled from here on names no folder of this computer. Compilers write the paths they work
+# with into programs (for messages of a failure), and a home folder's path is a person's name. The packing tool looks
+# through every finished file and refuses to pack one that still does.
+hide_paths() {
+  [ -z "${CARGO_ENCODED_RUSTFLAGS:-}" ] || return 0 # done for the target before
+  local sep=$'\x1f' flags c="" from to cargo_home sysroot repo home
+  native() { if [ "$1" = windows ]; then cygpath -w "$2"; else printf '%s' "$2"; fi; }
+  cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+  sysroot="$(rustc --print sysroot)"
+  repo="$(pwd)"; home="$HOME"
+  # shellcheck disable=SC2086 # one flag a word
+  flags="$(printf '%s' "$(echo ${RUSTFLAGS:-})" | tr ' ' "$sep")"
+  # The last that fits counts, so the home folder, which holds the others, comes first.
+  while IFS='|' read -r from to; do
+    from="$(native "$1" "$from")"
+    flags="${flags:+$flags$sep}--remap-path-prefix=$from=$to"
+    # C and C++ in Rust packages. A path with a space can't be given to them.
+    case "$from" in *' '*) continue ;; esac
+    if [ "$1" = windows ]; then c="$c -d1trimfile:$from"; else c="$c -ffile-prefix-map=$from=$to"; fi
+  done <<EOF
+$home|/home
+$sysroot|/rust
+$cargo_home|/cargo
+$repo|/wittymediaserver
+EOF
+  unset RUSTFLAGS
+  export CARGO_ENCODED_RUSTFLAGS="$flags" CFLAGS="${CFLAGS:-}$c" CXXFLAGS="${CXXFLAGS:-}$c"
+}
+
 # build_programs <os> <arch>: compiles one system's programs into $BIN_OUT/<os>-<arch>/.
 build_programs() {
   local os="$1" arch="$2" t ext="" host build=build p
@@ -196,11 +225,12 @@ build_programs() {
   fi
 
   echo "==> compiling for $t"
+  hide_paths "$os"
   local out="$BIN_OUT/$os-$arch" args=() res desc file features
   mkdir -p "$out"
   if [ "$os" = windows ]; then
     # Nothing to install first: the C runtime is inside each program.
-    export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
+    export CARGO_ENCODED_RUSTFLAGS="$CARGO_ENCODED_RUSTFLAGS"$'\x1f-C\x1ftarget-feature=+crt-static'
     icons || true
     for p in "${programs[@]}"; do
       read -r pkg bin <<<"$p"

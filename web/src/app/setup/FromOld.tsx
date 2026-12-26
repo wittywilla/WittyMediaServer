@@ -37,7 +37,8 @@ export function FromOld({ fresh, done }: { fresh: () => void; done: () => void }
   // What was chosen to sign in with, in memory only.
   const password = useRef('')
   const options = () => ({ headers: { 'X-Setup-Code': held.code } })
-  const open = !!view?.old || (!!view && view.state !== 'waiting')
+  // A damaged database has nothing to show but why, which is past the code too.
+  const open = !!view && (!!view.old || !!view.error || view.state !== 'waiting')
 
   const look = async () => setView(await getUpgrade(http, options()))
   const run = async (work: () => Promise<void>) => {

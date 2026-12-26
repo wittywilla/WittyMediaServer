@@ -55,3 +55,5 @@ html.tv-mode .su-card-main :is(.muted, p, label, .btn) { font-size: var(--text-l
 .su-old ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .su-old :is(.field, label) { text-align: start; }
 .su-missing fieldset { border: 1px solid var(--border); border-radius: var(--r-lg); margin-block-end: var(--sp-3); text-align: start; min-inline-size: 0; overflow-wrap: anywhere; }
+/* These pages are short, and stacked buttons held at the foot would cover a phone's screen. */
+.su-from-old.su-card-main .su-actions { position: static; margin-block-end: 0; }

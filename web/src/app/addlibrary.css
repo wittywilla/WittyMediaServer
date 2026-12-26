@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    Copyright (C) 2026 WittyWilla and contributors */
 /* Adding a library: three steps in one roomy column, two where there are two things to look at. */
-.app-settings:has(.al) { max-inline-size: 94rem; }
+/* Settings keeps its pages narrow; choosing folders wants the room. */
+@media (min-width: 761px) { .app-settings:has(.al) { grid-template-columns: var(--set-nav-w) minmax(0, 70rem); max-inline-size: none; } }
 .al { inline-size: 100%; max-inline-size: 70rem; margin-inline: auto; text-align: start; container-type: inline-size; }
 .al > section > h3, .al > form > h3, .al-reading h3 { margin: 0 0 var(--sp-2); font-size: var(--text-2xl, 1.5rem); text-align: center; outline: none; }
 .al > section > h3 + p { text-align: center; margin-block: 0 var(--sp-4); }

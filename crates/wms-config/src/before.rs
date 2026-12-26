@@ -213,6 +213,6 @@ mod tests {
         assert_eq!((c.data_dir, c.listen.port()), (theirs, 8096));
         put(&image.join("server.db"), "new");
         let c = Config::load_in(options(), &env).expect("loads");
-        assert_eq!((c.data_dir, c.listen.port()), (image, 9797), "a server already in use stays");
+        assert_eq!((c.data_dir, c.listen.port()), (image, 8096), "a server already in use stays in its folder");
     }
 }

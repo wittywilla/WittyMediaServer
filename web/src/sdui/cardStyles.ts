@@ -20,7 +20,7 @@ export const CARD_STYLES: Record<string, CardStyle> = {
   game: {"shape":"poster","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1},
   case: {"shape":"poster","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1},
   cart: {"shape":"landscape","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1},
-  spine: {"shape":"poster","shows":[],"titleLines":0,"subtitleLines":0},
+  spine: {"shape":"poster","shows":["badges"],"titleLines":0,"subtitleLines":0},
   photo: {"shape":"square","shows":[],"titleLines":0,"subtitleLines":0},
   channel: {"shape":"landscape","shows":["number","title","now","next","progress"],"titleLines":1,"subtitleLines":2},
   tile: {"shape":"landscape","shows":["title","count"],"titleLines":1,"subtitleLines":0},

@@ -239,8 +239,6 @@ html:not(.tv-mode) .sdui-guide.sdui-guide[data-whole]:not([data-narrow]) { --gui
 html.tv-mode .sdui-guide .sdui-guide-now b { display: none; }
 html.tv-mode .sdui-guide .sdui-guide-head > .sdui-guide-now { inset-block-start: 78%; } /* under the hour, not through it */
 
-/* A programme's times are on the ruler, and in full in the band: a cell repeats them only with room to spare. */
-@container (max-width: 17em) { .sdui-guide-slot .sdui-guide-when:not([data-alone]) { display: none; } }
 
 /* A channel with no logo, or one that didn't load, shows its initials. */
 .sdui-guide .sdui-guide-logo { display: grid; place-items: center; }

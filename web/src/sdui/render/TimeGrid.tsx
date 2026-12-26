@@ -97,7 +97,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   useEffect(() => { if (!page.inert) keepTvLook(worn?.name ?? '') }, [worn?.name, page.inert])
   useEffect(() => (page.inert ? undefined : guideShown()), [page.inert])
   const compact = page.layout.breakpoint === 'compact'
-  const second = secondLine(look?.shape, worn)
+  const second = secondLine(worn)
   const vars = useMemo(() => (look ? lookVars(look, worn, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, worn, page.tv, compact])
   // A phone draws from now on: what has gone by would take room from what is on.
   const from = compact && w && now > w.start && w.end - now >= 3600 ? now - (now % 300) : w?.start ?? 0
@@ -170,7 +170,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
   const act = useGuideKeys(box, lit, view, rows)
   // A guide that can be moved in time is a page of its own: it fills the window and scrolls inside.
   const whole = !!(p.shift && w) && !page.inert
-  useFill(box, whole, view.children.length)
+  useFill(box, whole, view.children.length, worn?.descriptions === true)
   const shrink = useStrip(box, whole)
   const remote = useInput().kind === 'remote'
   const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
@@ -215,7 +215,7 @@ export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'
 // The guide is as high as what the window has left under it and over the music bar or a phone's tabs, so its rows
 // scroll inside it and the page never does.
 // A list longer than that ends on a whole row.
-function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number) {
+function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number, told: boolean) {
   useLayoutEffect(() => {
     const el = box.current
     if (!el || !on) return
@@ -245,7 +245,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
         const line = row.querySelector<HTMLElement>('.sdui-guide-words > b')
         const size = line ? parseFloat(getComputedStyle(line).fontSize) : 0
         const lines = size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
-        if (lines > 0) el.setAttribute('data-tall-rows', String(lines))
+        if (told && lines > 0) el.setAttribute('data-tall-rows', String(lines))
       }
       if (!sheet) return
       if (row?.offsetHeight && sheet.scrollHeight > sheet.clientHeight) {
@@ -265,7 +265,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
     if (page) seen?.observe(page)
     el.querySelectorAll('.sdui-guide-all, .sdui-guide-preview').forEach((part) => seen?.observe(part))
     return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight') }
-  }, [box, on, rows])
+  }, [box, on, rows, told])
 }
 
 // On a television the bar over the page is away while the highlight is down the guide, for two more channels.
@@ -460,14 +460,13 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
   )
 }
 
-type Second = 'details' | 'subtitle' | null
 
 // A hover label only where the title isn't readable in full.
 const tip = (on: HTMLElement, words: HTMLElement | null, title: string | undefined) => {
   on.title = words && (words.scrollWidth > words.clientWidth || words.scrollHeight > words.clientHeight + 1) ? title || '' : ''
 }
 
-const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, names, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; names: boolean; second: Second; narrow: boolean }) {
+const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, names, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; names: boolean; second: boolean; narrow: boolean }) {
   const p = view.node.props || {}
   const page = usePress()
   const play = page.inert ? undefined : p.play
@@ -536,7 +535,7 @@ function monogram(title: string | undefined, number: string | undefined): string
 const HOLD_MS = 500
 
 // now: the moment it is while the slot is on, else 0, so that the others aren't drawn again as time passes.
-const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second, from }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: Second; from?: number }) {
+const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second, from }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; nowLine: boolean; second: boolean; from?: number }) {
   const page = usePress()
   const p = view.node.props || {}
   const { action, focus } = view.node
@@ -580,9 +579,8 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second,
       <span className="sdui-guide-words">
         {view.text.title && <b data-part="title" dir="auto">{view.text.title}</b>}
         {/* What this look doesn't show is there still, for what reads the page. */}
-        {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" dir="auto" hidden={second !== 'subtitle'}>{view.text.subtitle}</span>}
-        {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub" dir="auto">{p.time && <span className="sdui-guide-when" data-alone={view.text.details ? undefined : ''}><bdi>{p.time}</bdi>{view.text.details ? ' · ' : ''}</span>}{view.text.details && <bdi data-part="details">{view.text.details}</bdi>}</span>
-          : view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
+        {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" dir="auto" hidden={!second}>{view.text.subtitle}</span>}
+        {view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
         {/* Shown where the rows are tall (few channels); the cell's label says it already. */}
         {about && <span className="sdui-guide-desc" aria-hidden="true" dir="auto">{about}</span>}
       </span>
@@ -718,7 +716,9 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
   const said = /^(\d{4}(?:(?: ·|,) .*?)?)\.(?:\s+|$)/.exec(p.description || '')
   const slot_ = cur?.node.props
   const more = useMore(compact || page.inert ? undefined : p.live ?? (shown.node.props?.preview as ChannelPreview | undefined)?.live, slot_?.kind === 'gap' ? undefined : slot_?.start)
-  const about = cellAbout(p.description) || cellAbout(more?.programme?.description) || cellAbout(more?.programme?.desc)
+  // Short: the main facts and what is next, without the description, the cast or the later programmes.
+  const short = chosen?.previewDetails === 'short'
+  const about = !short && (cellAbout(p.description) || cellAbout(more?.programme?.description) || cellAbout(more?.programme?.desc))
   const cast = more?.credits?.cast?.slice(0, 5).map((c) => c.name).join(', ')
   const again = (more?.schedule ?? []).filter((x) => !x.this && x.start > (slot_?.start ?? 0)).slice(0, 3)
     // The day is named only where it isn't today.
@@ -755,8 +755,8 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
         {p.text && <p className="sdui-guide-text" dir="auto">{p.text}</p>}
         {about && <p className="sdui-guide-text sdui-guide-told" dir="auto" tabIndex={0}>{about}</p>}
         {(facts || then) && <p className="sdui-guide-small sdui-guide-facts">{facts && <span dir="auto">{facts}</span>}{then && <span dir="auto">{then}</span>}</p>}
-        {cast && <p className="sdui-guide-text sdui-guide-cast" dir="auto">{t('Cast: {names}', { names: cast })}</p>}
-        {again && <p className="sdui-guide-small" dir="auto">{t('On again: {times}', { times: again })}</p>}
+        {!short && cast && <p className="sdui-guide-text sdui-guide-cast" dir="auto">{t('Cast: {names}', { names: cast })}</p>}
+        {!short && again && <p className="sdui-guide-small" dir="auto">{t('On again: {times}', { times: again })}</p>}
       </div>
       </div>
     </div>

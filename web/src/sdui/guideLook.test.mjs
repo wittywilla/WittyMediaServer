@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { lookVars, previewLeft, previewWide, secondLine } from './guideLook.ts'
 
-const shape = { name: 'newspaper', rows: [60, 62, 72], column: [64, 200, 280], preview: 0.34, tall: 0.46, left: false, art: false, details: false, rowHighlight: false, family: 'serif', numbers: 'serif', capitals: false, weight: 700, corner: '', edges: 'rules', rule: 1, stripes: false, title: 'pageTitle' }
+const shape = { name: 'newspaper', rows: [60, 62, 72], column: [64, 200, 280], preview: 0.34, tall: 0.46, left: false, art: false, rowHighlight: false, family: 'serif', numbers: 'serif', capitals: false, weight: 700, corner: '', edges: 'rules', rule: 1, stripes: false, title: 'pageTitle' }
 const tones = { background: '#f5f0e4ff', text: '#1b1813ff', soft: '#4d463aff', cellText: '#000000ff', cellSoft: '#333333ff', liveText: '#111111ff', liveSoft: '#444444ff', secondPanel: '#eae3d2ff' }
 
 test('a look becomes the variables a guide is drawn with', () => {
@@ -38,8 +38,6 @@ test('the preview is as wide as was asked, else its shape’s share', () => {
 test('the side chosen wins over the shape’s own, and a slot’s second line follows the look', () => {
   assert.equal(previewLeft({ ...shape, left: true }, { name: 'x', side: 'right' }), false)
   assert.equal(previewLeft({ ...shape, left: true }, { name: 'x' }), true)
-  assert.equal(secondLine(shape, { name: 'x' }), 'subtitle')
-  assert.equal(secondLine(shape, { name: 'x', episodes: false }), null)
-  assert.equal(secondLine({ details: true }, { name: 'x', episodes: false }), null)
-  assert.equal(secondLine({ details: true }, { name: 'x' }), 'details')
+  assert.equal(secondLine({ name: 'x' }), true)
+  assert.equal(secondLine({ name: 'x', episodes: false }), false)
 })

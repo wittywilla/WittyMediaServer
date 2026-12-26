@@ -42,12 +42,12 @@
 
 /* ---------------------------------------------------------------- profiles & limits */
 .who-tile { position: relative; }
-.who-kind { position: absolute; top: 2px; right: 0; font-size: var(--text-2xs); font-weight: 700; padding: 2px 8px; border-radius: var(--r-full); color: #fff; text-transform: uppercase; letter-spacing: .5px; }
+.who-kind { position: absolute; top: 2px; inset-inline-end: 0; font-size: var(--text-2xs); font-weight: 700; padding: 2px 8px; border-radius: var(--r-full); color: #fff; text-transform: uppercase; letter-spacing: .5px; }
 .who-kind.kind-kids { background: #b8420c; }
 .who-kind.kind-guest { background: #5d6474; }
 .pill.kind-kids { background: rgb(247 107 21 / .18); color: color-mix(in srgb, #f76b15 60%, var(--fg)); } /* orange, readable on light and dark */
 .pill.kind-guest { background: var(--hover); }
-.limits { display: grid; gap: 10px; max-height: 64vh; overflow: auto; padding-right: 4px; }
+.limits { display: grid; gap: 10px; max-height: 64vh; overflow: auto; padding-inline-end: 4px; }
 .limits h3 { margin: 12px 0 0; font-size: var(--text-base); }
 .limits p.muted { margin: 0; font-size: var(--text-sm); }
 

@@ -100,6 +100,9 @@ impl Core {
             if !accounts::none(tx)? {
                 return Err(DONE);
             }
+            if crate::upgrade::under_way(tx)? {
+                return Err(Error::Conflict("This server is bringing over an earlier server's data."));
+            }
             crate::first_run::begun(tx)?;
             let account = new.insert(tx)?;
             sessions::issue(tx, account, &device, Some(&origin))

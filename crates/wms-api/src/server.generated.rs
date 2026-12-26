@@ -5854,6 +5854,23 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "getUpgrade", method: "GET", path: "/upgrade", auth: Auth::Public, planned: false, max_body: None },
+    Operation {
+        id: "startUpgrade",
+        method: "POST",
+        path: "/upgrade/start",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "downloadOldData",
+        method: "GET",
+        path: "/upgrade/download",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
     Operation {
         id: "getSettingsFile",
         method: "GET",
@@ -9653,6 +9670,16 @@ pub trait UpdateApi: Host {
     fn get_update_installer(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
 }
 
+/// The `upgrade` operations.
+pub trait UpgradeApi: Host {
+    /// Whether an earlier server's data is here to bring over, and how that is going.
+    fn get_upgrade(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Upgrade>> + Send;
+    /// Bring the earlier server's data over.
+    fn start_upgrade(&self, ctx: Self::Ctx, body: UpgradeStart) -> impl Future<Output = Outcome<()>> + Send;
+    /// A ZIP with a copy of the earlier server's database and its settings file.
+    fn download_old_data(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
 /// The `upkeep-extra` operations.
 pub trait UpkeepExtraApi: Host {
     /// Where the server's settings file is, and what is wrong in it.
@@ -9745,6 +9772,7 @@ pub fn router<
         + TitleToolsApi
         + UpdateChannelApi
         + UpdateApi
+        + UpgradeApi
         + UpkeepExtraApi,
 >(
     host: S,
@@ -15828,6 +15856,27 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[777], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_upgrade(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[778], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.start_upgrade(ctx, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[779], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.download_old_data(ctx).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[780], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_settings_file(ctx).await?;

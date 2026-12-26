@@ -3,7 +3,7 @@
 // The player's decisions that need no screen.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buttonsOn, commandFor, discKeyFor, drawnShare, eyeRects, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, skipKey, stepChapter, subWindow } from './plan.ts'
+import { buttonsOn, commandFor, discKeyFor, drawnShare, eyeRects, filmTitle, framePoint, inJavaMenu, menuHasKeys, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, skipKey, stepChapter, subWindow } from './plan.ts'
 
 test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
@@ -147,6 +147,15 @@ test('Skip sends the key the disc allows, on its clips only', () => {
 test('the keys that are the disc\'s in its Java menu: arrows, Enter, colours, digits and Back', () => {
   assert.deepEqual(['ArrowUp', 'Enter', 'F1', '7', 'Escape', 'Backspace', 'GoBack'].map(discKeyFor), ['up', 'enter', 'red', 'digit7', 'back', 'back', 'back'])
   for (const k of ['Tab', 'f', ' ']) assert.equal(discKeyFor(k), null)
+})
+
+test('a disc\'s menu has the keys from its first moment, before its buttons light up', () => {
+  assert.equal(menuHasKeys({ kind: 'menu' }, false, false), true)
+  assert.equal(menuHasKeys({ kind: 'title' }, false, true), true, 'a pop-up over the film')
+  assert.equal(menuHasKeys({ kind: 'title' }, false, false), false)
+  assert.equal(menuHasKeys({ kind: 'menu', bdj: {} }, false, false), false, 'a Java disc says when its menu is up')
+  assert.equal(menuHasKeys({ kind: 'title', bdj: {} }, true, false), true)
+  assert.equal(menuHasKeys(null, false, false), false)
 })
 
 test('how much of a menu\'s picture is drawn', () => {

@@ -886,7 +886,7 @@ pub struct DiscTitle {
 
 impl Library {
     /// Every disc the libraries hold, by title. For administrators: it says where files are.
-    pub async fn disc_titles(&self) -> Result<Vec<DiscTitle>, Error> {
+    pub async fn whole_discs(&self) -> Result<Vec<DiscTitle>, Error> {
         self.db
             .read(move |c| {
                 let mut found = c.prepare(

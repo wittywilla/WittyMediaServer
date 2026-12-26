@@ -203,7 +203,7 @@ impl DiagnoserApi for App {
         self.checks()?;
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         let names: std::collections::HashMap<i64, String> = libraries.into_iter().map(|l| (l.id, l.name)).collect();
-        let discs = self.library.disc_titles().await.map_err(library_problem)?;
+        let discs = self.library.whole_discs().await.map_err(library_problem)?;
         let discs = discs
             .into_iter()
             .filter_map(|d| {

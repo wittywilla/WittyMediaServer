@@ -7103,6 +7103,52 @@ impl Validate for DiagnoserTarget {
     }
 }
 
+/// `DiagnoserDisc`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserDisc {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// The library's name.
+    pub library: String,
+    /// `title`
+    pub title: String,
+    /// dvd, bluray or cd.
+    pub kind: String,
+    /// The disc folder or image, for checkDisc.
+    pub path: String,
+}
+
+impl Validate for DiagnoserDisc {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DiagnoserDiscs`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserDiscs {
+    /// `discs`
+    pub discs: Vec<DiagnoserDisc>,
+}
+
+impl Validate for DiagnoserDiscs {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.discs;
+        {
+            let at = &format!("{at}/discs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `DiagnoserTargets`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DiagnoserTargets {

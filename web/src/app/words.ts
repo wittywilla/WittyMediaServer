@@ -21,6 +21,7 @@ export function why(e: unknown): string {
 /** A title from the SDK's tables (the settings menu, the TV levels) in the words this app's own pages use for it. */
 export function menuWords(title: string): string {
   if (title === 'Two-step sign-in') return t('Two-step sign-in')
+  if (title === 'All modules') return t('All modules')
   if (title === 'Live transcoding') return t('Converting while you watch')
   if (title === 'Library transcoding') return t('Converting your library')
   return tx(title)

@@ -46,6 +46,17 @@
 .sm-ic { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 25%; background: color-mix(in srgb, var(--tint) 22%, var(--bg-2)); color: color-mix(in srgb, var(--tint) 65%, var(--fg)); }
 .sm-ic svg { width: 1.125rem; height: 1.125rem; }
 .sm-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* A module's row: its picture in the tile, and one line under its name. */
+.sm-ic img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.sm-name > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: var(--text-xs); font-weight: 400; }
+.sm-name > .set-pill { margin-inline-start: var(--sp-2); }
+/* Beside a page the names are enough: a line under them would only be cut off. */
+.sm-nav .sm-name > small { display: none; }
+/* The Modules group folds by its heading. */
+.sm-fold { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--sp-6); padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.sm-fold svg { width: 1rem; height: 1rem; }
+.sm-fold[aria-expanded='false'] svg { transform: rotate(-90deg); }
+html[dir='rtl'] .sm-fold[aria-expanded='false'] svg { transform: rotate(90deg); }
 .sm-value { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: var(--text-sm); }
 .sm-go { flex: none; width: 18px; height: 18px; color: var(--fg-3); }
 .danger > .sm-name { color: var(--danger); }

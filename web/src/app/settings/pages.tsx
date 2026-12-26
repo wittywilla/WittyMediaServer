@@ -65,7 +65,7 @@ export const PAGES: Page[] = [
   { slug: 'tidy-music', title: () => t('Tidy music'), shown: admin, page: named(() => import('./TidyMusic'), 'TidyMusic'), group: 'server', icon: 'Wand', words: () => t('albums split unknown album artists twice duplicates merge clean up') },
   { slug: 'lyrics', title: () => t('Lyrics and karaoke'), shown: admin, page: named(() => import('./Lyrics'), 'LyricsAndKaraoke'), group: 'server', icon: 'Audio' },
   { slug: 'modules', title: () => t('Modules'), shown: admin, page: named(() => import('./modules/Modules'), 'Modules'), below: true, words: () => t('store install update channel nightly testing alpha beta stable') },
-  { slug: 'module-protection', group: 'modules', icon: 'Shield', title: () => t('Module protection'), shown: admin, page: named(() => import('./modules/Protection'), 'ModuleProtection'), words: () => t('box sandbox limits safety run without') },
+  { slug: 'module-protection', title: () => t('Module protection'), shown: admin, page: named(() => import('./modules/Protection'), 'ModuleProtection'), words: () => t('box sandbox limits safety run without') },
   { slug: 'data-folder', title: () => t('Data folder'), shown: admin, page: named(() => import('./DataFolder'), 'DataFolder') },
   { slug: 'network', title: () => t('Network'), shown: admin, page: named(() => import('./network/Network'), 'NetworkSettings'), words: () => t('port address home network discovery') },
   { slug: 'remote', title: () => t('Remote access'), shown: admin, page: named(() => import('./network/Remote'), 'RemoteSettingsPage'), words: () => t('away from home domain certificate port forwarding VPN') },
@@ -83,7 +83,6 @@ export const PAGES: Page[] = [
   { slug: 'missing', group: 'server', icon: 'Calendar', title: () => t('Missing episodes'), shown: admin, page: drawn('coming/missing'), words: () => t('episodes that came out and are not here') },
   { slug: 'room', group: 'server', icon: 'Folder', title: () => t('Make room'), shown: admin, page: drawn('room/make'), words: () => t('free space delete biggest not watched duplicates holding folder') },
   { slug: 'all-wishes', group: 'server', icon: 'Star', title: () => t("Everyone's wishes"), shown: admin, page: drawn('wishes/all'), words: () => t('people asked for titles answer') },
-  { slug: 'module-settings', title: () => t('Module settings'), shown: all, page: named(() => import('./modules/ModuleSettings'), 'ModuleSettings'), below: true },
   { slug: 'files', title: () => t('Files'), shown: (me) => admin(me) && filesLevel() !== 'none', page: named(() => import('../files/FileManager'), 'FilesPage'), group: 'maintenance', icon: 'Folder', words: () => t('file manager browse folders drives disk space') },
   { slug: 'diagnoser', title: () => t('Disc check'), shown: admin, page: named(() => import('../modules/Diagnoser'), 'Diagnoser') },
   // Maintenance
@@ -108,6 +107,6 @@ export const PAGES: Page[] = [
 /** Rows of the menu whose page here has another address than the menu's. */
 export const BY_ROW: Record<string, string> = {
   names: 'account', password: 'account', twoStep: 'account', devices: 'account', profiles: 'people',
-  shareLinks: 'sharing', libraries: 'libraries', fixMatches: 'matches', moduleStore: 'modules',
+  shareLinks: 'sharing', libraries: 'libraries', fixMatches: 'matches', allModules: 'modules',
   aboutServer: 'about', legal: 'legal', licences: 'licenses', yourYear: 'year',
 }

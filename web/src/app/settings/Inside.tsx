@@ -28,6 +28,8 @@ export function InsidePage() {
   const menus = useMenus()
   const at = pageAt(pathname)
   if (!at) return <Navigate to="/settings" replace />
+  // Module channels are part of All modules now.
+  if (at.page === 'manage-channels') return <Navigate to="/settings/modules" replace />
   // A page with a row of its own, opened from another's, is under its own.
   const own = menus ? ownerOf(at.page, menus, me.role) : ''
   if (own !== at.root && own.length > at.root.length && own.startsWith(at.root)) return <Navigate replace to={settingsAddress(at.page, own, search)} />

@@ -112,8 +112,9 @@ case "$WAY" in archive-package) [ ! -e /etc/systemd/system/wittymediaserver.serv
 say "the older server's files"
 sleep 20
 systemctl restart wittymediaserver; wait_up /api/v2/health "$PORT"
-# Its logs and its lock are both servers' own; everything else is as it was.
-(cd "$DATA" && grep -v -e ' ./logs/' -e ' ./instance' /tmp/before.txt | sha256sum -c --quiet) || fail "a file of the older server changed or is gone"
+# Its logs and its lock are both servers' own, and it notes itself how it ended when the installer stops it. Everything
+# else is as it was.
+(cd "$DATA" && grep -v -e ' ./logs/' -e ' ./instance' -e ' ./crash/last-run.json$' -e ' ./crash/runs.json$' /tmp/before.txt | sha256sum -c --quiet) || fail "a file of the older server changed or is gone"
 echo ALLPASSED
 SCRIPT
     if tail -n 1 "$log" | grep -q ALLPASSED; then echo "passed: $image, $way"

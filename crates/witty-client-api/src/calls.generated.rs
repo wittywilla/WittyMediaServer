@@ -1150,6 +1150,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }
 
+    /// Count what kinds of files a folder holds, before it is chosen as a library.
+    pub async fn look_folder(&self, query: &LookFolderQuery) -> Result<FolderLook, Error> {
+        self.send(Method::GET, with_query(path(&["fs", "look"])?, query)?, None::<&()>).await
+    }
+
+    /// Make a new, empty folder in a folder of the server's computer.
+    pub async fn make_folder(&self, body: &NewFolder) -> Result<MadeFolder, Error> {
+        self.send(Method::POST, path(&["fs", "folder"])?, Some(body)).await
+    }
+
     /// Ask for a folder with the system's own window, on the server's screen.
     pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
         self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await

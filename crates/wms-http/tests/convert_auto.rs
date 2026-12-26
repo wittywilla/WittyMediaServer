@@ -41,7 +41,7 @@ async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled_as_a_qui
     let films = dir.path().join("films");
     std::fs::create_dir_all(&films).unwrap();
     let clip = films.join("The Paper Lantern (2011).avi");
-    big_clip(&ffmpeg, &clip);
+    big_clip(&ffmpeg, &clip, 4);
 
     let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
     let owner = server.sign_in("owner").await;
@@ -112,7 +112,8 @@ async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled_as_a_qui
 
     // Another film is found, and its conversion is stopped from the list: the film stays as it was.
     let second = films.join("Tin Boat (2013).avi");
-    big_clip(&ffmpeg, &second);
+    // Long enough that a fast computer isn't done with it before it is stopped.
+    big_clip(&ffmpeg, &second, 60);
     let was = std::fs::read(&second).unwrap();
     owner.start_scan("1", &ScanRequest { mode: None }).await.unwrap();
     let task = appeared(&owner, &[&task.id]).await;
@@ -152,11 +153,11 @@ async fn ended(owner: &Client<Wire>, id: &str) -> Task {
 }
 
 /// Over the size a scan takes for a sample, so it is a film: a big, plain MPEG-4 in an AVI.
-fn big_clip(ffmpeg: &Path, to: &Path) {
+fn big_clip(ffmpeg: &Path, to: &Path, seconds: u32) {
     let made = std::process::Command::new(ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y"])
-        .args(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=4"])
-        .args(["-t", "4", "-c:v", "mpeg4", "-q:v", "1", "-an"])
+        .args(["-f", "lavfi", "-i", &format!("testsrc2=size=1280x720:rate=25:duration={seconds}")])
+        .args(["-c:v", "mpeg4", "-q:v", "1", "-an"])
         .arg(to)
         .status()
         .unwrap();

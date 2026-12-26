@@ -141,7 +141,7 @@ pub(crate) fn check_image(path: &Path) -> Result<(), Refused> {
         }
         // A stream's units start on a sector, but not on a unit boundary of the image.
         for shift in [0, SECTOR as usize, 2 * SECTOR as usize] {
-            if buf.get(shift..).is_some_and(|b| b.as_chunks::<ALIGNED_UNIT>().0.iter().any(stream::unit_clear)) {
+            if buf.get(shift..).is_some_and(|b| b.as_chunks::<ALIGNED_UNIT>().0.iter().any(|u| stream::unit_clear(u))) {
                 clear_stream = true;
             }
         }

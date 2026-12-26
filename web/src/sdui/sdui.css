@@ -627,7 +627,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide-about b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--g-title); line-height: 1.25; }
 [data-compact] .sdui-guide-about b { -webkit-line-clamp: 1; }
 [data-look=teletext] .sdui-guide-about b { color: var(--g-accent); }
-.sdui-guide-about .sdui-guide-small { font-size: var(--sdui-text-caption); white-space: nowrap; }
+.sdui-guide-about .sdui-guide-small { font-size: max(var(--sdui-text-caption), .875rem); line-height: 1.25rem; white-space: nowrap; }
 .sdui-guide-about .sdui-guide-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 @media (forced-colors: active) { .sdui-guide-slot { border: 1px solid CanvasText; } .sdui-guide-now { background: Highlight; } }
 
@@ -810,7 +810,7 @@ html:not(.tv-mode) .sdui.kind-search > .sdui-text.role-caption { max-inline-size
 /* Search on a television: the keyboard stays at the start, and what is found fills the rest beside it. */
 .sdui.kind-search.ff-tv { --keys-w: calc(var(--tvu, 1px) * 560); --keys-gap: calc(var(--tvu, 1px) * 56); padding-inline-start: calc(var(--keys-w) + var(--keys-gap)); }
 .sdui.kind-search.ff-tv > :is(.sdui-page-title, .sdui-title-row, h1) { margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); }
-.sdui.kind-search.ff-tv > .sdui-tv-search { position: sticky; z-index: 2; inset-block-start: calc(var(--frame-top, 0px) + var(--tvu, 1px) * 24); inline-size: var(--keys-w); max-inline-size: none; block-size: 0; align-content: start; margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); margin-block-end: calc(-1 * var(--sdui-sec)); }
+.sdui.kind-search.ff-tv > .sdui-tv-search { position: sticky; z-index: 2; inset-block-start: calc(var(--frame-top, 0px) + var(--tvu, 1px) * 24); inline-size: var(--keys-w); grid-template-columns: minmax(0, 1fr); /* or the field's own width stretches the keys over the results */ max-inline-size: none; block-size: 0; align-content: start; margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap))); margin-block-end: calc(-1 * var(--sdui-sec)); }
 .sdui.kind-search.ff-tv > .dock.sdui-dock { margin-inline-start: calc(-1 * (var(--keys-w) + var(--keys-gap) + var(--gutter))); }
 /* What narrows a search is one line in the middle, under the box. */
 html:not(.tv-mode) .sdui.kind-search > .sdui-filters { inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
@@ -820,11 +820,11 @@ html.tv-mode .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui
 /* ---- a library's head (the design pass) ---- */
 /* A filter is as wide as what it is set to, not as its longest choice: twice as many are in sight at once. */
 .sdui-filter .select { field-sizing: content; max-inline-size: 14rem; }
-/* On a wide page the ways to see a library stand in the middle of its title's row instead of on a row of their own. Two or three only: more (music's) keep their row. */
-@media (min-width: 69rem) {
-  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)):has(+ .sdui-tabs > [data-sdui-head] > .seg):not(:has(+ .sdui-tabs > [data-sdui-head] > .seg > :nth-child(4))) > :is(h1, .sdui-page-title) { flex: 0 1 auto; max-inline-size: 28%; }
-  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:has(> [data-sdui-head] > .seg):not(:has(> [data-sdui-head] > .seg > :nth-child(4))) { margin-block-start: calc(var(--sp-1) - var(--sdui-sec) - var(--control-h)); }
-  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:not(:has(> [data-sdui-head] > .seg > :nth-child(4))) > [data-sdui-head]:has(> .seg) { inline-size: fit-content; max-inline-size: 44%; min-block-size: var(--control-h); display: flex; align-items: center; margin-inline: auto; }
+/* On a wide page the ways to see a library stand in the middle of its title's row instead of on a row of their own. Two or three only: more (music's) keep their row. Only where the three tools at the end leave the middle free: narrower, or beside Classic's side menu, the switch would print over them. */
+@media (min-width: 93rem) {
+  html:not(.tv-mode) .app:not([data-experience="classic"]) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)):has(+ .sdui-tabs > [data-sdui-head] > .seg):not(:has(+ .sdui-tabs > [data-sdui-head] > .seg > :nth-child(4))) > :is(h1, .sdui-page-title) { flex: 0 1 auto; max-inline-size: 28%; }
+  html:not(.tv-mode) .app:not([data-experience="classic"]) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:has(> [data-sdui-head] > .seg):not(:has(> [data-sdui-head] > .seg > :nth-child(4))) { margin-block-start: calc(var(--sp-1) - var(--sdui-sec) - var(--control-h)); }
+  html:not(.tv-mode) .app:not([data-experience="classic"]) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:not(:has(> [data-sdui-head] > .seg > :nth-child(4))) > [data-sdui-head]:has(> .seg) { inline-size: fit-content; max-inline-size: 44%; min-block-size: var(--control-h); display: flex; align-items: center; margin-inline: auto; }
 }
 /* A title's description uses the room beside its poster. */
 .sdui .sdui-detail .overview { max-inline-size: 96ch; }

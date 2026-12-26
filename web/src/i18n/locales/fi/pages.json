@@ -206,6 +206,10 @@
     "one": "{count} kirja",
     "other": "{count} kirjaa"
   },
+  "{count} podcasts": {
+    "one": "{count} podcast",
+    "other": "{count} podcastia"
+  },
   "{count} albums": {
     "one": "{count} albumi",
     "other": "{count} albumia"

@@ -66,7 +66,8 @@ export function manageEntries(about: About | null, me: Pick<Account, 'role'> | n
     if (mayManage(me)) groups.push(['matches', ...(about.kind === 'music' ? ['tidyMusic'] as const : []), 'libraryRefresh', 'scan', ...(VIDEO_LIBRARIES.includes(about.kind) ? ['bulk', 'categories'] as const : [])])
     return groups
   }
-  if (isMusic(about)) return mayManage(me) ? [about.kind === 'track' ? ['musicEdit'] : ['musicEdit', 'musicSongs']] : []
+  // An album's moving cover is set from the same menu.
+  if (isMusic(about)) return mayManage(me) ? [about.kind === 'track' ? ['musicEdit'] : ['musicEdit', 'musicSongs', ...(about.kind === 'album' ? ['canvas'] as const : [])]] : []
   const mine: ManageKey[] = []
   if (maySave(me)) mine.push('save')
   if (mayShare(me, sharing.linksOn, sharing.limits)) mine.push('share')

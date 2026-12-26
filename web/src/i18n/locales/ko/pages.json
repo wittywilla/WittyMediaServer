@@ -201,6 +201,9 @@
   "{count} books": {
     "other": "책 {count}권"
   },
+  "{count} podcasts": {
+    "other": "팟캐스트 {count}개"
+  },
   "{count} albums": {
     "other": "앨범 {count}개"
   },

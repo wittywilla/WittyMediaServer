@@ -61,7 +61,8 @@ html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixe
 /* Under dialogs, so "Play on another device" opens over it. */
 .mu-full { inset: 0; z-index: calc(var(--z-modal) - 1); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .mu-full:focus { outline: none; }
-.mu-full:has(> .mu-panel) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 30rem); }
+/* What is open beside the song takes about half at most, so a tablet keeps the song whole. */
+.mu-full:has(> .mu-panel) { grid-template-columns: minmax(0, 1fr) minmax(18rem, min(30rem, 48%)); }
 .mu-top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); padding: var(--sp-3); }
 .mu-top .mu-out { margin-inline-end: auto; }
 /* The cover, the words and the controls stand as one block in the middle of the room there is. The room is a size
@@ -105,7 +106,7 @@ html:not(.tv-mode):has(.mu-bar) .app-framed::after { content: ""; position: fixe
 /* The words are the video player's panel, standing straight on the view with no card: large, and what is beside them
    (close, sooner and later) kept quiet. The dimmest line keeps 3:1 over the shade on a white cover. */
 .mu-full > .mu-lyrics { margin-block: 0; padding: 0; border: 0; background: transparent; }
-.mu-full:has(> .mu-lyrics) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 40rem); }
+.mu-full:has(> .mu-lyrics) { grid-template-columns: minmax(0, 1fr) minmax(18rem, min(40rem, 52%)); }
 .mu-lyrics .ap-lyrics { position: static; inline-size: auto; flex: 1; min-block-size: 0; border: 0; background: transparent; color: var(--fg); }
 .mu-full .mu-lyrics .ap-lyrics-head { justify-content: flex-end; }
 .mu-full .mu-lyrics .ap-lyrics-head h2 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -193,19 +194,19 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-full .mu-deck .mu-icons .btn:not([aria-pressed="true"]) { color: var(--fg-2); }
 @media (forced-colors: active) { .mu-full :is(.mu-top, .mu-controls, .kar-top, .kar-keys) .btn[aria-pressed="true"] { outline: 1px solid Highlight; } .mu-full :is(.mu-controls .mu-transport, .kar-keys) .btn:is(.mu-play, .primary) { border-color: ButtonText; } }
 
-/* Thin timeline and volume with a light track; the times stand under the timeline's ends. */
+/* Thin timeline and volume with a light track, in the bar as in the full view; the times stand under the timeline's ends. */
 .mu-full .mu-seek { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--sp-2); }
 .mu-full .mu-seek input { grid-area: 1 / 1 / 2 / -1; inline-size: 100%; margin: 0; }
 .mu-full .mu-seek .mu-num { grid-row: 2; justify-self: start; color: var(--fg-2); font-size: var(--text-sm); text-align: start; }
 .mu-full .mu-seek .mu-num:last-child { justify-self: end; text-align: end; }
 @media (forced-colors: none) {
-  :is(.mu-full, .kar-sheet) input[type="range"] { --track: color-mix(in srgb, var(--fg) 28%, transparent); --to: right; appearance: none; background: transparent; block-size: 1.5rem; }
-  :is(.mu-full, .kar-sheet) input[type="range"]:dir(rtl) { --to: left; }
-  :is(.mu-full, .kar-sheet) input[type="range"]::-webkit-slider-runnable-track { block-size: .25rem; border-radius: var(--r-full); background: linear-gradient(to var(--to), var(--fg) var(--done, 0%), var(--track) var(--done, 0%)); }
-  :is(.mu-full, .kar-sheet) input[type="range"]::-webkit-slider-thumb { appearance: none; inline-size: .8rem; block-size: .8rem; margin-block-start: -.275rem; border: 0; border-radius: var(--r-full); background: var(--fg); }
-  :is(.mu-full, .kar-sheet) input[type="range"]::-moz-range-track { block-size: .25rem; border-radius: var(--r-full); background: var(--track); }
-  :is(.mu-full, .kar-sheet) input[type="range"]::-moz-range-progress { block-size: .25rem; border-radius: var(--r-full); background: var(--fg); }
-  :is(.mu-full, .kar-sheet) input[type="range"]::-moz-range-thumb { inline-size: .8rem; block-size: .8rem; border: 0; border-radius: var(--r-full); background: var(--fg); }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"] { --track: color-mix(in srgb, var(--fg) 28%, transparent); --to: right; appearance: none; background: transparent; block-size: 1.5rem; }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"]:dir(rtl) { --to: left; }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"]::-webkit-slider-runnable-track { block-size: .25rem; border-radius: var(--r-full); background: linear-gradient(to var(--to), var(--fg) var(--done, 0%), var(--track) var(--done, 0%)); }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"]::-webkit-slider-thumb { appearance: none; inline-size: .8rem; block-size: .8rem; margin-block-start: -.275rem; border: 0; border-radius: var(--r-full); background: var(--fg); }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"]::-moz-range-track { block-size: .25rem; border-radius: var(--r-full); background: var(--track); }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"]::-moz-range-progress { block-size: .25rem; border-radius: var(--r-full); background: var(--fg); }
+  :is(.mu-full, .mu-bar, .kar-sheet) input[type="range"]::-moz-range-thumb { inline-size: .8rem; block-size: .8rem; border: 0; border-radius: var(--r-full); background: var(--fg); }
 }
 @media (pointer: coarse) { :is(.mu-full, .kar-sheet) input[type="range"] { block-size: 2.75rem; } }
 .mu-full > .mu-top, .mu-full > .mu-main, .mu-full > .mu-panel { position: relative; z-index: 1; }

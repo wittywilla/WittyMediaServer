@@ -43,6 +43,8 @@ Before it, a soak run of at least 4 hours on Linux, and on Windows when a machin
    gh workflow run tag.yml -R wittywilla/WittyMediaServer -f version=0.8.0-alpha -f branch=v0.8.0-alpha
    ```
 
+   A build named by its date takes `-f branch=testing`, and step 1 isn't for it: see [From testing to nightly](#from-testing-to-nightly).
+
    It checks that the version files say that version and that every check on the commit passed, then makes the tag,
    which starts the release. Tick **dry_run** to check without making it.
 3. Watch the **Actions** tab. `.github/workflows/release.yml` builds everything, stops at the `release` environment for the owner's approval if it requires one, signs the checksum list, and publishes.
@@ -54,6 +56,86 @@ A tag with a suffix such as `-alpha` is published as a pre-release. The Docker i
 **The tracking issue.** Starting the **release tracking** workflow by hand with a version opens an issue called "Release <version> tracking", labelled `release`, with the checklist in `.github/release-checklist.md`. Starting it again brings the issue up to date and keeps its ticks. Once the release is published, the workflow ticks every line whose files the release has, says in a comment what's left, and closes the issue when nothing is. `scripts/release-tracking.sh` does the same from your own computer, and `DRY_RUN=1` only says what it would do.
 
 **To retry,** fix what failed and run the release workflow again on the same tag from the **Actions** tab (**Re-run jobs**). A tag can't be moved or deleted, and a published version number is never used again: if the fix needs a new commit, release the next version.
+
+## From testing to nightly
+
+A testing build is the work in progress. A nightly is a testing build that was run on every platform we offer and didn't break the server on any of them. It's built again from the **same commit**, so only the channel and the version differ.
+
+**Names.** A testing build is named by its day in UTC and that day's number, `2026.12.31-testing.1`, and its nightly keeps both: `2026.12.31-nightly.1`. So a server can tell which of two builds has the later code, and never moves to an older one, which couldn't open its database. A day's nightlies may skip numbers: not every testing build becomes one.
+
+The source never says a dated name. It keeps the number of the release it leads to (`0.10.0-alpha`), and the build writes the name into its own copy with `scripts/set-version.sh`:
+
+```bash
+scripts/build-release.sh 2026.12.31-testing.1 linux/amd64
+docker build --build-arg VERSION=2026.12.31-testing.1 -t wittymediaserver:2026.12.31-testing.1 .
+```
+
+Modules go by the release line: to a module that asks for server 0.10.0-alpha or newer, every dated build of this source is a 0.10 server.
+
+What each system's installer is told, as each has rules of its own:
+
+| | `2026.12.31-testing.1` | `2026.12.31-nightly.1` | |
+|---|---|---|---|
+| `.deb`, `.rpm` | `2026.12.31.1~testing` | `2026.12.31.1+nightly` | `~` sorts before and `+` after, so the nightly updates the testing build it was made from, and any later build updates both. All are newer than 0.8 and 0.9 |
+| `.msi` | `26.12.31001` | `126.12.31001` | Year without the century, month, then day × 1000 + number. A nightly's year has 100 added. Room for 999 builds a day, up to 2099 |
+| `.pkg` | `2026.12.31.1` | `2026.12.31.1` | The installer takes any version over any other |
+
+The `.msi` refuses an older build of the same channel, and goes from one channel to another freely. The mapping is in `packaging/windows/msi-version.ps1`, and the packages' in `packaging/linux/package-version.sh`. A numbered release that comes after dated builds has a lower number than they do: `apt` needs `--allow-downgrades` and `dnf` needs `downgrade` for it, and the command under **Settings → About** says so.
+
+**Making the nightly.** Nothing here runs by itself, and nothing is made without the owner.
+
+1. Get the newest builds, and a results file to fill in:
+
+   ```bash
+   git fetch origin --tags
+   python3 scripts/promote-nightly.py --new-results 2026.12.31-testing.1 > results.json
+   ```
+
+2. Run the testing build's own packages on each platform. For each, write the commit, `passed` or what went wrong as the `result`, and what was run:
+
+   ```json
+   {
+     "version": "2026.12.31-testing.1",
+     "platforms": {
+       "windows-amd64": {
+         "commit": "<all 40 characters>",
+         "result": "passed",
+         "ran": ["Installed on a clean system, started, restarted, updated with data kept, removed"]
+       }
+     }
+   }
+   ```
+
+   All six are needed: `windows-amd64`, `macos-arm64`, `linux-amd64-deb`, `linux-amd64-rpm`, `linux-amd64-archive` and `docker-amd64`.
+
+3. See what it would do. This changes nothing:
+
+   ```bash
+   python3 scripts/promote-nightly.py 2026.12.31-testing.1 --results results.json
+   ```
+
+4. With the owner's go, add `--go 2026.12.31-nightly.1`. That starts the **Release** workflow, which tags the commit. The build then waits for approval before it's signed and published.
+
+The **promote nightly** workflow does the same from the **Actions** tab: paste the results file, and leave **go** empty to only check. It's only ever started by hand, and GitHub lists it once the file is on the default branch.
+
+It refuses, and says why, when a platform is red, missing, of another commit or doesn't say what was run; when the commit isn't on `testing`; when more than the channel and the version would differ; and when the last nightly has later work. Then nothing changes, and **the last good nightly stays**. Repair the fault on `testing`, and start again with the next testing build.
+
+Nothing runs on a push to `testing`, so before either build is tagged, start the checks on its commit by hand: `gh workflow run rust.yml --ref testing`, and the same for `ci.yml` and `build.yml`. The Release workflow refuses a dated build without them.
+
+### The way back
+
+A newer server changes its database, and an older one can't open it afterwards: it says so and doesn't start. So going back always takes a backup from before the update.
+
+**Before every update:** open **Settings → Backup**, make a backup [with a password](BACKUP.md#the-password), and **Download** it. Note the version you have, under **Settings → About**, and keep its installer.
+
+**To go back to the last good build:**
+
+1. Stop the server. Copy the whole data folder somewhere safe, in case you want something from it later.
+2. Empty the data folder, apart from `config.toml`: the older server can't use the rest.
+3. Install the last good build from the Releases page. On Windows, remove the newer one first, as its installer refuses an older build of the same channel. On Debian and Ubuntu it's `sudo apt install --allow-downgrades ./<file>.deb`, and on Fedora `sudo dnf downgrade ./<file>.rpm`. With Docker, name the version in place of the channel: `ghcr.io/wittywilla/wittymediaserver:2026.12.30-nightly.1`.
+4. Open the server, and on the first page of setup press **Restore from a backup**. Everyone signs in again, and modules are installed again: [what comes back](BACKUP.md#what-happens-to-sign-ins-keys-and-modules).
+
+What happened after the backup was made isn't in it. When a published build turns out to be bad, also [take it back](#if-a-release-has-to-be-taken-back), so no other server is offered it.
 
 ## The website, after a release
 

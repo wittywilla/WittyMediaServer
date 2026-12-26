@@ -550,6 +550,12 @@ jobs:
           ver="${REF#v}"
           # This version's section of the changelog, up to the next version's.
           awk -v v="## $ver" '$0 == v { on = 1; next } on && /^## / { exit } on { print }' src/CHANGELOG.md > whats-new.md
+          # The changelog has no section for a build named by its date: what it has comes with the release it leads to.
+          case "$ver" in *-testing.*|*-nightly.*)
+            grep -q '[^[:space:]]' whats-new.md || cat > whats-new.md <<EOF
+          A build of the work in progress, from commit $GITHUB_SHA. Keep a backup before you update. What is new since the last numbered release is in [the changes waiting for the next one](https://github.com/$GITHUB_REPOSITORY/tree/$REF/changes/unreleased).
+          EOF
+          esac
           grep -q '[^[:space:]]' whats-new.md || { echo "::error::CHANGELOG.md has no section for $ver"; exit 1; }
           {
             echo "## What's new in $ver"

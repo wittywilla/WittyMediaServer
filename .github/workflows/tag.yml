@@ -8,6 +8,9 @@
 #
 # It checks that the version files say this version and that every check on the commit passed,
 # then pushes the tag with the deploy key, which starts release.yml as a pushed tag always has.
+# A build named by its date (2026.12.31-testing.1, 2026.12.31-nightly.1) is the one kind the files don't say: they keep
+# the number of the release it leads to, and the build writes its name in (scripts/set-version.sh). So one commit can be
+# a testing build and then the nightly.
 # Signing there still waits for the owner's approval in the `release` environment.
 name: Release
 on:
@@ -73,6 +76,14 @@ jobs:
             git merge-base --is-ancestor "$sha" HEAD || { echo "$COMMIT isn't on $BRANCH"; exit 1; }
           fi
           dir=.; tag=v$VERSION
+          dated=
+          if [[ "$VERSION" =~ -(testing|nightly) ]]; then
+            [ -z "$FOLDER" ] || { echo "::error::a module's files say its dated version themselves"; exit 1; }
+            git show "$sha:scripts/set-version.sh" >/dev/null 2>&1 || { echo "::error::$sha can't be built under a dated name: it has no scripts/set-version.sh"; exit 1; }
+            sh scripts/set-version.sh "$VERSION" . # refuses a name no server could read
+            git checkout -q -- Cargo.toml Cargo.lock
+            dated=1
+          fi
           if [ -n "$FOLDER" ]; then
             [[ "$FOLDER" =~ ^[a-z0-9-]+$ ]] && [ -d "$FOLDER" ] || { echo "no folder $FOLDER"; exit 1; }
             dir=$FOLDER; tag=$FOLDER/v$VERSION
@@ -80,6 +91,10 @@ jobs:
           json() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$1" | head -1; }
           says() { # <file> <version found>: every file that names the version has to agree
             echo "$1 says $2"
+            if [ -n "$dated" ]; then
+              [[ "$2" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)(\.[0-9]+)?)?$ ]] || { echo "::error::$1 says $2, not the number of the release $VERSION leads to"; exit 1; }
+              return 0
+            fi
             [ "$2" = "$VERSION" ] || { echo "::error::$1 says $2, not $VERSION"; exit 1; }
           }
           found=0
@@ -113,8 +128,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.what.outputs.sha }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          # Nothing runs on a push to testing, so the checks of a dated build are started by hand on its commit. The
+          # newest run of each counts, and the server's, the web app's and every platform's build have to be among them.
+          if [[ "$VERSION" =~ -(testing|nightly) ]]; then
+            runs=$(gh run list -R "$GITHUB_REPOSITORY" --commit "$SHA" --limit 100 --json name,status,conclusion,event \
+              --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")
+                     | select(.name | IN("Release", "release", "release tracking", "promote nightly") | not)]
+                    | group_by(.name) | map(.[0])')
+            jq -r '.[] | "\(.name): \(.status) \(.conclusion)"' <<<"$runs"
+            for name in rust ci build; do
+              jq -e --arg n "$name" 'any(.[]; .name == $n and .conclusion == "success")' <<<"$runs" >/dev/null \
+                || { echo "::error::the $name checks haven't passed on this commit: gh workflow run $name.yml --ref testing"; exit 1; }
+            done
+            jq -e 'all(.[]; .conclusion | IN("success", "skipped", "neutral"))' <<<"$runs" >/dev/null \
+              || { echo "::error::a check on this commit didn't pass, or hasn't finished"; exit 1; }
+            exit 0
+          fi
           # Waits for the checks a push started (up to 45 minutes). None at all after 5 minutes
           # fails: a commit nothing checked isn't tagged.
           for i in $(seq 1 90); do

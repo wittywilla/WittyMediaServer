@@ -617,6 +617,13 @@ impl Server {
         }
         // The first one given counts: a test's own, when it brings one.
         let app = build(app).after_update(after);
+        // As the server's own program does: what modules have open for a person is looked at again when they change.
+        let told = modules.clone();
+        core.listen(move |h| {
+            if let wms_core::Happened::AccountChanged(id) = h {
+                told.person_changed(*id);
+            }
+        });
         let limits = app.connections();
         tokio::spawn(wms_http::serve(listener, app.clone().router(), limits, std::future::pending()));
         Server {

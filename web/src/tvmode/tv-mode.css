@@ -329,6 +329,8 @@ html.tv-mode .app-framed:not([data-r-dock]):not(:has(.sdui-guide[data-whole], .s
   background: linear-gradient(0deg, var(--bg) calc(var(--tvu) * 124), transparent);
 }
 html.tv-mode .app:not([data-r-dock]) .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky::before { content: ''; position: absolute; inset-inline: 0; inset-block-end: 100%; block-size: calc(var(--tvu) * 60); pointer-events: none; background: linear-gradient(0deg, var(--bg), transparent); }
+/* The bar under that fade is solid: its own see-through top let a card show as a stripe between the two. */
+html.tv-mode .app:not([data-r-dock]) .sdui:not(:has(.sdui-guide)) > .dock.sdui-dock.sticky { background: var(--bg); }
 /* A title's words end above that room: its picture is lower. */
 html.tv-mode .sdui.kind-detail .detail-hero:not(.bare) { height: calc(var(--tvu) * 430); min-height: 0; }
 
@@ -404,8 +406,9 @@ html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .sdui-filters { grid-ar
 html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs > [data-sdui-head] { grid-area: 1 / 2; }
 html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .btn { justify-self: start; }
 html.tv-mode .sdui.kind-search.ff-tv:has(> .sdui-tabs) > .btn[data-node="forget"] { grid-area: 1 / 3; align-self: center; font-size: var(--tvm-caption); padding-inline: calc(var(--tvu) * 24); }
-html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs .seg { block-size: calc(var(--tvu) * 64); padding: calc(var(--tvm-ring) * 2); box-sizing: border-box; }
+html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs .seg { block-size: calc(var(--tvm-pill-h) + var(--tvm-ring) * 4); padding: calc(var(--tvm-ring) * 2); box-sizing: border-box; }
 html.tv-mode .sdui.kind-search.ff-tv > .sdui-tabs .seg :is(button, a):not(.sr-only, [hidden]) { min-block-size: 0; block-size: 100%; }
+html.tv-mode #main .sdui.kind-search.ff-tv > .sdui-tabs .seg :is(button, button span:not(.sr-only), a, a span:not(.sr-only)) { font-size: var(--tvm-body); }
 
 /* ---- the guide of a look whose picture stands beside the rows elsewhere: a band of 360 over them, all the rows' width. */
 html.tv-mode .sdui-guide.sdui-guide.sdui-guide[data-split] .sdui-guide-preview:not([data-own], [data-compact]) .sdui-guide-box { width: calc(var(--tvu) * 640); max-width: none; }

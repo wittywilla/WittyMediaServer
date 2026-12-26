@@ -176,11 +176,11 @@ html.tv-mode .player .time, html.tv-mode .player .title { font-size: var(--tvm-b
 /* ---- the Dock on a television: 112 high, hints at 25 */
 html.tv-mode .dock { min-height: var(--tvm-dock-h); padding-inline: var(--tvm-gutter); }
 /* Names go at once as the menu closes, and come once it has opened, so none shows clipped. */
-html.tv-mode .dock .key-legend { font-size: var(--tvm-label); }
+html.tv-mode .dock .key-legend { font-size: var(--tvm-body); }
 /* Room enough between the hints to see across a room which word belongs to which key. */
 html.tv-mode .dock .key-legend.key-legend:not([data-tight]) { column-gap: calc(var(--tvu) * 40); }
 html.tv-mode .dock .key-legend.key-legend:not([data-tight]) li { gap: calc(var(--tvu) * 14); }
-html.tv-mode .dock .key-legend kbd { font-size: var(--tvm-label); padding: 0 calc(var(--tvu) * 12); }
+html.tv-mode .dock .key-legend kbd { font-size: var(--tvm-body); padding: 0 calc(var(--tvu) * 12); }
 html.tv-mode .dock:not(.ctv-dock) .dock-btn { min-height: var(--tvm-pill-h); font-size: var(--tvm-body); padding: 0 calc(var(--tvu) * 32); gap: calc(var(--tvu) * 12); }
 @media (prefers-reduced-motion: no-preference) {
   html.tv-mode .card:focus-visible .poster { translate: 0 calc(-1 * var(--tvm-lift)); } }
@@ -418,3 +418,10 @@ html.tv-mode .ap-full .ap-controls .ap-pill.ap-icon { padding: 0; }
 html.tv-mode .ap-full .ap-controls .ap-pill svg { inline-size: calc(var(--tvu) * 32); block-size: calc(var(--tvu) * 32); }
 html.tv-mode .ap-full .ap-top { padding: var(--tvm-safe-y) var(--tvm-gutter) calc(var(--tvu) * 80); gap: calc(var(--tvu) * 24); }
 html.tv-mode .ap-full .ap-bottom { padding: calc(var(--tvu) * 100) var(--tvm-gutter) var(--tvm-safe-y); }
+
+/* ---- read and pressed from across the room: search, and the notices over any page. Nothing under 29 points, and what a
+   remote lands on is 66 high (the general floor of 48 above is for pointer-drawn controls elsewhere). */
+html.tv-mode .app .sdui.kind-search :is(button, a.btn, select, .input, [role=tab]):not(.sr-only, [hidden]), html.tv-mode .nt-host .nt-card :is(button, a):not(.sr-only) { min-block-size: var(--tvm-pill-h); min-inline-size: var(--tvm-pill-h); }
+html.tv-mode .app .sdui.kind-search :is(span, small, label, p, a, button, select, input, .sub, .muted):not(.sr-only, .badge), html.tv-mode .nt-host .nt-card :is(strong, span, button, a) { font-size: max(1em, var(--tvm-body)); }
+html.tv-mode .nt-host { inline-size: min(calc(var(--tvu) * 640), 100vw); }
+html.tv-mode .nt-host .nt-card { font-size: var(--tvm-body); }

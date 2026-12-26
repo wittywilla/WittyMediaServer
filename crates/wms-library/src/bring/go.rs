@@ -555,13 +555,17 @@ mod tests {
 
     const ROWS: &str = r#"
         INSERT INTO settings (key, value) VALUES ('serverName', 'Attic'), ('tmdbKey', 'made-up');
-        INSERT INTO users (id, name, is_admin, kind, restrictions) VALUES (1, 'ada', 1, 'adult', ''),
-            (2, 'kim', 0, 'kids', '{"maxAge":12}');
-        INSERT INTO libraries (id, name, type) VALUES (1, 'Movies', 'movies');
+        INSERT INTO users (id, name, password_hash, created_at, is_admin, kind, restrictions) VALUES
+            (1, 'ada', 'not-a-hash', 0, 1, 'adult', ''), (2, 'kim', 'not-a-hash', 0, 0, 'kids', '{"maxAge":12}');
+        INSERT INTO libraries (id, name, type, created_at) VALUES (1, 'Movies', 'movies', 0);
         INSERT INTO library_paths (id, library_id, path) VALUES (1, 1, '/old/movies');
-        INSERT INTO items (id, library_id, kind, path, title, year, missing)
-            VALUES (1, 1, 'video', '/old/movies/The Quiet Harbor (2001).mp4', 'The Quiet Harbor', 2001, 0);
-        INSERT INTO progress (user_id, item_id, position_sec, watched, updated_at) VALUES (2, 1, 61.5, 0, 1700000000);
+        INSERT INTO items (id, library_id, kind, path, title, sort_title, year, added_at, updated_at)
+            VALUES (1, 1, 'video', '/old/movies/The Quiet Harbor (2001).mp4', 'The Quiet Harbor', 'quiet harbor', 2001, 0, 0);
+        INSERT INTO item_edits (item_id, field) VALUES (1, 'title');
+        INSERT INTO progress (user_id, item_id, position_sec, duration_sec, watched, updated_at) VALUES (2, 1, 61.5, 600, 0, 1700000000);
+        INSERT INTO item_reactions (user_id, item_id, value, created_at) VALUES (2, 1, 1, 0);
+        INSERT INTO collections (id, owner_id, name, shared, created_at, updated_at) VALUES (1, 1, 'Rainy days', 1, 0, 0);
+        INSERT INTO collection_items (collection_id, item_id, added_at) VALUES (1, 1, 0);
     "#;
 
     /// Every file of the folder, with its bytes and when it was changed.
@@ -596,6 +600,8 @@ mod tests {
             assert_eq!(old.title_count(), 1, "{release}");
             assert_eq!(old.libraries[0].folders, ["/old/movies"], "{release}");
             assert_eq!(old.progress.len(), 1, "{release}");
+            assert_eq!((old.reactions.len(), old.lists.len()), (1, 1), "{release}");
+            assert!(old.titles[0].edited.contains("title"), "{release}");
             assert_eq!(old.settings.len(), 1, "{release}: nothing is read that isn't asked for");
             assert_eq!(old_port(data), Some(8200));
             assert_eq!(all(data), before, "{release}");

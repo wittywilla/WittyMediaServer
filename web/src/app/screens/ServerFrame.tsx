@@ -4,6 +4,7 @@
 // wire), laid out by witty-screens' Frame and painted by the renderer's FrameView, as the Rust client draws it. The
 // page sits in what the frame leaves free. The server's name keeps its own colours (GET /server's nameParts).
 
+import { MainMenu } from '../shared/settings/mainMenu'
 import { useMemo, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { tvMenu } from '../tv/rules'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -101,7 +102,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
       <div className="main">
         {failed && !menu ? <LoadFailed what={t('The menu')} why={why(failed)} retry={() => setTries((x) => x + 1)} /> : null}
         {frame.failed ? <LoadFailed what={t('The menu')} why={t('This browser couldn’t lay it out.')} retry={frame.retry} /> : null}
-        <main className="content" id="main" tabIndex={-1}><LookContext.Provider value={experience}>{tv ? <LevelGate back={back}>{children}</LevelGate> : children}</LookContext.Provider></main>
+        <main className="content" id="main" tabIndex={-1}><LookContext.Provider value={experience}><MainMenu.Provider value={menu?.items ?? (failed ? [] : undefined)}>{tv ? <LevelGate back={back}>{children}</LevelGate> : children}</MainMenu.Provider></LookContext.Provider></main>
       </div>
     </div>
   )

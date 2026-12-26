@@ -13,15 +13,15 @@ cd "$(git rev-parse --show-toplevel)"
 ver=${1:-}
 note=${2:-}
 [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "usage: scripts/bump-server.sh <version> [note]" >&2; exit 2; }
+case "$ver" in *-testing.*|*-nightly.*) echo "a build named by its date gets its name while it is built: scripts/build-release.sh $ver" >&2; exit 2 ;; esac
 old=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1 | tr -d '\r')
 [ -n "$old" ] || { echo "Cargo.toml's [workspace.package] no longer says version = \"...\"" >&2; exit 1; }
 [ "$old" != "$ver" ] || { echo "the server is already $ver" >&2; exit 1; }
 
+scripts/set-version.sh "$ver" # Cargo.toml and Cargo.lock
 # perl, not sed -i: GNU and BSD (macOS) sed disagree on -i, and only GNU has 0,/re/.
 # -0 reads the whole file, so a substitution without /g changes only the first match.
-export OLD="$old" NEW="$ver"
-perl -0pi -e 's/^version = "\Q$ENV{OLD}\E"/version = "$ENV{NEW}"/m' Cargo.toml
-cargo update --workspace --offline --quiet # Cargo.lock names it once for each crate
+export NEW="$ver"
 perl -0pi -e 's/"version": "[^"]*"/"version": "$ENV{NEW}"/' web/package.json
 # package-lock.json names it twice, before anything else: for the package and for its root.
 perl -0pi -e '$n = 0; s/"version": "[^"]*"/$n++ < 2 ? "\"version\": \"$ENV{NEW}\"" : $&/ge' web/package-lock.json

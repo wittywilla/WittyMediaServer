@@ -57,7 +57,10 @@ ENV PATH=/opt/zig/bin:$PATH
 WORKDIR /src
 COPY . .
 COPY --from=web /src/web/dist-app ./web/dist-app
+ARG VERSION=dev
+# A build named by its date says so itself (scripts/set-version.sh).
 RUN set -eu; \
+    case "$VERSION" in *-testing.*|*-nightly.*) scripts/set-version.sh "${VERSION#v}" ;; esac; \
     case "$TARGETARCH${TARGETVARIANT:-}" in \
       amd64*) target=x86_64-unknown-linux-musl ;; \
       arm64*) target=aarch64-unknown-linux-musl ;; \

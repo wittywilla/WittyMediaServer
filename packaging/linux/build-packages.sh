@@ -22,8 +22,8 @@ case "$ARCH" in
   *) echo "unknown arch $ARCH" >&2; exit 2 ;;
 esac
 
-# A version like 0.6.0-alpha has to sort before 0.6.0: both systems read ~ as "before".
-PKG_VERSION="${VERSION/-/\~}"
+# As apt and dnf order them.
+PKG_VERSION="$(packaging/linux/package-version.sh "$VERSION")"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

@@ -20,7 +20,8 @@ const SCHEMA: &str = include_str!("../../wms-library/src/bring/go_fixtures/0.9.5
 fn old_data(data: &Path, movies: &Path, second: &str) {
     let folder = movies.to_str().unwrap();
     let file = movies.join("The Quiet Harbor (2001).mp4");
-    std::fs::write(&file, b"made up").unwrap();
+    // Small videos are taken for samples and left out.
+    std::fs::File::create(&file).unwrap().set_len(6 * 1024 * 1024).unwrap();
     let c = Connection::open(data.join("wms.db")).unwrap();
     c.execute_batch(SCHEMA).unwrap();
     c.execute_batch(&format!(
@@ -99,12 +100,6 @@ async fn nothing_is_told_without_the_setup_code_and_the_import_leaves_the_old_fi
     let view = finished(&server, &code).await;
     assert_eq!(view["state"], "done", "{view}");
     let report = &view["report"];
-    let seen = server.db.read(|c| {
-        let mut q = c.prepare("SELECT i.kind || ' ' || i.title || ' ' || COALESCE(f.path, '-') || ' ' || i.missing || i.hidden FROM items i LEFT JOIN media_files f ON f.item_id = i.id")?;
-        let all = q.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
-        Ok::<_, wms_db::Error>(all)
-    });
-    eprintln!("SEEN {:?} {}", seen.await.unwrap(), movies.path().display());
     let came = (&report["libraries"], &report["people"], &report["found"], &report["watched"]);
     assert_eq!(came, (&json!(1), &json!(2), &json!(1), &json!(1)), "{report}");
     assert_eq!(report["librariesLeft"], json!(["Gone"]));

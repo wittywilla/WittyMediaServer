@@ -1,3 +1,3 @@
 Fixed
 Group: Web app
-- A film, show, episode or collection page now really shows its whole long name; it was still cut after two.
+- On a computer, a film, show, episode or collection page now shows its whole long name instead of cutting it after two lines.

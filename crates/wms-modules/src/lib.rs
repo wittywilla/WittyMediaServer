@@ -35,6 +35,7 @@ mod failure;
 mod features;
 mod fetch;
 mod files;
+pub mod folder_places;
 mod folders;
 mod gathered;
 mod guard;

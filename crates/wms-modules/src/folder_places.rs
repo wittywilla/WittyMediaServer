@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! Where to start looking: the libraries' folders, what was mounted into a container, the home folder and the drives.
-//! Also whether the server runs in a container, and which user it runs as.
+//! Also whether the server runs in a container, and which user it runs as. The server's folder chooser and the modules'
+//! `listPlaces` both start from this list.
 
 use std::{
     fs,
@@ -11,16 +12,23 @@ use std::{
 
 /// What kind of place it is, in the order they are listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum PlaceKind {
+pub enum PlaceKind {
+    /// A library's own folder.
     Library,
+    /// What a container was given.
     Mount,
+    /// The home folder and the media folders in it.
     Home,
+    /// A drive or volume.
     Drive,
+    /// The top of a container.
     System,
 }
 
 impl PlaceKind {
-    pub(crate) fn as_str(self) -> &'static str {
+    /// Its name in an answer.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
         match self {
             PlaceKind::Library => "library",
             PlaceKind::Mount => "mount",
@@ -33,14 +41,20 @@ impl PlaceKind {
 
 /// A place to start from.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Place {
+pub struct Place {
+    /// What it is called.
     pub name: String,
+    /// Where it is.
     pub path: String,
+    /// What kind of place it is.
     pub kind: PlaceKind,
+    /// The bytes free on the disk there.
     pub free: Option<u64>,
     /// How much the disk there holds in all.
     pub size: Option<u64>,
+    /// Whether nothing can be written there.
     pub read_only: Option<bool>,
+    /// Whether the server can open it.
     pub readable: Option<bool>,
     /// Of no use to choose, so left out unless everything is asked for.
     pub aside: bool,
@@ -68,9 +82,10 @@ impl Place {
             self.readable = Some(fs::read_dir(path).is_ok());
         }
         if path.is_dir() {
-            let disk = wms_diag::machine::disk_usage(path).ok();
-            self.free = disk.as_ref().map(|d| d.free);
-            self.size = disk.map(|d| d.total);
+            let disk = crate::folders::space(path);
+            let bytes = |n: i64| u64::try_from(n).unwrap_or(0);
+            self.free = disk.as_ref().map(|d| bytes(d.free));
+            self.size = disk.map(|d| bytes(d.total));
             if self.read_only.is_none() {
                 self.read_only = read_only(path);
             }
@@ -91,7 +106,7 @@ fn read_only(_: &Path) -> Option<bool> {
 
 /// Whether there is a sign of a container under `root`, or in the environment `env` reads: Docker's and Podman's marker
 /// files, what Podman, systemd and LXC set, what Kubernetes sets, and what our own image sets.
-pub(crate) fn in_container(root: &Path, env: impl Fn(&str) -> Option<String>) -> bool {
+pub fn in_container(root: &Path, env: impl Fn(&str) -> Option<String>) -> bool {
     root.join(".dockerenv").exists()
         || root.join("run/.containerenv").exists()
         || ["container", "KUBERNETES_SERVICE_HOST", "WITTY_DOCKER"]
@@ -100,12 +115,14 @@ pub(crate) fn in_container(root: &Path, env: impl Fn(&str) -> Option<String>) ->
 }
 
 /// [`in_container`], of this computer.
-pub(crate) fn in_container_here() -> bool {
+#[must_use]
+pub fn in_container_here() -> bool {
     cfg!(target_os = "linux") && in_container(Path::new("/"), |name| std::env::var(name).ok())
 }
 
 /// The user the server runs as, by name and number, to say who needs access.
-pub(crate) fn server_user() -> String {
+#[must_use]
+pub fn server_user() -> String {
     #[cfg(unix)]
     {
         let id = rustix::process::geteuid().as_raw();
@@ -133,7 +150,8 @@ pub(crate) fn server_user() -> String {
 
 /// The places to start from, in the order of [`PlaceKind`]: the `libraries` given (name and folder), then what this
 /// computer has.
-pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool, data: &Path) -> Vec<Place> {
+#[must_use]
+pub fn starting_places(libraries: Vec<(String, String)>, container: bool, data: &Path) -> Vec<Place> {
     let mut found: Vec<Place> =
         libraries.into_iter().map(|(name, path)| Place::new(name, path, PlaceKind::Library)).collect();
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
@@ -168,7 +186,8 @@ pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool,
 
 /// Whether `path` is the desktop, documents, downloads or pictures of the server's user on a Mac, which the system asks
 /// that person about before a program may look inside.
-pub(crate) fn private_folder(path: &Path) -> bool {
+#[must_use]
+pub fn private_folder(path: &Path) -> bool {
     cfg!(target_os = "macos")
         && std::env::var_os("HOME").is_some_and(|home| {
             ["Desktop", "Documents", "Downloads", "Pictures"].iter().any(|name| path == Path::new(&home).join(name))
@@ -260,15 +279,24 @@ fn named(at: &str) -> String {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn mounts(text: &str) -> Vec<Place> {
     let mut found: Vec<Place> = Vec::new();
+    let mut disks: Vec<&str> = Vec::new();
     for line in text.lines() {
         let mut fields = line.split_whitespace();
-        let (Some(_), Some(at), Some(kind)) = (fields.next(), fields.next(), fields.next()) else { continue };
+        let (Some(disk), Some(at), Some(kind)) = (fields.next(), fields.next(), fields.next()) else { continue };
         if NOT_DISKS.contains(&kind) {
             continue;
         }
         let at = unescape(at);
         if within(&at, &["/proc", "/sys", "/dev"]) || found.iter().any(|p| p.path == at) {
             continue;
+        }
+        // Each disk once: a second mount of one (a subvolume, a folder bound elsewhere) is reached through the first.
+        // What a person mounted to reach it stays.
+        if disks.contains(&disk) && !within(&at, &["/mnt", "/media", "/run/media"]) {
+            continue;
+        }
+        if disk.starts_with("/dev/") {
+            disks.push(disk);
         }
         found.push(Place::new(named(&at), at, PlaceKind::Drive));
     }
@@ -357,6 +385,15 @@ mod tests {
                 ("c".to_owned(), "/mnt/c".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn each_disk_is_listed_once() {
+        let text = "/dev/sda3 / btrfs rw,subvol=/root 0 0\n/dev/sda3 /home btrfs rw,subvol=/home 0 0\n\
+                    /dev/sda3 /var/lib/y btrfs rw 0 0\n/dev/sda3 /mnt/films btrfs rw 0 0\nnas:/a /srv/a nfs4 rw 0 0\n\
+                    nas:/b /srv/b nfs4 rw 0 0\n";
+        let paths: Vec<_> = mounts(text).into_iter().map(|p| p.path).collect();
+        assert_eq!(paths, ["/", "/mnt/films", "/srv/a", "/srv/b"]);
     }
 
     #[test]

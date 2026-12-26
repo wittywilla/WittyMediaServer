@@ -61,7 +61,7 @@ export function NameDialog({ saved, close }: { saved: Settings; close: () => voi
       <Button variant={readable ? 'primary' : 'default'} busy={busy} onClick={() => void save()}>{readable ? t('Save') : t('Save anyway')}</Button>
     </>}>
       <p className="muted">{t('Shown in the menu, on the sign-in page and in the browser tab, in every app.')}</p>
-      <NameEditor draft={draft} onChange={setDraft} logoUrl="" onLogoError={setProblem} onCheck={setReadable} canUpload={false} maxName={LIMITS.SettingsChange.serverName.maxLength} />
+      <NameEditor draft={draft} onChange={setDraft} logoUrl="" onLogoError={setProblem} onCheck={setReadable} maxName={LIMITS.SettingsChange.serverName.maxLength} />
       {problem && <div className="error" role="alert">{problem}</div>}
     </Dialog>
   )

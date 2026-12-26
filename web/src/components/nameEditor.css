@@ -85,3 +85,4 @@
 /* The mark's choices (Letter, Initials with the name's own letters, Your own, Logo) wrap on a narrow screen
    instead of running off the card. */
 .ne .seg { flex-wrap: wrap; max-inline-size: 100%; }
+@media (max-width: 600px) { .ne-icon .seg { flex-direction: column; align-items: stretch; inline-size: 100%; } }

@@ -620,6 +620,7 @@ let b
 test('a device shows a code, and is let in from one that is signed in', async () => {
   b = await person()
   await b.go('/')
+  await b.press('Other ways to sign in')
   await b.press('Sign in with your phone')
   await b.see('The code works until')
   const code = await b.page.eval(`document.querySelector('.app-code [role=img]').getAttribute('aria-label').replace(/^.*: /, '').replace(/ /g, '')`)
@@ -633,7 +634,7 @@ test('a device shows a code, and is let in from one that is signed in', async ()
   await a.tryAt('Find the device')
   await a.see('Is this the device?')
   await a.tryAt('Approve')
-  await a.told('is signed in.')
+  await a.see('is signed in as alex')
   await b.gone('The code works until', 20000)
   await b.go('/settings/account')
   await b.see('Your account')
@@ -690,15 +691,22 @@ test('an administrator is removed only with your own password again', async () =
 })
 
 test('the app’s language is chosen for this device, and kept', async () => {
+  // The globe opens the list of languages, each under its own name.
+  const choose = async (code) => {
+    await a.page.until(`!!document.querySelector('.app-framed .lang-globe')`, 40000, 'the globe')
+    await a.page.eval(`document.querySelector('.app-framed .lang-globe').click()`)
+    await a.page.until(`(() => { const b = [...document.querySelectorAll('.lang-choice')].find((x) => x.querySelector('.lang-own').lang === ${JSON.stringify(code)}); b?.click(); return !!b })()`, 40000, `the language “${code}”`)
+  }
   await a.go('/settings/language')
   await a.see('Movies, shows and their details keep their own languages.')
-  const all = await a.field('Language of these pages', 'options.length')
-  ok(all > 20, `only ${all} languages`)
-  await a.choose('Language of these pages', 'ar')
+  await a.page.eval(`document.querySelector('.app-framed .lang-globe').click()`)
+  await a.page.until(`document.querySelectorAll('.lang-choice').length > 20`, 40000, 'the languages')
+  await a.go('/settings/language')
+  await choose('ar')
   await a.page.until(`document.documentElement.dir === 'rtl'`, 40000, 'the page to run from right to left')
   await a.go('/settings/language')
-  await a.page.until(`document.documentElement.lang === 'ar' && document.querySelector('select')?.value === 'ar'`, 40000, 'the language to be kept')
-  await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+  await a.page.until(`document.documentElement.lang === 'ar'`, 40000, 'the language to be kept')
+  await choose('en')
   await a.see('Movies, shows and their details keep their own languages.')
 })
 
@@ -769,7 +777,7 @@ test('a kid whose screen time is over is told why, and a parent’s PIN gives mo
   await c.press('OK')
   await c.gone('It’s a bit early')
   await c.go('/')
-  await c.press('Ask a parent')
+  await c.press('Ask a grown-up')
   await c.press('Give more time')
   await c.see('The PIN is four to twelve digits.')
   await c.type('The parents’ PIN', '0000')
@@ -778,7 +786,7 @@ test('a kid whose screen time is over is told why, and a parent’s PIN gives mo
   if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'ask-a-parent.png'), await c.page.shot()) }
   await c.type('The parents’ PIN', '4821')
   await c.tryAt('Give more time')
-  await c.gone('Ask a parent')
+  await c.gone('Ask a grown-up')
   await c.go('/')
   await c.is('toni')
   ok(!await c.has('It’s a bit early'), 'told again after more time was given')
@@ -861,17 +869,16 @@ test('the owner’s own notice is written, and read by anyone', async () => {
 test('a device is connected from its QR code, and /away says how', async () => {
   const c = await person()
   await c.go('/away')
-  await c.see('Type the code under Approve a device')
+  await c.see('Sign in on a device you already use.')
   // By a name, as another device reaches it: then there is a QR code to scan.
   await c.page.go(base.replace('127.0.0.1', 'witty.test') + '/')
+  await c.press('Other ways to sign in')
   await c.press('Sign in with your phone')
   await c.see('The code works until')
   ok(await c.page.eval(`!!document.querySelector('.app-qr [aria-label^="QR code that opens"], .app-qr [role=img]')`), 'no QR code')
-  const code = await c.page.eval(`[...document.querySelectorAll('.app-code b')].map((x) => x.textContent).join('')`)
+  const code = await c.page.eval(`[...document.querySelector('.app-code').querySelectorAll('b')].map((x) => x.textContent).join('')`)
   await a.go('/pair#' + code)
   await a.see('Connect a device')
-  same(await a.field('Code', 'value'), code, 'the code filled in')
-  await a.tryAt('Find the device')
   await a.see('Is this the device?')
   // The server may still be slowing answers down, which it says in a note: then it is pressed again.
   for (let i = 0; i < 6 && await a.offers('Refuse'); i++) { await a.press('Refuse'); await a.gone('Is this the device?', 4000).catch(() => {}) }
@@ -893,22 +900,17 @@ test('the legal page is there for anyone, and in Settings', async () => {
   await c.see('Who’s watching?')
 })
 
-test('a newer version is said at the top of Home and Settings, until later', async () => {
+test('a newer version is said on the Updates page, with what is new', async () => {
   // What GitHub would have told the server: this test reaches nothing outside.
-  const answer = { current: '0.0.1', phase: 'idle', done: 0, total: 0, canApply: true, method: 'docker', page: 'https://example.org', latest: { version: '99.0.0', title: 'Test release', notes: '', url: 'https://example.org/99', prerelease: false, signed: true, size: 1 } }
+  const answer = { current: '0.0.1', phase: 'idle', done: 0, total: 0, canApply: true, method: 'docker', page: 'https://example.org', latest: { version: '99.0.0', title: 'Test release', notes: '- A made-up change', changes: [], url: 'https://example.org/99', prerelease: false, signed: true, size: 1 } }
   const { identifier } = await a.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
     const real = window.fetch
     window.fetch = (at, ...rest) => new URL(at.url || at, location.href).pathname === '/api/v2/update'
       ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(answer))}, { headers: { 'Content-Type': 'application/json' } })) : real(at, ...rest)
   }` })
-  await a.go('/settings/about')
-  await a.see('WittyMediaServer 99.0.0 is available')
-  ok(await a.offers('How to update') && await a.offers('What’s new (opens in a new tab)'), 'the banner’s buttons')
-  await a.press('Remind me later')
-  await a.gone('99.0.0 is available')
-  await a.go('/settings/about')
-  await a.see('API version')
-  ok(!await a.has('99.0.0 is available'), 'it came back after Remind me later')
+  await a.go('/settings/updates')
+  await a.see('Version 99.0.0 is available.')
+  await a.see('What’s new')
   await a.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
 })
 
@@ -940,7 +942,7 @@ test('a store is added by its address and key, and can be left out, checked and 
   await a.press('Look at it')
   same(await a.wrong(), ['Type the store’s address.'], 'what is wrong')
   await a.type('Address', shop.url)
-  await a.press('It’s on my home network Only then may the server look for it there.')
+  await a.press('It’s on my home network')
   await a.press('Look at it')
   // The home network is only looked at for someone who has just given their password.
   await new Promise((d) => setTimeout(d, 700))
@@ -948,7 +950,7 @@ test('a store is added by its address and key, and can be left out, checked and 
   await a.see('It offers 3 modules: Atlas, Kettle, Sketch')
   await a.type('Name', 'Corner shop')
   ok(await a.page.eval(`window.see.button('Add this store').disabled`), 'a store can be added without trusting it')
-  await a.press('I trust whoever runs this store Nobody at this project has looked at what it offers.')
+  await a.press('I trust whoever runs this store')
   await a.press('Add this store')
   await a.see('Corner shop')
   await a.press('Use Corner shop')
@@ -973,8 +975,8 @@ test('modules are found by words and filters, and one is opened', async () => {
   await a.see('1 module')
   await a.press('Clear search and filters')
   await a.press('Installed')
-  await a.see('0 modules')
-  await a.press('Clear search and filters')
+  await a.see('No modules yet')
+  await a.press('Browse modules')
   await a.press('Atlas')
   await a.see('What it asks for')
   await a.see('Version 1.0.0 of Atlas')
@@ -1006,7 +1008,7 @@ test('a version that isn’t finished says so, and is installed only once that i
   await a.press('Install')
   await a.see('It has no sound yet.')
   ok(await a.page.eval(`window.see.button('Install anyway').disabled`), 'it can be installed without accepting')
-  await a.page.eval(`document.querySelector('[role=alertdialog] [role=checkbox]').click()`)
+  await a.page.eval(`document.querySelectorAll('[role=alertdialog] [role=checkbox]').forEach((box) => box.click())`)
   await a.press('Install anyway')
   await a.told('Sketch 0.1.0 is installed.')
   await a.see('It runs because someone accepted a risk')

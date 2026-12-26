@@ -8482,6 +8482,7 @@ dependencies = [
  "image",
  "jiff",
  "rusqlite",
+ "rustix 1.1.7",
  "semver",
  "serde",
  "serde_json",

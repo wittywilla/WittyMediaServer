@@ -501,7 +501,8 @@ impl Inner {
     pub(crate) async fn list_places(&self, c: &Call) -> Result<Places, Problem> {
         for_admins(c)?;
         let data = self.own_folder();
-        apart(move || listed(folder_places::starting_places(Vec::new(), folder_places::in_container_here(), &data))).await
+        apart(move || listed(folder_places::starting_places(Vec::new(), folder_places::in_container_here(), &data)))
+            .await
     }
 
     /// `listFolder`.

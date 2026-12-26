@@ -3,7 +3,7 @@
 // Looking through the server's folders comes with a module, WittyIntegratedFileBrowser. With it, the browser; without
 // it, a box for the path, the computer's own folder window for whoever sits at the server, and the way to install it.
 
-import { useState, type ComponentProps, type FormEvent } from 'react'
+import { lazy, Suspense, useState, type ComponentProps, type FormEvent } from 'react'
 import { t } from '../../i18n'
 import { IconDownload, IconFolder } from '../../icons'
 import { Button } from '../../ui/Button'
@@ -13,12 +13,12 @@ import { getStore, installFromStore, listFolder, listModules, pickFolder } from 
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
-import { useModules } from '../settings/modules/data'
-import { OnOff } from '../settings/modules/Start'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { FileBrowser, lookOnlyWhenAsked } from './FileBrowser'
 import './filebrowser.css'
+
+const TurnOn = lazy(() => import('./TurnOn'))
 
 export const BROWSER = 'wittyintegratedfilebrowser'
 
@@ -38,13 +38,6 @@ export function useModuleOff(id: string): boolean | undefined {
   return value ?? undefined
 }
 
-/** The button that turns an installed module on, asking first for what nobody agreed to yet. */
-function TurnOn({ id }: { id: string }) {
-  const modules = useModules()
-  const m = modules.installed?.find((x) => x.id === id)
-  return m && !m.enabled ? <OnOff m={m} modules={modules} button /> : null
-}
-
 /** Installs a module from the store, where the store has it, or turns it on where it is installed; `else` is said where
     it can't be had now. */
 export function GetModule({ id, label, else: otherwise }: { id: string; label: string; else?: string }) {
@@ -61,7 +54,7 @@ export function GetModule({ id, label, else: otherwise }: { id: string; label: s
     } catch (e) { toast(why(e), { tone: 'danger' }) }
     setBusy(false)
   }
-  if (off) return <TurnOn id={id} />
+  if (off) return <Suspense fallback={null}><TurnOn id={id} /></Suspense>
   if (off === undefined || value === undefined || value?.installed) return null
   if (!value) return otherwise ? <p className="muted">{otherwise}</p> : null
   return <Button size="sm" icon={<IconDownload />} busy={busy} onClick={() => void install()}>{label}</Button>

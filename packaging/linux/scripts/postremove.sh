@@ -26,7 +26,7 @@ purge_data() {
               modules module-data module-data-before module-cache module-events module-native \
               module-pictures module-stores module-tmp media-extras themes metadata setup-code.txt update-withdrawn.json restore-staged \
               restore-request.json restore-result.json repair-request.json repair-result.json \
-              reset-request.json reset-result.json instance.json README.txt move-request.json move-result.json \
+              reset-request.json reset-result.json instance.json from-go README.txt move-request.json move-result.json \
               moved-from.json MOVED.txt .wms-moving service.log; do
     rm -rf "${dir:?}/$name"
   done

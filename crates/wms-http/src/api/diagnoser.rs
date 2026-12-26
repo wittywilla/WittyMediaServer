@@ -14,7 +14,7 @@ use wms_diag::{
     storage::{Finding, Report, Severity, View, report::state},
 };
 
-use super::{fs::refused, problem, unavailable};
+use super::{fs::refused, library_problem, problem, unavailable};
 use crate::{App, Caller, folders};
 
 fn failed(why: Refusal) -> Problem {
@@ -197,6 +197,27 @@ impl DiagnoserApi for App {
             })
             .await?;
         Ok(job(view).into())
+    }
+
+    async fn list_diagnoser_discs(&self, caller: Caller) -> Outcome<DiagnoserDiscs> {
+        self.checks()?;
+        let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
+        let names: std::collections::HashMap<i64, String> = libraries.into_iter().map(|l| (l.id, l.name)).collect();
+        let discs = self.library.disc_titles().await.map_err(library_problem)?;
+        let discs = discs
+            .into_iter()
+            .filter_map(|d| {
+                Some(DiagnoserDisc {
+                    item_id: d.id.to_string(),
+                    library_id: d.library_id.to_string(),
+                    library: names.get(&d.library_id)?.clone(),
+                    title: d.title,
+                    kind: d.kind.to_owned(),
+                    path: d.path,
+                })
+            })
+            .collect();
+        Ok(DiagnoserDiscs { discs }.into())
     }
 
     async fn check_disc(&self, caller: Caller, body: DiscCheck) -> Outcome<DiagnoserJob> {

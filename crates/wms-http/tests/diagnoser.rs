@@ -157,6 +157,8 @@ async fn every_route_is_for_administrators_only() {
 
     owner.list_diagnoser_targets().await.unwrap();
     owner.list_diagnoser_jobs().await.unwrap();
+    owner.list_diagnoser_discs().await.unwrap();
+    assert_eq!(code(bea.list_diagnoser_discs().await), "forbidden");
     owner.get_diagnoser_report(&id, &GetDiagnoserReportQuery::default()).await.unwrap();
     assert_eq!(code(bea.list_diagnoser_targets().await), "forbidden");
     assert_eq!(code(bea.list_diagnoser_jobs().await), "forbidden");

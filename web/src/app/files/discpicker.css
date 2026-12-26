@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Which disc: the libraries' discs as cards, or the server's files. */
+.dp { display: grid; gap: var(--sp-4); }
+.dp-ways { justify-self: center; }
+.dp ul { list-style: none; margin: 0; padding: 0; }
+.dp-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-3); margin-block-end: var(--sp-3); }
+.dp-tools input { flex: 0 1 22rem; }
+.dp-switch { display: flex; align-items: center; gap: var(--sp-2); }
+.dp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dp-head h3 { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--text-lg); }
+.dp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--sp-3); }
+.dp-grid button { display: flex; flex-direction: column; gap: 2px; inline-size: 100%; block-size: 100%; padding: var(--sp-2); border: 1px solid transparent; border-radius: var(--r-lg); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.dp-grid button:hover, .dp-grid button:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.dp-grid b, .dp-grid small { overflow-wrap: anywhere; }
+.dp-art { inline-size: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-md); background: var(--bg-3); }
+.dp-art.none { display: grid; place-items: center; color: var(--accent-text); }

@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { t, tn } from '../../i18n'
-import { IconCheck, IconDrive, IconFolder, IconHome, IconLibrary, IconLink, IconLock, IconServer } from '../../icons'
+import { IconCheck, IconDisc, IconDrive, IconFolder, IconHome, IconLibrary, IconLink, IconLock, IconServer } from '../../icons'
 import { fileSizeText } from '../../sizeText'
 import { Button } from '../../ui/Button'
 import { Input, Select } from '../../ui/Field'
@@ -25,6 +25,8 @@ export const recentFolders = (): string[] => {
 export const rememberFolders = (paths: string[]) => {
   try { localStorage.setItem(RECENT, JSON.stringify([...new Set([...paths, ...recentFolders()])].slice(0, 5))) } catch { /* private window */ }
 }
+
+const discWords = (kind: string) => (kind === 'dvd' ? t('DVD') : kind === 'bluray' ? t('Blu-ray') : t('Disc image'))
 
 /** The names from the top down to `path`, each with its own whole path. */
 export const crumbs = (path: string, sep: string): { name: string; path: string }[] => {
@@ -65,7 +67,7 @@ function Example({ words }: { words: string }) {
   )
 }
 
-export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true }: {
+export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true, discs = false, onDisc }: {
   /** The folder to open first. */
   start?: string
   /** The folders chosen so far, when several can be. */
@@ -75,6 +77,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   /** Told which folder is open. */
   onAt?: (path: string) => void
   newFolders?: boolean
+  /** Shows only folders and disc images, and marks each disc. */
+  discs?: boolean
+  /** Told the disc that was picked, when discs are looked for. */
+  onDisc?: (path: string, name: string) => void
 }) {
   const { http } = useSession()
   const [at, setAt] = useState(start ?? '')
@@ -96,7 +102,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     let on = true
     setFailed('')
     setListing(null)
-    listFolder(http, at ? { path: at } : undefined).then((l) => {
+    listFolder(http, { ...(at ? { path: at } : {}), ...(discs ? { discs: true } : {}) }).then((l) => {
       if (!on) return
       // Somewhere to look at once, rather than an empty box: in a container what it was given, otherwise home.
       const first = !at && !l.path && !begun.current && l.places.find((p) => p.readable !== false && p.kind === (l.container ? 'mount' : 'home'))
@@ -135,7 +141,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   }
 
   const chosen = (path: string) => !!selected?.includes(path)
-  const folders: FolderEntry[] = (listing?.path ? listing.entries.filter((e) => e.dir) : [])
+  const folders: FolderEntry[] = (listing?.path ? listing.entries.filter((e) => e.dir || (discs && e.disc)) : [])
     .filter((e) => e.name.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase()))
     .sort((a, b) => sort === 'items' ? (b.items ?? 0) - (a.items ?? 0) : sort === 'date' ? String(b.modified ?? '').localeCompare(String(a.modified ?? '')) : 0)
   const mounts = places.filter((p) => p.kind === 'mount')
@@ -208,7 +214,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
           <Input aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
           <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: t('Name') }, { value: 'date', label: t('Newest first') }, { value: 'items', label: t('Most items first') }]} />
           <Button aria-pressed={view === 'icons'} onClick={() => setView(view === 'list' ? 'icons' : 'list')}>{view === 'list' ? t('Icons') : t('List')}</Button>
-          {newFolders && !!listing?.path && !readOnly && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
+          {newFolders && !discs && !!listing?.path && !readOnly && <Button onClick={() => setMaking(making === null ? '' : null)}>{t('New folder')}</Button>}
         </div>
         {making !== null && (
           <form className="fb-path" onSubmit={(e) => void create(e)}>
@@ -234,16 +240,17 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
                       {chosen(f.path) && <IconCheck size={16} />}
                     </button>
                   )}
-                  <button type="button" className="fb-open" onClick={() => open(f.path)}>
-                    {f.readable === false ? <IconLock /> : f.link ? <IconLink /> : <IconFolder />}
+                  <button type="button" className="fb-open" onClick={() => (f.dir ? open(f.path) : onDisc?.(f.path, f.name))}>
+                    {f.readable === false ? <IconLock /> : f.disc ? <IconDisc /> : f.link ? <IconLink /> : <IconFolder />}
                     <span>
                       <bdi>{f.name}</bdi>
                       <small>
-                        {f.readable === false ? t('The server can’t open it') : f.items != null ? tn('{count} item', '{count} items', f.items) : ''}
+                        {f.readable === false ? t('The server can’t open it') : f.disc ? discWords(f.disc) + (f.size != null ? ' · ' + fileSizeText(f.size) : '') : f.items != null ? tn('{count} item', '{count} items', f.items) : ''}
                         {f.link && <> · <bdi>{t('Leads to {path}', { path: f.link })}</bdi></>}
                       </small>
                     </span>
                   </button>
+                  {discs && f.disc && f.dir && <Button size="sm" variant="primary" onClick={() => onDisc?.(f.path, f.name)} aria-label={t('Choose {name}', { name: f.name })}>{t('Choose')}</Button>}
                 </li>
               ))}
             </ul>

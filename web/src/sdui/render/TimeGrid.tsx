@@ -580,6 +580,8 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second,
         {view.text.title && <b data-part="title" dir="auto">{view.text.title}</b>}
         {/* What this look doesn't show is there still, for what reads the page. */}
         {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" dir="auto" hidden={!second}>{view.text.subtitle}</span>}
+        {/* No episode name: its times stand there, where the cell has the width (guide.css). */}
+        {second && !view.text.subtitle && p.time && <span className="sdui-guide-sub sdui-guide-when"><bdi>{p.time}</bdi></span>}
         {view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
         {/* Shown where the rows are tall (few channels); the cell's label says it already. */}
         {about && <span className="sdui-guide-desc" aria-hidden="true" dir="auto">{about}</span>}

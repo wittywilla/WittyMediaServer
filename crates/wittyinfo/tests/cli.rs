@@ -201,8 +201,11 @@ fn unpack_change_and_pack() {
     fs::write(out.join("images/fake.png"), b"MZ").unwrap();
     assert_eq!(run(wittyinfo().arg("pack").arg(&out).arg(&file)).0, 1);
     fs::remove_file(out.join("images/fake.png")).unwrap();
-    fs::write(out.join("bad?name"), b"x").unwrap();
-    assert_eq!(run(wittyinfo().arg("pack").arg(&out).arg(&file)).0, 1);
+    // Windows has no such name to begin with.
+    if cfg!(not(windows)) {
+        fs::write(out.join("bad?name"), b"x").unwrap();
+        assert_eq!(run(wittyinfo().arg("pack").arg(&out).arg(&file)).0, 1);
+    }
     assert_eq!(fs::read(&file).unwrap(), before);
     assert!(fs::read_dir(dir.path()).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 }

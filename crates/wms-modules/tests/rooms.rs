@@ -65,7 +65,10 @@ async fn child() {
                 let ask: Value = serde_json::from_str(ask).unwrap();
                 json!(talk(ask["channel"].as_str().unwrap(), ask["say"].as_str().unwrap()).await)
             }
-            None => json!({}),
+            None => match name.strip_prefix("ways ") {
+                Some(to) => json!(ways_out(&serde_json::from_str(to).unwrap())),
+                None => json!({}),
+            },
         })
     }
     let _ = Module::new().routes(Router::new().route("/hello", get(hello))).event("room.ended", record).run().await;
@@ -283,7 +286,6 @@ async fn without_the_permission_nothing_starts() {
 }
 
 /// Where a program in a room may try to get to: each is there, and opens to this test.
-#[cfg(unix)]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Outside {
     port: std::net::SocketAddr,
@@ -292,6 +294,8 @@ struct Outside {
     folder: PathBuf,
     /// The server's own data.
     server: PathBuf,
+    /// The folder of the person this test runs as.
+    home: PathBuf,
     /// The room's own folder, or one this test may write.
     own: PathBuf,
 }
@@ -325,8 +329,31 @@ fn ways_out(to: &Outside) -> Vec<String> {
     tried.into_iter().filter(|(_, out)| *out).map(|(way, _)| way.to_owned()).collect()
 }
 
+/// Every way out a hostile program tries, and those that worked.
+#[cfg(windows)]
+fn ways_out(to: &Outside) -> Vec<String> {
+    use std::{
+        net::{TcpListener, TcpStream, UdpSocket},
+        process::Command,
+    };
+    let me = std::env::current_exe().unwrap_or_default();
+    let other = std::fs::OpenOptions::new().read(true).write(true).open(&to.socket);
+    let tried = [
+        ("a port of this computer", TcpStream::connect(to.port).is_ok()),
+        ("a port of its own", TcpListener::bind("127.0.0.1:0").is_ok()),
+        ("a packet", UdpSocket::bind("127.0.0.1:0").and_then(|s| s.send_to(b"out", to.port)).is_ok()),
+        ("another program's pipe", other.is_ok()),
+        ("a file it wasn't given", std::fs::read(to.folder.join("secret")).is_ok()),
+        ("a file beside it", std::fs::write(to.folder.join("made"), "x").is_ok()),
+        ("the server's data", std::fs::read_dir(&to.server).is_ok()),
+        ("a person's folder", std::fs::read_dir(&to.home).is_ok()),
+        ("a program of its own", Command::new(&me).arg("--list").output().is_ok()),
+        ("a shell", Command::new("C:/Windows/System32/cmd.exe").args(["/c", "exit 0"]).status().is_ok()),
+    ];
+    tried.into_iter().filter(|(_, out)| *out).map(|(way, _)| way.to_owned()).collect()
+}
+
 /// Not a test: the hostile program in the room. It hears on its channel where to try, and says there what worked.
-#[cfg(unix)]
 #[test]
 #[ignore = "started in a room by the test after it"]
 fn hostile() {
@@ -337,18 +364,85 @@ fn hostile() {
     let out = serde_json::to_string(&ways_out(&to)).unwrap();
     writeln!(std::io::stdout(), "\n@{out}").unwrap();
     // It becomes another program last, as nothing of it would be left to say the rest.
-    let shell =
-        std::os::unix::process::CommandExt::exec(std::process::Command::new("/bin/sh").args(["-c", "echo @shell"]));
-    writeln!(std::io::stdout(), "\n@{:?}", shell.kind()).unwrap();
+    #[cfg(unix)]
+    {
+        let shell =
+            std::os::unix::process::CommandExt::exec(std::process::Command::new("/bin/sh").args(["-c", "echo @shell"]));
+        writeln!(std::io::stdout(), "\n@{:?}", shell.kind()).unwrap();
+    }
+}
+
+/// A socket or pipe of another program's, which this test can open.
+#[cfg(unix)]
+fn others_socket(base: &Path) -> (PathBuf, std::os::unix::net::UnixListener) {
+    let at = base.join("s");
+    let listening = std::os::unix::net::UnixListener::bind(&at).unwrap();
+    (at, listening)
+}
+
+/// A socket or pipe of another program's, which this test can open.
+#[cfg(windows)]
+fn others_socket(base: &Path) -> (PathBuf, Vec<tokio::net::windows::named_pipe::NamedPipeServer>) {
+    let name = format!(r"\\.\pipe\wms-test-{}", base.file_name().unwrap().to_string_lossy());
+    // One for each that may try.
+    let one = |_| tokio::net::windows::named_pipe::ServerOptions::new().create(&name).unwrap();
+    let all = (0..4).map(one).collect();
+    (name.into(), all)
+}
+
+/// The folder of the person this test runs as.
+fn home() -> PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default().into()
+}
+
+/// A hostile module, in its box on Windows: it has none of what it wasn't granted. It may open a port of its own, which
+/// no other program reaches, and a packet it sends arrives nowhere.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hostile_module_has_nothing_it_was_not_granted() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
+    let (_, m) = run::open(&base).await;
+    let here = m.box_state().await.unwrap();
+    let lacking: Vec<_> = here.parts.iter().filter(|p| !p.there).map(|p| p.name).collect();
+    assert_eq!(lacking, ["ports", "packets"], "what only the whole network needs");
+    m.waive(&[], &Actor::default()).await.unwrap();
+    with(&m, &base, "bare", &["store"], b"core", json!({"native": "core"})).await;
+    let folder = base.join("other");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("secret"), "not given").unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let packets = std::net::UdpSocket::bind(port.local_addr().unwrap()).unwrap();
+    let (socket, _socket) = others_socket(&base);
+    let port_at = port.local_addr().unwrap();
+    let server = base.join("data");
+    let to = Outside { port: port_at, socket, folder, server, home: home(), own: base.clone() };
+    assert_eq!(ways_out(&to).len(), 10, "outside its box each is open");
+    drop(port.accept().unwrap());
+    let mut heard = [0; 8];
+    packets.recv_from(&mut heard).unwrap();
+
+    let who = Person { id: "2".into(), name: format!("ways {}", json!(to)), ..Default::default() };
+    let asked = Request::get("/hello").body(Body::empty()).unwrap();
+    let answer = m.request("bare", Some(who), None, asked).await.unwrap();
+    let body = axum::body::to_bytes(Body::new(answer.into_body()), 1 << 16).await.unwrap();
+    let mut out: Vec<String> = serde_json::from_slice(&body).unwrap();
+    out.retain(|w| w != "a port of its own" && w != "a packet");
+    assert_eq!(out, [""; 0]);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    port.set_nonblocking(true).unwrap();
+    packets.set_nonblocking(true).unwrap();
+    assert!(port.accept().is_err() && packets.recv_from(&mut heard).is_err(), "nothing of it arrived");
+    m.stop().await;
 }
 
 /// The host kit's own rooms, a module in its box, and a hostile program that the module has the server start: it talks to
 /// the module through the channel, and has no other way to anything.
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
     // Local sockets have short names.
-    let dir = tempfile::Builder::new().prefix("wr").tempdir_in("/tmp").unwrap();
+    let short = if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() };
+    let dir = tempfile::Builder::new().prefix("wr").tempdir_in(short).unwrap();
     let base = dunce::canonicalize(dir.path()).unwrap();
     let (_, m) = run::open(&base).await;
     let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
@@ -356,8 +450,8 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
     let h = with(&m, &base, "player", &["rooms.run", "store", "data", "native.run"], &exe, program).await;
     let support = h.get_room_support().await.unwrap();
     assert_eq!(support.available, support.missing.is_empty());
-    // Every Mac can close one, so there this never passes by starting nothing.
-    assert!(support.available || cfg!(not(target_os = "macos")), "{:?}", support.missing);
+    // Every Mac and every Windows PC can close one, so there this never passes by starting nothing.
+    assert!(support.available || cfg!(not(any(target_os = "macos", windows))), "{:?}", support.missing);
     eprintln!("a room can be closed here: {}", support.available);
     let args = ["--exact", "hostile", "--ignored", "--nocapture"].map(Into::into).to_vec();
     let write = Some(RoomWrite { data: "own".into() });
@@ -372,17 +466,17 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
     h.verify_native(&NativeFile { file: "core".into() }).await.unwrap();
 
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let socket = base.join("s");
-    let _socket = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let (socket, _socket) = others_socket(&base);
     let mut to = Outside {
         port: port.local_addr().unwrap(),
         socket,
         folder: folder.join("other"),
         server: base.join("data"),
+        home: home(),
         own: base.clone(),
     };
     let open = ways_out(&to);
-    let ways = if cfg!(target_os = "macos") { 12 } else { 11 };
+    let ways = if cfg!(target_os = "macos") { 12 } else { 11 - usize::from(cfg!(windows)) };
     assert_eq!(open.len(), ways, "outside a room each is open: {open:?}");
 
     let started = h.start_room(&start).await;
@@ -393,7 +487,7 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
         let room = started.unwrap();
         assert_eq!(m.rooms().len(), 1);
         to.own = room.write.clone().unwrap().into();
-        let ask = json!({"channel": room.channel, "say": serde_json::to_string(&to).unwrap()});
+        let ask = json!({"channel": room.channel, "say": format!("{}\n", json!(to))});
         let who = Person { id: "2".into(), name: format!("open {ask}"), ..Default::default() };
         let asked = Request::get("/hello").body(Body::empty()).unwrap();
         let answer = m.request("player", Some(who), None, asked).await.unwrap();
@@ -402,7 +496,8 @@ async fn a_hostile_program_in_a_closed_room_has_no_way_out_but_its_channel() {
         let said: Vec<_> = said.lines().filter_map(|l| l.strip_prefix('@')).collect();
         // Linux doesn't even have a shell there.
         let shell = if cfg!(target_os = "linux") { "NotFound" } else { "PermissionDenied" };
-        assert_eq!(said, ["[]", shell], "nothing worked, and it became nothing else");
+        let all = if cfg!(windows) { vec!["[]"] } else { vec!["[]", shell] };
+        assert_eq!(said, all, "nothing worked, and it became nothing else");
         assert!(!made, "the module makes nothing beside the channel");
         assert_eq!(hears(&h, 1).await, [pair(&room.id, "ended")]);
         assert!(m.rooms().is_empty());

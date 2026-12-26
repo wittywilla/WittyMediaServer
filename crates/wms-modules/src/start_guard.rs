@@ -43,6 +43,26 @@ pub struct BoxPart {
     pub waived: bool,
 }
 
+impl BoxPart {
+    /// Whether only modules that use the whole network lack it: the others start all the same.
+    pub fn apart(&self) -> bool {
+        apart(self.name)
+    }
+}
+
+/// Whether a part keeps only modules from starting that use the whole network. On Windows a box either has no network
+/// but its way out, or all of it, with every port.
+fn apart(part: &str) -> bool {
+    cfg!(windows) && ["ports", "packets"].contains(&part)
+}
+
+/// Whether a module with these grants uses the whole network, or takes connections from it.
+fn whole_network(m: &Manifest, grants: &[String]) -> bool {
+    let granted = |c: &str| m.permission(c).filter(|_| grants.iter().any(|g| g == c));
+    granted("network").is_some_and(|p| p.any || !p.ports.is_empty())
+        || granted("network.listen.lan").is_some_and(|p| !p.ports.is_empty())
+}
+
 /// The box around modules on this system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoxState {
@@ -60,9 +80,10 @@ impl BoxState {
         wms_sandbox::digest(all.as_bytes()).chars().take(16).collect()
     }
 
-    /// Whether modules start: nothing is missing that wasn't waived.
+    /// Whether modules start: nothing is missing that wasn't waived, but for what only a module that uses the whole
+    /// network lacks.
     pub fn starts(&self) -> bool {
-        self.parts.iter().all(|p| p.there || p.waived)
+        self.parts.iter().all(|p| p.there || p.waived || p.apart())
     }
 
     /// What modules can do for as long as the waiver holds, in plain words.
@@ -84,13 +105,14 @@ fn any_box(layers: Layers) -> bool {
 }
 
 /// Why a module signed by `key` doesn't start with these parts and this waiver, when it doesn't.
-fn refusal(layers: Layers, waived: &[String], key: &str) -> Option<String> {
+fn refusal(layers: Layers, waived: &[String], key: &str, whole_network: bool) -> Option<String> {
     if !any_box(layers) && key != OFFICIAL_KEY {
         return Some(
             "This system has no box to keep modules in, so only modules by this project itself can run here.".into(),
         );
     }
-    let lacking = layers.lacking(waived);
+    let mut lacking = layers.lacking(waived);
+    lacking.retain(|p| whole_network || !apart(p));
     if lacking.is_empty() {
         return None;
     }
@@ -109,6 +131,9 @@ impl Modules {
         let look = || async {
             let layers = match (self.0.given_layers, &self.0.launcher) {
                 (Some(given), _) => given,
+                #[cfg(windows)]
+                (None, Some(_)) => tokio::task::spawn_blocking(crate::windows_box::layers).await.unwrap_or_default(),
+                #[cfg(not(windows))]
                 (None, Some(l)) => l.check().await,
                 (None, None) => Layers::default(),
             };
@@ -191,7 +216,7 @@ impl Modules {
             return Err(Error::Damaged(why.clone()));
         }
         let (layers, waived) = (self.layers().await, self.waiver().await?);
-        match refusal(layers, &waived, &k.signed_by) {
+        match refusal(layers, &waived, &k.signed_by, whole_network(m, &row.grants)) {
             Some(why) => Err(Error::Unboxed(why)),
             None => Ok(waived),
         }
@@ -323,8 +348,25 @@ impl Known {
     }
 }
 
+/// How it is said that a program wasn't started because its files aren't as they were signed.
+#[cfg(windows)]
+const NOT_AS_SIGNED: &str = "its files aren't as they were signed";
+
+/// Why a program isn't started, when it's for its files.
+#[cfg(windows)]
+pub(crate) fn unfit(why: &Unfit) -> String {
+    match why {
+        Unfit::Damaged(_) => format!("{NOT_AS_SIGNED}: {why}"),
+        Unfit::Unread(_) => format!("its files can't be checked: {why}"),
+    }
+}
+
 /// Whether a process ended because its files weren't as they were signed, from why it stopped.
 pub(crate) fn says_damaged(why: &str) -> bool {
+    #[cfg(windows)]
+    if why.contains(NOT_AS_SIGNED) {
+        return true;
+    }
     // As the system words an exit: `exit status: 125`, `exit code: 125`.
     [": ", " "]
         .iter()
@@ -349,24 +391,24 @@ mod tests {
 
     #[test]
     fn a_whole_box_asks_nothing() {
-        assert_eq!(refusal(Layers::ALL, &[], OTHER), None);
+        assert_eq!(refusal(Layers::ALL, &[], OTHER, true), None);
     }
 
     #[test]
     fn a_missing_part_has_to_be_waived_by_its_own_name() {
         let layers = Layers { sockets: false, packets: false, ..Layers::ALL };
-        let why = refusal(layers, &["sockets".into()], OTHER).unwrap();
+        let why = refusal(layers, &["sockets".into()], OTHER, true).unwrap();
         assert!(why.contains("packets") && !why.contains("sockets"), "{why}");
-        assert!(refusal(layers, &["files".into(), "network".into()], OFFICIAL_KEY).is_some());
-        assert_eq!(refusal(layers, &["packets".into(), "sockets".into()], OTHER), None);
+        assert!(refusal(layers, &["files".into(), "network".into()], OFFICIAL_KEY, true).is_some());
+        assert_eq!(refusal(layers, &["packets".into(), "sockets".into()], OTHER, true), None);
     }
 
     #[test]
     fn without_a_box_only_this_projects_modules_run_and_only_when_waived() {
         for none in [Layers::default(), Layers { programs: true, ..Layers::default() }] {
-            assert!(refusal(none, &all(), OTHER).unwrap().contains("this project"));
-            assert!(refusal(none, &[], OFFICIAL_KEY).is_some());
-            assert_eq!(refusal(none, &all(), OFFICIAL_KEY), None);
+            assert!(refusal(none, &all(), OTHER, true).unwrap().contains("this project"));
+            assert!(refusal(none, &[], OFFICIAL_KEY, true).is_some());
+            assert_eq!(refusal(none, &all(), OFFICIAL_KEY, true), None);
         }
     }
 

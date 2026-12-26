@@ -40,5 +40,6 @@ test('the side chosen wins over the shape’s own, and a slot’s second line fo
   assert.equal(previewLeft({ ...shape, left: true }, { name: 'x' }), true)
   assert.equal(secondLine(shape, { name: 'x' }), 'subtitle')
   assert.equal(secondLine(shape, { name: 'x', episodes: false }), null)
-  assert.equal(secondLine({ details: true }, { name: 'x', episodes: false }), 'details')
+  assert.equal(secondLine({ details: true }, { name: 'x', episodes: false }), null)
+  assert.equal(secondLine({ details: true }, { name: 'x' }), 'details')
 })

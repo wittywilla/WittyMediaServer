@@ -234,20 +234,15 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
       el.toggleAttribute('data-tight', room < 240)
       el.style.blockSize = Math.max(150, Math.floor(room)) + 'px'
       const top = el.querySelector<HTMLElement>('.sdui-guide-preview'), all = el.querySelector<HTMLElement>('.sdui-guide-all')
-      // Few channels: the rows grow first, up to twice their height, and the picture has what is left after that. Not where
-      // the picture stands beside them (data-split), which a television's never does.
+      // Rows are the height their size says, however few the channels: the picture has what is left.
       el.style.setProperty('--guide-spare', '0px')
-      el.style.removeProperty('--guide-grow')
       el.removeAttribute('data-tall-rows')
-      if (sheet && all && all.offsetHeight && !el.hasAttribute('aria-busy') && !(el.hasAttribute('data-split') && !document.documentElement.classList.contains('tv-mode'))) {
-        const extra = el.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top - all.offsetHeight - 16
-        const grow = Math.min(2, Math.max(1, 1 + extra / all.offsetHeight))
-        if (grow > 1.02) el.style.setProperty('--guide-grow', String(Math.floor(grow * 100) / 100))
-        // The description has as many lines (two at most) as the grown row has room for, whole.
+      if (all && all.offsetHeight && !el.hasAttribute('aria-busy')) {
+        // The description has as many lines (two at most) as a tall row has room for, whole.
         const row = all.querySelector<HTMLElement>('.sdui-guide-row'), line = all.querySelector<HTMLElement>('.sdui-guide-words > b')
         const size = line ? parseFloat(getComputedStyle(line).fontSize) : 0
         const lines = row && size ? Math.min(2, Math.floor((row.offsetHeight - size * 3.2) / (size * 1.15))) : 0
-        if (grow >= 1.3 && lines > 0) el.setAttribute('data-tall-rows', String(lines))
+        if (lines > 0) el.setAttribute('data-tall-rows', String(lines))
       }
       // The sheet's own height follows the preview's, so what is left is reckoned from the rows.
       const spare = top && sheet && all && !el.hasAttribute('aria-busy')
@@ -265,7 +260,7 @@ function useFill(box: { current: HTMLElement | null }, on: boolean, rows: number
     if (page) seen?.observe(page)
     const all = el.querySelector('.sdui-guide-all')
     if (all) seen?.observe(all)
-    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.style.removeProperty('--guide-grow'); el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
+    return () => { cancelAnimationFrame(frame); seen?.disconnect(); window.removeEventListener('resize', soon); el.style.blockSize = ''; el.style.removeProperty('--guide-spare'); el.removeAttribute('data-tall-rows'); el.removeAttribute('data-tight'); el.removeAttribute('data-roomy') }
   }, [box, on, rows])
 }
 
@@ -461,6 +456,11 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
 
 type Second = 'details' | 'subtitle' | null
 
+// A hover label only where the title isn't readable in full.
+const tip = (on: HTMLElement, words: HTMLElement | null, title: string | undefined) => {
+  on.title = words && (words.scrollWidth > words.clientWidth || words.scrollHeight > words.clientHeight + 1) ? title || '' : ''
+}
+
 const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second; narrow: boolean }) {
   const p = view.node.props || {}
   const page = usePress()
@@ -472,7 +472,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
         {play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {channel}', { channel: p.title || p.number || '' })} />}
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
         {logos && <span className="sdui-guide-logo">{p.logo && picture(p.logo, undefined, true)}<i className="sdui-guide-mono" aria-hidden="true">{monogram(p.title, p.number)}</i></span>}
-        <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
+        <span className="sdui-guide-name" dir="auto" onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget, p.title)}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
         {view.children.map((c) => (c.type === 'TimeSlot' && !(cut && (c.node.props?.end ?? 0) === cut) ? <Slot key={c.id} from={cut && c.node.props?.start === cut ? w.start : undefined} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
@@ -563,7 +563,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second,
     <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
       data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
       aria-label={slotLabel(p, !!now)} aria-haspopup={more ? 'menu' : undefined} aria-expanded={more ? !!menu : undefined}
-      tabIndex={focus || does || more ? 0 : undefined} title={p.title} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
+      tabIndex={focus || does || more ? 0 : undefined} onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget.querySelector<HTMLElement>('[data-part="title"]'), p.title)} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
       onClick={() => { if (held.current) { held.current = false; return } act() }}
       onKeyDown={keys} onKeyUp={(e) => { if (more && (e.key === 'Enter' || e.key === ' ') && !held.current) { e.preventDefault(); act() } held.current = false }}
       onContextMenu={(e: MouseEvent<HTMLElement>) => { if (more) { e.preventDefault(); stopHold(); open(e.currentTarget, e.clientX, e.clientY); held.current = false } }}
@@ -600,34 +600,35 @@ type SlotWords = { title?: string; time?: string; subtitle?: string; description
 
 const streamName = (url: string | null) => (url || '').replace(/([?&])ticket=[^&]*/, '$1')
 
-// The highlighted row's live stream, once the highlight has settled on it, one at a time. What this browser can't play,
-// and a person who asked for less motion, keep the picture.
+// The words are the highlighted row's; unless the guide is set to follow it, the picture is one channel's and stays on
+// it, so pointing at or focusing another channel changes only the text. The first row's stream starts once the guide has stood a moment, one at a time. What
+// this browser can't play, and a person who asked for less motion, keep the picture.
 function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: (row: string | null, slot?: string) => void }) {
   const page = usePage()
-  const [on, setOn] = useState<{ row: string; slot: string; inside: boolean } | null>(null)
+  const [on, setOn] = useState<{ row: string; slot: string } | null>(null)
+  const [tuned, setTuned] = useState('')
   const [live, setLive] = useState('')
-  tell.current = (row, slot = '') => setOn((was) => (row ? (was?.row === row && was.slot === slot && was.inside ? was : { row, slot, inside: true }) : was && { ...was, inside: false }))
+  tell.current = (row, slot = '') => { if (row) setOn((was) => (was?.row === row && was.slot === slot ? was : { row, slot })) }
   const shown = rows.find((r) => r.id === on?.row) || rows[0]
   // description and rating: the server sends them; ../screens (generated from the SDK) does not name them yet.
   const p: ChannelPreview & { description?: string; rating?: string } = shown.node.props?.preview || { title: shown.node.props?.title || '' }
-  const stream = page.inert || page.reducedMotion || p.slate ? null : serverStream(p.live)
-  // Until something is highlighted the preview is of the first row, as its words are, and plays it: opening a guide
-  // and doing nothing is enough.
-  const inside = on ? on.inside : true
-  const keep = set.mode === 'last'
+  // The channel in the picture: the one first tuned, while the guide still has its row.
+  // A guide set to follow the highlight plays the row pointed at instead, the one before it stopped first.
+  const playing = set.mode === 'highlight' ? shown : rows.find((r) => r.id === tuned) || rows[0]
+  const its = playing.node.props?.preview as ChannelPreview | undefined
+  const stream = page.inert || page.reducedMotion || its?.slate ? null : serverStream(its?.live)
   const what = streamName(stream)
   useEffect(() => {
-    if (!stream || (!inside && !keep)) { setLive(''); return }
-    if (!inside) return // the last one goes on
+    if (!stream) { setLive(''); return }
     setLive('')
-    const id = window.setTimeout(() => setLive(stream), Math.max(0, set.settleMs))
+    const id = window.setTimeout(() => { setTuned(playing.id); setLive(stream) }, Math.max(0, set.settleMs))
     return () => window.clearTimeout(id)
-  }, [shown.id, what, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing.id, what, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
   // A programme other than what is on, highlighted: the words are its own. The picture and the stream stay the channel's.
   const lit = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.id === on?.slot)?.node.props as SlotWords | undefined
   const words = lit && lit.progress === undefined && lit.kind !== 'gap' ? { ...p, title: lit.title || '', time: lit.time, text: lit.subtitle, description: lit.description, rating: lit.rating, next: undefined } : p
   const cur = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && (words === p ? c.node.props?.progress !== undefined : c.id === on?.slot))
-  return { shown, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
+  return { shown, playing, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
 }
 
 // What the channel's guide knows of the programme beyond the grid's own words: its description, year, genre, cast and
@@ -679,7 +680,7 @@ function SoundButton({ on, press }: { on: boolean; press: () => void }) {
 // the highlight never moves the grid.
 function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean }) {
   const page = usePage()
-  const { shown, cur, p, live } = useLive(set, rows, tell)
+  const { shown, playing, cur, p, live } = useLive(set, rows, tell)
   const press = usePress()
   const [sound, turnSound] = useSound(!!set.sound)
   const [width, setWidth] = useState(keptWidth)
@@ -733,7 +734,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
           {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
         </div>
         {/* A press on the picture watches the channel, full screen. */}
-        {!page.inert && row.play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {title}', { title: row.title || '' })} onClick={() => press.act(row.play, shown)} />}
+        {!page.inert && playing.node.props?.play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {title}', { title: playing.node.props.title || '' })} onClick={() => press.act(playing.node.props?.play, playing)} />}
         {!page.inert && <SoundButton on={sound} press={turnSound} />}
       </div>
       {!compact && shape?.clock === 'big' && <Clock side={shape.clockSide || 'start'} figures={shape.clockStyle || 'type'} />}
@@ -776,10 +777,13 @@ function Clock({ side, figures }: { side: string; figures: string }) {
 // its name, Expand (what a press on the channel does) and Close.
 function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void } }) {
   const page = usePage()
-  const { shown, p, live, stop } = useLive(set, rows, tell)
+  const { playing: shown, live, stop } = useLive(set, rows, tell)
+  const title = shown.node.props?.title || ''
   const place = useCornerPlace()
   const [sound, turnSound] = useSound(!!set.sound)
   const Live = slot('livePreview')
+  // While the app's own player runs, it is the corner: no second frame.
+  const running = usePlayerRunning()
   const label = [shown.node.props?.number, shown.node.props?.title].filter(Boolean).join(' ')
   const on = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.node.props?.progress !== undefined)
   const to = (on?.node.action?.type === 'navigate' && on.node.action.to) || page.doc.page.route || ''
@@ -787,7 +791,7 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   stopRef.current = stop
   // Where a finger or a mouse holding the picture was last.
   const held = useRef<{ x: number; y: number } | null>(null)
-  const there = !!live && !!Live
+  const there = !!live && !!Live && !running
   useEffect(() => {
     if (!there) return
     setCorner({ label, to, stop: () => stopRef.current() })
@@ -797,5 +801,5 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   return createPortal(<div className="sdui-guide-corner" style={{ left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h, cursor: 'move', touchAction: 'none' }}
     onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); held.current = { x: e.clientX, y: e.clientY } }}
     onPointerMove={(e) => { const from = held.current; if (!from) return; held.current = { x: e.clientX, y: e.clientY }; moveCorner(e.clientX - from.x, e.clientY - from.y) }}
-    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!sound} title={p.title} /><SoundButton on={sound} press={turnSound} /></div>, document.body)
+    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!sound} title={title} /><SoundButton on={sound} press={turnSound} /></div>, document.body)
 }

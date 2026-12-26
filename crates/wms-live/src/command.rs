@@ -297,6 +297,16 @@ impl Args {
     }
 }
 
+/// A path with `/` between its folders. FFmpeg puts a stream's init segment beside its playlist, and finds that folder
+/// by the last `/` alone: with Windows' own `\\` it wrote it into the folder the server runs in.
+fn slashed(path: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(windows)]
+    if let Some(p) = path.to_str().filter(|p| !p.starts_with(r"\\")) {
+        return p.replace('\\', "/").into();
+    }
+    path
+}
+
 /// FFmpeg's arguments for a run.
 pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let mut a = Args::default();
@@ -509,7 +519,7 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         // placed: the picture lands far past the playhead, and the channel stands still.
         a.add(["-hls_segment_options", "movflags=+frag_discont"]);
         a.add(["-hls_flags", "temp_file+independent_segments", "-hls_segment_filename"]);
-        a.add([dir.join("seg%05d.m4s"), dir.join("list.m3u8")]);
+        a.add([slashed(dir.join("seg%05d.m4s")), slashed(dir.join("list.m3u8"))]);
     };
     a.add(&offset);
     hls(&mut a, r.dir, least);

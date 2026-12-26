@@ -80,7 +80,7 @@ impl Wants {
             return;
         }
         if let Some(rest) = text.strip_prefix("concatf:") {
-            self.list(Path::new(rest), depth);
+            self.addresses(Path::new(rest), depth);
             return;
         }
         if let Some((scheme, rest)) = text.split_once("://")
@@ -130,14 +130,27 @@ impl Wants {
         }
     }
 
-    /// A list of files the server wrote, read for what it names.
-    fn list(&mut self, list: &Path, depth: u8) {
+    /// What a list the server wrote says. The list itself is read too.
+    fn listed(&mut self, list: &Path) -> String {
         self.read.insert(list.to_path_buf());
         let mut text = String::new();
         let plain = std::fs::metadata(list).is_ok_and(|m| m.is_file());
         if !plain || std::fs::File::open(list).and_then(|f| f.take(MAX_LIST).read_to_string(&mut text)).is_err() {
-            return;
+            text.clear();
         }
+        text
+    }
+
+    /// A `concatf` list the server wrote: an address a line and nothing else, such as the pieces of a disc's film.
+    fn addresses(&mut self, list: &Path, depth: u8) {
+        for line in self.listed(list).lines().filter(|l| !l.is_empty()) {
+            self.input(OsStr::new(line), "", depth + 1);
+        }
+    }
+
+    /// A list of files the server wrote, read for what it names.
+    fn list(&mut self, list: &Path, depth: u8) {
+        let text = self.listed(list);
         let folder = list.parent().unwrap_or(Path::new("/"));
         for line in text.lines() {
             let Some(named) = line.trim().strip_prefix("file ") else { continue };
@@ -437,5 +450,25 @@ mod tests {
         )
         .unwrap();
         assert!(p.read.contains(&"/m/It's one.mkv".into()) && p.read.contains(&"/m/disc.iso".into()), "{:?}", p.read);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_pieces_of_a_discs_film_are_read_from_the_list_in_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let (list, pieces) = (dir.path().join("disc.ffconcat"), dir.path().join("disc-1.txt"));
+        std::fs::write(
+            &pieces,
+            "subfile,,start,0,end,9,,:/m/one disc.iso\nsubfile,,start,20,end,29,,:/m/one disc.iso\n",
+        )
+        .unwrap();
+        std::fs::write(&list, format!("ffconcat version 1.0\nfile 'concatf:{}'\nduration 9\n", pieces.display()))
+            .unwrap();
+        let p = policy(
+            Path::new("/usr/bin/ffmpeg"),
+            &args(["-f", "concat", "-i", list.to_str().unwrap(), "-f", "null", "-"]),
+        )
+        .unwrap();
+        assert!(p.read.contains(&"/m/one disc.iso".into()) && p.read.contains(&pieces), "{:?}", p.read);
     }
 }

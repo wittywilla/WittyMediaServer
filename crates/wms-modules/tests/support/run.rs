@@ -31,7 +31,7 @@ pub async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     .await;
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let launcher = cfg!(unix).then(|| Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()));
+    let launcher = cfg!(any(unix, windows)).then(|| Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()));
     let setup = Setup { launcher, command: Some(command), ..Setup::default() };
     let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", setup).await.unwrap();
     waive(&m).await;

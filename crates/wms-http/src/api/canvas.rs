@@ -149,6 +149,21 @@ fn has_canvas(kind: ItemKind) -> bool {
     )
 }
 
+/// Removes a file. On Windows one that is being read can't be, so it is tried again for a few seconds: what reads a
+/// canvas (its ready copy being made, a look at what it is) is soon done. Whether it was there and is gone.
+async fn remove_when_free(path: &Path) -> bool {
+    let mut left = if cfg!(windows) { 50 } else { 0 };
+    loop {
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => return true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || left == 0 => return false,
+            Err(_) => {}
+        }
+        left -= 1;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 /// What a canvas is cut from.
 fn has_video(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Extra)
@@ -252,11 +267,13 @@ impl Finder<'_> {
             return Ok(None);
         }
         let ordinary = async |path: &Path| tokio::fs::symlink_metadata(path).await.ok().filter(|m| m.is_file());
-        let mut found = None;
+        // The newest: Windows may keep an older one for a while when something still reads it.
+        let mut found: Option<(PathBuf, CanvasSource, std::fs::Metadata)> = None;
         for (path, source) in self.canvas_kept(item) {
-            if let Some(meta) = ordinary(&path).await {
+            if let Some(meta) = ordinary(&path).await
+                && found.as_ref().is_none_or(|(_, _, m)| m.modified().ok() < meta.modified().ok())
+            {
                 found = Some((path, source, meta));
-                break;
             }
         }
         if found.is_none()
@@ -304,7 +321,7 @@ impl App {
         let mut any = false;
         for (path, _) in self.finder().canvas_kept(item) {
             if Some(path.as_path()) != keep {
-                any |= tokio::fs::remove_file(&path).await.is_ok();
+                any |= remove_when_free(&path).await;
             }
         }
         any
@@ -316,6 +333,7 @@ impl App {
         let Ok(engine) = self.engine() else { return };
         let Ok(mut dir) = tokio::fs::read_dir(&engine.canvas_dir).await else { return };
         let mut found = Vec::new();
+        let mut newest = std::collections::HashMap::new();
         while let Ok(Some(entry)) = dir.next_entry().await {
             let name = entry.file_name().to_string_lossy().into_owned();
             if name.contains(".tmp") {
@@ -325,16 +343,20 @@ impl App {
                     let _ = tokio::fs::remove_file(entry.path()).await;
                 }
             } else if let Some(id) = name.split('.').next().and_then(|n| n.parse::<i64>().ok()) {
-                found.push((id, entry.path()));
+                let at = entry.metadata().await.ok().and_then(|m| m.modified().ok());
+                let latest = newest.entry(id).or_insert(at);
+                *latest = at.max(*latest);
+                found.push((id, entry.path(), at));
             }
         }
         if found.is_empty() {
             return;
         }
-        let ids: Vec<i64> = found.iter().map(|(id, _)| *id).collect();
+        let ids: Vec<i64> = found.iter().map(|(id, ..)| *id).collect();
         let Ok(alive) = self.library.items_exist(ids).await else { return };
-        for (id, path) in found {
-            if !alive.contains(&id) {
+        for (id, path, at) in found {
+            // An older one beside a newer is what couldn't be removed when the newer came.
+            if !alive.contains(&id) || newest.get(&id).is_some_and(|latest| at < *latest) {
                 let _ = tokio::fs::remove_file(path).await;
             }
         }

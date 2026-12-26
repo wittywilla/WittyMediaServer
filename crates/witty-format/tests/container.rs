@@ -131,7 +131,10 @@ fn a_list_and_headers_that_disagree() {
     assert!(patch(local[1] + 30, b"u").contains("don't agree"));
     // Encrypted, a link, and ZIP64 sizes.
     assert!(patch(list[1] + 8, &1u16.to_le_bytes()).contains("encrypted"));
-    assert!(patch(list[1] + 38, &(0o120_777u32 << 16).to_le_bytes()).contains("links"));
+    let mut link = good.clone();
+    link[list[1] + 5] = 3; // written on a Unix system, where there are links
+    link[list[1] + 38..list[1] + 42].copy_from_slice(&(0o120_777u32 << 16).to_le_bytes());
+    assert!(refused(&link).contains("links"));
     assert!(patch(list[1] + 24, &u32::MAX.to_le_bytes()).contains("ZIP64"));
     // Two entries for the same bytes.
     assert!(!patch(list[1] + 42, &0u32.to_le_bytes()).is_empty());

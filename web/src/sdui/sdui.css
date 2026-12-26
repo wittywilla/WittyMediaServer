@@ -611,7 +611,7 @@ html.tv-mode[dir="rtl"] .app-framed > .main { padding-inline: max(0px, calc(var(
 .sdui-guide:is([data-edges=bevel], [data-look=receiver]) .sdui-guide-preview { background: var(--g-panel); }
 .sdui-guide:is([data-edges=bevel], [data-edges=rules], [data-look=cinema]) .sdui-guide-preview { border-bottom: var(--g-rule) solid var(--g-line); }
 [data-look=receiver] .sdui-guide-preview { border-color: var(--g-accent); }
-.sdui-guide-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.sdui-guide-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
 .sdui-guide-art > img { width: 100%; height: 100%; object-fit: cover; }
 .sdui-guide-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--g-background) 82%, transparent), var(--g-background)); }
 .sdui-guide-box { position: relative; flex: none; width: clamp(180px, var(--g-wide), var(--g-most)); }

@@ -11,8 +11,8 @@
 //!   and for the calls that reach into the system.
 //! - **macOS:** the system's own sandbox (Seatbelt), with a profile made for each program.
 //! - **FreeBSD:** only limits: no core files, and no programs of its own unless it may start some.
-//! - **Windows:** no box. The module's supervisor (`witty-hostkit`) keeps its programs in a job, and this program stays
-//!   between them to check the files first.
+//! - **Windows:** nothing from here but the policy. The module's supervisor (`witty-hostkit`) puts its own box round each
+//!   program from outside, an AppContainer, and `wms-modules` tells it what the policy allows.
 //!
 //! [`Launcher::check`] tries the box out and says which parts of it this system has. A program is started only with all
 //! of them, but for those its policy names as waived. Before that, the files it was installed with are checked
@@ -188,6 +188,11 @@ impl Launcher {
     /// Another program that calls [`run_if_asked`] first thing.
     pub fn new(program: PathBuf) -> Self {
         Self(program)
+    }
+
+    /// The program itself.
+    pub fn program(&self) -> &Path {
+        &self.0
     }
 
     /// The command that starts `command` (a program, by its full path, and its arguments) in the box.

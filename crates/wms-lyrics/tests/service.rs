@@ -299,7 +299,8 @@ async fn reads_the_lyrics_tag_of_other_formats() {
     let dir = tempfile::tempdir().unwrap();
     for (name, extra) in [
         ("s.flac", &[][..]),
-        ("s.ogg", &["-c:a", "libvorbis"][..]),
+        // Not every FFmpeg makes Vorbis; the tag is the same whatever sound the file has.
+        ("s.ogg", &["-c:a", "flac"][..]),
         ("s.m4a", &["-c:a", "aac"][..]),
         ("s.mp3", &["-c:a", "libmp3lame"][..]),
     ] {

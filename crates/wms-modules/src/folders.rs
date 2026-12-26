@@ -104,6 +104,7 @@ struct Here {
     /// user, and an empty one a drive that wasn't mounted.
     container: bool,
     /// The user, the group and the other groups it runs as, where the system says.
+    #[cfg_attr(not(unix), expect(dead_code, reason = "only Unix has such numbers to compare"))]
     runs_as: Option<(u32, u32, Vec<u32>)>,
 }
 

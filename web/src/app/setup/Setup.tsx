@@ -6,7 +6,7 @@ import { IconDevices, IconPlug, IconUsers } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, getFirstRun, LIMITS, listModuleSteps, saveFirstRun, type ModuleStep } from '../api/client.generated'
+import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, getFirstRun, getUpgrade, LIMITS, listModuleSteps, saveFirstRun, type ModuleStep } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
@@ -18,6 +18,7 @@ import { Bar, Brand, BrandMark, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { keepAdvanced, keepStep, leftAdvanced, setupLeft } from './left'
 import { LogosStep, DetailsStep } from './Details'
+import { Asking, FromOld } from './FromOld'
 import { ListingsStep } from './Listings'
 import { LookStep } from './Look'
 import { MediaStep } from './Media'
@@ -98,7 +99,7 @@ function Welcome({ start }: { start: (advanced: boolean) => void }) {
 // A new language draws the whole app again. What setup must not forget meanwhile: that the language was asked, which
 // step was open before there was an account to keep it under, and the names typed there (never the password).
 const MediaLanguage = lazy(() => import('./MediaLanguage'))
-const held = { asked: false, step: '', name: '', serverName: '' }
+const held = { asked: false, step: '', name: '', serverName: '', fresh: false }
 
 type Problems = { name?: string; password?: string; again?: string; code?: string }
 
@@ -205,6 +206,11 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const [wanted, show] = useState(() => (server.setupRequired ? held.step || 'welcome' : setupLeft() ?? 'welcome'))
   const [asked, setAsked] = useState(held.asked)
   useEffect(() => { held.step = wanted }, [wanted])
+  // An earlier server's data here is offered before anything else, until it is brought over or left.
+  const [fresh, setFresh] = useState(held.fresh)
+  const [bringing, setBringing] = useState(false)
+  const old = useReload(async () => (server.setupRequired && !signedIn ? (await getUpgrade(http)).found : false))
+  useEffect(() => { if (old.value) setBringing(true) }, [old.value])
   // Another browser, or one that forgot, carries on from the stage the server kept.
   useEffect(() => {
     if (!signedIn || setupLeft()) return
@@ -243,7 +249,7 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const finish = async (to?: string) => {
     try { await finishFirstRun(http) } catch (e) { toast(t('Setup couldn’t be marked as finished. {why}', { why: why(e) }), { tone: 'danger' }); return }
     keepStep(null)
-    Object.assign(held, { asked: false, step: '', name: '', serverName: '' })
+    Object.assign(held, { asked: false, step: '', name: '', serverName: '', fresh: false })
     onFinish(to)
   }
   const start = (all: boolean) => { setAdvanced(all); keepAdvanced(all); show(all ? 'locale' : 'account') }
@@ -280,6 +286,23 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const waiting = signedIn && !facts.value
   // Before any other word, the language.
   if (server.setupRequired && !signedIn && !asked && wanted === 'welcome') return <FirstLanguage done={() => { held.asked = true; setAsked(true) }} />
+  // Until the person leaves it, this stands in for the steps: also after the server has an account.
+  if (!fresh && (bringing || (!signedIn && old.value !== false))) {
+    return (
+      <div className="oobe">
+        <div className="oobe-glow" aria-hidden="true" />
+        <LanguageGlobe />
+        <div className="oobe-shell">
+          <header className="oobe-head"><div className="brand"><BrandMark server={server} /><Brand server={server} /></div></header>
+          <main id="main" tabIndex={-1} className="oobe-card su-card-main su-from-old">
+            {bringing
+              ? <FromOld fresh={() => { held.fresh = true; setFresh(true) }} done={() => { setBringing(false); setFresh(true); held.fresh = true; show('after-account') }} />
+              : <Asking failed={old.failed} retry={old.reload} />}
+          </main>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="oobe">
       <div className="oobe-glow" aria-hidden="true" />

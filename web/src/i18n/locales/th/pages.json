@@ -201,6 +201,9 @@
   "{count} books": {
     "other": "{count} เล่ม"
   },
+  "{count} podcasts": {
+    "other": "{count} พอดแคสต์"
+  },
   "{count} albums": {
     "other": "{count} อัลบั้ม"
   },

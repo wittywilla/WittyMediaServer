@@ -215,6 +215,15 @@ pub(crate) fn found<'a>(
     viewer: &Viewer,
     list: impl IntoIterator<Item = &'a Kept>,
 ) -> Result<Vec<(u8, Vec<i64>)>, Error> {
+    found_among(c, seen_by(viewer), list)
+}
+
+/// [`found`] among the titles a WHERE names.
+pub(crate) fn found_among<'a>(
+    c: &Connection,
+    (seen, args): (String, Vec<Value>),
+    list: impl IntoIterator<Item = &'a Kept>,
+) -> Result<Vec<(u8, Vec<i64>)>, Error> {
     let mut wanted: HashMap<String, Vec<(usize, u8)>> = HashMap::new();
     let mut many = 0;
     for (at, kept) in list.into_iter().enumerate() {
@@ -224,7 +233,6 @@ pub(crate) fn found<'a>(
         }
     }
     let mut best: Vec<(u8, Vec<i64>)> = vec![(u8::MAX, Vec::new()); many];
-    let (seen, args) = seen_by(viewer);
     told(c, &seen, &args, |id, here| {
         let mut keys = told_by(&here);
         // One written down without its year is looked for by its name alone.

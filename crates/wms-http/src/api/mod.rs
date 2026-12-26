@@ -25,6 +25,8 @@ pub(crate) mod backup;
 mod bookmarks;
 mod bring;
 pub(crate) use bring::Bringing;
+mod upgrade;
+pub(crate) use upgrade::Upgrading;
 mod browse;
 mod canvas;
 mod canvas_ready;

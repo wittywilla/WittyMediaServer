@@ -38137,6 +38137,366 @@ impl Validate for UpdateStatus {
     }
 }
 
+/// `Upgrade`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Upgrade {
+    /// There is an earlier server's data here.
+    pub found: bool,
+    /// `state`
+    pub state: UpgradeState,
+    /// What there is. Only with the setup code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<UpgradeOld>,
+    /// While it is running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<UpgradeStep>,
+    /// Libraries scanned so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i32>,
+    /// Libraries to scan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i32>,
+    /// Once it is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<UpgradeReport>,
+    /// Why it failed, or why the old database can't be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for Upgrade {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        if let Some(v) = &self.old {
+            v.validate(&format!("{at}/old"))?;
+        }
+        if let Some(v) = &self.step {
+            v.validate(&format!("{at}/step"))?;
+        }
+        if let Some(v) = &self.report {
+            v.validate(&format!("{at}/report"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `UpgradeState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UpgradeState {
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// `failed`
+    #[serde(rename = "failed")]
+    Failed,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl UpgradeState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Waiting => "waiting",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for UpgradeState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of none, waiting, running, done, failed")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `UpgradeStep`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UpgradeStep {
+    /// `starting`
+    #[serde(rename = "starting")]
+    Starting,
+    /// `scanning`
+    #[serde(rename = "scanning")]
+    Scanning,
+    /// `saving`
+    #[serde(rename = "saving")]
+    Saving,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl UpgradeStep {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Starting => "starting",
+            Self::Scanning => "scanning",
+            Self::Saving => "saving",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for UpgradeStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of starting, scanning, saving")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `UpgradeOld`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpgradeOld {
+    /// `serverName`
+    #[serde(rename = "serverName")]
+    pub server_name: String,
+    /// `libraries`
+    pub libraries: Vec<UpgradeLibrary>,
+    /// `titles`
+    pub titles: i32,
+    /// `people`
+    pub people: i32,
+    /// `administrators`
+    pub administrators: Vec<UpgradeAdmin>,
+}
+
+impl Validate for UpgradeOld {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.libraries;
+        {
+            let at = &format!("{at}/libraries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.administrators;
+        {
+            let at = &format!("{at}/administrators");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `UpgradeLibrary`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpgradeLibrary {
+    /// Its number there.
+    pub library: String,
+    /// `name`
+    pub name: String,
+    /// `kind`
+    pub kind: String,
+    /// This server has libraries of this kind.
+    pub supported: bool,
+    /// `folders`
+    pub folders: Vec<UpgradeFolder>,
+}
+
+impl Validate for UpgradeLibrary {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.folders;
+        {
+            let at = &format!("{at}/folders");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `UpgradeFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpgradeFolder {
+    /// `path`
+    pub path: String,
+    /// The server finds a folder there now.
+    pub there: bool,
+}
+
+impl Validate for UpgradeFolder {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `UpgradeAdmin`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpgradeAdmin {
+    /// Their number there.
+    pub person: String,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for UpgradeAdmin {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `UpgradeStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpgradeStart {
+    /// `settings`
+    pub settings: bool,
+    /// `people`
+    pub people: bool,
+    /// Libraries and their details.
+    pub libraries: bool,
+    /// What was watched, rated and listed.
+    pub history: bool,
+    /// Libraries to leave behind.
+    #[serde(rename = "leaveOut")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leave_out: Option<Vec<String>>,
+    /// Folders that are somewhere else now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<UpgradeMoved>>,
+    /// The old administrator who carries on. Left out, one named adminName is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin: Option<String>,
+    /// `adminName`
+    #[serde(rename = "adminName")]
+    pub admin_name: String,
+    /// Their new password: none is brought over.
+    pub password: Secret,
+}
+
+impl Validate for UpgradeStart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.leave_out {
+            check::count(v.len(), None, Some(500), &format!("{at}/leaveOut"))?;
+            {
+                let at = &format!("{at}/leaveOut");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(20), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.folders {
+            check::count(v.len(), None, Some(500), &format!("{at}/folders"))?;
+            {
+                let at = &format!("{at}/folders");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.admin {
+            check::length(v, None, Some(20), &format!("{at}/admin"))?;
+        }
+        let v = &self.admin_name;
+        check::length(v, Some(1), Some(40), &format!("{at}/adminName"))?;
+
+        let v = &self.password;
+        check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+
+        Ok(())
+    }
+}
+
+/// `UpgradeMoved`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpgradeMoved {
+    /// `library`
+    pub library: String,
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+}
+
+impl Validate for UpgradeMoved {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.library;
+        check::length(v, None, Some(20), &format!("{at}/library"))?;
+
+        let v = &self.from;
+        check::length(v, None, Some(4096), &format!("{at}/from"))?;
+
+        let v = &self.to;
+        check::length(v, None, Some(4096), &format!("{at}/to"))?;
+
+        Ok(())
+    }
+}
+
+/// `UpgradeReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpgradeReport {
+    /// The name to sign in with.
+    #[serde(rename = "adminName")]
+    pub admin_name: String,
+    /// `libraries`
+    pub libraries: i32,
+    /// `people`
+    pub people: i32,
+    /// Titles found again.
+    pub found: i32,
+    /// Titles not found, which the server looks up anew.
+    #[serde(rename = "notFound")]
+    pub not_found: i32,
+    /// Titles whose details came over.
+    pub details: i32,
+    /// Chosen pictures that couldn't be brought.
+    #[serde(rename = "picturesLeft")]
+    pub pictures_left: i32,
+    /// `watched`
+    pub watched: i32,
+    /// `positions`
+    pub positions: i32,
+    /// `ratings`
+    pub ratings: i32,
+    /// `lists`
+    pub lists: i32,
+    /// Libraries that didn't come over.
+    #[serde(rename = "librariesLeft")]
+    pub libraries_left: Vec<String>,
+    /// People whose limits are to be looked over.
+    #[serde(rename = "limitsChanged")]
+    pub limits_changed: Vec<String>,
+    /// The old port, used from the next start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i32>,
+}
+
+impl Validate for UpgradeReport {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `SettingsFile`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SettingsFile {

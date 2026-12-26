@@ -206,6 +206,10 @@
     "one": "{count} boek",
     "other": "{count} boeken"
   },
+  "{count} podcasts": {
+    "one": "{count} podcast",
+    "other": "{count} podcasts"
+  },
   "{count} albums": {
     "one": "{count} album",
     "other": "{count} albums"

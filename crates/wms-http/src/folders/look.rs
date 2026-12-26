@@ -182,12 +182,8 @@ fn suggestion(found: &Look, kind: LibraryKind) -> Option<&'static str> {
             let series = i64::from(found.episodes) * 2 > i64::from(found.videos);
             if series && (kind == LibraryKind::Movies || !video) {
                 Some("shows")
-            } else if !series && !video {
-                Some("movies")
-            } else if found.episodes == 0 && kind.is_episodic() {
-                Some("movies")
             } else {
-                None
+                (!series && !video || found.episodes == 0 && kind.is_episodic()).then_some("movies")
             }
         }
         1 => (!kind.is_audio() && !matches!(kind, LibraryKind::Radio | LibraryKind::Musicvideos)).then_some("music"),

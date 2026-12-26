@@ -10,7 +10,8 @@
 /* ---------------------------------------------------------------- sign in with a phone */
 /* The code, large and spaced (the base is the old pages' spec.css; pair.css makes it fit a card). */
 .app-code { display: flex; justify-content: center; }
-.spec-code-chars { display: inline-flex; gap: var(--sp-2); }
+/* A code is typed left to right in every language, so it is laid out that way. */
+.spec-code-chars { display: inline-flex; direction: ltr; gap: var(--sp-2); }
 .spec-code-chars i { width: var(--sp-2); }
 .spec-code-chars b { display: inline-grid; place-items: center; min-width: 1.6em; padding: var(--sp-2); border-radius: var(--r-md); background: var(--bg-3); font-size: var(--text-2xl, 1.75rem); font-variant-numeric: tabular-nums; }
 .pair-device .sa-lead { margin-inline: auto; }

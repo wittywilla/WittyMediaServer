@@ -16,3 +16,11 @@ export function fileSizeText(bytes: number): string {
   if (bytes >= 1e6) return t('{size} MB', { size: num(bytes / 1e6, { maximumFractionDigits: bytes < 1e7 ? 1 : 0 }) })
   return t('{size} KB', { size: num(Math.max(1, Math.round(bytes / 1e3))) })
 }
+
+/** How much room a drive has: whole gigabytes, since nobody chooses a drive by its hundredths. */
+export function driveSizeText(bytes: number): string {
+  const binary = region().size === 'binary'
+  const whole = bytes / (binary ? 1024 ** 3 : 1e9)
+  if (whole < 1) return fileSizeText(bytes)
+  return binary ? t('{size} GiB', { size: num(Math.round(whole)) }) : t('{size} GB', { size: num(Math.round(whole)) })
+}

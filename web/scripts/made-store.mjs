@@ -67,7 +67,7 @@ export async function openStore() {
           const bytes = pack(maker, { id, name, summary, ...v }), path = `/${id}-${v.version}.wmod`
           files.set(path, bytes)
           return {
-            version: v.version, api: '7', server: '>=0.10.0-alpha', status: v.status ?? 'stable', ...(v.status === 'incomplete' ? { statusNote: 'It has no sound yet.' } : {}),
+            version: v.version, api: '7', server: '>=0.10.0-alpha', status: v.status ?? 'stable', channel: 'stable', ...(v.status === 'incomplete' ? { statusNote: 'It has no sound yet.' } : {}),
             capabilities: (v.asks ?? []).map(([c]) => c), published: '2026-12-01T10:00:00Z', changelog: `## What's new\n- **Version ${v.version}** of ${name}`,
             packages: [{ platform: 'any-any', url: base + path, size: bytes.length, sha256: digest(bytes) }],
           }

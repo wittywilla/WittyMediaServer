@@ -90,6 +90,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   const [typed, setTyped] = useState('')
   const [making, setMaking] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  const begun = useRef(!!start)
 
   useEffect(() => {
     let on = true
@@ -97,6 +98,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     setListing(null)
     listFolder(http, at ? { path: at } : undefined).then((l) => {
       if (!on) return
+      // Somewhere to look at once, rather than an empty box: in a container what it was given, otherwise home.
+      const first = !at && !l.path && !begun.current && l.places.find((p) => p.readable !== false && p.kind === (l.container ? 'mount' : 'home'))
+      begun.current = true
+      if (first) { setPlaces(l.places); setContainer(!!l.container); setAt(first.path); return }
       setListing(l)
       setPlaces(l.places)
       setContainer(!!l.container)
@@ -157,7 +162,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         </div>
       )}
       <nav className="fb-places" aria-label={t('Places')}>
-        {GROUPS.map((group) => {
+        {/* In a container the folders it was given come first. */}
+        {(container ? [GROUPS[1], GROUPS[0], ...GROUPS.slice(2)] : GROUPS).map((group) => {
           const inside = shown.filter((p) => group.kinds.includes(p.kind ?? ''))
           if (!inside.length) return null
           return (

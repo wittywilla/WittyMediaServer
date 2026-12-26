@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     layout::Kind,
-    version::{Channel, channel_of, compare, line_of, newer, read, shown, takes, valid},
+    version::{Channel, channel_of, compare, line_of, made, newer, read, shown, takes, valid},
     withdrawn::Withdrawals,
 };
 
@@ -223,7 +223,10 @@ pub(crate) fn has_own(releases: &[GhRelease], follows: Channel) -> bool {
 /// The running version, as releases are held against it.
 ///
 /// A server's database can't be opened by an older server, so nobody is ever offered a step back, on another channel
-/// neither. A date and a number don't compare: between those, the later release is the one that was published later,
+/// neither. Between a testing and a nightly build the date and the day's number say which has the later code, and the
+/// nightly of the same date and number is the testing build itself, once it was tested: a step forward, though never
+/// back. When each was published says nothing, as a nightly comes out after testing builds that are ahead of it.
+/// A date and a numbered version don't compare: between those, the later release is the one that was published later,
 /// and a numbered one also has to be of the running build's release line or a later one.
 pub(crate) struct Running<'a> {
     version: &'a str,
@@ -249,6 +252,9 @@ impl<'a> Running<'a> {
         if let Some(newer) = newer(version, self.version) {
             return newer;
         }
+        if let (Some(theirs), Some(ours)) = (made(version), made(self.version)) {
+            return theirs > ours || (theirs == ours && channel_of(version) == Channel::Nightly);
+        }
         if !channel_of(version).in_progress() && line_of(version) < line_of(self.version) {
             return false;
         }
@@ -263,10 +269,8 @@ fn published(g: &GhRelease) -> Option<jiff::Timestamp> {
 
 /// The start of the day a build is named by.
 fn made_on(version: &str) -> Option<jiff::Timestamp> {
-    let v = read(version).filter(|v| v.in_progress())?.to_string();
-    let mut parts = v.split('-').next()?.split('.');
-    let day =
-        jiff::civil::Date::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    let (year, month, day, _) = made(version)?;
+    let day = jiff::civil::Date::new(year.try_into().ok()?, month.try_into().ok()?, day.try_into().ok()?);
     day.ok()?.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok().map(|t| t.timestamp())
 }
 

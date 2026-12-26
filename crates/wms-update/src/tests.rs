@@ -284,6 +284,37 @@ async fn a_chosen_channel_is_followed_and_never_back_in_time() {
     assert_eq!(pick("0.9.8-alpha", Channel::Stable), "0.9.9");
 }
 
+/// A nightly is a testing build made again under its own date and number, and comes out after it: often after testing
+/// builds that are ahead of it, whose database it couldn't open.
+#[tokio::test]
+async fn between_testing_and_nightly_the_later_code_wins_not_the_later_day() {
+    let rel = |v: &str, day: &str| {
+        serde_json::json!({"tag_name": format!("v{v}"), "published_at": format!("{day}T10:00:00Z"),
+            "assets": [{"name": archive_name(v, LINUX), "browser_download_url": format!("http://127.0.0.1/{v}")}]})
+    };
+    let list = serde_json::json!([
+        rel("2026.12.31-nightly.2", "2027-01-02"),
+        rel("2026.12.31-testing.10", "2027-01-01"),
+        rel("2026.12.31-testing.2", "2026-12-31"),
+        rel("2026.12.31-testing.1", "2026-12-31"),
+        rel("0.9.9-alpha", "2026-12-20"),
+    ]);
+    let list: Vec<GhRelease> = serde_json::from_value(list).expect("releases");
+    let pick = |current: &str, follows| {
+        crate::release::latest(&list, current, follows, LINUX, None, true).map(|r| r.version).unwrap_or_default()
+    };
+    assert_eq!(pick("2026.12.31-testing.1", Channel::Nightly), "2026.12.31-nightly.2");
+    assert_eq!(pick("2026.12.31-testing.2", Channel::Nightly), "2026.12.31-nightly.2", "the same code, once tested");
+    assert_eq!(pick("2026.12.31-testing.10", Channel::Nightly), "", "out later, and older");
+    assert_eq!(pick("2026.12.31-testing.1", Channel::Testing), "2026.12.31-testing.10", "never by itself");
+    assert_eq!(pick("2026.12.31-nightly.2", Channel::Nightly), "");
+    assert_eq!(pick("2026.12.31-nightly.2", Channel::Testing), "2026.12.31-testing.10");
+    assert_eq!(pick("2026.12.31-nightly.10", Channel::Testing), "", "the same code");
+    // Someone on the last Go releases stays on alpha until they choose.
+    assert_eq!(pick("0.9.5-alpha", Channel::Alpha), "0.9.9-alpha");
+    assert_eq!(pick("0.9.5-alpha", Channel::Nightly), "2026.12.31-nightly.2");
+}
+
 #[tokio::test]
 async fn choosing_a_channel_asks_again_and_forgets_what_was_found() {
     let (fake, feed) = github().await;

@@ -7,7 +7,8 @@
 //! `0.10.0-alpha` comes before `0.10.0-beta`, which comes before `0.10.0`. Alpha sees alpha, beta and stable releases,
 //! beta sees beta and stable, stable sees stable only. Builds of work in progress carry a date and that day's number
 //! instead, `2026.12.22-testing.1`, on the testing and nightly channels, each of which offers only its own. A date is
-//! never compared with a number.
+//! never compared with a number. A nightly build is a testing build that passed every check, made again from the same
+//! commit under the same date and number (scripts/promote-nightly.py), so those two say which has the later code.
 //!
 //! What is here besides the type works on versions as they are kept: as text, which may not be one.
 
@@ -37,6 +38,16 @@ pub fn compare(a: &str, b: &str) -> Ordering {
 /// Whether `a` is newer than `b`. Nothing when they can't be compared, or read.
 pub fn newer(a: &str, b: &str) -> Option<bool> {
     read(a)?.newer_than(&read(b)?)
+}
+
+/// The date and the day's number of a testing or nightly build: a later one has later code, whichever of the two it is.
+/// Nothing for any other version.
+pub fn made(version: &str) -> Option<(u16, u8, u8, u32)> {
+    let text = read(version).filter(Version::in_progress)?.to_string();
+    let (date, build) = text.split_once('-')?;
+    let mut date = date.split('.');
+    let build = build.rsplit('.').next()?.parse().ok()?;
+    Some((date.next()?.parse().ok()?, date.next()?.parse().ok()?, date.next()?.parse().ok()?, build))
 }
 
 /// Whether `text` is a version.
@@ -125,6 +136,10 @@ mod tests {
             assert_eq!((newer(a, b), newer(b, a)), (None, None), "{a} and {b}");
         }
         assert_eq!(shown("2026.12.3-nightly.2"), "Nightly 2026.12.3.2");
+        assert_eq!(made("v2026.12.3-nightly.12"), Some((2026, 12, 3, 12)));
+        assert!(made("2026.12.31-testing.10") > made("2026.12.31-nightly.9"));
+        assert!(made("2027.1.1-nightly.1") > made("2026.12.31-testing.2"));
+        assert_eq!((made("0.10.0-alpha"), made("dev")), (None, None));
         assert_eq!((shown("0.10.0-alpha").as_str(), shown("dev").as_str()), ("0.10.0-alpha", "dev"));
     }
 

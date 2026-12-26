@@ -105,7 +105,8 @@ pub(super) fn read(src: &mut Src) -> Option<MediaInfo> {
         }
         tags.insert("major_brand".to_string(), String::from_utf8_lossy(&f[..4]).into_owned());
         tags.insert("minor_version".to_string(), be32(f, 4)?.to_string());
-        let brands: String = f[8..].chunks_exact(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+        let brands: String =
+            f[8..].as_chunks::<4>().0.iter().map(|c| String::from_utf8_lossy(c).into_owned()).collect();
         tags.insert("compatible_brands".to_string(), brands);
     }
     if creation > 0 {

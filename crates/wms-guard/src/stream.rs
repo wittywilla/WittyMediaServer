@@ -102,7 +102,7 @@ pub(crate) fn pack_scrambled(pack: &[u8]) -> bool {
 
 /// Whether any pack in `buf` (sector by sector) is scrambled.
 pub(crate) fn any_pack_scrambled(buf: &[u8]) -> bool {
-    buf.chunks_exact(SECTOR as usize).any(pack_scrambled)
+    buf.as_chunks::<{ SECTOR as usize }>().0.iter().any(pack_scrambled)
 }
 
 /// A program stream copied off a disc with its scrambling still on it: packs at the start and in the middle.
@@ -137,8 +137,8 @@ pub(crate) fn unit_clear(u: &[u8]) -> bool {
 /// Whether a buffer of units (or of source packets) is encrypted: two encrypted units, or more than 16 packets
 /// with their scrambling bits set.
 pub(crate) fn units_scrambled(buf: &[u8]) -> bool {
-    let units = buf.chunks_exact(ALIGNED_UNIT).filter(|u| unit_encrypted(u)).count();
-    let packets = buf.chunks_exact(SOURCE_PACKET).filter(|p| p[4] == 0x47 && p[7] & 0xC0 != 0).count();
+    let units = buf.as_chunks::<ALIGNED_UNIT>().0.iter().filter(|u| unit_encrypted(u)).count();
+    let packets = buf.as_chunks::<SOURCE_PACKET>().0.iter().filter(|p| p[4] == 0x47 && p[7] & 0xC0 != 0).count();
     units >= 2 || packets > 16
 }
 

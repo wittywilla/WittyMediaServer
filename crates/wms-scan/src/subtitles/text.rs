@@ -78,7 +78,9 @@ pub fn decode_with_charset(data: &[u8], label: &str) -> Option<String> {
 /// UTF-16 with the byte order given; a stray odd byte or a lone surrogate becomes U+FFFD.
 pub fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
     let units = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| if little_endian { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) });
     char::decode_utf16(units).map(|r| r.unwrap_or('\u{FFFD}')).collect()
 }

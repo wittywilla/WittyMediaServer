@@ -166,9 +166,10 @@ pub fn dvb_text(mut b: &[u8]) -> String {
         }
         0x10 if b.len() >= 3 => b = &b[3..],
         0x11 => {
-            let s: String = char::decode_utf16(b[1..].chunks_exact(2).map(|p| u16::from(p[0]) << 8 | u16::from(p[1])))
-                .map(|r| r.unwrap_or('\u{fffd}'))
-                .collect();
+            let s: String =
+                char::decode_utf16(b[1..].as_chunks::<2>().0.iter().map(|p| u16::from(p[0]) << 8 | u16::from(p[1])))
+                    .map(|r| r.unwrap_or('\u{fffd}'))
+                    .collect();
             return clean_text(s);
         }
         c if c < 0x20 => b = &b[1..],
@@ -300,7 +301,7 @@ pub fn multiple_string(b: &[u8]) -> String {
         }
         match mode {
             0x3f => out.extend(
-                char::decode_utf16(data.chunks_exact(2).map(|p| u16::from(p[0]) << 8 | u16::from(p[1])))
+                char::decode_utf16(data.as_chunks::<2>().0.iter().map(|p| u16::from(p[0]) << 8 | u16::from(p[1])))
                     .map(|r| r.unwrap_or('\u{fffd}')),
             ),
             0x00..=0x07 | 0x09..=0x10 | 0x20..=0x27 | 0x30..=0x33 => {

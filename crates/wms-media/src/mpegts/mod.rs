@@ -78,7 +78,7 @@ impl Tuned {
     fn packet(&mut self, packet: &[u8], out: &mut Vec<u8>) {
         self.between.clear();
         self.steady.packet(packet, &mut self.between);
-        for packet in self.between.chunks_exact(PACKET) {
+        for packet in self.between.as_chunks::<PACKET>().0 {
             self.start.packet(packet, out);
         }
     }
@@ -89,7 +89,7 @@ impl Tuned {
 pub fn has_picture(start: &[u8]) -> Option<bool> {
     let mut tables = Tables { wanted: HashSet::from([PAT]), ..Tables::default() };
     let first = start.iter().position(|b| *b == 0x47)?;
-    for p in start[first..].chunks_exact(PACKET).filter_map(parse) {
+    for p in start[first..].as_chunks::<PACKET>().0.filter_map(parse) {
         for table in tables.feed(&p) {
             match table[0] {
                 0x00 => tables.wanted.extend(programmes(&table)),
@@ -211,7 +211,7 @@ fn section_end(s: &[u8]) -> usize {
 /// The PIDs of the programmes' own tables, from the programme list.
 fn programmes(s: &[u8]) -> Vec<u16> {
     let entries = s.get(8..section_end(s)).unwrap_or_default();
-    entries.chunks_exact(4).filter(|e| e[..2] != [0, 0]).map(|e| pid_at(e, 2)).collect()
+    entries.as_chunks::<4>().0.iter().filter(|e| e[..2] != [0, 0]).map(|e| pid_at(e, 2)).collect()
 }
 
 /// The streams a programme's table names, in its order.

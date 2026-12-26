@@ -15,7 +15,7 @@ pub fn head_is_scrambled(head: &[u8]) -> bool {
         return false;
     }
     let (mut seen, mut bad) = (0usize, 0usize);
-    for p in head.chunks_exact(PACKET_SIZE) {
+    for p in head.as_chunks::<PACKET_SIZE>().0 {
         let Some(h) = parse_packet(p) else { continue };
         if h.pid == PID_NULL {
             continue;

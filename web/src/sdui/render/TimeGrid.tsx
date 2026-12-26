@@ -600,34 +600,34 @@ type SlotWords = { title?: string; time?: string; subtitle?: string; description
 
 const streamName = (url: string | null) => (url || '').replace(/([?&])ticket=[^&]*/, '$1')
 
-// The highlighted row's live stream, once the highlight has settled on it, one at a time. What this browser can't play,
-// and a person who asked for less motion, keep the picture.
+// The words are the highlighted row's; the picture is one channel's and stays on it, so pointing at or focusing another
+// channel changes only the text. The first row's stream starts once the guide has stood a moment, one at a time. What
+// this browser can't play, and a person who asked for less motion, keep the picture.
 function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: (row: string | null, slot?: string) => void }) {
   const page = usePage()
-  const [on, setOn] = useState<{ row: string; slot: string; inside: boolean } | null>(null)
+  const [on, setOn] = useState<{ row: string; slot: string } | null>(null)
+  const [tuned, setTuned] = useState('')
   const [live, setLive] = useState('')
-  tell.current = (row, slot = '') => setOn((was) => (row ? (was?.row === row && was.slot === slot && was.inside ? was : { row, slot, inside: true }) : was && { ...was, inside: false }))
+  tell.current = (row, slot = '') => { if (row) setOn((was) => (was?.row === row && was.slot === slot ? was : { row, slot })) }
   const shown = rows.find((r) => r.id === on?.row) || rows[0]
   // description and rating: the server sends them; ../screens (generated from the SDK) does not name them yet.
   const p: ChannelPreview & { description?: string; rating?: string } = shown.node.props?.preview || { title: shown.node.props?.title || '' }
-  const stream = page.inert || page.reducedMotion || p.slate ? null : serverStream(p.live)
-  // Until something is highlighted the preview is of the first row, as its words are, and plays it: opening a guide
-  // and doing nothing is enough.
-  const inside = on ? on.inside : true
-  const keep = set.mode === 'last'
+  // The channel in the picture: the one first tuned, while the guide still has its row.
+  const playing = rows.find((r) => r.id === tuned) || rows[0]
+  const its = playing.node.props?.preview as ChannelPreview | undefined
+  const stream = page.inert || page.reducedMotion || its?.slate ? null : serverStream(its?.live)
   const what = streamName(stream)
   useEffect(() => {
-    if (!stream || (!inside && !keep)) { setLive(''); return }
-    if (!inside) return // the last one goes on
+    if (!stream) { setLive(''); return }
     setLive('')
-    const id = window.setTimeout(() => setLive(stream), Math.max(0, set.settleMs))
+    const id = window.setTimeout(() => { setTuned(playing.id); setLive(stream) }, Math.max(0, set.settleMs))
     return () => window.clearTimeout(id)
-  }, [shown.id, what, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing.id, what, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
   // A programme other than what is on, highlighted: the words are its own. The picture and the stream stay the channel's.
   const lit = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.id === on?.slot)?.node.props as SlotWords | undefined
   const words = lit && lit.progress === undefined && lit.kind !== 'gap' ? { ...p, title: lit.title || '', time: lit.time, text: lit.subtitle, description: lit.description, rating: lit.rating, next: undefined } : p
   const cur = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && (words === p ? c.node.props?.progress !== undefined : c.id === on?.slot))
-  return { shown, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
+  return { shown, playing, cur, p: words, live: live && streamName(live) === what ? live : '', stop: () => setLive('') }
 }
 
 // What the channel's guide knows of the programme beyond the grid's own words: its description, year, genre, cast and
@@ -679,7 +679,7 @@ function SoundButton({ on, press }: { on: boolean; press: () => void }) {
 // the highlight never moves the grid.
 function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean }) {
   const page = usePage()
-  const { shown, cur, p, live } = useLive(set, rows, tell)
+  const { shown, playing, cur, p, live } = useLive(set, rows, tell)
   const press = usePress()
   const [sound, turnSound] = useSound(!!set.sound)
   const [width, setWidth] = useState(keptWidth)
@@ -733,7 +733,7 @@ function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: Gui
           {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
         </div>
         {/* A press on the picture watches the channel, full screen. */}
-        {!page.inert && row.play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {title}', { title: row.title || '' })} onClick={() => press.act(row.play, shown)} />}
+        {!page.inert && playing.node.props?.play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {title}', { title: playing.node.props.title || '' })} onClick={() => press.act(playing.node.props?.play, playing)} />}
         {!page.inert && <SoundButton on={sound} press={turnSound} />}
       </div>
       {!compact && shape?.clock === 'big' && <Clock side={shape.clockSide || 'start'} figures={shape.clockStyle || 'type'} />}
@@ -776,7 +776,8 @@ function Clock({ side, figures }: { side: string; figures: string }) {
 // its name, Expand (what a press on the channel does) and Close.
 function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null, slot?: string) => void } }) {
   const page = usePage()
-  const { shown, p, live, stop } = useLive(set, rows, tell)
+  const { playing: shown, live, stop } = useLive(set, rows, tell)
+  const title = shown.node.props?.title || ''
   const place = useCornerPlace()
   const [sound, turnSound] = useSound(!!set.sound)
   const Live = slot('livePreview')
@@ -797,5 +798,5 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   return createPortal(<div className="sdui-guide-corner" style={{ left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h, cursor: 'move', touchAction: 'none' }}
     onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); held.current = { x: e.clientX, y: e.clientY } }}
     onPointerMove={(e) => { const from = held.current; if (!from) return; held.current = { x: e.clientX, y: e.clientY }; moveCorner(e.clientX - from.x, e.clientY - from.y) }}
-    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!sound} title={p.title} /><SoundButton on={sound} press={turnSound} /></div>, document.body)
+    onPointerUp={() => { held.current = null }} onPointerCancel={() => { held.current = null }} onLostPointerCapture={() => { held.current = null }}><Live key={live} url={live} muted={!sound} title={title} /><SoundButton on={sound} press={turnSound} /></div>, document.body)
 }

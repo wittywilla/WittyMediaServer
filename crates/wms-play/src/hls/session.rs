@@ -9,7 +9,7 @@
 //!
 //! Nothing runs when nothing plays. A session's FFmpeg is owned by one task that looks at the segments only while FFmpeg
 //! runs (every 250 ms, every 25 ms while a request waits); the sweep sleeps until the next deadline of any session and is
-//! woken only when a session or run is added. A rest (far ahead of the viewer, or idle for 90 s) stops FFmpeg, and the
+//! woken only when a session or run is added. A rest (far ahead of the viewer, or idle for 45 s) stops FFmpeg, and the
 //! next request starts it again.
 //!
 //! Locks: the manager's map lock may be taken before a session's state lock, never the other way round, and no lock is
@@ -51,6 +51,9 @@ pub struct Timings {
     pub yield_after: Duration,
     /// A session with others watching pauses after this much quiet (LIB2-033).
     pub pause_after: Duration,
+    /// A growing stream still being made ends after this much quiet. It can't rest and go on, so this is longer than a
+    /// browser lets a hidden, paused page wait between looks: a minute.
+    pub growing_after: Duration,
     /// Finished segments stay this long after the last request, for a viewer who comes back (LIB2-032).
     pub clean_after: Duration,
     /// The session itself is kept longer (it costs next to nothing), so a film paused for hours still plays when resumed.
@@ -80,7 +83,8 @@ impl Default for Timings {
     fn default() -> Self {
         Timings {
             yield_after: Duration::from_secs(20),
-            pause_after: Duration::from_secs(90),
+            pause_after: Duration::from_secs(45),
+            growing_after: Duration::from_secs(75),
             clean_after: Duration::from_secs(10 * 60),
             forget_after: Duration::from_secs(24 * 3600),
             segment_wait: Duration::from_secs(50),
@@ -337,6 +341,13 @@ struct State {
     /// Its segments were cleaned up for idleness.
     cleaned: bool,
     log_id: String,
+}
+
+impl State {
+    /// Its FFmpeg runs and has not come to its end.
+    fn making(&self) -> bool {
+        self.job.as_ref().is_some_and(|j| !j.finished())
+    }
 }
 
 /// How far a stream's conversion is, as its run tells it: for a list of what the server is doing.
@@ -2119,15 +2130,16 @@ impl Manager {
             let ids: Vec<String> = map.keys().cloned().collect();
             for id in ids {
                 let Some(s) = map.get(&id).cloned() else { continue };
-                let (idle, cleaned, running) = {
+                let (idle, cleaned, running, making) = {
                     let st = s.st();
-                    (now.saturating_duration_since(st.last_used), st.cleaned, st.job.is_some())
+                    (now.saturating_duration_since(st.last_used), st.cleaned, st.job.is_some(), st.making())
                 };
                 let growing = s.spec.growing;
-                // A growing stream can't continue where it was stopped; it is paced, so it may run on until its session
-                // expires, and then it is opened again.
+                // A growing stream can't continue where it was stopped: it ends with its conversion, and is opened again. One
+                // that is all made costs nothing, and stays for a viewer who comes back.
+                let growing_out = growing && idle > if making { t.growing_after } else { t.clean_after };
                 let unasked = s.unasked.load(Ordering::Relaxed) && idle > t.unasked_after;
-                if unasked || idle > t.forget_after || (idle > t.clean_after && growing) {
+                if unasked || idle > t.forget_after || growing_out {
                     s.end();
                     map.remove(&id);
                     clean.push(s);
@@ -2160,7 +2172,7 @@ impl Manager {
             if s.unasked.load(Ordering::Relaxed) {
                 due.push(lu + t.unasked_after);
             } else if s.spec.growing {
-                due.push(lu + t.clean_after);
+                due.push(lu + if st.making() { t.growing_after } else { t.clean_after });
             } else {
                 if st.job.is_some() {
                     due.push(lu + t.pause_after);

@@ -180,6 +180,23 @@ async fn the_sweep_sleeps_until_the_next_deadline() {
     assert!(!s.has_job(), "the sweep timer paused the idle stream by itself");
 }
 
+/// A page that is closed without a word: a stream still being made goes with its conversion, and one that is all made stays.
+#[tokio::test(start_paused = true)]
+async fn a_growing_stream_ends_soon_after_its_last_viewer() {
+    let rig = Rig::new(4);
+    let mut spec = rig.spec("v-left", 600.0);
+    (spec.growing, spec.copy_video) = (true, true);
+    let s = rig.sessions.ensure(spec).await.unwrap();
+    s.fake_run();
+    let t = Timings::default();
+    tokio::time::advance(t.growing_after - Duration::from_secs(5)).await;
+    settle().await;
+    assert!(s.has_job(), "a hidden page may still come back");
+    tokio::time::advance(Duration::from_secs(10)).await;
+    settle().await;
+    assert!(!s.has_job() && rig.sessions.get("v-left").is_none(), "nobody watches it any more");
+}
+
 /// Port of TestPruneKeepsWhatIsNear.
 #[tokio::test]
 async fn prune_keeps_what_is_near() {
@@ -306,7 +323,7 @@ async fn rungs_of_a_ladder_rest_and_leave_together() {
     let other = rig.sessions.ensure(rung(&rig, "v-b-r1-q480", "v-b-r1")).await.unwrap();
     hi.fake_run();
     other.fake_run();
-    tokio::time::advance(Duration::from_secs(60)).await;
+    tokio::time::advance(Duration::from_secs(30)).await;
     lo.rest_siblings(&lo.mgr().unwrap()); // the player moved down
     settle().await;
     tokio::time::advance(Timings::default().sibling_rest + Duration::from_secs(1)).await;
@@ -898,7 +915,7 @@ async fn why_not_the_graphics_chip() {
 #[test]
 fn the_waits_are_the_ones_of_the_go_server() {
     let t = Timings::default();
-    assert_eq!((t.yield_after, t.pause_after), (Duration::from_secs(20), Duration::from_secs(90)));
+    assert_eq!((t.yield_after, t.pause_after), (Duration::from_secs(20), Duration::from_secs(45)));
     assert_eq!((t.burst_gap, t.burst_settle), (Duration::from_secs(1), Duration::from_millis(250)));
 }
 
@@ -926,6 +943,7 @@ fn idle_streams_are_cleaned_after_ten_minutes_and_forgotten_after_a_day() {
     let t = Timings::default();
     assert_eq!((t.clean_after, t.forget_after), (Duration::from_secs(10 * 60), Duration::from_secs(24 * 3600)));
     assert_eq!(t.segment_wait, Duration::from_secs(50));
+    assert!(t.growing_after > Duration::from_secs(60), "a hidden page asks once a minute");
 }
 
 /// A conversion outside the sessions counts against the same limit, and its place comes free when it is dropped.

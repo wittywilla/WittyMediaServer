@@ -877,8 +877,11 @@ impl Library {
 /// A title that is a whole disc, kept as a folder or an image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WholeDisc {
+    /// Its number.
     pub id: i64,
+    /// The library it is in.
     pub library_id: i64,
+    /// Its name.
     pub title: String,
     /// `dvd`, `bluray` or `cd`.
     pub kind: &'static str,

@@ -27,6 +27,15 @@ command -v git >/dev/null || { echo "git is missing: see the top of this script.
 WORK="${FFMPEG_WORK:-$HERE/../../.tools/ffmpeg-recipe}"
 mkdir -p "$WORK/recipe"
 WORK="$(cd "$WORK" && pwd)"
+
+# FFmpeg says in itself how and where it was built, and a path in somebody's home folder says their name. So for the
+# packages it is built at /mnt, which only this run sees as the work folder: nothing outside changes.
+WHAT="${3:-}"
+if [ "$WHAT" = "${WHAT#docker-}" ] && [ "$WORK" != /mnt ] && [ "${WORK#"$HOME"}" != "$WORK" ]; then
+  unshare -Urm true || { echo "This system doesn't let a program have a view of its own (user namespaces): set FFMPEG_WORK to a folder outside your home folder." >&2; exit 1; }
+  WMP_ENGINE=rootfs FFMPEG_WORK=/mnt exec unshare -Urm bash -c 'mount --bind "$1" /mnt; shift; exec bash "$@"' \
+    view "$WORK" "$HERE/$(basename "${BASH_SOURCE[0]}")" "$OUT" ${2:+"$2"} ${WHAT:+"$WHAT"}
+fi
 R="$WORK/recipe"
 [ -d "$R/.git" ] || git init -q "$R"
 git -C "$R" cat-file -e "$RECIPE_COMMIT^{commit}" 2>/dev/null || git -C "$R" fetch -q --depth 1 "$RECIPE_REPO" "$RECIPE_COMMIT"

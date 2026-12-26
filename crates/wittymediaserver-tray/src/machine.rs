@@ -228,6 +228,8 @@ pub struct Machine {
     restart_after_stop: bool,
     quit_after_stop: bool,
     after_crash: bool,
+    /// This app was started by the one before it, after an update.
+    took_over: bool,
     polling: PollSpec,
 }
 
@@ -253,8 +255,14 @@ impl Machine {
             restart_after_stop: false,
             quit_after_stop: false,
             after_crash: false,
+            took_over: false,
             polling,
         }
+    }
+
+    /// This app was started by the one before it, after an update.
+    pub fn takes_over(&mut self) {
+        self.took_over = true;
     }
 
     /// How the server stands.
@@ -436,7 +444,9 @@ impl Machine {
         if serial != self.serial {
             return;
         }
-        let updated = exit.code == Some(EXIT_RESTART);
+        // One app hands over to the next once: a server that asks for it again as soon as it starts would go on
+        // without end.
+        let updated = exit.code == Some(EXIT_RESTART) && !(self.took_over && exit.uptime < QUICK);
         let taken = exit.code == Some(EXIT_RUNNING);
         let asked = std::mem::take(&mut self.stopping);
         self.running = false;

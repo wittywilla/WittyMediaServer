@@ -85,7 +85,7 @@ A folder given as a relative path, such as `--data ../data`, is worked out once 
 | `cache` | Artwork and other things downloaded or made. They're fetched or made again, which takes a while for a big library |
 | `transcode` | Temporary video for players that need a file converted |
 
-**The server's own bookkeeping.** Leave these alone: `server.lock`, `instance.lock`, `instance.pid` and `instance.json` (the running server), `setup-code.txt`, `update-withdrawn.json`, `moved-from.json`, and the `*-request.json` and `*-result.json` files of a reset, restore, repair or move that's waiting or done. `before-reset-*` folders are copies kept by a reset ([Repair](REPAIR.md)).
+**The server's own bookkeeping.** Leave these alone: `server.lock`, `tray.lock`, `instance.lock`, `instance.pid` and `instance.json` (the running server), `setup-code.txt`, `update-withdrawn.json`, `moved-from.json`, and the `*-request.json` and `*-result.json` files of a reset, restore, repair or move that's waiting or done. `before-reset-*` folders are copies kept by a reset ([Repair](REPAIR.md)).
 
 [Uninstalling](UNINSTALL.md#what-goes-and-what-stays) removes only names it knows as WittyMediaServer's, so anything else you keep in the folder stays.
 

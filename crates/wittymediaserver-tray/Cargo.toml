@@ -25,6 +25,8 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 jiff.workspace = true
+# Whether two paths are one file: by device and number, not by name.
+same-file.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

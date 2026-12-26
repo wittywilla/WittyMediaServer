@@ -56,7 +56,7 @@ When it's finished, it lists what it removed and what it couldn't. On Windows an
 | In the data folder | What it is |
 |---|---|
 | `server.db`, `server.db-wal`, `server.db-shm` | Library, accounts and settings |
-| `server.lock`, `instance.lock`, `instance.pid`, `instance.json` | What keeps a second server off the folder, and where the running one is |
+| `server.lock`, `tray.lock`, `instance.lock`, `instance.pid`, `instance.json` | What keeps a second server off the folder, and where the running one is |
 | `run`, `statistics.json` | How the last runs went, and how busy the server was |
 | `config.toml`, `data-location.toml` | The server's settings file, and where the data folder is |
 | `cache` | Artwork and other caches |

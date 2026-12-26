@@ -114,8 +114,9 @@ const KEPT_THROUGH: [&str; 1] = ["backups"];
 /// May be open while a reset happens, by whatever started the server and keeps its output: the tray app, for one. They
 /// move if they can, and stay behind if not.
 const HELD_OPEN: [&str; 2] = ["logs", "server.log"];
-/// Belong to the server that's starting, which holds the lock while the reset happens: they never move.
-const RUNNING: [&str; 4] = ["server.lock", "instance.lock", "instance.pid", "instance.json"];
+/// Belong to the server that's starting, which holds the lock while the reset happens, and to the open tray app: they
+/// never move.
+const RUNNING: [&str; 5] = ["server.lock", "tray.lock", "instance.lock", "instance.pid", "instance.json"];
 
 fn copy_name(name: &str) -> bool {
     name.strip_prefix(COPY_PREFIX).is_some_and(|rest| {

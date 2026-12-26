@@ -15,6 +15,7 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("server.db-shm", "library, accounts and settings"),
     ("server.lock", "what keeps a second server off this folder"),
     ("instance.lock", "what keeps a second server off this folder"),
+    ("tray.lock", "what keeps the app from opening twice"),
     ("instance.pid", "which program is the running server"),
     ("run", "how the last runs went"),
     ("running", "a mark that the server is running"),

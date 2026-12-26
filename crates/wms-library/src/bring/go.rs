@@ -601,7 +601,7 @@ mod tests {
             assert_eq!(old.libraries[0].folders, ["/old/movies"], "{release}");
             assert_eq!(old.progress.len(), 1, "{release}");
             assert_eq!((old.reactions.len(), old.lists.len()), (1, 1), "{release}");
-            assert!(old.titles[0].edited.contains("title"), "{release}");
+            assert!(old.titles[0].locked.contains("title"), "{release}");
             assert_eq!(old.settings.len(), 1, "{release}: nothing is read that isn't asked for");
             assert_eq!(old_port(data), Some(8200));
             assert_eq!(all(data), before, "{release}");

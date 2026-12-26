@@ -78,7 +78,7 @@ async fn nothing_is_told_without_the_setup_code_and_the_import_leaves_the_old_fi
         [("GET", "/api/v2/upgrade/download", None), ("POST", "/api/v2/upgrade/start", Some(start()))]
     {
         let (status, answer) = ask(&server, method, path, None, body.clone()).await;
-        assert_eq!((status, answer["code"].as_str()), (401, Some("setup_code")), "{path}: {answer}");
+        assert_eq!((status, answer["code"].as_str()), (403, Some("setup_code")), "{path}: {answer}");
         let (status, answer) = ask(&server, method, path, Some("WRONG"), body).await;
         assert!(status >= 400 && answer["code"] != "ok", "{path}: {answer}");
     }

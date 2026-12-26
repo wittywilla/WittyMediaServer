@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Settings, Appearance: the look, the theme, playing on this device, and (administrators) the server's name and logo.
-// The settings menu links to #look, #theme, #player and #name. #required is what an administrator requires of whom.
+// Settings, Appearance: the look, the theme and playing on this device. The server's name and logo are on a page of
+// their own, where the old #name address leads. The settings menu links to #look, #theme and #player. #required is what an administrator requires of whom.
 
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { t } from '../../i18n'
 import { useDevice } from '../../sdui/useDevice'
 import { useMe } from '../session'
@@ -13,7 +13,6 @@ import { why } from '../words'
 import { ColoursCard } from './ColoursCard'
 import { useLooks } from './data'
 import { LookSection } from './LookSection'
-import { NameSection } from './NameSection'
 import { PlayerSection } from './PlayerSection'
 import { PolicyCard, RequiredCard } from './PolicyCard'
 import { ThemeSection } from './ThemeSection'
@@ -35,6 +34,7 @@ export function Appearance() {
     jumped.current = hash
     if (hash.length > 1) document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash, ready])
+  if (admin && hash === '#name') return <Navigate to="/settings/name-and-logo" replace />
   return (
     <>
       <PageHead title={t('Appearance')} desc={t('How the app looks.')} />
@@ -45,7 +45,6 @@ export function Appearance() {
           {admin && <RequiredCard looks={value.looks.looks} themes={value.themes} />}
           <ColoursCard modules={Object.keys(value.theme.modules ?? {})} palette={paletteOf(value.theme.tokens)} admin={admin} />
           <PlayerSection />
-          {admin && <NameSection themes={value.themes} />}
           {admin && <PolicyCard looks={value.looks.looks} />}
         </>
       )}

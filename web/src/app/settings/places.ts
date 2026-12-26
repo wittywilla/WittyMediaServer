@@ -62,6 +62,9 @@ export function moduleAddress(slot: string, here: ModuleHere[]): string {
 // Old addresses of parts of Settings, by the name of the module entry that has their place now.
 const OLD_MODULE: Record<string, string> = { channels: 'channels', gaming: 'gaming', emulators: 'gaming', couch: 'couch', games: 'games', 'games-support': 'games', 'game-metadata': 'games', wittyrigs: 'wittyrigs', discs: 'gaming' }
 
+/** Addresses of the settings menu (the SDK's, the same in every app) that are a page of their own here. */
+export const MOVED: Record<string, string> = { '/settings/appearance#name': '/settings/name-and-logo' }
+
 const PARTS: Record<string, string> = {
   server: '/settings/metadata',
   health: '/settings/library-health',

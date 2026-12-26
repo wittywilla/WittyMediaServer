@@ -4,7 +4,8 @@
    capitals, then its rows, each a tinted icon tile, the name, what is set, and a chevron. --tint is a row's colour.
    A phone: one column. A wide screen and a TV: the person on the left third, the groups on the right two-thirds. */
 
-.sm-home { display: grid; gap: var(--sp-6); max-width: 640px; margin: 0 auto; }
+/* The columns take the room there is, never a long line's: a module's summary is one line and is cut short. */
+.sm-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); max-width: 640px; margin: 0 auto; }
 /* A phone: the person beside their picture, so the first settings are in sight. */
 @media (max-width: 599px) {
   html:not(.tv-mode) .sm-person:not(.wide) { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-4); justify-items: start; text-align: start; }
@@ -23,10 +24,10 @@
 .sm-home.wide:not(.tv) .sm-person-actions { grid-column: 3; grid-row: 1 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; inline-size: auto; margin: 0; }
 .sm-home.wide:not(.tv) .set-search { inline-size: min(100%, 36rem); margin-inline: auto; }
 .sm-groups.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; }
-.sm-side { display: grid; gap: var(--sp-6); min-inline-size: 0; }
+.sm-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); min-inline-size: 0; }
 /* It stays in view as the groups scroll, below the top bar rather than under it. */
 .sm-left { position: sticky; top: calc(var(--bar-space) + var(--sp-8)); }
-.sm-right { display: grid; gap: var(--sp-6); min-width: 0; }
+.sm-right { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); min-width: 0; }
 
 /* The person: picture, names, role, and the buttons under them. */
 .sm-person { display: grid; justify-items: center; text-align: center; }
@@ -40,7 +41,7 @@
 .sm-pill.danger { color: var(--danger); }
 
 /* The groups. */
-.sm-groups { display: grid; gap: var(--sp-6); }
+.sm-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
 .sm-group-h { margin: 0 0 var(--sp-2); padding-inline: var(--sp-4); font-size: var(--text-2xs); font-weight: 600; letter-spacing: var(--tracking-label, .06em); text-transform: uppercase; color: var(--fg-2); }
 .sm-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--text-base); text-align: start; text-decoration: none; cursor: pointer; }
 .sm-ic { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 25%; background: color-mix(in srgb, var(--tint) 22%, var(--bg-2)); color: color-mix(in srgb, var(--tint) 65%, var(--fg)); }

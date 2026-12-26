@@ -41,13 +41,19 @@ export const crumbs = (path: string, sep: string): { name: string; path: string 
   return out
 }
 
-const GROUPS: { kinds: string[]; title: () => string }[] = [
-  { kinds: ['library'], title: () => t('Libraries') },
+// The places, this computer first. Libraries' own folders are folded away: there may be many of them.
+const GROUPS: { kinds: string[]; title: () => string; folded?: boolean }[] = [
   { kinds: ['mount'], title: () => t('Folders you gave the server') },
-  { kinds: ['home'], title: () => t('Home') },
+  { kinds: ['home'], title: () => t('This computer') },
   { kinds: ['drive', ''], title: () => t('Drives') },
+  { kinds: ['library'], title: () => t('Folders you already use'), folded: true },
   { kinds: ['system'], title: () => t('Inside the container') },
 ]
+
+/** Whether looking into the open folder can wait to be asked for: a home or a drive's top holds too much, and a Mac asks
+    whoever sits at it before anything looks into its private folders. */
+export const lookOnlyWhenAsked = (path: string, places: FolderPlace[]) => places.some((p) => (p.kind !== 'library' && p.kind !== 'mount' && p.path === path)
+  || (p.name === 'Home' && ['Desktop', 'Documents', 'Downloads', 'Pictures'].some((n) => path === p.path + '/' + n || path.startsWith(p.path + '/' + n + '/'))))
 
 const placeIcon = (kind: string) => (kind === 'library' ? <IconLibrary /> : kind === 'home' ? <IconHome /> : kind === 'system' ? <IconServer /> : kind === 'mount' ? <IconFolder /> : <IconDrive />)
 
@@ -74,8 +80,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   selected?: string[]
   /** Chooses a folder or lets it go. Without it, the folder that is open is the choice. */
   onToggle?: (path: string) => void
-  /** Told which folder is open. */
-  onAt?: (path: string) => void
+  /** Told which folder is open, and whether looking into it should wait to be asked for. */
+  onAt?: (path: string, ask?: boolean) => void
   newFolders?: boolean
   /** Shows only folders and disc images, and marks each disc. */
   discs?: boolean
@@ -115,7 +121,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
       setPlaces(l.places)
       setContainer(!!l.container)
       setTyped(l.path)
-      onAt?.(l.path)
+      onAt?.(l.path, lookOnlyWhenAsked(l.path, l.places))
     }, (e) => {
       if (!on) return
       setFailed(why(e))
@@ -148,7 +154,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     .filter((e) => e.name.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase()))
     .sort((a, b) => sort === 'items' ? (b.items ?? 0) - (a.items ?? 0) : sort === 'date' ? String(b.modified ?? '').localeCompare(String(a.modified ?? '')) : 0)
   const mounts = places.filter((p) => p.kind === 'mount')
-  const shown = places.filter((p) => everything || p.kind !== 'system')
+  const shown = places.filter((p) => everything || (p.kind !== 'system' && !p.aside))
   const recent = recentFolders()
   // Nothing new can be made on storage given to be read only.
   const readOnly = !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
@@ -173,28 +179,27 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         </div>
       )}
       <nav className="fb-places" aria-label={t('Places')}>
-        {/* In a container the folders it was given come first. */}
-        {(container ? [GROUPS[1], GROUPS[0], ...GROUPS.slice(2)] : GROUPS).map((group) => {
+        {GROUPS.map((group) => {
           const inside = shown.filter((p) => group.kinds.includes(p.kind ?? ''))
           if (!inside.length) return null
-          return (
-            <section key={group.kinds[0]}>
-              <h3>{group.title()}</h3>
-              <ul>
-                {inside.map((p) => (
-                  <li key={p.path + p.name}>
-                    <button type="button" className={'fb-place' + (listing?.path === p.path ? ' on' : '')} aria-current={listing?.path === p.path || undefined} onClick={() => open(p.path)}>
-                      {p.readable === false ? <IconLock /> : placeIcon(p.kind ?? '')}
-                      <span>
-                        <bdi>{p.name}</bdi>
-                        <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', p.free != null && p.readable !== false ? t('{size} free', { size: fileSizeText(p.free) }) : ''].filter(Boolean).join(' · ')}</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          const rows = (
+            <ul>
+              {inside.map((p) => (
+                <li key={p.path + p.name}>
+                  <button type="button" className={'fb-place' + (listing?.path === p.path ? ' on' : '')} aria-current={listing?.path === p.path || undefined} onClick={() => open(p.path)}>
+                    {p.readable === false ? <IconLock /> : placeIcon(p.kind ?? '')}
+                    <span>
+                      <bdi>{p.name}</bdi>
+                      <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', p.free != null && p.readable !== false ? t('{size} free', { size: fileSizeText(p.free) }) : ''].filter(Boolean).join(' · ')}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )
+          return group.folded
+            ? <details key={group.kinds[0]}><summary>{group.title()}</summary>{rows}</details>
+            : <section key={group.kinds[0]}><h3>{group.title()}</h3>{rows}</section>
         })}
         {recent.length > 0 && (
           <section>
@@ -202,6 +207,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
             <ul>{recent.map((p) => <li key={p}><button type="button" className="fb-place" onClick={() => open(p)}><IconFolder /><span><bdi>{crumbs(p, p.includes('\\') ? '\\' : '/').at(-1)?.name ?? p}</bdi><small><bdi>{p}</bdi></small></span></button></li>)}</ul>
           </section>
         )}
+        {!container && places.some((p) => p.aside) && <Button size="sm" variant="ghost" aria-pressed={everything} onClick={() => setEverything(!everything)}>{everything ? t('Show less') : t('Show everything')}</Button>}
       </nav>
       <div className="fb-main">
         {(typing || !listing?.path) && <form className="fb-path" onSubmit={go}>

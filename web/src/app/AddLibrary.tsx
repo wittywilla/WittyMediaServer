@@ -3,7 +3,7 @@
 // Adding a library, the same in Settings, on Home and in first-time setup: what to add, where it is, and a last look
 // before it is made. It is always a new library unless the person says it goes into one they have.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { t, tn } from '../i18n'
 import { IconBack, IconBook, IconCalendar, IconCamera, IconChannels, IconCheck, IconClose, IconDisc, IconFilm, IconFolder, IconGamepad, IconHeadphones, IconImage, IconLibrary, IconMic, IconMusic, IconPlug, IconRadio, IconShorts, IconSparkles, IconStar, IconTv } from '../icons'
 import { Button, IconButton, LinkButton } from '../ui/Button'
@@ -72,22 +72,40 @@ const found = (look: FolderLook, kind: LibraryKind): string => {
   return look.more ? t('At least {found}', { found: all }) : all
 }
 
-function Looked({ path, kind, onSwitch }: { path: string; kind: LibraryKind; onSwitch: (kind: LibraryKind) => void }) {
+function Looked({ path, kind, ask, onSwitch }: { path: string; kind: LibraryKind; ask: boolean; onSwitch: (kind: LibraryKind) => void }) {
   const { http } = useSession()
   const [look, setLook] = useState<FolderLook | null>(null)
   const [failed, setFailed] = useState('')
+  // Not before it is asked for, where that is wanted; otherwise after a short stay, so that going through folders does
+  // not look into each of them.
+  const [wanted, setWanted] = useState(false)
+  useEffect(() => {
+    if (ask) return
+    const soon = setTimeout(() => setWanted(true), 900)
+    return () => clearTimeout(soon)
+  }, [ask])
   useEffect(() => {
     let on = true
     setLook(null)
     setFailed('')
-    lookFolder(http, { path, kind }).then((l) => { if (on) setLook(l) }, (e) => { if (on) setFailed(why(e)) })
+    if (wanted) lookFolder(http, { path, kind }).then((l) => { if (on) setLook(l) }, (e) => { if (on) setFailed(why(e)) })
     return () => { on = false }
-  }, [http, path, kind])
+  }, [http, path, kind, wanted])
   const other = look?.suggests && look.suggests !== kind ? (look.suggests as LibraryKind) : null
   return (
     <div className="al-look">
       <h4><bdi>{lastName(path)}</bdi></h4>
-      {failed ? <p role="alert">{failed}</p> : !look ? <p className="muted" role="status">{t('Looking at what is in it…')}</p> : (
+      {failed ? <p role="alert">{failed}</p> : !wanted ? (
+        <>
+          <p className="muted">{ask ? t('Not looked into yet. Tick a folder, or look into this one.') : t('Looking at what is in it…')}</p>
+          {ask && <Button size="sm" onClick={() => setWanted(true)}>{t('Look at what is in it')}</Button>}
+        </>
+      ) : !look ? (
+        <>
+          <p className="muted" role="status">{t('Looking at what is in it…')}</p>
+          <Button size="sm" onClick={() => setWanted(false)}>{t('Stop')}</Button>
+        </>
+      ) : (
         <>
           <p role="status">{found(look, kind)}</p>
           {look.sample.length > 0 && <ul>{look.sample.map((n) => <li key={n}><bdi>{n}</bdi></li>)}</ul>}
@@ -140,6 +158,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
   const [kind, setKind] = useState<LibraryKind>('movies')
   const [folders, setFolders] = useState<string[]>([])
   const [open, setOpen] = useState('')
+  const [askFirst, setAskFirst] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [into, setInto] = useState('')
@@ -152,6 +171,8 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
   const [wrong, setWrong] = useState<'name' | 'folders' | ''>('')
   const [made, setMade] = useState<Library | null>(null)
   const root = useRef<HTMLDivElement>(null)
+  // Where the folders start on the page, so that they can take what is left of the window and scroll within it.
+  const sized = useCallback((el: HTMLDivElement | null) => { el?.style.setProperty('--al-top', Math.round(el.getBoundingClientRect().top + window.scrollY) + 'px') }, [])
   // The kinds modules add. Without the list, the server's own are offered.
   const modules = useReload(() => listModuleKinds(http).then((l) => l.kinds.filter((k) => k.enabled), (): ModuleKind[] => []))
   useChanges(['module'], modules.reload)
@@ -270,15 +291,15 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
           <h3 tabIndex={-1}>{t('Where are your {kind}?', { kind: label(kind).toLocaleLowerCase() })}</h3>
           <p className="muted">{t('Choose one folder or several on the server. Your files stay where they are.')}</p>
           {wrong === 'folders' && <p className="error" role="alert">{problem}</p>}
-          <div className="al-where">
-            <FileBrowser selected={folders} onToggle={toggle} onAt={setOpen} chooser={false} />
+          <div className="al-where" ref={sized}>
+            <FileBrowser selected={folders} onToggle={toggle} onAt={(path, ask) => { setOpen(path); setAskFirst(!!ask) }} chooser={false} />
             <aside aria-label={t('What is chosen')}>
               {folders.length > 0 && (
                 <ul className="al-chosen">{folders.map((f) => (
                   <li key={f}><IconFolder /><bdi>{f}</bdi><IconButton size="sm" label={t('Take {name} out', { name: f })} onClick={() => toggle(f)}><IconClose /></IconButton></li>
                 ))}</ul>
               )}
-              {look ? <Looked path={look} kind={kind} onSwitch={(k) => { setKind(k); setInto('') }} /> : <p className="muted">{t('Open a folder to see what the server finds in it.')}</p>}
+              {look ? <Looked key={look} path={look} kind={kind} ask={askFirst && !folders.includes(look)} onSwitch={(k) => { setKind(k); setInto('') }} /> : <p className="muted">{t('Open a folder to see what the server finds in it.')}</p>}
             </aside>
           </div>
           <div className="al-foot pinned">

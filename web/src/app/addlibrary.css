@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* Adding a library: three steps in one roomy column, two where there are two things to look at. */
-/* Settings keeps its pages narrow; choosing folders wants the room. */
-@media (min-width: 761px) { .app-settings:has(.al) { grid-template-columns: var(--set-nav-w) minmax(0, 70rem); max-inline-size: none; } }
+/* Settings keeps its pages narrow and has its menu beside them; adding takes the whole width instead. */
+@media (min-width: 761px) { .app-settings:has(.al) { grid-template-columns: minmax(0, 72rem); justify-content: center; max-inline-size: none; } .app-settings:has(.al) > .set-nav { display: none; } }
 .al { inline-size: 100%; max-inline-size: 70rem; margin-inline: auto; text-align: start; container-type: inline-size; }
 .al > section > h3, .al > form > h3, .al-reading h3 { margin: 0 0 var(--sp-2); font-size: var(--text-2xl, 1.5rem); text-align: center; outline: none; }
 .al > section > h3 + p { text-align: center; margin-block: 0 var(--sp-4); }
@@ -47,10 +47,8 @@
 .al-more > summary { display: flex; align-items: center; min-block-size: 44px; width: fit-content; cursor: pointer; color: var(--accent-text); }
 .al-more > :not(summary) { margin-block-end: var(--sp-4); }
 
-@media (min-width: 761px) { .al .fb-list { max-block-size: clamp(12rem, calc(100dvh - 44rem), 24rem); } }
 .al-foot.pinned { position: sticky; inset-block-end: 0; z-index: 3; padding-block: var(--sp-3); background: var(--bg); }
-@media (max-width: 760px) { @media (min-width: 761px) { .al .fb-list { max-block-size: clamp(12rem, calc(100dvh - 44rem), 24rem); } }
-.al-foot.pinned { inset-block-end: 5.75rem; } }
+@media (max-width: 760px) { .al-foot.pinned { inset-block-end: 5.75rem; } }
 .al-foot { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-block-start: var(--sp-5); }
 .al-reading { display: grid; justify-items: center; text-align: center; gap: var(--sp-3); }
 .al-reading .al-art { inline-size: min(100%, 22rem); }
@@ -58,5 +56,16 @@
 
 @container (max-width: 56rem) { .al-where { grid-template-columns: minmax(0, 1fr); } .al-where aside { position: static; } }
 @container (max-width: 44rem) { .al-check { grid-template-columns: minmax(0, 1fr); } .al-kinds li { flex-basis: calc(50% - var(--sp-3)); min-inline-size: 0; } .al-kinds button { padding: var(--sp-4) var(--sp-2); } }
-
-@media (min-width: 761px) { .al .fb-places { max-block-size: clamp(14rem, calc(100dvh - 34rem), 32rem); } }
+/* Beside each other, the places, the folders and what was found each scroll by themselves, and end above the buttons. */
+@media (min-width: 761px) {
+  @container (min-width: 57rem) {
+    .al-where { block-size: max(22rem, calc(100dvh - var(--al-top, 22rem) - 6rem)); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+    .al-where .fb-box, .al-where .fb, .al-where aside { block-size: 100%; min-block-size: 0; }
+    .al-where .fb { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+    .al-where .fb:has(.fb-note) { grid-template-rows: auto minmax(0, 1fr); }
+    .al-where .fb-places { max-block-size: none; min-block-size: 0; }
+    .al-where .fb-main { min-block-size: 0; }
+    .al-where .fb-list { flex: 0 1 auto; max-block-size: none; min-block-size: 0; }
+    .al-where aside { align-content: start; overflow-y: auto; }
+  }
+}

@@ -116,6 +116,7 @@ impl FsApi for App {
                 free: p.free.map(bytes),
                 read_only: p.read_only,
                 readable: p.readable,
+                aside: p.aside.then_some(true),
             })
             .collect();
         let sep = folders::SEP.to_string();

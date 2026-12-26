@@ -177,7 +177,15 @@ impl SpecialsApi for App {
             .filter_map(|r| {
                 let path = r.to_str()?.to_owned();
                 let name = r.file_name().and_then(|n| n.to_str()).unwrap_or(&path).to_owned();
-                Some(FolderPlace { name, path, kind: "library".into(), free: None, read_only: None, readable: None })
+                Some(FolderPlace {
+                    name,
+                    path,
+                    kind: "library".into(),
+                    free: None,
+                    read_only: None,
+                    readable: None,
+                    aside: None,
+                })
             })
             .collect();
         let sep = folders::SEP.to_string();

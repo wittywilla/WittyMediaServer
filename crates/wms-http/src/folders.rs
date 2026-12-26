@@ -199,7 +199,7 @@ pub(crate) fn folder(path: &str) -> Result<PathBuf, Refused> {
 fn look_inside(entries: &mut [Entry]) {
     let start = Instant::now();
     let mut left = ITEMS_ALL;
-    for entry in entries.iter_mut().filter(|e| e.dir) {
+    for entry in entries.iter_mut().filter(|e| e.dir && !places::private_folder(Path::new(&e.path))) {
         let Ok(read) = fs::read_dir(&entry.path) else {
             entry.readable = false;
             continue;

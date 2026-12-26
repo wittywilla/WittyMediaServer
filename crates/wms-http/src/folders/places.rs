@@ -40,23 +40,29 @@ pub(crate) struct Place {
     pub free: Option<u64>,
     pub read_only: Option<bool>,
     pub readable: Option<bool>,
+    /// Of no use to choose, so left out unless everything is asked for.
+    pub aside: bool,
 }
 
 impl Place {
     fn new(name: impl Into<String>, path: impl Into<String>, kind: PlaceKind) -> Place {
-        Place { name: name.into(), path: path.into(), kind, free: None, read_only: None, readable: None }
+        Place { name: name.into(), path: path.into(), kind, free: None, read_only: None, readable: None, aside: false }
     }
 
     /// Asks the system about the place.
     fn measure(&mut self) {
         let path = Path::new(&self.path);
-        self.readable = Some(fs::read_dir(path).is_ok());
+        // One of a Mac's private folders is not opened only to say whether it can be: that asks whoever sits there.
+        if !private_folder(path) {
+            self.readable = Some(fs::read_dir(path).is_ok());
+        }
         if path.is_dir() {
             self.free = wms_diag::machine::free_bytes(path);
             if self.read_only.is_none() {
                 self.read_only = read_only(path);
             }
         }
+        self.aside = self.readable == Some(false) || self.kind == PlaceKind::Drive && of_the_system(&self.name, path);
     }
 }
 
@@ -121,7 +127,13 @@ pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool,
     // A home at the top is the top itself, which is listed already.
     let home = home.filter(|h| h.is_absolute() && h.parent().is_some() && h.is_dir());
     if let Some(home) = home.and_then(|h| h.to_str().map(str::to_owned)) {
-        found.push(Place::new("Home", home, PlaceKind::Home));
+        found.push(Place::new("Home", home.clone(), PlaceKind::Home));
+        for name in ["Movies", "Videos", "Music", "Pictures"] {
+            let at = Path::new(&home).join(name);
+            if let Some(at) = at.to_str().filter(|_| at.is_dir()) {
+                found.push(Place::new(name, at, PlaceKind::Home));
+            }
+        }
     }
     if container {
         let text = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
@@ -139,6 +151,24 @@ pub(crate) fn starting_places(libraries: Vec<(String, String)>, container: bool,
     found.sort_by_key(|p| p.kind);
     found.iter_mut().for_each(Place::measure);
     found
+}
+
+/// Whether `path` is the desktop, documents, downloads or pictures of the server's user on a Mac, which the system asks
+/// that person about before a program may look inside.
+pub(crate) fn private_folder(path: &Path) -> bool {
+    cfg!(target_os = "macos")
+        && std::env::var_os("HOME").is_some_and(|home| {
+            ["Desktop", "Documents", "Downloads", "Pictures"].iter().any(|name| path == Path::new(&home).join(name))
+        })
+}
+
+/// A drive that holds backups or the system's own things: a Mac's recovery and Time Machine volumes.
+fn of_the_system(name: &str, path: &Path) -> bool {
+    name == "Recovery"
+        || name.starts_with("com.apple.")
+        || name.starts_with("Backups of ")
+        || path.join("Backups.backupdb").exists()
+        || path.join("backup_manifest.plist").exists()
 }
 
 #[cfg(target_os = "macos")]

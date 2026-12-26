@@ -3,17 +3,19 @@
 // What the app adds around the server's Home: the welcome of a server with no libraries, the greeting, "Can't decide?"
 // and the ways to the libraries' settings.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t, tn } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
 import { browseTitles, getPicturePath, getScan, type Item } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useChanges } from '../events'
-import { AddLibrary } from '../AddLibrary'
 import { useMe, useSession } from '../session'
 import type { Document, Node } from '../../sdui/screens'
 import './screens.css'
+
+// Fetched only where it is shown, so that Home does not carry the folder browser and its styles.
+const AddLibrary = lazy(() => import('../AddLibrary').then((m) => ({ default: m.AddLibrary })))
 
 const name = (me: ReturnType<typeof useMe>) => me?.displayName || me?.name || ''
 
@@ -47,7 +49,7 @@ export function Welcome({ added }: { added: () => void }) {
         ? t('Choose what kind of media you have, then point to the folder it’s in. Your files stay where they are; nothing is moved or changed. You can add more libraries any time.')
         : t('There’s nothing to watch, read or listen to yet. Whoever runs this server can add libraries in Settings, and they’ll appear here.')}</p>
       <p><LinkButton variant={admin ? 'ghost' : 'primary'} to="/help/getting-started">{t('Getting started')}</LinkButton></p>
-      {admin && <AddLibrary onDone={added} />}
+      {admin && <Suspense fallback={null}><AddLibrary onDone={added} /></Suspense>}
     </div>
   )
 }

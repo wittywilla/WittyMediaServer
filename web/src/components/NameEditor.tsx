@@ -100,7 +100,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
   const mst = draft.mark.kind === 'image' ? undefined : markStyle(parts)
   const Badge = ({ big }: { big?: boolean }) => (
     <span className={'ne-badge' + (big ? ' big' : '')} aria-hidden="true" style={mst as CSSProperties}>
-      {draft.mark.kind === 'image' ? <img src={logoUrl || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} /> : markText}
+      {draft.mark.kind === 'image' ? <img src={logoUrl || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} /> : draft.mark.kind === 'letter' ? <img src="/icon.svg" alt="" /> : markText}
     </span>
   )
   const pickLogo = (f: File | undefined) => {
@@ -191,7 +191,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, can
         <div className="ne-row wrap">
           <Badge big />
           <Segmented<MarkKind> label={t('Mark')} value={draft.mark.kind} onChange={(k) => { if (k === 'image') set({ mark: { kind: 'image' } }); else set({ mark: { kind: k, ...(k === 'text' ? { text: draft.mark.text || '' } : {}) } }) }} options={[
-            { value: 'letter', label: t('Letter · {mark}', { mark: markShown(shown, { kind: 'letter' }) }) },
+            { value: 'letter', label: t('The WittyMediaServer logo') },
             { value: 'initials', label: t('Initials · {mark}', { mark: markShown(shown, { kind: 'initials' }) }) },
             { value: 'text', label: t('Your own') },
             { value: 'image', label: t('Logo') },

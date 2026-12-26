@@ -168,7 +168,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                         "markKind",
                         &word(&s.name_mark.kind),
                         &[
-                            ("letter", "The first letter"),
+                            ("letter", "The WittyMediaServer logo"),
                             ("initials", "Initials"),
                             ("text", "A few characters of your own"),
                             ("image", "A picture"),

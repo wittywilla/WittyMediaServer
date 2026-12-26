@@ -68,7 +68,8 @@ function MenuFrame({ children }: { children: ReactNode }) {
     looks[`../../looks/${experience}.css`]?.().catch(() => {})
     return () => { delete root.dataset.experience }
   }, [experience])
-  const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
+  // "letter" is the default choice, drawn as the logo; only letters the owner asked for stand in its place.
+  const mark = server.mark.kind === 'initials' || server.mark.kind === 'text' ? server.mark.shown : ''
   const tv = useTvMode()
   // The bell is the app's own entry: the server's menu has none.
   const belled = useMemo(() => menu && withBell(menu, t('Notifications')), [menu, t('Notifications')]) // eslint-disable-line react-hooks/exhaustive-deps

@@ -47,3 +47,12 @@ div.app-settings { --set-nav-w: calc(14.5rem + var(--sp-5) + var(--sp-2)); }
 
 /* The search stays at the top of the list as it scrolls: the way to any other page is always at hand. */
 @media (min-width: 761px) { .app-settings .set-nav > .set-search { position: sticky; inset-block-start: 0; z-index: 1; box-shadow: 0 0 0 var(--sp-1) var(--bg); } }
+/* A page a module or the server added: its title and its edges are a settings page's (the menu's gap is the only
+   room beside it). */
+.set-server > .sdui { --page-top: 0px; }
+.set-server > .sdui > .sdui-page-title:first-child, .set-server > .sdui > .sdui-title-row:first-child { margin-block: var(--sp-1) 0; }
+.set-server > .back-link { margin-block-end: var(--sp-3); }
+/* A page opened from one has its own way back, so the way to the menu steps aside, as on other Settings pages. */
+.set-main:has(.set-server > .back-link) > .set-back { display: none; }
+/* Its buttons stay in the title's row on a phone too: a long title takes a second line. */
+.set-server > .sdui > .sdui-title-row > .sdui-page-title { flex: 1 1 8rem; }

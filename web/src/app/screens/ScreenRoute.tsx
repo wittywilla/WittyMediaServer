@@ -6,6 +6,7 @@
 import { lazy, Suspense, useContext, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { resolve, ROUTES } from '../../sdui/routes'
+import { Moved } from '../shared/settings/menus'
 import { videoKind } from '../browse/model.ts'
 import { Spinner } from '../ui/parts'
 import { useReload } from '../forms'
@@ -58,5 +59,7 @@ export function ScreenRoute({ fallback }: { fallback: ReactNode }) {
   if (!at || at.kind !== 'page' || !at.page) return <>{fallback}</>
   const drawn = later(<ScreenPage page={at.page} params={at.params} />)
   // Only a module's pages, whose names start with the module's, and a library of games can have a world.
-  return games || (loc.pathname.startsWith('/page/') && at.page.includes('-')) ? <Door key={at.page} page={at.page} kind={games ? 'games' : undefined}>{drawn}</Door> : drawn
+  const shown = games || (loc.pathname.startsWith('/page/') && at.page.includes('-')) ? <Door key={at.page} page={at.page} kind={games ? 'games' : undefined}>{drawn}</Door> : drawn
+  // A page of the account or admin menu is Settings', whatever address it was asked for at.
+  return loc.pathname.startsWith('/page/') ? <Moved page={at.page} search={loc.search}>{shown}</Moved> : shown
 }

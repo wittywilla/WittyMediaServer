@@ -3,6 +3,7 @@
 // Where the addresses and menu rows that aren't pages of their own lead: old addresses, rows a module owns, and what
 // is turned off for this person. Nothing is drawn here.
 
+import { placeOf } from '../shared/settings/inside.ts'
 import type { ModuleMenu } from './moduleMenus'
 
 /**
@@ -21,14 +22,6 @@ export const MODULE_ROWS: Record<string, string> = {
 /** The modules that are on, each with the names of its views and the menu entries it declares. */
 export type ModuleHere = { id: string; pages: string[]; menus?: ModuleMenu[] }
 
-const NAME = /^[a-z0-9-]{1,64}$/
-
-/** The address an entry opens: /m/ is a module's view, or its own server-drawn page and nobody else's. Nothing for a command. */
-export const addressOf = (e: Pick<ModuleMenu, 'module' | 'run'>): string => {
-  const at = e.run.view ?? e.run.page ?? ''
-  return NAME.test(e.module) && NAME.test(at) ? `/m/${e.module}/${at}` : ''
-}
-
 const entries = (here: ModuleHere[]) => here.flatMap((m) => (m.menus ?? []).filter((e) => e.module === m.id))
 
 /** The entry that fills this row, or nothing when no installed module declares one. */
@@ -40,7 +33,7 @@ export function moduleEntry(row: string, here: ModuleHere[]): ModuleMenu | undef
 /** The address a module's row opens, or nothing when no installed module declares it. */
 export function moduleAddress(row: string, here: ModuleHere[]): string {
   const found = moduleEntry(row, here)
-  return found ? addressOf(found) : ''
+  return found ? placeOf(found) : ''
 }
 
 export type ModuleRow = { id: string; group: 'server' | 'yours'; to: string; title: string; icon?: string; entry: ModuleMenu }
@@ -53,7 +46,7 @@ export function extraModuleRows(here: ModuleHere[], role: string): ModuleRow[] {
   const slots = new Set(Object.values(MODULE_ROWS))
   return entries(here)
     .filter((e) => (!slots.has(e.id) || !!e.run.command) && (e.menu === 'account' || e.menu === 'admin') && (role === 'admin' || (e.admin === false && e.menu !== 'admin')))
-    .map((e) => ({ id: `${e.module}.${e.id}`, group: e.menu === 'admin' ? 'server' as const : 'yours' as const, to: addressOf(e), title: e.label, ...(e.icon ? { icon: e.icon } : {}), entry: e }))
+    .map((e) => ({ id: `${e.module}.${e.id}`, group: e.menu === 'admin' ? 'server' as const : 'yours' as const, to: placeOf(e), title: e.label, ...(e.icon ? { icon: e.icon } : {}), entry: e }))
     .filter((r) => r.to || r.entry.run.command)
 }
 

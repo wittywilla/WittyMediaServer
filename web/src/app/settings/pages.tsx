@@ -97,6 +97,9 @@ export const PAGES: Page[] = [
   { slug: 'legal', title: () => t('Legal'), shown: all, page: LegalSettings },
   { slug: 'formats', title: () => t('Supported formats'), shown: all, page: named(() => import('./Formats'), 'Formats'), group: 'help', icon: 'Movie', words: () => t('subtitles sound video files') },
   { slug: 'open', title: () => t('Settings'), shown: all, page: named(() => import('./Opened'), 'Opened'), below: true },
+  // What modules and the server add to the account and admin menus (shared/settings/inside.ts).
+  { slug: 'm', title: () => t('Settings'), shown: all, page: named(() => import('./Inside'), 'InsidePage'), below: true },
+  { slug: 'v', title: () => t('Settings'), shown: all, page: named(() => import('./Inside'), 'InsideView'), below: true },
   { slug: 'licenses', title: () => t('Open-source licenses'), shown: all, page: named(() => import('./Licenses'), 'Licenses') },
 ]
 

@@ -18,9 +18,9 @@ import { readReply, stepsOf } from '../screens/commands'
 import { ownAddress } from '../screens/natives'
 import { useSession } from '../session'
 import { why } from '../words'
-import { addressOf } from './places'
+import { placeOf } from '../shared/settings/inside'
 
-export type Entry = { module: string; label: string; run: ModuleEntryRun; confirm?: string }
+export type Entry = { module: string; label: string; run: ModuleEntryRun; confirm?: string; menu?: string }
 /** What a title's or library's action is about. */
 export type About = { item?: string; library?: string }
 
@@ -37,7 +37,7 @@ export function useModuleRun(from: string): { run: (entry: Entry, about?: About)
   const run = async (entry: Entry, about: About = {}) => {
     if (running.current) return
     if (entry.confirm && !await ask({ title: entry.confirm, confirm: t('Continue') })) return
-    const to = addressOf(entry)
+    const to = placeOf({ ...entry, menu: entry.menu ?? '' })
     if (to) {
       const query = new URLSearchParams(Object.entries(about).filter((x): x is [string, string] => !!x[1])).toString()
       void navigate(query ? `${to}?${query}` : to)

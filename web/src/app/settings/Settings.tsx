@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { inSettings } from '../shared/settings/open'
+import { settingsAddress } from '../shared/settings/inside'
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import '../shared/settings/settings.css'
@@ -38,6 +39,8 @@ import { BackToTv } from './TvMode'
 import { serverOrigin } from '../api/http.ts'
 
 const SLUGS = new Set(PAGES.map((p) => p.slug))
+// Addresses that only hold other pages: search neither lists them nor takes their words.
+const HOLDERS = new Set(['open', 'm', 'v'])
 // Addresses outside Settings that this app draws itself.
 const APP_ROUTES = new Set(['/pair', '/away', '/help', '/design'])
 // Rows whose screen here isn't at the menu's address: the remote and watch parties are pages of their own, for everyone.
@@ -62,7 +65,8 @@ function where(row: MenuRow, me: Account, here: ModuleHere[]): string {
   if (!path || path.startsWith('/settings')) return ''
   if (APP_ROUTES.has(path)) return inSettings(path)
   const at = resolve(path)
-  return at && at.kind === 'page' && at.page ? path : ''
+  // A page the server draws, in this menu, opens inside Settings.
+  return at && at.kind === 'page' && at.page ? settingsAddress(at.page, at.page) : ''
 }
 
 const iconOf = (name: string): ReactNode => { const Icon = (icons as unknown as Record<string, ComponentType | undefined>)['Icon' + name]; return Icon ? <Icon /> : <IconInfo /> }
@@ -271,12 +275,12 @@ function Menu({ menu, hidden, me, variant }: { menu: MenuPart[]; hidden: string[
     const out: Found[] = []
     for (const g of menu) for (const r of g.rows) {
       const slug = /^\/settings\/([a-z0-9-]+)/.exec(r.to)?.[1]
-      const page = slug ? PAGES.find((p) => p.slug === slug) : undefined
+      const page = slug && !HOLDERS.has(slug) ? PAGES.find((p) => p.slug === slug) : undefined
       out.push({ line: r, group: g.title, words: page && !seen.has(page.slug) ? `${page.title()} ${page.words?.() ?? ''}` : '' })
       if (page) seen.add(page.slug)
     }
     // Pages that have no row of their own are found too.
-    for (const p of PAGES) if (p.slug !== 'open' && !seen.has(p.slug) && !hidden.includes(p.slug) && p.shown(me)) out.push({ line: { id: p.slug, to: '/settings/' + p.slug, title: p.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: '', words: p.words?.() ?? '' })
+    for (const p of PAGES) if (!HOLDERS.has(p.slug) && !seen.has(p.slug) && !hidden.includes(p.slug) && p.shown(me)) out.push({ line: { id: p.slug, to: '/settings/' + p.slug, title: p.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: '', words: p.words?.() ?? '' })
     for (const e of entries) {
       const p = PAGES.find((x) => x.slug === e.page)
       if (p?.shown(me) && !hidden.includes(p.slug)) out.push({ line: { id: 's-' + e.id, to: `/settings/${p.slug}#${e.id}`, title: e.title(), icon: iconOf(p.icon || 'Tune'), tint: 'var(--accent)' }, group: p.title(), words: e.desc?.() ?? '' })

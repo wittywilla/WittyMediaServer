@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::archive::{Kind, kind_of};
 use crate::file::strings;
-use crate::{Document, Error, MANIFEST, Package, picture, record};
+use crate::{Document, Error, MANIFEST, Package, archive, record};
 
 /// What goes along although it is left out unless someone says so.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -49,7 +49,7 @@ fn free(license: &str) -> bool {
 
 impl Package {
     /// A copy to give to others: without tools' own data, and without what `along` doesn't let through. Notes that a
-    /// camera left in pictures are taken out too. The file itself stays as it is.
+    /// camera left in pictures and clips are taken out too. The file itself stays as it is.
     pub fn to_share(&self, along: Along) -> Result<Package, Error> {
         let mut out = Package::new(self.doc.format);
         let mut m = self.doc.manifest.clone();
@@ -94,9 +94,8 @@ impl Package {
             match kind_of(name) {
                 Kind::Other | Kind::Signature | Kind::Manifest => {}
                 _ if !named.contains(name.as_str()) => {}
-                Kind::Image => {
-                    let clean = picture::clean(data.clone()).map_err(|what| Error::one(name.clone(), what))?;
-                    out.files.insert(name.clone(), clean);
+                Kind::Image | Kind::Clip => {
+                    out.files.insert(name.clone(), archive::cleaned_member(name, data.clone())?);
                 }
                 _ => {
                     out.files.insert(name.clone(), data.clone());

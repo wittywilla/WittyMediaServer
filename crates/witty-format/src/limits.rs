@@ -21,6 +21,10 @@ pub const MAX_SIDE: u32 = 8192;
 pub const MAX_PIXELS: u64 = 40_000_000;
 /// One member in `clips/`.
 pub const MAX_CLIP: u64 = 16 * MB;
+/// A clip's length in seconds.
+pub const MAX_CLIP_SECONDS: u32 = 20;
+/// A clip's width and height.
+pub const MAX_CLIP_SIDE: u32 = 1920;
 /// One member in `subtitles/`.
 pub const MAX_SUBTITLE: u64 = 4 * MB;
 /// One member in `data/`.

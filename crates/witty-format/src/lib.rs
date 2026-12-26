@@ -13,6 +13,7 @@
 pub mod archive;
 pub mod audio;
 pub mod check;
+pub mod clip;
 pub mod convert;
 pub mod cut;
 pub mod edit;

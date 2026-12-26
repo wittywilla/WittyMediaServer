@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
-   Copyright (C) 2026 WittyWilla and contributors */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* Adding a library: three steps in one roomy column, two where there are two things to look at. */
 /* Settings keeps its pages narrow; choosing folders wants the room. */
 @media (min-width: 761px) { .app-settings:has(.al) { grid-template-columns: var(--set-nav-w) minmax(0, 70rem); max-inline-size: none; } }

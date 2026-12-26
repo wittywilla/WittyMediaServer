@@ -8210,6 +8210,7 @@ dependencies = [
  "jsonschema",
  "percent-encoding",
  "rcgen 0.14.12",
+ "rustix 1.1.7",
  "rustls",
  "serde",
  "serde_json",

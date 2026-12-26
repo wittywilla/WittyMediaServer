@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
-   Copyright (C) 2026 WittyWilla and contributors */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The server's folders, in the page: places beside what is in the open one; on a phone, above it. */
 .fb-box { container: fb / inline-size; min-inline-size: 0; }
 .fb { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--sp-4); align-items: start; text-align: start; }

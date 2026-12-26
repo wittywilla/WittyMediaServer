@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
-   Copyright (C) 2026 WittyWilla and contributors */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The libraries as cards: a picture, what it is, the last look, one button and a menu. */
 .lc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: var(--sp-4); margin: 0 0 var(--sp-5); padding: 0; list-style: none; }
 .lc { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }

@@ -89,7 +89,7 @@ impl Tuned {
 pub fn has_picture(start: &[u8]) -> Option<bool> {
     let mut tables = Tables { wanted: HashSet::from([PAT]), ..Tables::default() };
     let first = start.iter().position(|b| *b == 0x47)?;
-    for p in start[first..].as_chunks::<PACKET>().0.filter_map(parse) {
+    for p in start[first..].as_chunks::<PACKET>().0.iter().filter_map(|p| parse(p)) {
         for table in tables.feed(&p) {
             match table[0] {
                 0x00 => tables.wanted.extend(programmes(&table)),

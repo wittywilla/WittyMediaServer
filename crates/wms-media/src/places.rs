@@ -919,7 +919,7 @@ fn described(body: &[u8]) -> usize {
     let Some(&coding) = body.first() else { return 0 };
     let rest = &body[1..];
     let end = if coding == 1 || coding == 2 {
-        rest.as_chunks::<2>().0.iter().position(|c| c == [0, 0]).map(|n| n * 2)
+        rest.as_chunks::<2>().0.iter().position(|c| *c == [0, 0]).map(|n| n * 2)
     } else {
         rest.iter().position(|b| *b == 0)
     };

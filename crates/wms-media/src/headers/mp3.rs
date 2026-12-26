@@ -253,7 +253,7 @@ fn decode(data: &[u8]) -> Option<String> {
 /// The end of a string in the encoding, and where the next thing starts.
 fn terminator(enc: u8, b: &[u8]) -> Option<(usize, usize)> {
     if enc == 1 || enc == 2 {
-        let i = b.as_chunks::<2>().0.iter().position(|c| c == [0, 0])?;
+        let i = b.as_chunks::<2>().0.iter().position(|c| *c == [0, 0])?;
         Some((i * 2, i * 2 + 2))
     } else {
         let i = b.iter().position(|&c| c == 0)?;

@@ -756,7 +756,7 @@ mod tests {
             .as_chunks::<PACKET_SIZE>()
             .0
             .iter()
-            .filter(|c| parse_packet(c).is_some_and(|h| h.pid == 0x100))
+            .filter(|c| parse_packet(*c).is_some_and(|h| h.pid == 0x100))
             .map(|c| c[3] & 0x0f)
             .collect();
         assert_eq!(got, vec![4, 5, 6, 7, 8], "counters on the programme's picture PID");

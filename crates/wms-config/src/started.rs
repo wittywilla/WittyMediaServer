@@ -203,8 +203,8 @@ mod tests {
 
     #[test]
     fn tuner_folders_are_told_apart_as_in_path() {
-        let all = std::env::join_paths(["/a/lists", "/b b/clips"]).unwrap();
-        let env = Environment::empty("/p").with("WMS_TUNER_FILES", all.to_str().unwrap());
+        let all = std::env::join_paths(["/a/lists", "/b b/clips"]).expect("paths without a separator");
+        let env = Environment::empty("/p").with("WMS_TUNER_FILES", all.to_str().expect("UTF-8"));
         assert_eq!(tuner_files(&env), [PathBuf::from("/a/lists"), PathBuf::from("/b b/clips")]);
         assert!(tuner_files(&Environment::empty("/p")).is_empty());
         assert!(tuner_files(&Environment::empty("/p").with("WMS_TUNER_FILES", "")).is_empty());

@@ -187,7 +187,8 @@ fn what_the_server_writes_as_it_stops_goes_too_and_libraries_of_modules_stay() {
     };
     assert!(!full_plan(false).fs(data).exists());
     let m = full_plan(true);
-    let left: Vec<_> = std::fs::read_dir(m.fs(data)).unwrap().flatten().map(|e| e.file_name()).collect();
+    let left: Vec<_> =
+        std::fs::read_dir(m.fs(data)).expect("the data folder").flatten().map(|e| e.file_name()).collect();
     assert_eq!(left, ["library-storage"]);
     assert!(m.fs(data).join("library-storage/a1/A Made-Up Game.rom").exists());
 }

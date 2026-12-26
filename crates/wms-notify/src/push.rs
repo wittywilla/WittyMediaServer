@@ -381,7 +381,7 @@ mod tests {
     #[test]
     fn a_message_is_one_record_for_one_device() {
         let sealed = encrypt(b"When I grow up, I want to be a watermelon", &address("https://push.example.net/x"));
-        let sealed = sealed.unwrap();
+        let sealed = sealed.expect("sealed");
         assert_eq!((sealed.len(), &sealed[16..21]), (16 + 4 + 1 + 65 + 41 + 1 + 16, &[0, 0, 16, 0, 65][..]));
         println!("sealed {}", URL_SAFE_NO_PAD.encode(sealed));
     }

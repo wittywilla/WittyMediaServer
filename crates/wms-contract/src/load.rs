@@ -64,7 +64,7 @@ fn merge(document: &mut Value, pointer: &str, part: Option<&Value>, file: &str) 
 mod tests {
     #[test]
     fn words_that_older_yaml_read_as_booleans_stay_words() {
-        let read = super::parse("required: [on, off, yes, no]\nreal: [true, false]").unwrap();
+        let read = super::parse("required: [on, off, yes, no]\nreal: [true, false]").expect("valid YAML");
         assert_eq!(read, serde_json::json!({"required": ["on", "off", "yes", "no"], "real": [true, false]}));
     }
 }

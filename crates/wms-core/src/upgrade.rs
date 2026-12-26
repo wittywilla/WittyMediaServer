@@ -123,7 +123,7 @@ pub struct UpgradePerson {
 fn note(c: &Connection) -> Result<Option<Note>, Error> {
     let found: Option<String> =
         c.query_row("SELECT value FROM settings WHERE key = ?1", [NOTE], |r| r.get(0)).optional()?;
-    Ok(found.map(|n| serde_json::from_str(&n).map_err(|e| Error::Kept(e.to_string()))).transpose()?)
+    found.map(|n| serde_json::from_str(&n).map_err(|e| Error::Kept(e.to_string()))).transpose()
 }
 
 /// Whether an import is under way, so that no first account is made beside it.

@@ -796,7 +796,7 @@ fn parent_differs(c: &Connection, id: i64, parent: Option<i64>) -> Result<bool, 
 /// or backdrop field, are never touched.
 pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(), Error> {
     let locked = locked_pictures(c, item)?;
-    let locked = |role: &str| locked.iter().any(|l| *l == role);
+    let locked = |role: &str| locked.contains(&role);
     for p in pics.iter().filter(|p| !locked(p.role)) {
         c.execute(
             "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, ?2, ?3, ?4)

@@ -219,27 +219,28 @@ mod tests {
     }
 
     #[test]
-    fn a_disc_is_as_long_as_its_longest_title() {
-        let at = tempfile::tempdir().unwrap();
+    fn a_disc_is_as_long_as_its_longest_title() -> std::io::Result<()> {
+        let at = tempfile::tempdir()?;
         let lists = at.path().join("bd/BDMV/PLAYLIST");
-        std::fs::create_dir_all(&lists).unwrap();
-        std::fs::write(at.path().join("bd/BDMV/index.bdmv"), "INDX").unwrap();
+        std::fs::create_dir_all(&lists)?;
+        std::fs::write(at.path().join("bd/BDMV/index.bdmv"), "INDX")?;
         let film = playlist(&[(b"00001", 90_000, 90_000 + 45_000 * 635)]);
-        std::fs::write(lists.join("00800.mpls"), film).unwrap();
+        std::fs::write(lists.join("00800.mpls"), film)?;
         // A menu that goes round for hours, and a damaged table.
-        std::fs::write(lists.join("00001.mpls"), playlist(&[(b"00002", 0, 45_000 * 60); 900])).unwrap();
-        std::fs::write(lists.join("00002.mpls"), &playlist(&[(b"00003", 0, 45_000 * 9000)])[..40]).unwrap();
+        std::fs::write(lists.join("00001.mpls"), playlist(&[(b"00002", 0, 45_000 * 60); 900]))?;
+        std::fs::write(lists.join("00002.mpls"), &playlist(&[(b"00003", 0, 45_000 * 9000)])[..40])?;
         assert_eq!(all_of(&[at.path().join("bd")]), [635_000, 60_000]);
 
         let dvd = at.path().join("dvd/VIDEO_TS");
-        std::fs::create_dir_all(&dvd).unwrap();
-        std::fs::write(dvd.join("VIDEO_TS.IFO"), "DVDVIDEO-VMG").unwrap();
-        std::fs::write(dvd.join("VTS_01_0.IFO"), title_set(&[[0, 0x10, 0x35], [0, 0, 0x30]])).unwrap();
-        std::fs::write(dvd.join("VTS_02_0.IFO"), "damaged").unwrap();
-        std::fs::write(dvd.join("VTS_02_0.BUP"), title_set(&[[1, 0x35, 0]])).unwrap();
+        std::fs::create_dir_all(&dvd)?;
+        std::fs::write(dvd.join("VIDEO_TS.IFO"), "DVDVIDEO-VMG")?;
+        std::fs::write(dvd.join("VTS_01_0.IFO"), title_set(&[[0, 0x10, 0x35], [0, 0, 0x30]]))?;
+        std::fs::write(dvd.join("VTS_02_0.IFO"), "damaged")?;
+        std::fs::write(dvd.join("VTS_02_0.BUP"), title_set(&[[1, 0x35, 0]]))?;
         assert_eq!(all_of(&[at.path().join("dvd")]), [95 * 60_000, 635_000]);
         assert_eq!(all_of(&[at.path().join("dvd"), at.path().join("bd")]), [95 * 60_000 + 635_000]);
         assert_eq!(all_of(&[at.path().join("dvd"), at.path().join("gone")]), [0i64; 0]);
+        Ok(())
     }
 
     #[test]

@@ -853,11 +853,11 @@ fn a_port_in_use_by_another_server_or_program_is_named_and_its_own_server_is_fin
     // Nothing runs on this folder, so the server that answers is another one.
     assert_eq!(fx.issue(&fx.run(&["port"]), "port:other").severity, Severity::Warn);
     // The one that runs on this folder has its port, as it should.
-    let lock = std::fs::File::create(fx.env.data.join("server.lock")).unwrap();
-    lock.lock().unwrap();
+    let lock = std::fs::File::create(fx.env.data.join("server.lock")).expect("a lock file");
+    lock.lock().expect("the lock");
     let says = |instance: &str, version: &str| {
         let text = format!(r#"{{"pid":1,"instance":"{instance}","version":"{version}"}}"#);
-        std::fs::write(fx.env.data.join("instance.json"), text).unwrap();
+        std::fs::write(fx.env.data.join("instance.json"), text).expect("instance.json");
     };
     says("a1", &fx.env.version);
     assert!(fx.run(&["port"]).issues.is_empty());

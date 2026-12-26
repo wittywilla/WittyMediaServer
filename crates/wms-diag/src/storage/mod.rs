@@ -1121,7 +1121,7 @@ fn write_probe(job: &JobCtx, dir: &Path, size: u64) -> std::io::Result<Probe> {
 fn probe_inner(job: &JobCtx, mut file: fs::File, path: &Path, size: u64, rng: &mut Rng) -> std::io::Result<Probe> {
     // A pattern that doesn't compress, so the drive really takes the bytes.
     let mut buf = vec![0u8; 1 << 20];
-    for chunk in buf.chunks_exact_mut(8) {
+    for chunk in buf.as_chunks_mut::<8>().0 {
         chunk.copy_from_slice(&rng.next().to_le_bytes());
     }
     let first = buf[0];

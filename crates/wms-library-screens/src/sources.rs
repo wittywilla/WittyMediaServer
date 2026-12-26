@@ -912,7 +912,7 @@ impl LibrarySources {
             if !seen.insert(format.clone()) {
                 continue;
             }
-            let opens = Some("Opens in the reader").filter(|_| n == 0).map(str::to_owned);
+            let opens = (n == 0).then_some("Opens in the reader").map(str::to_owned);
             let subtitle = [opens, size_words(size)].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
             let mut row = ws::Item {
                 id: if n == 0 { "own".into() } else { format!("f-{format}") },

@@ -257,7 +257,7 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Inst
         let _ = write_message(stream, &too_many, SMALL).await;
         return;
     }
-    let relayed = through_relay(&ctx, &peer);
+    let relayed = through_relay(ctx, &peer);
     let event = EnrolEvent {
         kind: "invite".into(),
         id,

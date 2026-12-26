@@ -605,8 +605,8 @@ type SlotWords = { title?: string; time?: string; subtitle?: string; description
 
 const streamName = (url: string | null) => (url || '').replace(/([?&])ticket=[^&]*/, '$1')
 
-// The words are the highlighted row's; the picture is one channel's and stays on it, so pointing at or focusing another
-// channel changes only the text. The first row's stream starts once the guide has stood a moment, one at a time. What
+// The words are the highlighted row's; unless the guide is set to follow it, the picture is one channel's and stays on
+// it, so pointing at or focusing another channel changes only the text. The first row's stream starts once the guide has stood a moment, one at a time. What
 // this browser can't play, and a person who asked for less motion, keep the picture.
 function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: (row: string | null, slot?: string) => void }) {
   const page = usePage()
@@ -618,7 +618,8 @@ function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: 
   // description and rating: the server sends them; ../screens (generated from the SDK) does not name them yet.
   const p: ChannelPreview & { description?: string; rating?: string } = shown.node.props?.preview || { title: shown.node.props?.title || '' }
   // The channel in the picture: the one first tuned, while the guide still has its row.
-  const playing = rows.find((r) => r.id === tuned) || rows[0]
+  // A guide set to follow the highlight plays the row pointed at instead, the one before it stopped first.
+  const playing = set.mode === 'highlight' ? shown : rows.find((r) => r.id === tuned) || rows[0]
   const its = playing.node.props?.preview as ChannelPreview | undefined
   const stream = page.inert || page.reducedMotion || its?.slate ? null : serverStream(its?.live)
   const what = streamName(stream)

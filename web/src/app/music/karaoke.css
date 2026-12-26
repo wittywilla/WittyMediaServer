@@ -78,7 +78,7 @@ html:not(.tv-mode) .kar .seg button { min-inline-size: 2.75rem; min-block-size: 
 
 /* The More sheet: one column of headed parts. */
 .kar-portal { display: contents; }
-.kar-sheet .ui-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-5); }
+.kar-sheet .ui-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-5); padding-inline: var(--sp-1); }
 .kar-sheet section { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-2); }
 .kar-sheet h3, .kar-sheet summary { margin: 0; font-size: var(--text-md); font-weight: 700; }
 .kar-sheet summary { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 2.75rem; cursor: pointer; }

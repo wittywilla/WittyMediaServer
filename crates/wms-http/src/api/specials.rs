@@ -177,10 +177,11 @@ impl SpecialsApi for App {
             .filter_map(|r| {
                 let path = r.to_str()?.to_owned();
                 let name = r.file_name().and_then(|n| n.to_str()).unwrap_or(&path).to_owned();
-                Some(FolderPlace { name, path })
+                Some(FolderPlace { name, path, kind: "library".into(), free: None, read_only: None, readable: None })
             })
             .collect();
         let sep = folders::SEP.to_string();
+        let container = folders::in_container_here();
         let Some(path) = query.path.filter(|p| !p.is_empty()) else {
             return Ok(FolderListing {
                 path: String::new(),
@@ -189,6 +190,7 @@ impl SpecialsApi for App {
                 entries: Vec::new(),
                 more: None,
                 places,
+                container,
             }
             .into());
         };
@@ -204,13 +206,7 @@ impl SpecialsApi for App {
             .entries
             .into_iter()
             .filter(|e| e.dir || wms_library::is_special_file(&e.name))
-            .map(|e| FolderEntry {
-                path: allowed.join(&e.name).to_string_lossy().into_owned(),
-                name: e.name,
-                dir: e.dir,
-                disc: None,
-                size: None,
-            })
+            .map(|e| super::fs::entry(folders::Entry { path: allowed.join(&e.name).to_string_lossy().into_owned(), ..e }))
             .collect();
         // Up stops at the top of the allowed folder.
         let parent = allowed
@@ -218,7 +214,7 @@ impl SpecialsApi for App {
             .filter(|p| wms_library::allowed_file(p, &roots).is_some())
             .map(|p| p.to_string_lossy().into_owned());
         let path = allowed.to_string_lossy().into_owned();
-        Ok(FolderListing { path, parent, sep, entries, more: found.more.then_some(true), places }.into())
+        Ok(FolderListing { path, parent, sep, entries, more: found.more.then_some(true), places, container }.into())
     }
 
     async fn list_specials(&self, caller: Caller, item_id: String) -> Outcome<SpecialList> {

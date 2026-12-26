@@ -23,8 +23,8 @@ const SAMPLE: usize = 6;
 
 /// Endings of game files. The names' rules leave these to the module for the console.
 const GAMES: &[&str] = &[
-    "3ds", "a26", "a78", "adf", "d64", "gb", "gba", "gbc", "gcm", "gg", "lnx", "n64", "nds", "nes", "ngc", "ngp", "pce",
-    "rvz", "sfc", "smc", "smd", "sms", "v64", "wbfs", "ws", "wsc", "xci", "z64",
+    "3ds", "a26", "a78", "adf", "d64", "gb", "gba", "gbc", "gcm", "gg", "lnx", "n64", "nds", "nes", "ngc", "ngp",
+    "pce", "rvz", "sfc", "smc", "smd", "sms", "v64", "wbfs", "ws", "wsc", "xci", "z64",
 ];
 
 /// The groups files are counted in.

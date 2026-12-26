@@ -56,6 +56,25 @@ fn time(at: std::time::SystemTime) -> Option<String> {
     jiff::Timestamp::try_from(at).ok().map(|t| t.to_string())
 }
 
+/// An entry as the contract says it.
+pub(super) fn entry(e: folders::Entry) -> FolderEntry {
+    FolderEntry {
+        name: e.name,
+        path: e.path,
+        dir: e.dir,
+        disc: e.disc.map(|d| match d {
+            folders::Disc::Dvd => DiscShape::Dvd,
+            folders::Disc::Bluray => DiscShape::Bluray,
+            folders::Disc::Image => DiscShape::Image,
+        }),
+        size: e.size.map(bytes),
+        readable: e.readable,
+        link: e.link,
+        items: e.items,
+        modified: e.modified.and_then(time),
+    }
+}
+
 impl FsApi for App {
     async fn list_folder(&self, caller: Caller, query: ListFolderQuery) -> Outcome<FolderListing> {
         // Where libraries already are come first. An administrator is told where their files are.
@@ -112,25 +131,7 @@ impl FsApi for App {
                 path: found.path,
                 parent: found.parent,
                 sep,
-                entries: found
-                    .entries
-                    .into_iter()
-                    .map(|e| FolderEntry {
-                        name: e.name,
-                        path: e.path,
-                        dir: e.dir,
-                        disc: e.disc.map(|d| match d {
-                            folders::Disc::Dvd => DiscShape::Dvd,
-                            folders::Disc::Bluray => DiscShape::Bluray,
-                            folders::Disc::Image => DiscShape::Image,
-                        }),
-                        size: e.size.map(bytes),
-                        readable: e.readable,
-                        link: e.link,
-                        items: e.items,
-                        modified: e.modified.and_then(time),
-                    })
-                    .collect(),
+                entries: found.entries.into_iter().map(entry).collect(),
                 more: found.more.then_some(true),
                 places,
                 container,

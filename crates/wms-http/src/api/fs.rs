@@ -114,6 +114,7 @@ impl FsApi for App {
                 path: p.path,
                 kind: p.kind.as_str().into(),
                 free: p.free.map(bytes),
+                size: p.size.map(bytes),
                 read_only: p.read_only,
                 readable: p.readable,
                 aside: p.aside.then_some(true),

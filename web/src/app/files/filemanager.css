@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Files: a window with a bar, the places, a list and a line at the foot. */
+.fm-page { text-align: center; }
+.fm-page-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); margin-block: var(--sp-4); }
+
+.modal.ui-dialog.wide.fm { display: flex; flex-direction: column; inline-size: min(68rem, 96vw); max-width: 96vw; block-size: min(46rem, 92dvh); overflow: hidden; }
+.fm-frame { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sp-2); text-align: start; }
+.fm ul { list-style: none; margin: 0; padding: 0; }
+.fm button { font: inherit; color: inherit; }
+.fm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.fm-path { flex: 1 1 14rem; display: flex; align-items: center; overflow-x: auto; min-inline-size: 0; min-block-size: 40px; padding-inline: var(--sp-1); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); cursor: text; }
+.fm-path input { inline-size: 100%; direction: ltr; border: 0; }
+.fm-path button { flex: none; min-block-size: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm, 6px); background: none; cursor: pointer; white-space: nowrap; }
+.fm-path button + button::before { content: "›"; margin-inline-end: var(--sp-2); color: var(--fg-2); }
+.fm-path button:hover { background: var(--bg-3); }
+.fm-bar .fm-find { flex: 0 1 14rem; }
+
+.fm-body { flex: 1; min-block-size: 0; display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--sp-3); }
+.fm-places { overflow-y: auto; border-inline-end: 1px solid var(--border); padding-inline-end: var(--sp-2); }
+.fm-places h3, .fm-places summary { margin: var(--sp-2) 0 var(--sp-1); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-2); }
+.fm-places summary { display: flex; align-items: center; min-block-size: 40px; cursor: pointer; }
+.fm-places button { display: flex; align-items: center; gap: var(--sp-2); inline-size: 100%; min-block-size: 40px; padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-md); background: none; text-align: start; cursor: pointer; }
+.fm-places button:hover, .fm-places button[aria-current] { background: var(--accent-soft); }
+.fm-places button > span { display: flex; flex-direction: column; min-inline-size: 0; overflow-wrap: anywhere; }
+.fm-places svg { flex: none; }
+.fm small { color: var(--fg-2); font-size: .75rem; }
+.fm meter { inline-size: 100%; block-size: .4rem; }
+
+.fm-main { display: flex; flex-direction: column; gap: var(--sp-2); min-block-size: 0; min-inline-size: 0; }
+.fm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); font-size: var(--text-sm); color: var(--fg-2); }
+.fm-tools > span:first-child { margin-inline-end: auto; }
+.fm-tools select { inline-size: auto; }
+.fm-switch { display: flex; align-items: center; gap: var(--sp-1); }
+.fm-list { flex: 1; min-block-size: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+.fm-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 7rem 8rem 6rem; align-items: center; gap: var(--sp-2); inline-size: 100%; min-block-size: 40px; padding: var(--sp-1) var(--sp-3); border: 0; background: none; text-align: start; }
+button.fm-row { cursor: pointer; }
+button.fm-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+button.fm-row[aria-pressed="true"] { background: var(--accent-soft); }
+.fm-row > span:not(.fm-name) { font-size: var(--text-sm); color: var(--fg-2); white-space: nowrap; }
+.fm-headings { font-size: .75rem; text-transform: uppercase; color: var(--fg-2); min-block-size: 0; padding-block: 0; }
+.fm-name { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.fm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3); overflow-y: auto; }
+.fm-tiles button { display: flex; flex-direction: column; gap: var(--sp-1); inline-size: 100%; block-size: 100%; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.fm-empty { margin: 0; padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--fg-2); }
+.fm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.fm-foot code { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; direction: ltr; font-size: var(--text-sm); color: var(--fg-2); }
+.fm-foot p { flex-basis: 100%; margin: 0; font-size: .75rem; color: var(--fg-2); }
+
+/* A phone: the whole screen, the places a row to swipe along, names with their size and date under them. */
+.modal.ui-dialog.wide.fm.simple { block-size: 92dvh; }
+.fm.simple .fm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.fm.simple .fm-places { display: flex; gap: var(--sp-2); overflow-x: auto; border: 0; }
+.fm.simple .fm-places h3 { display: none; }
+.fm.simple .fm-places ul { display: flex; gap: var(--sp-2); }
+.fm.simple .fm-places button { border: 1px solid var(--border); white-space: nowrap; inline-size: auto; min-block-size: 44px; }
+.fm.simple .fm-places details { flex: none; }
+.fm.simple .fm-places summary { margin: 0; min-block-size: 44px; }
+.fm.simple .fm-row { grid-template-columns: 24px minmax(0, 1fr); min-block-size: 48px; }
+.fm.simple .fm-bar .fm-find { flex: 1 1 100%; }

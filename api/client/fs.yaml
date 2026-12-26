@@ -122,6 +122,7 @@ components:
         path: { type: string }
         kind: { type: string, description: 'library (a library''s folder), mount (a folder mounted into the container), home, drive or system (the container''s own top folder).' }
         free: { type: integer, format: int64, description: 'Free space there, in bytes, when known.' }
+        size: { type: integer, format: int64, description: 'How much the disk there holds in all, in bytes, when known.' }
         readOnly: { type: boolean, description: True when nothing can be written there. }
         readable: { type: boolean, description: False when the server is not allowed to open it. }
         aside: { type: boolean, description: 'True for a place of no use to choose: one the server can''t open, or a drive of backups or of the system''s own.' }

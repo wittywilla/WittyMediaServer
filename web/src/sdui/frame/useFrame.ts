@@ -33,20 +33,21 @@ const keptInsets = (key: string, last: string): number[] => { try { const all = 
 const keepInsets = (key: string, last: string, v: number[]) => { try { const all = JSON.parse(localStorage.getItem(INSETS) || '{}'); for (const k of [key, LAST + last]) { delete all[k]; all[k] = v } localStorage.setItem(INSETS, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-KEPT)))) } catch { /* only for the next first paint */ } }
 
 // The server's name as the frame draws it: the server's own colouring, part by part, so it survives every look.
-function serverName(name: string, colouring: string, served: StyledPart[] | undefined, mark: string | undefined): string {
+function serverName(name: string, colouring: string, served: StyledPart[] | undefined, mark: string | undefined, picture: string | undefined): string {
   const shown = name || DEFAULT_NAME
   const parts: StyledPart[] = served?.length && served.map((p) => p.text).join('') === shown ? served : brandParts(shown, colouring)
   return JSON.stringify({
     name: shown,
     parts: parts.map((p) => ({ text: p.text, accent: !!p.accent, bold: !!p.bold, color: p.color ? { kind: p.color.kind, token: 'token' in p.color ? p.color.token : '', hex: 'hex' in p.color ? p.color.hex : '', stops: 'stops' in p.color ? p.color.stops : [] } : undefined })),
     mark: mark || '',
+    picture: picture || '/icon.svg',
   })
 }
 
 
-// The server's name as this app has it: its parts in their colours and the text of its mark, if the server sent them
+// The server's name as this app has it: its parts in their colours, and its mark: the owner's letters or picture, or the logo
 // (the old shell from its theme, the app from GET /server). A custom coloured name is drawn as sent.
-export type Brand = { name: string; colouring: string; parts?: StyledPart[]; mark?: string }
+export type Brand = { name: string; colouring: string; parts?: StyledPart[]; mark?: string; picture?: string }
 
 // `doc`: the page's document as JSON, '' with no server-drawn page (pageDocument.ts).
 export function useFrame(menu: Menu | null, doc: string, at: { pathname: string; search: string }, brand: Brand) {
@@ -81,7 +82,7 @@ export function useFrame(menu: Menu | null, doc: string, at: { pathname: string;
     return () => { clearTimeout(t); text.disconnect(); rule.remove(); window.removeEventListener('resize', again); queries.forEach((q) => q.removeEventListener('change', again)); dir.disconnect() }
   }, [])
   const theme = useThemeJson()
-  const server = serverName(brand.name, brand.colouring, brand.parts, brand.mark || '')
+  const server = serverName(brand.name, brand.colouring, brand.parts, brand.mark, brand.picture)
 
   // The frame's own words ("More", the key legend) are in the app's language, on every page.
   const menuJson = useMemo(() => (menu?.shell ? JSON.stringify({ ...menu, language: language() }) : ''), [menu])

@@ -75,7 +75,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
   // A TV's bar holds four tabs; the rest go under More.
   const shown = useMemo(() => belled && (tv ? tvMenu(belled) : withArrange(belled, t('Edit menu'))), [tv, belled, t('Edit menu')]) // eslint-disable-line react-hooks/exhaustive-deps
   const page = useFrameDocument()
-  const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
+  const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark, picture: server.mark.picture })
   const { tab, back } = useTvKeys(tv, belled, frame)
   const badges = useBellBadges(frame.scene)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />

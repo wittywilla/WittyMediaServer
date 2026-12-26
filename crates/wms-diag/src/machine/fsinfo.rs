@@ -371,9 +371,9 @@ mod tests {
 
     #[test]
     fn mac_mount_lines() {
-        let text = "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\n/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, protected)\n//me@nas/share on /Volumes/share (smbfs, nodev, nosuid, mounted by me)\n/dev/disk5s1 on /Volumes/STUFF (apfs, local, journaled)\n";
+        let text = "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\n/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, protected)\n//me@nas/share on /Volumes/share (smbfs, nodev, nosuid, mounted by me)\n/dev/disk5s1 on /Volumes/MEDIA (apfs, local, journaled)\n";
         assert!(fs_info_from_mac_mount(text, "/Volumes/share/a").unwrap().is_network());
-        let stuff = fs_info_from_mac_mount(text, "/Volumes/STUFF/x").unwrap();
+        let stuff = fs_info_from_mac_mount(text, "/Volumes/MEDIA/x").unwrap();
         assert_eq!((stuff.kind, stuff.fs_type.as_str()), (FsKind::Removable, "apfs"));
         let root = fs_info_from_mac_mount(text, "/usr/local").unwrap();
         assert!(root.read_only && root.kind == FsKind::Fixed);

@@ -364,7 +364,7 @@ async fn a_scrambled_stream_ends_and_a_lost_one_is_opened_again() {
     let dir = tempfile::tempdir().unwrap();
     let air = broadcast(&t, dir.path(), 4, "-c:v mpeg2video").await;
     let mut locked = air.to_vec();
-    for p in locked.as_chunks_mut::<188>().0.skip(400) {
+    for p in locked.as_chunks_mut::<188>().0.iter_mut().skip(400) {
         p[3] |= 0x80;
     }
     let e = engine(&t, dir.path(), 4, Duration::from_secs(60));

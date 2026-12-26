@@ -1401,7 +1401,7 @@ async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
     // A Blu-ray's source packets: four bytes of time stamp before each 188-byte packet.
     let plain = std::fs::read(&ts).unwrap();
     let mut clip = Vec::with_capacity(plain.len() / 188 * 192);
-    for (n, packet) in plain.as_chunks::<188>().0.enumerate() {
+    for (n, packet) in plain.as_chunks::<188>().0.iter().enumerate() {
         clip.extend_from_slice(&((n as u32) * 100).to_be_bytes());
         clip.extend_from_slice(packet);
     }

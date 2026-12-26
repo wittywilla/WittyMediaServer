@@ -340,7 +340,7 @@ fn drives() -> Vec<Place> {
     let listed = listed.into_iter().flatten().next().unwrap_or_default();
     ('A'..='Z')
         .map(|letter| {
-            let root = format!(r"{letter}:\\");
+            let root = windows_root(letter);
             let volume = listed.get(&root);
             let label = volume.map_or("", |v| v.0.as_str());
             let mut place = Place::new(windows_name(label, letter), root.clone(), PlaceKind::Drive);
@@ -352,6 +352,12 @@ fn drives() -> Vec<Place> {
             place
         })
         .collect()
+}
+
+/// The top folder of a Windows drive, written as the drive list writes it.
+#[cfg(any(windows, test))]
+fn windows_root(letter: char) -> String {
+    format!("{letter}:\\")
 }
 
 /// A Windows drive as people know it: its label with its letter, or the letter alone.
@@ -569,15 +575,15 @@ mod tests {
 
     #[test]
     fn mounts_are_the_real_file_systems() {
-        let text = "\\
-20 1 0:20 / /sys rw - sysfs sysfs rw\n\\
-21 1 0:21 / /proc rw - proc proc rw\n\\
-22 1 8:1 / / rw - ext4 /dev/sda1 rw\n\\
-23 22 0:25 / /run rw - tmpfs tmpfs rw\n\\
-24 22 8:17 / /mnt/My\\040Disk rw - ext4 /dev/sdb1 rw\n\\
-25 22 0:40 / /mnt/c rw - 9p C:\\ rw\n\\
-26 22 0:41 / /var/lib/x rw - overlay overlay rw\n\\
-27 23 0:42 / /run/user/1000/doc rw - fuse.portal portal rw\n\\
+        let text = "\
+20 1 0:20 / /sys rw - sysfs sysfs rw\n\
+21 1 0:21 / /proc rw - proc proc rw\n\
+22 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+23 22 0:25 / /run rw - tmpfs tmpfs rw\n\
+24 22 8:17 / /mnt/My\\040Disk rw - ext4 /dev/sdb1 rw\n\
+25 22 0:40 / /mnt/c rw - 9p C:\\ rw\n\
+26 22 0:41 / /var/lib/x rw - overlay overlay rw\n\
+27 23 0:42 / /run/user/1000/doc rw - fuse.portal portal rw\n\
 28 22 8:33 / /media/card ro - vfat /dev/sdc1 rw\n";
         let found = mounts(text);
         assert_eq!(
@@ -595,13 +601,13 @@ mod tests {
     #[test]
     fn a_disk_mounted_several_times_is_listed_once_at_its_most_useful_place() {
         // Subvolumes of one disk, a disk bound a second time elsewhere, and a disk seen only through folders.
-        let text = "\\
-30 1 0:30 /root / rw - btrfs /dev/sda3 rw\n\\
-31 30 0:30 /home /home rw - btrfs /dev/sda3 rw\n\\
-32 30 0:30 /log /var/log rw - btrfs /dev/sda3 rw\n\\
-33 30 8:17 /shows /srv/shows rw - ext4 /dev/sdb1 rw\n\\
-34 30 8:17 / /mnt/data rw - ext4 /dev/sdb1 rw\n\\
-35 30 8:33 /one /opt/a-long-way/one rw - ext4 /dev/sdc1 rw\n\\
+        let text = "\
+30 1 0:30 /root / rw - btrfs /dev/sda3 rw\n\
+31 30 0:30 /home /home rw - btrfs /dev/sda3 rw\n\
+32 30 0:30 /log /var/log rw - btrfs /dev/sda3 rw\n\
+33 30 8:17 /shows /srv/shows rw - ext4 /dev/sdb1 rw\n\
+34 30 8:17 / /mnt/data rw - ext4 /dev/sdb1 rw\n\
+35 30 8:33 /one /opt/a-long-way/one rw - ext4 /dev/sdc1 rw\n\
 36 30 8:33 /two /opt/two rw - ext4 /dev/sdc1 rw\n";
         assert_eq!(paths(&mounts(text)), [("/", "/", false), ("data", "/mnt/data", false), ("two", "/opt/two", false)]);
     }
@@ -609,15 +615,15 @@ mod tests {
     #[test]
     fn the_systems_own_volumes_are_aside_and_no_other_disk_is_hidden() {
         // An image-based system: its top folder is a layer, and one disk is under several of its folders.
-        let text = "\\
-40 1 0:50 / / rw - overlay composefs ro\n\\
-41 40 0:30 / /sysroot ro - btrfs /dev/sda3 rw\n\\
-42 40 0:30 /etc /etc rw - btrfs /dev/sda3 rw\n\\
-43 40 0:30 /var /var rw - btrfs /dev/sda3 rw\n\\
-44 40 0:30 /home /var/home rw - btrfs /dev/sda3 rw\n\\
-45 40 259:2 / /boot rw - ext4 /dev/sda2 rw\n\\
-46 45 259:1 / /boot/efi rw - vfat /dev/sda1 rw\n\\
-47 40 8:17 / /var/lib/films rw - xfs /dev/sdb1 rw\n\\
+        let text = "\
+40 1 0:50 / / rw - overlay composefs ro\n\
+41 40 0:30 / /sysroot ro - btrfs /dev/sda3 rw\n\
+42 40 0:30 /etc /etc rw - btrfs /dev/sda3 rw\n\
+43 40 0:30 /var /var rw - btrfs /dev/sda3 rw\n\
+44 40 0:30 /home /var/home rw - btrfs /dev/sda3 rw\n\
+45 40 259:2 / /boot rw - ext4 /dev/sda2 rw\n\
+46 45 259:1 / /boot/efi rw - vfat /dev/sda1 rw\n\
+47 40 8:17 / /var/lib/films rw - xfs /dev/sdb1 rw\n\
 48 40 8:33 / /var rw - xfs /dev/sdc1 rw\n";
         assert_eq!(
             paths(&mounts(text)),
@@ -629,6 +635,12 @@ mod tests {
                 ("var", "/var", true),
             ]
         );
+    }
+
+    #[test]
+    fn a_windows_drive_is_written_as_the_drive_list_writes_it() {
+        assert_eq!(windows_root('C'), "C:\\");
+        assert_eq!(windows_root('D').chars().count(), 3);
     }
 
     fn nap(milliseconds: u64) -> u64 {

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    Copyright (C) 2026 WittyWilla and contributors */
 /* Adding a library: three steps in one roomy column, two where there are two things to look at. */
-.al { inline-size: 100%; margin-inline: auto; text-align: start; container-type: inline-size; }
-.al h3 { margin: 0 0 var(--sp-2); font-size: var(--text-2xl, 1.5rem); text-align: center; outline: none; }
-.al h3 + p { text-align: center; margin-block: 0 var(--sp-4); }
+.app-settings:has(.al) { max-inline-size: 94rem; }
+.al { inline-size: 100%; max-inline-size: 70rem; margin-inline: auto; text-align: start; container-type: inline-size; }
+.al > section > h3, .al > form > h3, .al-reading h3 { margin: 0 0 var(--sp-2); font-size: var(--text-2xl, 1.5rem); text-align: center; outline: none; }
+.al > section > h3 + p { text-align: center; margin-block: 0 var(--sp-4); }
 .al ul, .al ol { list-style: none; margin: 0; padding: 0; }
 .al-steps { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin-block-end: var(--sp-5) !important; }
 .al-steps button { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 44px; border: 0; background: none; color: var(--fg-2); font: inherit; }
@@ -12,13 +13,13 @@
 .al-steps li[aria-current] button { color: var(--fg); font-weight: 600; }
 .al-steps li[aria-current] span, .al-steps li.done span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
 
-.al-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--sp-3); margin-block: var(--sp-4) !important; }
+.al-kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); margin-block: var(--sp-4) !important; }
+.al-kinds li { flex: 0 1 calc(25% - var(--sp-3)); min-inline-size: 12rem; }
 .al-kinds button { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: 100%; block-size: 100%; padding: var(--sp-5) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); color: inherit; font: inherit; text-align: center; cursor: pointer; }
 .al-kinds button:hover, .al-kinds button[aria-pressed] { border-color: var(--accent); background: var(--accent-soft); }
 .al-kinds svg { color: var(--accent-text); }
 .al-kinds b { font-size: var(--text-lg); }
 .al-kinds button span { color: var(--fg-2); font-size: var(--text-sm); }
-.al > section > .ui-btn.ghost { display: flex; margin-inline: auto; }
 .al-offers li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3) 0; border-block-start: 1px solid var(--border); }
 .al-offers li span { flex: 1 1 14rem; }
 
@@ -50,5 +51,5 @@
 .al-reading .al-art { inline-size: min(100%, 22rem); }
 .al-reading progress { inline-size: min(100%, 22rem); accent-color: var(--accent); }
 
-@container (max-width: 60rem) { .al-where { grid-template-columns: minmax(0, 1fr); } .al-where aside { position: static; } }
-@container (max-width: 44rem) { .al-check { grid-template-columns: minmax(0, 1fr); } .al-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } .al-kinds button { padding: var(--sp-4) var(--sp-2); } }
+@container (max-width: 56rem) { .al-where { grid-template-columns: minmax(0, 1fr); } .al-where aside { position: static; } }
+@container (max-width: 44rem) { .al-check { grid-template-columns: minmax(0, 1fr); } .al-kinds li { flex-basis: calc(50% - var(--sp-3)); min-inline-size: 0; } .al-kinds button { padding: var(--sp-4) var(--sp-2); } }

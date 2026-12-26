@@ -29,7 +29,7 @@ const COMMON: LibraryKind[] = ['movies', 'shows', 'music', 'photos', 'books', 'g
 
 /** One plain line for each kind, to choose by. */
 export const KIND_LINES = (): Record<string, string> => ({
-  movies: t('Films you keep as files or disc images.'),
+  movies: t('Movies you keep as files or disc images.'),
   shows: t('Series, in a folder for each season.'),
   music: t('Albums and songs.'),
   photos: t('Your pictures, on a timeline and in albums.'),
@@ -231,7 +231,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
               </li>
             ))}
           </ul>
-          {!more && <Button variant="ghost" onClick={() => setMore(true)}>{t('More')}</Button>}
+          {!more && <div className="al-foot"><Button onClick={() => setMore(true)}>{t('More kinds')}</Button></div>}
           {more && offers.length > 0 && (
             <ul className="al-offers">
               {offers.map((m) => (
@@ -261,7 +261,7 @@ export function AddLibrary({ libraries = [], onDone, onCancel, saveRef, onFilled
           </div>
           <div className="al-foot">
             <Button variant="ghost" icon={<IconBack />} onClick={() => setStep(1)}>{t('Back')}</Button>
-            <Button variant="primary" disabled={!folders.length && !optional} onClick={() => setStep(3)}>{folders.length || !optional ? tn('Continue with {count} folder', 'Continue with {count} folders', folders.length) : t('Continue without a folder')}</Button>
+            <Button variant="primary" disabled={!folders.length && !optional} onClick={() => setStep(3)}>{folders.length ? tn('Continue with {count} folder', 'Continue with {count} folders', folders.length) : optional ? t('Continue without a folder') : t('Choose a folder to continue')}</Button>
           </div>
         </section>
       )}

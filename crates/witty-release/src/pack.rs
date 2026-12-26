@@ -18,6 +18,8 @@ pub enum Error {
     Kind(PathBuf),
     #[error("{0} has a name that can't go in an archive.")]
     Name(PathBuf),
+    #[error("{} name the home folder of whoever built them, and so a person: {}", .0.len(), .0.join(", "))]
+    Own(Vec<String>),
     #[error("The zip couldn't be written: {0}")]
     Zip(#[from] zip::result::ZipError),
     #[error("The archive couldn't be written: {0}")]
@@ -69,6 +71,17 @@ fn collect(path: &Path, name: String, out: &mut Vec<Entry>) -> Result<(), Error>
     Ok(())
 }
 
+/// Refuses what says whose computer it was made on.
+fn refuse_own(entries: &[Entry], home: &Path) -> Result<(), Error> {
+    let mut own = Vec::new();
+    for e in entries.iter().filter(|e| !e.folder) {
+        if crate::own::named_in(&std::fs::read(&e.full).map_err(file(&e.full))?, home) {
+            own.push(e.name.clone());
+        }
+    }
+    if own.is_empty() { Ok(()) } else { Err(Error::Own(own)) }
+}
+
 /// Packs `folder` into `out`, whose name says which kind. It is written beside it first, so there is never half of one.
 pub fn pack(folder: &Path, out: &Path) -> Result<(), Error> {
     let lower = out.to_string_lossy().to_lowercase();
@@ -86,6 +99,9 @@ pub fn pack(folder: &Path, out: &Path) -> Result<(), Error> {
     let mut entries = Vec::new();
     collect(folder, top, &mut entries)?;
     entries.sort_by(|a, b| a.name.cmp(&b.name));
+    if let Some(home) = std::env::home_dir() {
+        refuse_own(&entries, &home)?;
+    }
     let mut part = out.as_os_str().to_owned();
     part.push(".part");
     let part = PathBuf::from(part);

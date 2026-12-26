@@ -111,7 +111,8 @@ export type Presentation = {
   protected?: boolean
   timerSec?: number
   pause?: boolean
-  bdj?: { video?: number[]; pointer?: boolean }
+  /** `skip`: the disc's own key that may pass the short clip playing, where its rules allow one. */
+  bdj?: { video?: number[]; pointer?: boolean; skip?: 'next' | 'menu' }
 }
 
 export type Info = {

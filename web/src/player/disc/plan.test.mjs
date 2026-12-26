@@ -3,7 +3,7 @@
 // The player's decisions that need no screen.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buttonsOn, commandFor, discKeyFor, drawnShare, eyeRects, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, subWindow } from './plan.ts'
+import { buttonsOn, commandFor, discKeyFor, drawnShare, eyeRects, filmTitle, framePoint, inJavaMenu, javaKeyFor, labelName, neighbour, pictureRect, savesProgress, seriesTitles, skipKey, stepChapter, subWindow } from './plan.ts'
 
 test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
@@ -130,6 +130,18 @@ test('a Java menu is up before the film, in a locked loop, and when it draws ove
   assert.equal(inJavaMenu(title(1), 1, true), true, 'a pop-up over the film')
   assert.equal(inJavaMenu({ kind: 'stop', bdj: {} }, 1, true), false)
   assert.equal(inJavaMenu(null, 1, true), false)
+})
+
+test('Skip sends the key the disc allows, on its clips only', () => {
+  const clip = (skip, more) => ({ kind: 'menu', media: { type: 'clip', ...more }, bdj: { skip } })
+  assert.equal(skipKey(clip('next'), false), 'next')
+  assert.equal(skipKey(clip('menu'), false), 'menu')
+  assert.equal(skipKey(clip(undefined), false), null, 'the disc forbids both, or the module doesn\'t say')
+  assert.equal(skipKey(clip('next'), true), null, 'the menu is drawn')
+  assert.equal(skipKey(clip('next', { loop: true }), false), null)
+  assert.equal(skipKey({ ...clip('next'), media: { type: 'none' } }, false), null)
+  assert.equal(skipKey({ ...clip('next'), kind: 'title' }, false), null)
+  assert.equal(skipKey(null, false), null)
 })
 
 test('the keys that are the disc\'s in its Java menu: arrows, Enter, colours, digits and Back', () => {

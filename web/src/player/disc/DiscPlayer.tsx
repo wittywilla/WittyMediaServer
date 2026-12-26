@@ -1275,7 +1275,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       })()}
       {/* A disc's Java menu can take half a minute to come: its intros play first, and the film needn't wait for it. */}
       {bdjOn && (!bdjFrame || passKey) && !fail && !mini && pres?.kind !== 'stop' && (
-        <div className="dp-starting" style={{ position: 'absolute', top: 72, right: 16, display: 'flex', gap: 12, alignItems: 'center', zIndex: 3 }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        <div className="dp-starting" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           {!bdjFrame && <span role="status">{t('Starting the disc’s menu…')}</span>}
           {passKey && <button type="button" className="dp-btn" onMouseDown={(e) => e.preventDefault()} onClick={skipClip}>{t('Skip')}</button>}
           {!bdjFrame && <button type="button" className="dp-btn" onClick={() => act({ type: 'title', ttn: play })}>{t('Play movie')}</button>}

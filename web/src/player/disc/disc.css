@@ -74,6 +74,9 @@
 .dp.java-menu .dp-top .dp-ibtn { background: var(--dp-c8); }
 .dp.java-menu .dp-top .dp-ibtn:hover { background: var(--bg-3); }
 /* The disc's keys for a mouse or a finger, where the disc takes no pointer. */
+/* Over a disc's opening clips, which may be white: its words and buttons stand on their own dark ground. */
+.dp-starting { position: absolute; z-index: 3; top: 72px; right: 16px; display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-2); border-radius: var(--r-md); background: rgb(var(--bg-rgb) / .86); }
+.dp-starting [role="status"] { padding-inline-start: var(--sp-2); }
 .dp-pad { position: absolute; z-index: 6; inset-inline-end: max(14px, env(safe-area-inset-right)); top: 50%; translate: 0 -50%; display: grid; grid-template-columns: repeat(3, 40px); direction: ltr; transition: opacity var(--dur-3) var(--ease-standard); }
 .dp-pad .dp-ibtn { background: var(--dp-c8); }
 .dp-pad .dp-ibtn:hover { background: var(--bg-3); }

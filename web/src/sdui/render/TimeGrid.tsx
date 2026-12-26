@@ -461,6 +461,11 @@ function Tools({ w, now, go, inert, box, act, preview, narrow }: { w: Window; no
 
 type Second = 'details' | 'subtitle' | null
 
+// A hover label only where the title isn't readable in full.
+const tip = (on: HTMLElement, words: HTMLElement | null, title: string | undefined) => {
+  on.title = words && (words.scrollWidth > words.clientWidth || words.scrollHeight > words.clientHeight + 1) ? title || '' : ''
+}
+
 const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, nowLine, second, narrow }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; nowLine: boolean; second: Second; narrow: boolean }) {
   const p = view.node.props || {}
   const page = usePress()
@@ -472,7 +477,7 @@ const Row = memo(function Row({ view, w, now, picture, striped, logos, progress,
         {play && <button type="button" className="sdui-guide-watch" aria-label={t('Watch {channel}', { channel: p.title || p.number || '' })} />}
         {p.number && <span className="sdui-guide-number">{p.number}</span>}
         {logos && <span className="sdui-guide-logo">{p.logo && picture(p.logo, undefined, true)}<i className="sdui-guide-mono" aria-hidden="true">{monogram(p.title, p.number)}</i></span>}
-        <span className="sdui-guide-name" dir="auto" title={p.title}>{p.title}</span>
+        <span className="sdui-guide-name" dir="auto" onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget, p.title)}>{p.title}</span>
       </div>
       <div role="presentation" className="sdui-guide-lane">
         {view.children.map((c) => (c.type === 'TimeSlot' && !(cut && (c.node.props?.end ?? 0) === cut) ? <Slot key={c.id} from={cut && c.node.props?.start === cut ? w.start : undefined} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} nowLine={nowLine} second={second} /> : null))}
@@ -563,7 +568,7 @@ const Slot = memo(function Slot({ view, w, now, past, progress, nowLine, second,
     <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
       data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
       aria-label={slotLabel(p, !!now)} aria-haspopup={more ? 'menu' : undefined} aria-expanded={more ? !!menu : undefined}
-      tabIndex={focus || does || more ? 0 : undefined} title={p.title} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
+      tabIndex={focus || does || more ? 0 : undefined} onPointerEnter={(e) => tip(e.currentTarget, e.currentTarget.querySelector<HTMLElement>('[data-part="title"]'), p.title)} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
       onClick={() => { if (held.current) { held.current = false; return } act() }}
       onKeyDown={keys} onKeyUp={(e) => { if (more && (e.key === 'Enter' || e.key === ' ') && !held.current) { e.preventDefault(); act() } held.current = false }}
       onContextMenu={(e: MouseEvent<HTMLElement>) => { if (more) { e.preventDefault(); stopHold(); open(e.currentTarget, e.clientX, e.clientY); held.current = false } }}
@@ -781,6 +786,8 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   const place = useCornerPlace()
   const [sound, turnSound] = useSound(!!set.sound)
   const Live = slot('livePreview')
+  // While the app's own player runs, it is the corner: no second frame.
+  const running = usePlayerRunning()
   const label = [shown.node.props?.number, shown.node.props?.title].filter(Boolean).join(' ')
   const on = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.node.props?.progress !== undefined)
   const to = (on?.node.action?.type === 'navigate' && on.node.action.to) || page.doc.page.route || ''
@@ -788,7 +795,7 @@ function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'T
   stopRef.current = stop
   // Where a finger or a mouse holding the picture was last.
   const held = useRef<{ x: number; y: number } | null>(null)
-  const there = !!live && !!Live
+  const there = !!live && !!Live && !running
   useEffect(() => {
     if (!there) return
     setCorner({ label, to, stop: () => stopRef.current() })

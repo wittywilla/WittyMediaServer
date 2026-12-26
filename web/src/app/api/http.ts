@@ -10,6 +10,8 @@ export type Options = {
   signal?: AbortSignal
   /** More request headers, such as If-None-Match. */
   headers?: Record<string, string>
+  /** Sent even when the page is being closed. */
+  keepalive?: boolean
   /**
    * For a call whose body may be out of date by the time the password was given (confirm_needed): asked then, once, for
    * the body to send instead. When it rejects, nothing more is sent and the call fails with that. Without it, the same
@@ -111,7 +113,7 @@ export function connect(settings: Settings = {}): Http {
     if (settings.language) headers['Accept-Language'] = settings.language()
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token
     const sent = body === undefined ? undefined : contentType ? body as BodyInit : JSON.stringify(body)
-    const request = { method, headers, body: sent, signal: options?.signal, credentials: 'same-origin' as const }
+    const request = { method, headers, body: sent, signal: options?.signal, keepalive: options?.keepalive, credentials: 'same-origin' as const }
     let answer: Response
     try {
       answer = await (settings.fetch ?? fetch)(BASE + path, request)

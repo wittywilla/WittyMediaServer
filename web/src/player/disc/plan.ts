@@ -31,6 +31,35 @@ const JAVA_KEYS: Record<string, string> = {
 }
 export const javaKeyFor = (key: string): string | null => (/^[0-9]$/.test(key) ? 'digit' + key : JAVA_KEYS[key] ?? null)
 
+/** The keys that are a disc's own while its Java menu is up: those its applications take, and Back. */
+export const discKeyFor = (key: string): string | null => javaKeyFor(key) ?? (commandFor(key) === 'back' ? 'back' : null)
+
+/** How much of its picture a Java menu has to draw, of 1, before it counts as being up over a film. */
+export const DRAWN_SHARE = 0.005
+
+/** How much of a picture is drawn, of 1, from its pixels (red, green, blue and alpha, a byte each). */
+export function drawnShare(rgba: ArrayLike<number>): number {
+  let drawn = 0
+  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] > 8) drawn++
+  return rgba.length ? drawn / (rgba.length / 4) : 0
+}
+
+/**
+ * Whether a disc's Java menu is what the viewer is in: before the film, whenever its applications have drawn something
+ * (a pop-up menu over the film), and in a long loop that isn't the film and allows neither pausing nor seeking.
+ */
+export function inJavaMenu(p: Pick<Presentation, 'kind' | 'title' | 'bdj'> | null, main: number | undefined, drawn: boolean): boolean {
+  if (!p?.bdj || p.kind === 'stop') return false
+  if (p.kind === 'menu' || drawn) return true
+  return !!p.title && p.title.ttn !== main && !!p.title.locks?.includes('pause') && p.title.locks.includes('seek')
+}
+
+/** A disc's label as a name: discs write THE_FILM where they mean The Film. */
+export function labelName(label: string | undefined): string {
+  const s = (label ?? '').replace(/_+/g, ' ').trim()
+  return /[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase())
+}
+
 export type ChapterStep =
   | { do: 'seek'; to: number }
   | { do: 'key'; key: 'prev' }

@@ -25,7 +25,7 @@ import { isBackKey, nearest, ranked, setWeights, type Dir } from './ui/spatial'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 // Inside the player only these areas take part in spatial navigation.
-const PLAYER_CONTROLS = '.ap-controls, .ap-sheet, .bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite, .dp-top, .dp-bottom, .dp-remote, .dp-remote-bar, .dp-msg, .dp-bigplay, .dp-settings, .dp-picker'
+const PLAYER_CONTROLS = '.ap-controls, .ap-sheet, .bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite, .dp-top, .dp-pad, .dp-bottom, .dp-remote, .dp-remote-bar, .dp-msg, .dp-bigplay, .dp-settings, .dp-picker'
 // The player that fills the screen. A player inside a page (.inline) is just a
 // part of that page.
 // .dp is the disc player.

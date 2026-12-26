@@ -820,11 +820,11 @@ html.tv-mode .sdui.kind-home > .sdui-text.role-pageTitle { font-size: var(--sdui
 /* ---- a library's head (the design pass) ---- */
 /* A filter is as wide as what it is set to, not as its longest choice: twice as many are in sight at once. */
 .sdui-filter .select { field-sizing: content; max-inline-size: 14rem; }
-/* On a wide page the ways to see a library stand in the middle of its title's row instead of on a row of their own. Two or three only: more (music's) keep their row. */
-@media (min-width: 69rem) {
-  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)):has(+ .sdui-tabs > [data-sdui-head] > .seg):not(:has(+ .sdui-tabs > [data-sdui-head] > .seg > :nth-child(4))) > :is(h1, .sdui-page-title) { flex: 0 1 auto; max-inline-size: 28%; }
-  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:has(> [data-sdui-head] > .seg):not(:has(> [data-sdui-head] > .seg > :nth-child(4))) { margin-block-start: calc(var(--sp-1) - var(--sdui-sec) - var(--control-h)); }
-  html:not(.tv-mode) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:not(:has(> [data-sdui-head] > .seg > :nth-child(4))) > [data-sdui-head]:has(> .seg) { inline-size: fit-content; max-inline-size: 44%; min-block-size: var(--control-h); display: flex; align-items: center; margin-inline: auto; }
+/* On a wide page the ways to see a library stand in the middle of its title's row instead of on a row of their own. Two or three only: more (music's) keep their row. Only where the three tools at the end leave the middle free: narrower, or beside Classic's side menu, the switch would print over them. */
+@media (min-width: 93rem) {
+  html:not(.tv-mode) .app:not([data-experience="classic"]) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)):has(+ .sdui-tabs > [data-sdui-head] > .seg):not(:has(+ .sdui-tabs > [data-sdui-head] > .seg > :nth-child(4))) > :is(h1, .sdui-page-title) { flex: 0 1 auto; max-inline-size: 28%; }
+  html:not(.tv-mode) .app:not([data-experience="classic"]) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:has(> [data-sdui-head] > .seg):not(:has(> [data-sdui-head] > .seg > :nth-child(4))) { margin-block-start: calc(var(--sp-1) - var(--sdui-sec) - var(--control-h)); }
+  html:not(.tv-mode) .app:not([data-experience="classic"]) .sdui.kind-library:not(.ff-tv) > .sdui-title-row:not(:has(> .sr-only:first-child)) + .sdui-tabs:not(:has(> [data-sdui-head] > .seg > :nth-child(4))) > [data-sdui-head]:has(> .seg) { inline-size: fit-content; max-inline-size: 44%; min-block-size: var(--control-h); display: flex; align-items: center; margin-inline: auto; }
 }
 /* A title's description uses the room beside its poster. */
 .sdui .sdui-detail .overview { max-inline-size: 96ch; }

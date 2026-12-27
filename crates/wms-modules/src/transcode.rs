@@ -1387,7 +1387,8 @@ impl Inner {
         let made = async {
             tokio::fs::create_dir_all(&dir).await.map_err(|e| failed("a still couldn't be made", e))?;
             for keys_only in [true, false] {
-                let child = wms_media::Child::spawn(&t.tools.ffmpeg, &args(keys_only), false, Stdio::null(), Stdio::null());
+                let child =
+                    wms_media::Child::spawn(&t.tools.ffmpeg, &args(keys_only), false, Stdio::null(), Stdio::null());
                 let mut child = child.map_err(|e| failed("a still couldn't be made", e))?;
                 let done = tokio::time::timeout(DISC_TIME, child.wait()).await;
                 if done.is_err() {

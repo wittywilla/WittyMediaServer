@@ -91,6 +91,7 @@ const GO_TO_SONG: &str = "Go to song";
 const GO_TO_ALBUM: &str = "Go to album";
 /// The page of new episodes.
 const COMING_UP: &str = "Coming up";
+const NOT_HERE: &str = "Not in your library";
 /// The row of what others here left for this person.
 const LEFT_FOR_YOU: &str = "Left for you";
 /// Asking for a title the search didn't find.
@@ -192,6 +193,7 @@ pub(crate) const WORDS: &[&str] = &[
     ASK_FOR_IT,
     HOUSE_LIST,
     COMING_UP,
+    NOT_HERE,
     THIS_WEEK_THEN,
     PHOTO_PEOPLE,
     EMPTY_MUSIC,
@@ -1001,6 +1003,24 @@ fn special_features(page: &mut ws::Page, of: Value) {
     page.sections.splice(at..at, rows);
 }
 
+/// Says right under a show's episodes which come next, and to administrators which came out and aren't here. Neither
+/// is there when there is nothing to say.
+fn comes_and_lacks(page: &mut ws::Page) {
+    if page.sections.iter().any(|s| s.id == "gaps") {
+        return;
+    }
+    let at = page
+        .sections
+        .iter()
+        .position(|s| matches!(s.id.as_str(), "facts" | "similar" | "more"))
+        .unwrap_or(page.sections.len());
+    let row =
+        |id: &str, title: &str, source: Value| section(id, "List", json!({"title": title, "empty": "hide"}), source);
+    let coming = json!({"type": format!("{}.comingUp", crate::SERVER), "show": "$show"});
+    let gaps = json!({"type": format!("{}.showGaps", crate::SERVER), "show": "$show", "season": "$season"});
+    page.sections.splice(at..at, [row("coming", COMING_UP, coming), row("gaps", NOT_HERE, gaps)]);
+}
+
 /// Says under a film or a show which services have it, before what is like it. Left out when none is known.
 fn where_to_watch(page: &mut ws::Page, item: &str) {
     if shows(&page.sections, "watchOptions") {
@@ -1250,6 +1270,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
         }
         "detail-show" => {
             title_links(&mut page, "$show");
+            comes_and_lacks(&mut page);
             where_to_watch(&mut page, "$show");
             special_features(&mut page, json!({"show": "$show", "season": "$season"}));
             opens_on_the_season(&mut page);

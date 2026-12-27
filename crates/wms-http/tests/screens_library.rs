@@ -2776,6 +2776,52 @@ async fn set_overview(w: &World, item: i64, words: &'static str) {
         .unwrap();
 }
 
+/// The list with this name on a page, as a line; empty when it isn't there.
+fn row_of(page: &Value, id: &str) -> String {
+    outline(page).into_iter().find(|line| line.starts_with(&format!("{id} List "))).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_shows_page_says_what_comes_and_to_administrators_what_is_not_here() {
+    let w = world().await;
+    let show = w.ids.show;
+    let today = jiff::ZonedDateTime::now().date();
+    let on = move |days: i64| today.saturating_add(jiff::Span::new().days(days)).to_string();
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO listed_shows (show_id, source, asked_at) VALUES (?1, 'A list', 0)", [show])?;
+            // What is here, and one of the season and two of another that aren't, and one that comes.
+            tx.execute(
+                "INSERT INTO listed_episodes (show_id, season, number, title, aired)
+                 SELECT ?1, s.number, e.number, e.title, '2020-01-01' FROM items e JOIN items s ON s.id = e.parent_id
+                 WHERE s.parent_id = ?1 AND e.kind = 'episode' AND s.number > 0",
+                [show],
+            )?;
+            for (season, number, title, day) in
+                [(1, 90, "Lost", on(-9)), (7, 1, "Far", on(-8)), (7, 2, "Farther", on(-7)), (8, 1, "Soon", on(3))]
+            {
+                tx.execute(
+                    "INSERT INTO listed_episodes (show_id, season, number, title, aired) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    wms_db::rusqlite::params![show, season, number, title, day],
+                )?;
+            }
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let asked = json!({"show": show.to_string()});
+    let page = page_on(&w, "web", "detail", asked.clone()).await;
+    let (coming, gaps) = (row_of(&page, "coming"), row_of(&page, "gaps"));
+    assert!(coming.contains("S8 E1") && !coming.contains("Lost"), "{coming}");
+    assert!(gaps.contains("S1 E90") && gaps.ends_with("Season 7") && !gaps.contains("Soon"), "{gaps}");
+
+    // Turned off in the show's menu, only what comes is left.
+    w.library.hush_missing(&w.ask.viewer, show, true).await.unwrap();
+    let page = page_on(&w, "web", "detail", asked).await;
+    assert!(row_of(&page, "coming").contains("S8 E1") && row_of(&page, "gaps").is_empty(), "{:?}", outline(&page));
+}
+
 #[tokio::test]
 async fn a_season_has_play_its_episodes_and_the_shows_pictures() {
     let w = world().await;

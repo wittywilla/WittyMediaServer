@@ -1368,24 +1368,39 @@ impl Inner {
         let scale = format!("scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=-2:{height}");
         let first = s.deinterlace.then(|| "yadif".to_owned()).into_iter().chain(s.disc.aspect.map(shape));
         let scale = first.chain([scale]).collect::<Vec<_>>().join(",");
-        let mut args = wms_media::proc::args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
-        if s.start > 0.0 {
-            args.extend(wms_media::proc::args(["-ss", &format!("{:.3}", s.start)]));
-        }
-        args.extend(s.input.args());
-        args.extend(wms_media::proc::args(["-map", "0:v:0", "-an", "-sn", "-frames:v", "1", "-vf", &scale]));
-        args.extend(wms_media::proc::args(["-q:v", "3"]));
-        args.push(out.clone().into());
+        // A seek can land between key frames, and what decodes from there is grey blocks: the picture is the next key
+        // frame. Where none follows, whatever is at that time.
+        let args = |keys_only: bool| {
+            let mut args = wms_media::proc::args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+            if keys_only {
+                args.extend(wms_media::proc::args(["-skip_frame", "nokey"]));
+            }
+            if s.start > 0.0 {
+                args.extend(wms_media::proc::args(["-ss", &format!("{:.3}", s.start)]));
+            }
+            args.extend(s.input.args());
+            args.extend(wms_media::proc::args(["-map", "0:v:0", "-an", "-sn", "-frames:v", "1", "-vf", &scale]));
+            args.extend(wms_media::proc::args(["-q:v", "3"]));
+            args.push(out.clone().into());
+            args
+        };
         let made = async {
             tokio::fs::create_dir_all(&dir).await.map_err(|e| failed("a still couldn't be made", e))?;
-            let child = wms_media::Child::spawn(&t.tools.ffmpeg, &args, false, Stdio::null(), Stdio::null());
-            let mut child = child.map_err(|e| failed("a still couldn't be made", e))?;
-            let done = tokio::time::timeout(DISC_TIME, child.wait()).await;
-            if done.is_err() {
-                let _ = child.kill().await;
-            }
-            if matches!(done, Ok(Ok(status)) if status.success()) && out.is_file() {
-                return Ok(());
+            for keys_only in [true, false] {
+                let child =
+                    wms_media::Child::spawn(&t.tools.ffmpeg, &args(keys_only), false, Stdio::null(), Stdio::null());
+                let mut child = child.map_err(|e| failed("a still couldn't be made", e))?;
+                let done = tokio::time::timeout(DISC_TIME, child.wait()).await;
+                if done.is_err() {
+                    let _ = child.kill().await;
+                }
+                if matches!(done, Ok(Ok(status)) if status.success()) && out.is_file() {
+                    return Ok(());
+                }
+                // One that ran out of time would only do so again.
+                if done.is_err() {
+                    break;
+                }
             }
             Err(Problem::new(422, "WM3002", "The picture can't be made", "there is no picture at that time"))
         };

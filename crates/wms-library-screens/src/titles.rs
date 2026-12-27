@@ -375,6 +375,14 @@ impl LibrarySources {
             if item.kind == "show" {
                 let find = ws::Action::command("intros.find", id.to_string());
                 out.push(button("findIntros", "sparkles", "Find intros and credits", find));
+                // Whether its page says which episodes aren't here, when some aren't.
+                if let Some(of) = self.library.missing_of(viewer, id).await.map_err(failed)? {
+                    let (label, op) = match of.quiet {
+                        true => ("Show missing episodes", "missing.tell"),
+                        false => ("Hide missing episodes", "missing.hush"),
+                    };
+                    out.push(button("gaps", "calendar", label, ws::Action::command(op, id.to_string())));
+                }
             }
             if video {
                 out.push(button(

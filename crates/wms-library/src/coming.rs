@@ -179,6 +179,13 @@ impl Library {
         self.db.read(move |c| between(c, &viewer, days, followed, hush)).await
     }
 
+    /// What comes of one show; nothing when the person may not open it.
+    pub async fn coming_of(&self, viewer: &Viewer, show: i64) -> Result<Vec<Coming>, Error> {
+        let mut all = self.coming(viewer, false).await?;
+        all.retain(|c| c.show == show);
+        Ok(all)
+    }
+
     /// The day the next episode of a show comes, when the person may open the show and there is one.
     pub async fn next_of(&self, viewer: &Viewer, show: i64) -> Result<Option<Date>, Error> {
         let viewer = viewer.clone();
@@ -201,14 +208,25 @@ impl Library {
     /// What has come out and isn't here, show by show, for an administrator. A show whose files are numbered otherwise
     /// than the service numbers them says nothing: all of it would look missing.
     pub async fn missing_episodes(&self, viewer: &Viewer) -> Result<Vec<MissingOf>, Error> {
+        self.missing_among(viewer, None).await
+    }
+
+    /// The same of one show; `None` when nothing is missing of it, or it can't be told.
+    pub async fn missing_of(&self, viewer: &Viewer, show: i64) -> Result<Option<MissingOf>, Error> {
+        Ok(self.missing_among(viewer, Some(show)).await?.pop())
+    }
+
+    async fn missing_among(&self, viewer: &Viewer, only: Option<i64>) -> Result<Vec<MissingOf>, Error> {
         only_admins(viewer)?;
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
                 let mut listed: BTreeMap<i64, Vec<MissingEpisode>> = BTreeMap::new();
-                let mut q =
-                    c.prepare("SELECT show_id, season, number, title, aired FROM listed_episodes WHERE season > 0")?;
-                let mut rows = q.query([])?;
+                let mut q = c.prepare_cached(
+                    "SELECT show_id, season, number, title, aired FROM listed_episodes
+                     WHERE season > 0 AND (?1 IS NULL OR show_id = ?1) ORDER BY show_id, season, number",
+                )?;
+                let mut rows = q.query([only])?;
                 while let Some(r) = rows.next()? {
                     let aired: String = r.get(4)?;
                     let Ok(day) = aired.parse() else { continue };

@@ -3,6 +3,7 @@
 
 //! The pages of what comes when, of the calendar that goes with it, and of what is missing here.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use jiff::civil::Date;
@@ -10,17 +11,20 @@ use serde_json::json;
 use witty_screens::catalogue::{CommandSpec, SourceSpec};
 use witty_screens::{self as ws, PropsExt};
 use wms_core::Role;
-use wms_library::{Coming, MissingOf};
+use wms_library::{Coming, MissingEpisode, MissingOf};
 use wms_screens::{Ask, BoxFuture, Pages, SourceError};
 use wms_words::{counted, isolate};
 
 use crate::sofa::{asks, page, section, side_by_side};
+use crate::sources::title_id;
 use crate::{Answer, LibrarySources, failed};
 
 const PREFIX: &str = "coming/";
+/// The most episodes a show's own page lists of what comes, and of what isn't here of the season shown.
+const ROWS_ON_A_SHOW: usize = 8;
 /// The source types answered here.
 pub(crate) const TYPES: &[&str] =
-    &["server.comingUp", "server.followedShows", "server.missingShows", "server.missingEpisodes"];
+    &["server.comingUp", "server.followedShows", "server.missingShows", "server.missingEpisodes", "server.showGaps"];
 /// The stretches of time the list is split in: their name for a request, for people, and their first and last day from
 /// today.
 const PARTS: [(&str, &str, i32, i32); 4] = [
@@ -270,6 +274,22 @@ impl LibrarySources {
         Box::pin(async move {
             let viewer = &ask.viewer;
             let items = match req.source.text("type") {
+                // A show's own page: what comes of it.
+                "server.comingUp" if title_id(&req.source, "show").is_some() => {
+                    let show = title_id(&req.source, "show").unwrap_or_default();
+                    let known = self.library.coming_of(viewer, show).await.map_err(failed)?;
+                    known
+                        .iter()
+                        .take(ROWS_ON_A_SHOW)
+                        .map(|c| ws::Item {
+                            id: format!("coming-{show}-{}-{}", c.season, c.number),
+                            kind: "view".into(),
+                            title: numbers(c.season, c.number, &c.title),
+                            trailing: day(c.day),
+                            ..ws::Item::default()
+                        })
+                        .collect()
+                }
                 "server.comingUp" => {
                     let wanted = req.source.text("part");
                     // "all" is the whole of what is known, for the view beside a library's shelves.
@@ -295,6 +315,10 @@ impl LibrarySources {
                         })
                         .collect()
                 }
+                "server.showGaps" => {
+                    let show = title_id(&req.source, "show").ok_or(SourceError::NotFound)?;
+                    self.gaps(ask, show, &req).await?
+                }
                 "server.missingShows" => {
                     let all = self.library.missing_episodes(viewer).await.map_err(failed)?;
                     all.iter().map(lacks).collect()
@@ -303,20 +327,63 @@ impl LibrarySources {
                     let show = req.source.id("item").parse::<i64>().map_err(|_| SourceError::NotFound)?;
                     let all = self.library.missing_episodes(viewer).await.map_err(failed)?;
                     let of = all.into_iter().find(|m| m.show == show).ok_or(SourceError::NotFound)?;
-                    of.episodes
-                        .iter()
-                        .map(|e| ws::Item {
-                            id: format!("missing-{show}-{}-{}", e.season, e.number),
-                            kind: "view".into(),
-                            title: numbers(e.season, e.number, &e.title),
-                            trailing: day(e.day),
-                            ..ws::Item::default()
-                        })
-                        .collect()
+                    of.episodes.iter().map(|e| absent(show, e)).collect()
                 }
             };
             Ok(crate::sources::cut(items, &req))
         })
+    }
+}
+
+/// An episode that isn't here, as a row of a list.
+fn absent(show: i64, e: &MissingEpisode) -> ws::Item {
+    ws::Item {
+        id: format!("missing-{show}-{}-{}", e.season, e.number),
+        kind: "view".into(),
+        title: numbers(e.season, e.number, &e.title),
+        trailing: day(e.day),
+        ..ws::Item::default()
+    }
+}
+
+impl LibrarySources {
+    /// What a show's own page says isn't here, to an administrator who collects it: the episodes of the season shown,
+    /// then the other seasons with how many each lacks.
+    async fn gaps(&self, ask: &Ask, show: i64, req: &ws::SourceRequest) -> Result<Vec<ws::Item>, SourceError> {
+        if !ask.viewer.is_admin() {
+            return Ok(Vec::new());
+        }
+        let of = self.library.missing_of(&ask.viewer, show).await.map_err(failed)?;
+        let Some(of) = of.filter(|m| !m.quiet) else { return Ok(Vec::new()) };
+        let season = req.source.text("season").parse::<i64>().ok();
+        let shown = self.library.season_episodes(&ask.viewer, show, season, 0, 1).await.map_err(failed)?.1;
+        let route = format!("/page/coming%2Fmissing%2F{show}");
+        let mut items: Vec<ws::Item> =
+            of.episodes.iter().filter(|e| Some(e.season) == shown).map(|e| absent(show, e)).collect();
+        if items.len() > ROWS_ON_A_SHOW {
+            let more = (items.len() - ROWS_ON_A_SHOW) as u64;
+            items.truncate(ROWS_ON_A_SHOW);
+            items.push(ws::Item {
+                id: format!("missing-{show}-more"),
+                kind: "view".into(),
+                title: counted("{count} more episode", "{count} more episodes", more),
+                route: route.clone(),
+                ..ws::Item::default()
+            });
+        }
+        let mut others: BTreeMap<i64, u64> = BTreeMap::new();
+        for e in of.episodes.iter().filter(|e| Some(e.season) != shown) {
+            *others.entry(e.season).or_default() += 1;
+        }
+        items.extend(others.into_iter().map(|(season, lacking)| ws::Item {
+            id: format!("missing-{show}-{season}"),
+            kind: "view".into(),
+            title: format!("Season {season}"),
+            subtitle: counted("{count} episode", "{count} episodes", lacking),
+            route: route.clone(),
+            ..ws::Item::default()
+        }));
+        Ok(items)
     }
 }
 
@@ -367,7 +434,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         label: label.into(),
         yields: vec!["view".into()],
         card_style: "tile".into(),
-        params: crate::sofa::params(&["item", "part", "followed"]),
+        params: crate::sofa::params(&["item", "part", "followed", "show", "season"]),
         ..SourceSpec::default()
     };
     let command = |op: &str, label: &str, what: &str| CommandSpec {
@@ -384,6 +451,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             SourceSpec { card_style: "poster".into(), ..source("server.followedShows", "Shows you follow") },
             source("server.missingShows", "Shows with episodes missing"),
             source("server.missingEpisodes", "Missing episodes of a show"),
+            source("server.showGaps", "What a show's page says isn't here"),
         ],
         commands: vec![
             command(

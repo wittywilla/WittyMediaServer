@@ -773,7 +773,9 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inMenu, pres?.serial, pres?.kind, rect === null, mini, stopped, prefs.stereo])
   const title = pres?.title
-  const chapters = title?.chapters || []
+  // A mark in the last two seconds is where the title ends, not a scene to go to.
+  const marks = title?.chapters || []
+  const chapters = marks.length > 1 && (title?.durationSec || 0) - marks[marks.length - 1] < 2 ? marks.slice(0, -1) : marks
   const known = info?.kind ?? props.kind
   const form = discForm({ kind: known ?? 'dvd' })
   // Until the disc has said what it is (or when it never opens), it isn't called either.

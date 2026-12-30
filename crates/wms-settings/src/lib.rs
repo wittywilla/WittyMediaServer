@@ -118,6 +118,8 @@ pub const TABLE: &[Def] = &[
     def("moduleAutoInstall", Kind::Flag, "0"),
     // Sharing and the home network.
     def("allowDeletingFiles", Kind::Flag, "0"),
+    // Whether the folder chooser and the file manager may only look, so no new folder is made from them.
+    def("foldersReadOnly", Kind::Flag, "1"),
     def("uploads", Kind::Flag, "1"),
     def("uploadMaxMb", Kind::Whole(1, 65_536), "4096"),
     def("uploadAccountMb", Kind::Whole(0, MAX_MB), "102400"),

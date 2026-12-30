@@ -24,7 +24,7 @@ Every one in this list is on GitHub under its final name, with its history, so n
 | WittyCouch | A client in the page for playing on a game PC: its relay, protocol code and player. **AGPL-3.0-or-later** |
 | WittyCouchHost | The separate program built on Moonlight's own code, which speaks to the PC. **AGPL-3.0-or-later**, with Moonlight-derived parts **GPL-3.0** and source offered beside each release |
 | WittyRigs | Gaming PCs running Sunshine as games libraries of a server, and an advanced option: hosting demanding games on the server's own hardware, using a separately installed Sunshine. **AGPL-3.0-or-later** |
-| WittyIntegratedFileBrowser | The built-in file browser |
+| WittyIntegratedFileBrowser | The built-in file browser. A project of its own, which WittyMediaRenamer may reuse too: what can be reused, and how a fix reaches both, is in its `docs/REUSE.md`. The server's own folder screens stay in `web/src/app/files/` |
 | WittyPhotos | Photo processing |
 | WittyTuner | TV tuners and IPTV |
 | WittyInk | Reader plugin: notes and pen |

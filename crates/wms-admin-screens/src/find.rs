@@ -102,6 +102,7 @@ const ROWS: &[(&str, &str)] = &[
     ("qualityProfile", "transcoding"),
     ("x264Preset", "transcoding"),
     ("syncplay", "watch together group"),
+    ("foldersReadOnly", "file browser manager new folder write"),
     ("uploads", "send photos camera"),
     ("shareLinks", "guest share"),
     ("moduleAutoInstall", "automatic updates plugins"),

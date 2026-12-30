@@ -2852,6 +2852,9 @@ export interface PickedFolder {
 export interface FolderListing {
   /** True when the server runs in a container, where only the folders given to the container can be seen. */
   container: boolean
+  /** True when the server's folders may only be looked at (the setting foldersReadOnly, on to begin with), so makeFolder is refused. Always with asAdmin. */
+  readOnly?: boolean
+  adminRights?: FolderAdminRights
   /** The folder, as the server's computer spells it. Empty when no path was asked for. */
   path: string
   /** The folder it is in. Left out at the top, and when no path was asked for. */
@@ -2865,6 +2868,9 @@ export interface FolderListing {
   /** Where to start: the libraries' folders, what is mounted, the home folder, drives and the server's own top folder, in that order. */
   places: FolderPlace[]
 }
+
+/** Whether the system can be asked for an administrator's rights to look into folders (askFolderAdmin): offered, or on when this sign-in has them. Left out where it can't. */
+export type FolderAdminRights = 'offered' | 'on' | (string & {})
 
 export interface FolderEntry {
   name: string
@@ -11948,6 +11954,8 @@ export interface ListFolderQuery {
   hidden?: boolean
   /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
   discs?: boolean
+  /** List it with the administrator's rights askFolderAdmin got. Answers 409 rights_ended when this sign-in has none. */
+  asAdmin?: boolean
 }
 
 /** What `lookFolder` can be asked. */
@@ -13620,6 +13628,12 @@ export const lookFolder = (http: Http, query: LookFolderQuery, options?: Options
 
 /** Make a new, empty folder in a folder of the server's computer. */
 export const makeFolder = (http: Http, body: NewFolder, options?: Options): Promise<MadeFolder> => http.json('POST', '/fs/folder', body, options)
+
+/** Ask the system for an administrator's rights, to look into folders the server can't open. */
+export const askFolderAdmin = (http: Http, options?: Options): Promise<void> => http.none('POST', '/fs/admin', undefined, options)
+
+/** Give up the administrator's rights askFolderAdmin got, if this sign-in has them. */
+export const endFolderAdmin = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/fs/admin', undefined, options)
 
 /** Ask for a folder with the system's own window, on the server's screen. */
 export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)

@@ -9,7 +9,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError, mpsc},
+    sync::{Arc, Mutex, PoisonError, mpsc},
     time::{Duration, Instant},
 };
 
@@ -149,34 +149,63 @@ where
     I: Send + 'static,
     T: Send + 'static,
 {
+    let most = items.len();
+    some_at_once(items, wait, most, ask)
+}
+
+/// Like [`each`], with at most `most` threads: for what may be thousands of items, such as what is in a folder. One item
+/// that hangs, such as a network folder that is away, holds up one thread and the others go on.
+pub fn some_at_once<I, T>(items: Vec<(String, I)>, wait: Duration, most: usize, ask: fn(I) -> T) -> Vec<Option<T>>
+where
+    I: Send + 'static,
+    T: Send + 'static,
+{
     let mut answers: Vec<Option<T>> = items.iter().map(|_| None).collect();
+    let until = Instant::now() + wait;
+    let threads = most.min(items.len());
+    let queue = Arc::new(Mutex::new(items.into_iter().enumerate()));
     let (send, answered) = mpsc::channel();
-    for (at, (key, item)) in items.into_iter().enumerate() {
-        {
-            let mut asking = asking();
-            if asking.get(&key).is_some_and(|since| since.elapsed() >= wait) {
-                continue;
+    for _ in 0..threads {
+        let (queue, send) = (queue.clone(), send.clone());
+        let work = move || {
+            // What isn't begun in time is not begun: nobody waits for it any more.
+            while Instant::now() < until {
+                let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                let Some((at, (key, item))) = next else { return };
+                {
+                    let mut asking = asking();
+                    if asking.get(&key).is_some_and(|since| since.elapsed() >= wait) {
+                        continue;
+                    }
+                    asking.entry(key.clone()).or_insert_with(Instant::now);
+                }
+                let answer = ask(item);
+                asking().remove(&key);
+                if send.send((at, answer)).is_err() {
+                    return;
+                }
             }
-            asking.entry(key.clone()).or_insert_with(Instant::now);
-        }
-        let send = send.clone();
-        let asked = key.clone();
-        let started = std::thread::Builder::new().name("place".into()).spawn(move || {
-            let answer = ask(item);
-            asking().remove(&asked);
-            // Nobody is listening any more when the answer is late.
-            let _ = send.send((at, answer));
-        });
-        if started.is_err() {
-            asking().remove(&key);
+        };
+        // With no thread to be had, those that did start take the rest.
+        if std::thread::Builder::new().name("place".into()).spawn(work).is_err() {
+            break;
         }
     }
     drop(send);
-    let until = Instant::now() + wait;
     while let Ok((at, answer)) = answered.recv_timeout(until.saturating_duration_since(Instant::now())) {
         answers[at] = Some(answer);
     }
     answers
+}
+
+/// `ask` about one item, for at most `wait`; `None` when it doesn't answer in time. As in [`each`], one that is still
+/// stuck since an earlier question is not asked again, so the answer is there at once.
+pub fn in_time<I, T>(key: String, item: I, wait: Duration, ask: fn(I) -> T) -> Option<T>
+where
+    I: Send + 'static,
+    T: Send + 'static,
+{
+    each(vec![(key, item)], wait, ask).pop().flatten()
 }
 
 /// [`look`] at every place, all at once. A library or a mount that doesn't answer in time is listed without what
@@ -659,6 +688,17 @@ mod tests {
         let again = Instant::now();
         assert_eq!(each(items(), Duration::from_millis(400), nap), [Some(0), None]);
         assert!(again.elapsed() < wait, "{:?}", again.elapsed());
+    }
+
+    #[test]
+    fn many_are_asked_by_a_few_threads_and_one_that_hangs_costs_only_itself() {
+        let mut items: Vec<_> = (0..300).map(|i| (format!("test: many {i}"), 0)).collect();
+        items[1].1 = 60_000;
+        let answers = some_at_once(items, Duration::from_secs(2), 3, nap);
+        assert_eq!(answers.iter().filter(|a| a.is_some()).count(), 299);
+        assert_eq!(answers[1], None);
+        assert_eq!(in_time("test: many 1".into(), 0, Duration::from_secs(1), nap), None, "still stuck, so not asked");
+        assert_eq!(in_time("test: one".into(), 0, Duration::from_secs(5), nap), Some(0));
     }
 
     #[test]

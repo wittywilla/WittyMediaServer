@@ -200,6 +200,8 @@ impl SpecialsApi for App {
                 more: None,
                 places,
                 container,
+                read_only: None,
+                admin_rights: None,
             }
             .into());
         };
@@ -225,7 +227,18 @@ impl SpecialsApi for App {
             .filter(|p| wms_library::allowed_file(p, &roots).is_some())
             .map(|p| p.to_string_lossy().into_owned());
         let path = allowed.to_string_lossy().into_owned();
-        Ok(FolderListing { path, parent, sep, entries, more: found.more.then_some(true), places, container }.into())
+        Ok(FolderListing {
+            path,
+            parent,
+            sep,
+            entries,
+            more: found.more.then_some(true),
+            places,
+            container,
+            read_only: None,
+            admin_rights: None,
+        }
+        .into())
     }
 
     async fn list_specials(&self, caller: Caller, item_id: String) -> Outcome<SpecialList> {

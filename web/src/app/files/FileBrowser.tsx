@@ -4,7 +4,8 @@
 // lists names only. Used wherever a folder of the server is asked for, above all where no system window can open.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { t, tn } from '../../i18n'
+import { num, t, tn } from '../../i18n'
+import { Dialog } from '../../ui/Overlay'
 import { IconCheck, IconDisc, IconDrive, IconFilm, IconFolder, IconHome, IconImage, IconLibrary, IconLink, IconLock, IconMore, IconMusic, IconServer } from '../../icons'
 import { driveSizeText, fileSizeText } from '../../sizeText'
 import { Button, IconButton } from '../../ui/Button'
@@ -12,9 +13,12 @@ import { Input, Select } from '../../ui/Field'
 import { Menu } from '../../ui/Menu'
 import { toast } from '../../ui/Toast'
 import { listFolder, makeFolder, type FolderEntry, type FolderListing, type FolderPlace } from '../api/client.generated'
+import { CopyByHand } from '../screens/CopyByHand'
+import { copyText } from '../screens/files'
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { byName, crumbs, lastName, matches } from './model'
 import './filebrowser.css'
 
 const RECENT = 'wms.folders.recent'
@@ -27,20 +31,7 @@ export const rememberFolders = (paths: string[]) => {
   try { localStorage.setItem(RECENT, JSON.stringify([...new Set([...paths, ...recentFolders()])].slice(0, 5))) } catch { /* private window */ }
 }
 
-const discWords = (kind: string) => (kind === 'dvd' ? t('DVD') : kind === 'bluray' ? t('Blu-ray') : t('Disc image'))
-
-/** The names from the top down to `path`, each with its own whole path. */
-export const crumbs = (path: string, sep: string): { name: string; path: string }[] => {
-  const top = path.startsWith(sep + sep) ? sep + sep : path.startsWith(sep) ? sep : ''
-  const parts = path.slice(top.length).split(sep).filter(Boolean)
-  const out = top === sep ? [{ name: sep, path: sep }] : []
-  let so = top
-  parts.forEach((name, i) => {
-    so += (i ? sep : '') + name
-    out.push({ name, path: /^[A-Za-z]:$/.test(so) ? so + sep : so })
-  })
-  return out
-}
+export const discWords = (kind: string) => (kind === 'dvd' ? t('DVD') : kind === 'bluray' ? t('Blu-ray') : t('Disc image'))
 
 // The places, this computer first. Libraries' own folders are folded away: there may be many of them.
 const GROUPS: { kinds: string[]; title: () => string; folded?: boolean }[] = [
@@ -51,11 +42,11 @@ const GROUPS: { kinds: string[]; title: () => string; folded?: boolean }[] = [
   { kinds: ['system'], title: () => t('Inside the container') },
 ]
 
-/** Whether looking into the open folder can wait to be asked for: a home or a drive's top holds too much, and a Mac asks
-    whoever sits at it before anything looks into its private folders. */
 /** A home, a drive's top or "/": too much to be a library's folder. */
 export const isTop = (path: string, places: FolderPlace[]) => places.some((p) => p.path === path && (p.kind === 'drive' || p.kind === 'system' || (p.kind === 'home' && p.name === 'Home')))
 
+/** Whether looking into the open folder can wait to be asked for: a home or a drive's top holds too much, and a Mac asks
+    whoever sits at it before anything looks into its private folders. */
 export const lookOnlyWhenAsked = (path: string, places: FolderPlace[]) => isTop(path, places) || places.some((p) => (p.name === 'Home' && ['Desktop', 'Documents', 'Downloads', 'Pictures'].some((n) => path === p.path + '/' + n || path.startsWith(p.path + '/' + n + '/'))))
 
 /** The picture of a place: the usual folders have their own. */
@@ -80,6 +71,30 @@ export const placesWithRoom = (places: FolderPlace[]) => {
   }))
 }
 
+/** Gives the keyboard its place back when what had it is gone from the page: the row of the folder that was left, when
+    going up, or the first row. What still has it, such as the box to search in, keeps it. */
+export function keepFocus(box: HTMLElement | null, list: HTMLElement | null, row: string, from: string) {
+  const at = document.activeElement
+  if (at && at !== document.body && at !== box) return
+  const rows = [...(list?.querySelectorAll<HTMLElement>(row) ?? [])]
+  ;(rows.find((r) => r.dataset.path === from) ?? rows[0] ?? box)?.focus()
+}
+
+/** How many things are in a folder. The server stops counting at a thousand. */
+export const countItems = (count: number) => (count >= 1000 ? t('{count} or more', { count: num(count) }) : tn('{count} item', '{count} items', count))
+
+/** The arrows, Home and End go through the rows; down from the box to search in goes to the first. */
+export function stepRows(e: KeyboardEvent, list: HTMLElement | null, row: string) {
+  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity }[e.key]
+  if (!step || e.altKey || e.ctrlKey || e.metaKey) return
+  const rows = [...(list?.querySelectorAll<HTMLElement>(row) ?? [])]
+  const now = rows.indexOf(document.activeElement as HTMLElement)
+  const searching = e.key === 'ArrowDown' && (e.target as HTMLElement).matches('[data-find]')
+  if (!rows.length || (now < 0 && !searching)) return
+  e.preventDefault()
+  rows[Math.max(0, Math.min(rows.length - 1, now + step))].focus()
+}
+
 const COMPOSE = `services:
   wittymediaserver:
     volumes:
@@ -87,11 +102,34 @@ const COMPOSE = `services:
       - /path/to/your/music:/media/music`
 const RUN = `docker run -v /path/to/your/movies:/media/movies:ro -v /path/to/your/music:/media/music …`
 
+const OWNER = `services:
+  wittymediaserver:
+    user: "1000:1000"`
+
+/** What to do in a container, where the system has no prompt for an administrator's rights: what the server may open is
+    decided outside it. */
+export function ContainerRights({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title={t('Folders in a container')} description={t('This server runs in a container, such as Docker, so there is no administrator prompt to open. What it may open is decided where the container is started.')} onClose={onClose}>
+      <h3>{t('A folder that isn’t listed')}</h3>
+      <p>{t('Give it to the container. With Docker Compose:')}</p>
+      <Example words={COMPOSE} />
+      <h3>{t('A folder that can’t be opened')}</h3>
+      <p>{t('Run the container as the folder’s owner. On the computer it runs on, ls -ln shows the owner’s user and group numbers. Put them in place of these:')}</p>
+      <Example words={OWNER} />
+      <p>{t('Then start the container again, and refresh here. The server’s own settings folder must belong to that user too.')}</p>
+    </Dialog>
+  )
+}
+
 function Example({ words }: { words: string }) {
+  const [byHand, setByHand] = useState(false)
+  const copy = async () => { if (await copyText(words)) toast(t('Copied')); else setByHand(true) }
   return (
     <div className="fb-example">
       <pre><code>{words}</code></pre>
-      <Button size="sm" onClick={() => void navigator.clipboard?.writeText(words).then(() => toast(t('Copied')), () => toast(t('Select the text to copy it')))}>{t('Copy')}</Button>
+      <Button size="sm" onClick={() => void copy()}>{t('Copy')}</Button>
+      {byHand && <CopyByHand text={words} onClose={() => setByHand(false)} />}
     </div>
   )
 }
@@ -130,6 +168,8 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
   const [typing, setTyping] = useState(false)
   const [making, setMaking] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const from = useRef<string>(undefined)
   const begun = useRef(!!start)
 
   useEffect(() => {
@@ -159,7 +199,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     return () => { on = false }
   }, [http, at, again]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = (path: string) => { setFind(''); setMaking(null); setAt(path); setTyped(path) }
+  // The button that opened this folder is gone with its list. Without this, so is the keyboard's place.
+  useEffect(() => { if (from.current !== undefined && (listing || failed)) keepFocus(box.current, list.current, '.fb-open', from.current) }, [listing, failed])
+
+  const open = (path: string) => { from.current = listing?.path ?? ''; setFind(''); setMaking(null); setAt(path); setTyped(path) }
   const go = (e: FormEvent) => { e.preventDefault(); if (typed.trim()) { if (typed.trim() === at) setAgain((n) => n + 1); else open(typed.trim()) } }
   const create = async (e: FormEvent) => {
     e.preventDefault()
@@ -167,28 +210,23 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
     try { const made = await makeFolder(http, { path: listing.path, name: making.trim() }); open(made.path) } catch (err) { toast(why(err), { tone: 'danger' }) }
   }
   const keys = (e: KeyboardEvent) => {
-    if (e.key === 'Backspace' && listing?.path && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); open(listing.parent ?? ''); return }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>('.fb-open') ?? [])]
-    const now = rows.indexOf(document.activeElement as HTMLElement)
-    if (now < 0) return
-    e.preventDefault()
-    rows[Math.max(0, Math.min(rows.length - 1, now + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+    if (e.key === 'Backspace' && listing?.path && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); open(listing.parent ?? ''); return }
+    stepRows(e, list.current, '.fb-open')
   }
 
   const chosen = (path: string) => !!selected?.includes(path)
   const folders: FolderEntry[] = (listing?.path ? listing.entries.filter((e) => e.dir || (discs && e.disc)) : [])
-    .filter((e) => e.name.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase()))
-    .sort((a, b) => sort === 'items' ? (b.items ?? 0) - (a.items ?? 0) : sort === 'date' ? String(b.modified ?? '').localeCompare(String(a.modified ?? '')) : 0)
+    .filter((e) => matches(e.name, find))
+    .sort((a, b) => sort === 'items' ? (b.items ?? 0) - (a.items ?? 0) : sort === 'date' ? String(b.modified ?? '').localeCompare(String(a.modified ?? '')) : Number(b.dir) - Number(a.dir) || byName(a, b))
   const mounts = places.filter((p) => p.kind === 'mount')
   const shown = places.filter((p) => everything || (p.kind !== 'system' && !p.aside))
   const room = placesWithRoom(shown)
   const recent = recentFolders()
-  // Nothing new can be made on storage given to be read only.
-  const readOnly = !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
+  // Nothing new can be made while the server's folders are read-only, nor on storage given to be read only.
+  const readOnly = listing?.readOnly || !!listing?.path && places.some((p) => p.readOnly && (listing.path === p.path || listing.path.startsWith(p.path + listing.sep)))
 
   return (
-    <div className="fb-box"><div className="fb" onKeyDown={keys}>
+    <div className="fb-box"><div className="fb" ref={box} tabIndex={-1} onKeyDown={keys}>
       {container && (
         <div className="fb-note" role="note">
           <p><b>{t('The server runs in a container and sees only the folders you gave it.')}</b></p>
@@ -232,14 +270,14 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         {recent.length > 0 && (
           <section>
             <h3>{t('Recent')}</h3>
-            <ul>{recent.map((p) => <li key={p}><button type="button" className="fb-place" onClick={() => open(p)}><IconFolder /><span><bdi>{crumbs(p, p.includes('\\') ? '\\' : '/').at(-1)?.name ?? p}</bdi><small><bdi>{p}</bdi></small></span></button></li>)}</ul>
+            <ul>{recent.map((p) => <li key={p}><button type="button" className="fb-place" onClick={() => open(p)}><IconFolder /><span><bdi>{lastName(p)}</bdi><small><bdi>{p}</bdi></small></span></button></li>)}</ul>
           </section>
         )}
         {!container && places.some((p) => p.aside) && <Button size="sm" variant="ghost" aria-pressed={everything} onClick={() => setEverything(!everything)}>{everything ? t('Show less') : t('Show everything')}</Button>}
       </nav>
       <div className="fb-main">
         {(typing || !listing?.path) && <form className="fb-path" onSubmit={go}>
-          <Input aria-label={t('Path on the server')} value={typed} autoFocus={typing} onChange={(e) => setTyped(e.target.value)} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
+          <Input aria-label={t('Path on the server')} value={typed} autoFocus={typing} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && typing) { e.preventDefault(); setTyping(false); box.current?.focus() } }} placeholder={t('Type or paste a path')} spellCheck={false} autoCapitalize="off" autoComplete="off" />
           <Button type="submit">{t('Go')}</Button>
         </form>}
         {listing?.path && (
@@ -248,7 +286,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
           </nav>
         )}
         <div className="fb-tools">
-          <Input aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
+          <Input data-find="" aria-label={t('Search in this folder')} placeholder={t('Search in this folder')} value={find} onChange={(e) => setFind(e.target.value)} />
           <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: t('Name') }, { value: 'date', label: t('Newest first') }, { value: 'items', label: t('Most items first') }]} />
           <Menu label={t('More')} items={[
             { key: 'view', label: view === 'list' ? t('Show as icons') : t('Show as list'), onSelect: () => setView(view === 'list' ? 'icons' : 'list') },
@@ -258,7 +296,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         </div>
         {making !== null && (
           <form className="fb-path" onSubmit={(e) => void create(e)}>
-            <Input aria-label={t('Name of the new folder')} placeholder={t('Name of the new folder')} value={making} autoFocus onChange={(e) => setMaking(e.target.value)} />
+            <Input aria-label={t('Name of the new folder')} placeholder={t('Name of the new folder')} value={making} autoFocus onChange={(e) => setMaking(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setMaking(null); box.current?.focus() } }} />
             <Button type="submit" variant="primary">{t('Make folder')}</Button>
             <Button variant="ghost" onClick={() => setMaking(null)}>{t('Cancel')}</Button>
           </form>
@@ -281,12 +319,12 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
                       {chosen(f.path) && <IconCheck size={16} />}
                     </button>
                   )}
-                  <button type="button" className="fb-open" onClick={() => (f.dir ? open(f.path) : onDisc?.(f.path, f.name))}>
+                  <button type="button" className="fb-open" data-path={f.path} onClick={() => (f.dir ? open(f.path) : onDisc?.(f.path, f.name))}>
                     {f.readable === false ? <IconLock /> : f.disc ? <IconDisc /> : f.link ? <IconLink /> : <IconFolder />}
                     <span>
                       <bdi>{f.name}</bdi>
                       {(() => {
-                        const about = f.readable === false ? t('The server can’t open it') : f.disc ? discWords(f.disc) + (f.size != null ? ' · ' + fileSizeText(f.size) : '') : f.items != null ? tn('{count} item', '{count} items', f.items) : ''
+                        const about = f.readable === false ? t('The server can’t open it') : f.disc ? discWords(f.disc) + (f.size != null ? ' · ' + fileSizeText(f.size) : '') : f.items != null ? countItems(f.items) : ''
                         return <small>{about}{about && f.link ? ' · ' : ''}{f.link && <bdi>{t('Leads to {path}', { path: f.link })}</bdi>}</small>
                       })()}
                     </span>

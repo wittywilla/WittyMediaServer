@@ -3,6 +3,7 @@
 /* Files: a window with a bar, the places, a list and a line at the foot. */
 .fm-page { text-align: center; }
 .fm-page-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); margin-block: var(--sp-4); }
+.fm-page .set-row { text-align: start; }
 
 .modal.ui-dialog.wide.fm { display: flex; flex-direction: column; inline-size: min(68rem, 96vw); max-width: 96vw; block-size: min(46rem, 92dvh); overflow: hidden; }
 .fm-frame { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sp-2); text-align: start; }
@@ -33,6 +34,8 @@
 .fm-tools > span:first-child { margin-inline-end: auto; }
 .fm-tools select { inline-size: auto; }
 .fm-switch { display: flex; align-items: center; gap: var(--sp-1); }
+/* Every row is there, and only those in view are drawn: a folder may have thousands. */
+.fm-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 40px; }
 .fm-list { flex: 1; min-block-size: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
 .fm-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 7rem 8rem 6rem; align-items: center; gap: var(--sp-2); inline-size: 100%; min-block-size: 40px; padding: var(--sp-1) var(--sp-3); border: 0; background: none; text-align: start; }
 button.fm-row { cursor: pointer; }
@@ -43,13 +46,19 @@ button.fm-row[aria-pressed="true"] { background: var(--accent-soft); }
 .fm-name { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .fm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3); overflow-y: auto; }
 .fm-tiles button { display: flex; flex-direction: column; gap: var(--sp-1); inline-size: 100%; block-size: 100%; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.fm-rights, .fm-more { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--accent-soft); font-size: var(--text-sm); }
+.fm-frame:focus { outline: none; }
 .fm-empty { margin: 0; padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--fg-2); }
 .fm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .fm-foot code { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; direction: ltr; font-size: var(--text-sm); color: var(--fg-2); }
+.fm-choose { display: flex; gap: var(--sp-2); margin-inline-start: auto; }
 .fm-foot p { flex-basis: 100%; margin: 0; font-size: .75rem; color: var(--fg-2); }
 
+/* Choosing a file, or a window of its own: all of the browser's window. */
+.modal.ui-dialog.wide.fm.filled { inline-size: 100%; max-inline-size: 100%; max-width: 100%; block-size: 100dvh; max-block-size: 100dvh; margin: 0; border: 0; border-radius: 0; }
+
 /* A phone: the whole screen, the places a row to swipe along, names with their size and date under them. */
-.modal.ui-dialog.wide.fm.simple { block-size: 92dvh; }
+.modal.ui-dialog.wide.fm.simple:not(.filled) { block-size: 92dvh; }
 .fm.simple .fm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .fm.simple .fm-places { display: flex; gap: var(--sp-2); overflow-x: auto; border: 0; }
 .fm.simple .fm-places h3 { display: none; }

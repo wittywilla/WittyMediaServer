@@ -54,6 +54,7 @@ pub(crate) const SECTIONS: &[Section] = &[
             ("animeTitles", "Anime titles", "The language anime titles are shown in"),
             ("metadataLanguage", "Posters and descriptions", "A code such as de. Empty uses the server's language."),
             ("libraryGrouping", "Adding a folder of a kind you have", "Whether it joins that library"),
+            ("foldersReadOnly", "Folders are read-only", "No new folder can be made where you choose one"),
         ],
     },
     Section {

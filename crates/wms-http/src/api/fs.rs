@@ -10,7 +10,7 @@ use wms_scan::names::LibraryKind;
 use super::*;
 use crate::{
     App, Caller,
-    folders::{self, NotMade, Refused},
+    folders::{self, FolderRights, NotMade, NotRaised, Refused},
 };
 
 /// Why a path can't be listed or picked, as the contract says it.
@@ -22,6 +22,7 @@ pub(super) fn refused(why: Refused) -> Problem {
         Refused::NotText => (StatusCode::BAD_REQUEST, "invalid", "That path can't be read"),
         Refused::Unreadable => (StatusCode::FORBIDDEN, "not_allowed", "That folder can't be opened"),
         Refused::Hidden => (StatusCode::BAD_REQUEST, "invalid", "That path can't be picked"),
+        Refused::Slow => (StatusCode::GATEWAY_TIMEOUT, "slow", "That folder isn't answering"),
     };
     Problem::new(status, code, title).detail(why.detail()).field("/path")
 }
@@ -75,6 +76,27 @@ pub(super) fn entry(e: folders::Entry) -> FolderEntry {
     }
 }
 
+/// The administrator's rights a listing was asked with are not there, or no longer.
+fn rights_ended() -> Problem {
+    Problem::new(StatusCode::CONFLICT, "rights_ended", "Administrator rights have ended")
+        .detail("They end after ten minutes without use. Ask for them again to look into this folder.")
+}
+
+impl App {
+    /// The administrator's rights the system can be asked for, for someone at the server's own computer.
+    fn rights_here(&self, caller: &Caller) -> Option<&FolderRights> {
+        self.rights.as_ref().filter(|_| caller.origin.here)
+    }
+
+    /// Whether the server's folders may only be looked at. On until an administrator turns it off.
+    async fn folders_read_only(&self) -> Result<bool, Problem> {
+        const KEY: &str = "foldersReadOnly";
+        let kept = self.core.stored(vec![KEY.to_owned()]).await.map_err(problem)?;
+        let kept = kept.get(KEY).map(String::as_str);
+        Ok(wms_settings::find(KEY).is_none_or(|d| d.show(kept) == serde_json::Value::Bool(true)))
+    }
+}
+
 impl FsApi for App {
     async fn list_folder(&self, caller: Caller, query: ListFolderQuery) -> Outcome<FolderListing> {
         // Where libraries already are come first. An administrator is told where their files are.
@@ -98,14 +120,29 @@ impl FsApi for App {
         }
         // The server's own data folder is no place for media.
         let data = self.place.as_ref().map(|p| p.place.data.clone()).unwrap_or_default();
-        let (listing, places, container) = tokio::task::spawn_blocking(move || {
-            let listing = path.as_deref().map(|p| folders::list(p, mode, hidden)).transpose();
+        let rights = self.rights_here(&caller).cloned();
+        let session = caller.viewer()?.session;
+        let as_admin = query.as_admin.unwrap_or(false);
+        let (asked, given) = (path.is_some(), rights.clone());
+        // Both at once: each waits a while for a drive that is away.
+        let listing = tokio::task::spawn_blocking(move || {
+            let Some(path) = path else { return Ok(None) };
+            let found = if as_admin {
+                given.and_then(|r| r.list(session, &path, mode, hidden)).ok_or_else(rights_ended)?
+            } else {
+                folders::list(&path, mode, hidden)
+            };
+            found.map(Some).map_err(refused)
+        });
+        let places = tokio::task::spawn_blocking(move || {
             let container = folders::in_container_here();
-            (listing, folders::starting_places(known, container, &data), container)
-        })
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-        let listing = listing.map_err(refused)?;
+            let on = |r: FolderRights| if r.on(session) { FolderAdminRights::On } else { FolderAdminRights::Offered };
+            (folders::starting_places(known, container, &data), container, rights.map(on))
+        });
+        let listing = listing.await.map_err(|e| Problem::internal(&e))??;
+        let (places, container, admin_rights) = places.await.map_err(|e| Problem::internal(&e))?;
+        // Nothing is ever made with an administrator's rights, whatever the setting says.
+        let read_only = (as_admin && asked || self.folders_read_only().await?).then_some(true);
 
         let places = places
             .into_iter()
@@ -130,6 +167,8 @@ impl FsApi for App {
                 more: None,
                 places,
                 container,
+                read_only,
+                admin_rights,
             },
             Some(found) => FolderListing {
                 path: found.path,
@@ -139,6 +178,8 @@ impl FsApi for App {
                 more: found.more.then_some(true),
                 places,
                 container,
+                read_only,
+                admin_rights,
             },
         }
         .into())
@@ -168,11 +209,54 @@ impl FsApi for App {
 
     async fn make_folder(&self, caller: Caller, body: NewFolder) -> Outcome<MadeFolder> {
         self.admin_path(&caller, &body.path, "/path")?;
+        if self.folders_read_only().await? {
+            return Err(Problem::new(StatusCode::FORBIDDEN, "read_only", "The folder wasn't made").detail(
+                "Folders are read-only on this server, so nothing can be made in them. An administrator can change that \
+                 in Settings, Files.",
+            ));
+        }
         let path = tokio::task::spawn_blocking(move || folders::make(&body.path, &body.name))
             .await
             .map_err(|e| Problem::internal(&e))?
             .map_err(not_made)?;
         Ok(MadeFolder { path }.into())
+    }
+
+    async fn ask_folder_admin(&self, caller: Caller) -> Outcome<()> {
+        let session = caller.viewer()?.session;
+        if folders::in_container_here() {
+            let title = "A container has no administrator to ask for";
+            return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "in_container", title).detail(
+                "What the server may open is decided where the container is started. Give the folder to the container, \
+                 and run it as a user and group that may read it. Then start it again.",
+            ));
+        }
+        let title = "The system can't ask for an administrator here";
+        let none = Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_desktop", title)
+            .detail("Its prompt only opens on the server's own screen, and not where the server runs as a service.");
+        let Some(rights) = self.rights_here(&caller).cloned() else { return Err(none) };
+        let asked = tokio::task::spawn_blocking(move || rights.ask(session)).await;
+        match asked.map_err(|e| Problem::internal(&e))? {
+            Ok(()) => Ok(().into()),
+            Err(NotRaised::Unavailable) => Err(none),
+            Err(NotRaised::Refused) => {
+                Err(Problem::new(StatusCode::FORBIDDEN, "not_given", "Administrator rights weren't given")
+                    .detail("The system's prompt was closed or not answered. Nothing has changed."))
+            }
+            Err(NotRaised::Open) => {
+                Err(Problem::new(StatusCode::CONFLICT, "already_open", "The system is asking already")
+                    .detail("Answer its prompt on the server's screen, or close it."))
+            }
+        }
+    }
+
+    async fn end_folder_admin(&self, caller: Caller) -> Outcome<()> {
+        let session = caller.viewer()?.session;
+        if let Some(rights) = self.rights.clone() {
+            // It waits for a listing that is being made.
+            tokio::task::spawn_blocking(move || rights.end(session)).await.map_err(|e| Problem::internal(&e))?;
+        }
+        Ok(().into())
     }
 
     async fn pick_folder(&self, caller: Caller) -> Outcome<PickedFolder> {

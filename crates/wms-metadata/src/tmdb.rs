@@ -5,6 +5,8 @@
 //! Attribution is required by TMDB's terms ("This product uses the TMDB API but is not endorsed
 //! or certified by TMDB").
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use crate::certificate::pick_certificate;
@@ -14,6 +16,36 @@ use crate::jv::{arr, at, i, positive, s};
 use crate::model::{Candidate, CreditIn, Details, EpisodeMeta, Episodes, Kind, PersonIds, Role, Source};
 use crate::sources::Sources;
 use crate::text::{readable, year_of};
+
+/// A title's names by language: English as asked for, the original, and every translation that has one. TMDB leaves the
+/// name of a translation empty when it is the original's.
+fn titles_of(m: &Value, key: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for t in arr(at(at(m, "translations"), "translations")) {
+        let (language, region, name) = (s(at(t, "iso_639_1")), s(at(t, "iso_3166_1")), s(at(at(t, "data"), key)));
+        if name.is_empty() || language.is_empty() {
+            continue;
+        }
+        // The first of a language stands for all of it; one of another country is kept when it says something else.
+        match out.get(&language) {
+            None => drop(out.insert(language, name)),
+            Some(first) if *first != name && !region.is_empty() => {
+                drop(out.insert(format!("{language}-{region}"), name))
+            }
+            Some(_) => {}
+        }
+    }
+    let (language, original, english) =
+        (s(at(m, "original_language")), s(at(m, &format!("original_{key}"))), s(at(m, key)));
+    // A title without an English name is answered with its original one.
+    if !english.is_empty() && (english != original || language == "en") {
+        out.insert("en".into(), english);
+    }
+    if !language.is_empty() && !original.is_empty() {
+        out.insert(language, original);
+    }
+    out
+}
 
 impl Sources {
     /// The address of a picture at TMDB: `size` is `w500`, `w1280`, `w185`...
@@ -121,7 +153,10 @@ impl Sources {
         let m = self
             .tmdb_get(
                 &format!("/movie/{}", enc(id)),
-                &[("append_to_response", "release_dates,credits,images"), ("include_image_language", "en,null")],
+                &[
+                    ("append_to_response", "release_dates,credits,images,translations"),
+                    ("include_image_language", "en,null"),
+                ],
             )
             .await?;
         let mid = i(at(&m, "id"));
@@ -142,6 +177,7 @@ impl Sources {
             ..Default::default()
         };
         d.url = crate::matching::source_url(&Source::Tmdb, id);
+        d.titles = titles_of(&m, "title");
         let credits = at(&m, "credits");
         d.director = director_names(credits);
         d.credits = person_list(credits, Role::Cast, self);
@@ -171,7 +207,7 @@ impl Sources {
             .tmdb_get(
                 &format!("/tv/{}", enc(id)),
                 &[
-                    ("append_to_response", "content_ratings,images,aggregate_credits,credits"),
+                    ("append_to_response", "content_ratings,images,aggregate_credits,credits,translations"),
                     ("include_image_language", "en,null"),
                 ],
             )
@@ -193,6 +229,7 @@ impl Sources {
             ..Default::default()
         };
         d.url = crate::matching::source_url(&Source::TmdbTv, id);
+        d.titles = titles_of(&m, "name");
         d.status = match s(at(&m, "status")).as_str() {
             "Returning Series" => "Continuing".into(),
             other => other.to_string(),

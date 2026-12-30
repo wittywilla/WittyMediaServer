@@ -396,6 +396,7 @@ impl Library {
             }
         }
         self.keep_info(t, if wrote { Vec::new() } else { body }).await?;
+        self.find_by_titles(t, witty_format::info::translated_titles(&file.doc)).await?;
         Ok(InfoSaved { beside: wrote, kept_because })
     }
 
@@ -439,7 +440,18 @@ impl Library {
             }
         }
         self.keep_info(t, Vec::new()).await?;
-        self.set_info_force(t, false).await
+        self.set_info_force(t, false).await?;
+        // The file beside the media, if it stays, is what the title has now.
+        let left = self.info_load(t).await?.archive;
+        self.find_by_titles(t, left.map(|a| witty_format::info::translated_titles(&a.doc)).unwrap_or_default()).await
+    }
+
+    /// Lets search find a title by the names its file has in other languages.
+    async fn find_by_titles(&self, t: InfoTarget, titles: Vec<(String, String)>) -> Result<(), Error> {
+        if t.season().is_some() {
+            return Ok(());
+        }
+        self.db.write(move |tx| Ok::<_, Error>(crate::other_titles::save_file(tx, t.id(), &titles)?)).await
     }
 
     async fn library_roots(&self, library: i64) -> Result<Vec<PathBuf>, Error> {

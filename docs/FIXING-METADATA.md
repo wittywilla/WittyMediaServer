@@ -113,7 +113,7 @@ For administrators: **⋯ → Scenes, subtitles and languages** on a film's, an 
 
 ## Translations
 
-For administrators: the **Languages** part of the title's editor. It writes into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file.
+For administrators: the **Languages** part of the title's editor. It writes into the title's `.wittyinfo` ([the format](formats/wittyinfo-2.md)) and keeps everything else in that file. For a song or an album: **⋯ → Translations** on its page (a song's is in its lyrics editor too), which writes into the `.wittyaudio`.
 
 1. Say what language the original is written in, if it isn't said already.
 2. Choose a language under **Add a language** (or **Another language…** and its code, such as `ca`).
@@ -122,7 +122,7 @@ For administrators: the **Languages** part of the title's editor. It writes into
 
 **Remove this language** takes one out, and asks first.
 
-**Who sees it:** someone whose device is in that language sees the title, tagline and summary on the title's page, and the names of scenes, skip buttons, content marks and added subtitles while playing. What is left empty stays as the original. If the server is set to one language for everyone (**Settings → Language**), that language is used. Lists and grids of titles still show the original names, as do notes, picture descriptions, disc titles and the other texts kept in the file but not shown yet.
+**Who sees it:** someone whose device is in that language sees the title, tagline and summary on the title's page, and the names of scenes, skip buttons, content marks and added subtitles while playing. What is left empty stays as the original. If the server is set to one language for everyone (**Settings → Language**), that language is used. Each text is looked for by itself, so a language that has only the title doesn't hide a summary from the next one someone reads. Search finds a title by its name in any language its file has, and by those its service gave with the match (TMDB all it knows, TheTVDB English, the original and the server's own language, AniList English and the original); a title matched before this is found that way after **Check for new details**. Lists and grids of titles still show the original names, as do notes, picture descriptions, disc titles and the other texts kept in the file but not shown yet.
 
 ## Skipping
 
@@ -213,7 +213,7 @@ A song's lyrics come from the first of these that has them: a correction made un
 
 #### A song's file
 
-A song's lyrics editor has a **File** part too, showing what its `.wittyaudio` holds, with the same download and preview. Its **Details** and **Pictures** parts are the song's own, [above](#names-numbers-and-pictures). **Not in the web app:** a song's or an album's details in other languages; `wittyinfo edit` changes any file's details and pictures on a small page.
+A song's lyrics editor has a **File** part too, showing what its `.wittyaudio` holds, with the same download and preview. Its **Details** and **Pictures** parts are the song's own, [above](#names-numbers-and-pictures). `wittyinfo edit` changes any file's details and pictures on a small page.
 
 ### Converting a whole library
 

@@ -110,13 +110,18 @@ fn alike(c: &Connection, word: &str) -> Result<Vec<String>, rusqlite::Error> {
 pub(crate) fn index(c: &Connection, item: i64) -> Result<(), rusqlite::Error> {
     c.execute("DELETE FROM items_search WHERE rowid = ?1", [item])?;
     let row = c.query_row(
-        "SELECT i.title, coalesce(i.original_title, ''),
+        "SELECT i.title, coalesce(i.original_title, ''), i.extra,
            coalesce((SELECT group_concat(p.name, ' ') FROM credits cr JOIN people p ON p.id = cr.person_id
                      WHERE cr.item_id = i.id AND cr.position < 20), '')
            || ' ' || coalesce(i.artist, '') || ' ' || coalesce(i.album_artist, '')
          FROM items i WHERE i.id = ?1",
         [item],
-        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
+        |r| {
+            // The names in other languages are found where the original one is.
+            let others = crate::other_titles::for_search(&r.get::<_, Option<String>>(2)?.unwrap_or_default());
+            let original: String = r.get(1)?;
+            Ok((r.get::<_, String>(0)?, format!("{original} {others}").trim().to_owned(), r.get::<_, String>(3)?))
+        },
     );
     match row {
         Ok((title, original, people)) => {

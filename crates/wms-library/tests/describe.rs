@@ -2020,3 +2020,71 @@ async fn a_stored_description_with_wiki_code_is_asked_for_again() {
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     assert_eq!(fields(&w, id).await["overview"], "A lamp.");
 }
+
+// The names a service has in other languages are found by search, and go into a file the server makes.
+#[tokio::test]
+async fn a_services_names_in_other_languages_are_found_and_go_into_a_file_that_is_made() {
+    use wms_library::{ConvertOptions, InfoTarget, StopFlag};
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let mine = add_film(&w, "sub/Paper Lantern Returns (2015) {tmdb-12}.mkv").await;
+    let mut film = lantern();
+    film["original_language"] = "ja".into();
+    film["original_title"] = "紙のあかり".into();
+    film["translations"] = json!({"translations": [
+        {"iso_639_1": "de", "iso_3166_1": "DE", "data": {"title": "Die Papierlaterne"}},
+        {"iso_639_1": "fr", "iso_3166_1": "FR", "data": {"title": "La \u{202E}lanterne"}}]});
+    let mut second = film.clone();
+    second["id"] = 12.into();
+    second["title"] = "Paper Lantern Returns".into();
+    second["release_date"] = "2015-01-01".into();
+    let fetch = FixtureFetch::new()
+        .json("/search/movie", lantern_search())
+        .json("/search/tv", json!({"results": []}))
+        .json("/movie/11", film)
+        .json("/movie/12", second)
+        .bytes("/w500/p.jpg", png())
+        .bytes("/w1280/b.jpg", png());
+    let (s, _) = sources(&w, fetch, config());
+    w.library.describe_items(1, &[id, mine], false, &s).await.unwrap();
+    assert_eq!(fields(&w, id).await["title"], "The Paper Lantern", "the name shown stays");
+    let found = async |word: &str| {
+        let q = wms_library::Browse { search: Some(word.into()), limit: 10, ..Default::default() };
+        w.library.browse(&w.owner, q).await.unwrap().items.iter().map(|i| i.id).collect::<Vec<_>>()
+    };
+    assert_eq!(found("papierlaterne").await.len(), 2);
+    assert_eq!(found("紙のあかり").await.len(), 2);
+
+    // One a person named themself.
+    let typed = BTreeMap::from([("title".to_string(), "Our lamp film".to_string())]);
+    w.library.edit_item(mine, typed, true, None).await.unwrap();
+    for at in ["The Paper Lantern (2011).nfo", "sub/Paper Lantern Returns (2015) {tmdb-12}.nfo"] {
+        std::fs::write(w.media.join(at), "<movie><title>The Paper Lantern</title><plot>A lamp.</plot></movie>")
+            .unwrap();
+    }
+    let o = ConvertOptions {
+        beside: true,
+        tool_version: "1".into(),
+        at: "2026-12-29T10:00:00Z".into(),
+        ..Default::default()
+    };
+    let told = |_: usize, _: usize, _: &str| {};
+    let rep = w.library.gather_info(&[1], &o, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((rep.titles_converted, rep.failed), (2, 0), "{rep:?}");
+    let made = w.library.info_load(InfoTarget::Item(id)).await.unwrap().archive.unwrap();
+    assert_eq!(made.doc.report.problems, vec![]);
+    assert_eq!(made.doc.manifest["language"], "en");
+    assert_eq!(
+        made.doc.manifest["translations"],
+        json!({"de": {"details": {"title": "Die Papierlaterne"}}, "fr": {"details": {"title": "La lanterne"}},
+               "ja": {"details": {"title": "紙のあかり"}}})
+    );
+    let own = w.library.info_load(InfoTarget::Item(mine)).await.unwrap().archive.unwrap();
+    assert!(!own.doc.manifest.contains_key("translations"), "a title someone named isn't given other names");
+
+    // Matched with nothing any more, and its file gone: the names go too.
+    w.library.info_forget(InfoTarget::Item(id), true, true).await.unwrap();
+    assert!(found("papierlaterne").await.contains(&id), "still what its service calls it");
+    w.library.match_remove(id, None).await.unwrap();
+    assert!(!found("papierlaterne").await.contains(&id));
+}

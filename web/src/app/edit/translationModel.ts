@@ -153,8 +153,8 @@ function merge(target: Entry, before: Words, after: Words) {
 }
 
 /** The fresh file with what was changed here written into it; languages nobody touched stay as they are there. */
-export function write(fresh: Entry | undefined, saved: Work, work: Work, version: number): Entry {
-  const out: Entry = JSON.parse(JSON.stringify({ format: 'wittyinfo', version, ...fresh })) as Entry
+export function write(fresh: Entry | undefined, saved: Work, work: Work, version: number, format: 'wittyinfo' | 'wittyaudio' = 'wittyinfo'): Entry {
+  const out: Entry = JSON.parse(JSON.stringify({ format, version, ...fresh })) as Entry
   if (saved.original !== work.original) { if (work.original) out.language = work.original; else delete out.language }
   const taken = idsIn(out, new Set())
   let n = 0

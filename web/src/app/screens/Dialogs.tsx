@@ -21,6 +21,7 @@ const CanvasManager = named(() => import('../canvas/CanvasStudio').then((m) => m
 const MarkersEditor = named(() => import('../edit/MarkersEditor').then((m) => m.MarkersEditor))
 const FindIntros = named(() => import('../edit/FindIntros').then((m) => m.FindIntros))
 const TitleExtrasDialog = named(() => import('../edit/TitleExtras').then((m) => m.TitleExtrasDialog))
+const Translations = named(() => import('../edit/Translations').then((m) => m.TranslationsDialog))
 const TitleFile = named(() => import('../edit/TitleFile').then((m) => m.TitleFile))
 const ShareDialog = named(() => import('../edit/ShareDialog').then((m) => m.ShareDialog))
 const SaveDialog = named(() => import('../edit/SaveDialog').then((m) => m.SaveDialog))
@@ -51,6 +52,7 @@ export default function Dialogs({ opened: { what, id, name, kind }, close, onCha
       case 'bulk': return null
       case 'musicEdit': return <MusicEdit kind={musicKindOf(kind ?? '') ?? 'song'} ids={[id]} close={close} onChanged={onChanged} />
       case 'musicSongs': return <MusicSongs kind={kind === 'artist' ? 'artist' : 'album'} id={id} close={close} onChanged={onChanged} />
+      case 'languages': return <Translations {...title} />
       // Pages of Settings, which the menu goes to.
       case 'matches': case 'tidyMusic': return null
       case 'categories': return <CategoryEditor {...library} />

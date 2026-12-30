@@ -393,3 +393,59 @@ async fn a_wittyaudios_words_are_read_only_by_who_may_play_the_song() {
     let refused = adult.put_wittyinfo("item", &music.song, &PutWittyinfoQuery::default(), &edit).await;
     assert_eq!(code(refused), "forbidden");
 }
+
+#[tokio::test]
+async fn a_song_and_its_album_are_named_in_the_readers_language_and_found_by_it() {
+    let server = Server::start_lyrics(FixtureFetch::new(), None).await;
+    let owner = server.sign_in("owner").await;
+    let token = server.token("owner").await;
+    let music = seed(&server).await;
+    let song: i64 = music.song.parse().unwrap();
+    let album = server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at)
+                 VALUES (1, 'album', 'album', 'Night Lamps', 'night lamps', 0, 0)",
+                [],
+            )?;
+            let album = tx.last_insert_rowid();
+            tx.execute("UPDATE items SET parent_id = ?2 WHERE id = ?1", [song, album])?;
+            Ok::<_, wms_library::Error>(album)
+        })
+        .await
+        .unwrap();
+    let named = |own: &str, de: &str| {
+        let info = json!({"format": "wittyaudio", "version": 2, "language": "en", "details": {"title": own},
+            "translations": {"de": {"details": {"title": de}}, "de-AT": {"details": {"tagline": "Leise."}}}});
+        WittyInfoEdit { info: info.as_object().unwrap().clone() }
+    };
+    let query = PutWittyinfoQuery::default();
+    owner.put_wittyinfo("item", &music.song, &query, &named("Paper Lantern", "Papierlaterne")).await.unwrap();
+    let saved = owner.put_wittyinfo("album", &album.to_string(), &query, &named("Night Lamps", "Nachtlichter")).await;
+    assert_eq!(saved.unwrap().own.unwrap()["title"], "Night Lamps", "what a translator works from");
+
+    let bearer = format!("Bearer {}", token.expose());
+    let title = async |id: &str, reads: &str| {
+        let headers = [("authorization", bearer.as_str()), ("accept-language", reads)];
+        let (status, _, body) = server.send("GET", &format!("/api/v2/items/{id}"), &headers).await;
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["title"].as_str().unwrap().to_owned()
+    };
+    let album = album.to_string();
+    assert_eq!(title(&music.song, "de-AT").await, "Papierlaterne", "the region has no name, its language does");
+    assert_eq!(title(&album, "de").await, "Nachtlichter");
+    assert_eq!(title(&music.song, "en").await, title(&music.song, "fr").await);
+
+    let found = async |word: &str| {
+        let headers = [("authorization", bearer.as_str())];
+        let (status, _, body) = server.send("GET", &format!("/api/v2/items?search={word}"), &headers).await;
+        assert_eq!(status, 200, "{body}");
+        body
+    };
+    assert!(found("papierlaterne").await.contains("Paper Lantern"));
+    assert!(found("nachtlichter").await.contains("Night Lamps"));
+    // Taken out of the file, it is no longer found.
+    owner.delete_wittyinfo("item", &music.song, &Default::default()).await.unwrap();
+    assert!(!found("papierlaterne").await.contains("Paper Lantern"));
+}

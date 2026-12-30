@@ -4,6 +4,7 @@
 //! AniList (LIB-033, LIB-133): anime metadata from anilist.co, free, no key. AniList marks adult
 //! titles, which become an 18 rating so parental limits hide them.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use regex_lite::Regex;
@@ -18,8 +19,30 @@ use crate::sources::Sources;
 use crate::text::plain;
 
 const FIELDS: &str = "id title { romaji english native } description(asHtml: false) startDate { year }
- genres averageScore status episodes isAdult coverImage { extraLarge large } bannerImage
+ genres averageScore status countryOfOrigin episodes isAdult coverImage { extraLarge large } bannerImage
  studios(isMain: true) { nodes { name } } streamingEpisodes { title thumbnail }";
+
+/// The names of an entry by language. The native one is in the language of the country the series is from, and the
+/// romanised one in Latin letters of the same; with a country that isn't known, only the English one is told.
+fn titles_of(m: &Value) -> BTreeMap<String, String> {
+    let t = at(m, "title");
+    let native = match s(at(m, "countryOfOrigin")).as_str() {
+        "JP" => "ja",
+        "KR" => "ko",
+        "CN" => "zh-Hans",
+        "TW" => "zh-Hant",
+        _ => "",
+    };
+    let latin = match native {
+        "" => String::new(),
+        n => format!("{}-Latn", crate::language::short(n)),
+    };
+    [("en", "english"), (native, "native"), (latin.as_str(), "romaji")]
+        .into_iter()
+        .map(|(tag, key)| (tag.to_owned(), s(at(t, key))))
+        .filter(|(tag, name)| !tag.is_empty() && !name.is_empty())
+        .collect()
+}
 
 static BREAK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<br\s*/?>").expect("a fixed pattern"));
 static EPISODE_TITLE: LazyLock<Regex> =
@@ -88,6 +111,7 @@ impl Sources {
             ..Default::default()
         };
         d.url = crate::matching::source_url(&Source::Anilist, &id);
+        d.titles = titles_of(m);
         d.year = at(at(m, "startDate"), "year").as_i64().map(|y| y as i32);
         d.genres = std::iter::once("Anime".to_string()).chain(arr(at(m, "genres")).iter().map(s)).collect();
         d.overview = plain(&BREAK.replace_all(&s(at(m, "description")), "\n"));

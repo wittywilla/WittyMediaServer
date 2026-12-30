@@ -165,7 +165,7 @@ impl App {
         )
         .filter(|l| !l.is_empty());
         let own = match t {
-            lib::InfoTarget::Item(id) | lib::InfoTarget::Show(id) => {
+            lib::InfoTarget::Item(id) | lib::InfoTarget::Show(id) | lib::InfoTarget::Album(id) => {
                 let (title, overview, tagline) = self.library.own_words(id).await.map_err(library_problem)?;
                 let mut map = Map::new();
                 map.insert("title".into(), title.into());

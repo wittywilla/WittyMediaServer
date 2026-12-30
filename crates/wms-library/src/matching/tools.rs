@@ -440,6 +440,7 @@ impl Library {
                 let prev = t.state.clone();
                 let rep = merge::apply_refresh(&mut t.state, &d, only.as_ref());
                 t.state.keep_locked(&prev);
+                crate::other_titles::note(&mut t.extra, t.state.provider.as_ref(), &d);
                 art::set_art_credits(&mut t.extra, &rep.applied, &art_credits);
                 if let Some(m) = rep.runtime_min {
                     t.take_length(&[i64::from(m) * 60_000]);

@@ -485,6 +485,7 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
         local::apply_layer(&mut t.state, layer, &mut told);
     }
     let mut lengths = Vec::from_iter(told);
+    crate::other_titles::note_file(&mut t.extra, &loc.titles);
     // Pictures beside the media: they beat a service's and a made one, never a person's.
     for (f, p) in &loc.art {
         local::put(&mut t.state, f, &p.to_string_lossy(), &Source::Local);
@@ -504,6 +505,7 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
         agents::keep(&mut t.state, &prev);
         // A lookup must never move what a person owns.
         t.state.keep_locked(&prev);
+        crate::other_titles::note(&mut t.extra, t.state.provider.as_ref(), d);
         art::set_art_credits(&mut t.extra, &rep.applied, &found.art_credits);
         lengths.extend(rep.runtime_min.map(|m| i64::from(m) * 60_000));
         if let Some(c) = rep.credits {

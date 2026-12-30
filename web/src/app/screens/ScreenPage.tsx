@@ -700,6 +700,7 @@ const MANAGE: Partial<Record<ManageKey, { label: (kind: string, home: boolean) =
   intros: { label: () => t('Find intros and credits'), icon: <IconWand /> },
   musicEdit: { label: () => t('Edit details and picture'), icon: <IconEdit /> },
   musicSongs: { label: () => t('Edit songs'), icon: <IconStack /> },
+  languages: { label: () => t('Translations'), icon: <IconSubs /> },
   titlefile: { label: (_, home) => (home ? t('Chapters, subtitles and languages') : t('Scenes, subtitles and languages')), icon: <IconSubs /> },
 }
 

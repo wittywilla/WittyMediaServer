@@ -56,3 +56,10 @@ test('a language is a tag, not a name', () => {
   assert.equal(tagOf('German'), null)
   assert.equal(tagOf(''), null)
 })
+
+test('music without a file of its own gets a .wittyaudio', () => {
+  const none = read(undefined)
+  const added = { ...none, languages: { de: { details: { title: 'Nachtlichter' }, entries: {} } } }
+  assert.deepEqual(write(undefined, none, added, 2, 'wittyaudio'), { format: 'wittyaudio', version: 2, translations: { de: { details: { title: 'Nachtlichter' } } } })
+  assert.equal(write(undefined, none, added, 2).format, 'wittyinfo')
+})

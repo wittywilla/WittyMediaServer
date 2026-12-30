@@ -256,10 +256,12 @@ impl LibraryKind {
 /// Whether a scan never goes into a folder of this name (LIB-017): a name starting with a dot,
 /// the Synology indexing folder `@eaDir`, and for films and shows a folder named "extras" (they
 /// are attached through their own naming). The library's own top folder is never skipped.
-/// Other kinds also skip `$` folders, `#recycle`, `__MACOSX` and `*_daisy` where they hold junk.
+/// So are the folders of small pictures for the time bar that lie beside a video, Jellyfin's and ours: they are
+/// frames of it, never photos. Other kinds also skip `$` folders, `#recycle`, `__MACOSX` and `*_daisy` where they hold junk.
 pub fn skip_dir(kind: LibraryKind, name: &str) -> bool {
     let l = name.to_ascii_lowercase();
-    if name.starts_with('.') || l == "@eadir" {
+    const SEEK_PREVIEWS: [&str; 4] = [".trickplay", ".trickplay.bak", ".wittyseek", ".wittyseek.making"];
+    if name.starts_with('.') || l == "@eadir" || SEEK_PREVIEWS.iter().any(|end| l.ends_with(end)) {
         return true;
     }
     match kind.info().profile {
@@ -643,6 +645,12 @@ mod tests {
         for n in [".hidden", ".wittymedia-originals", "@eaDir", "@EADIR", "Extras", "extras"] {
             assert!(skip_dir(m, n), "{n}");
         }
+        for n in
+            ["Paper Lantern.trickplay", "Paper Lantern.Trickplay.bak", "Paper Lantern.wittyseek", "P.wittyseek.making"]
+        {
+            assert!(skip_dir(m, n) && skip_dir(LibraryKind::Photos, n), "{n}");
+        }
+        assert!(!skip_dir(LibraryKind::Photos, "trickplay"));
         assert!(!skip_dir(m, "Extra Footage") && !skip_dir(m, "Season 1"));
         assert!(!skip_dir(LibraryKind::Music, "extras"), "only film and show libraries attach extras by folder");
         assert!(skip_dir(LibraryKind::Photos, "#recycle") && skip_dir(LibraryKind::Channels, "$RECYCLE.BIN"));

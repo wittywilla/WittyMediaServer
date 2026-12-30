@@ -768,6 +768,8 @@ async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
         direction: direction.into(),
         libraries: Some(vec![library.clone()]),
         subtitles: None,
+        previews: None,
+        unsure_previews: None,
         retire: None,
         format: Some("wittyinfo".into()),
     };

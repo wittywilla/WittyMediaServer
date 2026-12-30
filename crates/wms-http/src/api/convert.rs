@@ -100,6 +100,7 @@ impl App {
                 with_nfo: int(c.with_nfo),
                 with_art: int(c.with_art),
                 with_skips: int(c.with_skips),
+                with_previews: int(c.with_previews),
                 with_info: int(c.with_info),
                 shows: int(c.shows),
                 shows_with_info: int(c.shows_with_info),
@@ -133,6 +134,9 @@ impl App {
             unchanged: int(r.unchanged),
             failed: int(r.failed),
             retired: int(r.retired),
+            previews: int(r.previews),
+            previews_left: int(r.previews_left),
+            left: r.left.into_iter().map(|l| api::ConvertLeft { title: l.title, why: l.why }).collect(),
         })
     }
 
@@ -182,6 +186,9 @@ impl App {
         })?;
         let options = ConvertOptions {
             subtitles: body.subtitles.unwrap_or(false),
+            previews: body.previews.unwrap_or(false),
+            unsure_previews: body.unsure_previews.unwrap_or(false),
+            tools: self.scan.shared.tools.clone(),
             retire: body.retire.unwrap_or(false),
             beside: settings.writes_wittyinfo(),
             tool_version: env!("CARGO_PKG_VERSION").into(),

@@ -198,7 +198,8 @@ fn place(roots: &[PathBuf], file: &str) -> Result<Option<Place>, String> {
     Ok(Some((root.clone(), inside.to_owned())))
 }
 
-/// The files that only go with this one by their name: `Film.nfo` and `Film-poster.jpg` of `Film.mkv`.
+/// The files that only go with this one by their name: `Film.nfo` and `Film-poster.jpg` of `Film.mkv`, and the folder
+/// of its seek previews.
 fn named_after(file: &Path) -> Vec<PathBuf> {
     let (Some(folder), Some(stem)) = (file.parent(), file.file_stem().and_then(|s| s.to_str())) else {
         return Vec::new();
@@ -215,7 +216,9 @@ fn named_after(file: &Path) -> Vec<PathBuf> {
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             let ends = p.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase();
             let rest = name.strip_prefix(stem).unwrap_or_default();
-            p.is_file() && known.contains(&ends.as_str()) && (rest.starts_with('.') || rest.starts_with('-'))
+            let previews = p.is_dir() && matches!(rest, ".wittyseek" | ".trickplay");
+            previews
+                || p.is_file() && known.contains(&ends.as_str()) && (rest.starts_with('.') || rest.starts_with('-'))
         })
         .collect()
 }

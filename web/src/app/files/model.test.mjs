@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { byName, crumbs, kindOf, lastName, matches } from './model.ts'
+import { asShown, byName, crumbs, kindOf, lastName, matches } from './model.ts'
 
 const said = (path, sep) => crumbs(path, sep).map((c) => [c.name, c.path])
 
@@ -33,4 +33,11 @@ test('numbers in names count, and é is found however it was written', () => {
   assert.deepEqual(['Part 10', 'part 2', 'Part 1'].map((name) => ({ name })).sort(byName).map((e) => e.name), ['Part 1', 'part 2', 'Part 10'])
   assert.ok(matches('Cafe\u0301 nights', ' CAF\u00c9 '))
   assert.ok(!matches('Harbour', 'hill'))
+})
+
+test('a name can’t read as another one, or hide a part of itself', () => {
+  assert.equal(asShown('Clip \u202egpj.exe'), 'Clip \ufffdgpj.exe')
+  assert.equal(asShown('a\nb\u0000\u2067c'), 'a\ufffdb\ufffd\ufffdc')
+  assert.equal(asShown('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>', 'markup is text: the page escapes it')
+  assert.equal(asShown('سماء زرقاء 2'), 'سماء زرقاء 2')
 })

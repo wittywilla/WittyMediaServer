@@ -34,11 +34,31 @@ fn wrong_name(name: &str) -> Option<&'static str> {
         Some("A name can't start with a dot: such folders are hidden.")
     } else if name.chars().any(char::is_control) {
         Some("A name can't have line breaks or other control characters in it.")
+    } else if name.chars().any(turns_text) {
+        Some("A name can't have characters in it that turn the direction of text.")
+    } else if cfg!(windows) && a_device(name) {
+        Some("Windows keeps that name for itself.")
     } else if cfg!(windows) && (name.contains([':', '*', '?', '"', '<', '>', '|']) || name.ends_with(['.', ' '])) {
         Some("Windows doesn't allow : * ? \" < > | in a name, or a dot or space at its end.")
     } else {
         None
     }
+}
+
+/// Characters that turn the text around them, so that a name reads as another one.
+fn turns_text(c: char) -> bool {
+    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Whether Windows takes a name for one of its devices, whatever its ending: `con`, `NUL.txt`, `com1`.
+fn a_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ').to_ascii_uppercase();
+    let numbered = |s: &str| {
+        let mut rest = s.chars();
+        matches!((rest.next(), rest.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
+    };
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|d| stem.strip_prefix(d).is_some_and(numbered))
 }
 
 /// Makes the folder `name` in `parent`, and says its whole path.
@@ -70,11 +90,36 @@ mod tests {
     #[test]
     fn a_name_is_one_plain_part_of_a_path() {
         let long = "a".repeat(NAME_BYTES + 1);
-        for name in ["", "  ", ".", "..", ".hidden", "a/b", "/a", "a\\b", "a\nb", "a\0b", long.as_str()] {
+        for name in [
+            "",
+            "  ",
+            ".",
+            "..",
+            ".hidden",
+            "a/b",
+            "/a",
+            "a\\b",
+            "a\nb",
+            "a\0b",
+            "a\u{202e}b",
+            "\u{2067}a",
+            long.as_str(),
+        ] {
             assert!(wrong_name(name).is_some(), "{name:?}");
         }
         for name in ["Films", "My Films (new)", "a..b", "Ærø"] {
             assert_eq!(wrong_name(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn windows_devices_are_known_whatever_their_ending() {
+        for name in ["con", "NUL.txt", "Aux .mkv", "com1", "LPT9.tar.gz", "COM¹", "conin$"] {
+            assert!(a_device(name), "{name}");
+            assert_eq!(wrong_name(name).is_some(), cfg!(windows), "{name}");
+        }
+        for name in ["Concert", "com", "com10", "console", "Lpt", "my con", "nul2"] {
+            assert!(!a_device(name), "{name}");
         }
     }
 

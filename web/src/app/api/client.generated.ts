@@ -4118,6 +4118,10 @@ export interface ConvertStart {
   /** Their ids. Left out, every library of films, shows, videos and music. */
   libraries?: string[]
   subtitles?: boolean
+  /** Also copy the seek previews (trickplay) Jellyfin keeps beside a video. They are only ever copied where they were matched with the video, unless unsurePreviews says otherwise. */
+  previews?: boolean
+  /** Also copy seek previews that could not be matched with the video. The folder they come from is then never renamed. */
+  unsurePreviews?: boolean
   /** Rename what was converted from to .bak. */
   retire?: boolean
   /** wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both. */
@@ -4141,6 +4145,8 @@ export interface ConvertCounts {
   withNfo: number
   withArt: number
   withSkips: number
+  /** With seek previews of Jellyfin beside them. */
+  withPreviews: number
   withInfo: number
   shows: number
   showsWithInfo: number
@@ -4168,6 +4174,17 @@ export interface ConvertReport {
   unchanged: number
   failed: number
   retired: number
+  /** Films and episodes whose seek previews were copied. */
+  previews: number
+  /** How many of them have something that stayed as it was. */
+  previewsLeft: number
+  /** Why, for at most 50 of them. */
+  left: ConvertLeft[]
+}
+
+export interface ConvertLeft {
+  title: string
+  why: string
 }
 
 export interface WittyInfoMatch {

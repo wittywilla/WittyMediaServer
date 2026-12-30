@@ -868,6 +868,8 @@ components:
         direction: { type: string, description: 'gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out.' }
         libraries: { type: array, items: { type: string }, description: 'Their ids. Left out, every library of films, shows, videos and music.' }
         subtitles: { type: boolean }
+        previews: { type: boolean, description: 'Also copy the seek previews (trickplay) Jellyfin keeps beside a video. They are only ever copied where they were matched with the video, unless unsurePreviews says otherwise.' }
+        unsurePreviews: { type: boolean, description: 'Also copy seek previews that could not be matched with the video. The folder they come from is then never renamed.' }
         retire: { type: boolean, description: 'Rename what was converted from to .bak.' }
         format: { type: string, description: 'wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both.' }
     ConvertStarted:
@@ -886,12 +888,13 @@ components:
         saveMetadata: { type: boolean }
     ConvertCounts:
       type: object
-      required: [titles, withNfo, withArt, withSkips, withInfo, shows, showsWithInfo, showsWithNfo, songs, songsWithLyrics, songsWithInfo, albums, albumsWithArt, albumsWithInfo, libraries, readOnlyLibraries]
+      required: [titles, withNfo, withArt, withSkips, withPreviews, withInfo, shows, showsWithInfo, showsWithNfo, songs, songsWithLyrics, songsWithInfo, albums, albumsWithArt, albumsWithInfo, libraries, readOnlyLibraries]
       properties:
         titles: { type: integer, format: int64 }
         withNfo: { type: integer, format: int64 }
         withArt: { type: integer, format: int64 }
         withSkips: { type: integer, format: int64 }
+        withPreviews: { type: integer, format: int64, description: 'With seek previews of Jellyfin beside them.' }
         withInfo: { type: integer, format: int64 }
         shows: { type: integer, format: int64 }
         showsWithInfo: { type: integer, format: int64 }
@@ -906,7 +909,7 @@ components:
         readOnlyLibraries: { type: integer, format: int64 }
     ConvertReport:
       type: object
-      required: [titles, shows, converted, titlesConverted, showsConverted, songs, songsConverted, albums, albumsConverted, unchanged, failed, retired]
+      required: [titles, shows, converted, titlesConverted, showsConverted, songs, songsConverted, albums, albumsConverted, unchanged, failed, retired, previews, previewsLeft, left]
       properties:
         titles: { type: integer, format: int64 }
         shows: { type: integer, format: int64 }
@@ -920,6 +923,15 @@ components:
         unchanged: { type: integer, format: int64 }
         failed: { type: integer, format: int64 }
         retired: { type: integer, format: int64 }
+        previews: { type: integer, format: int64, description: 'Films and episodes whose seek previews were copied.' }
+        previewsLeft: { type: integer, format: int64, description: 'How many of them have something that stayed as it was.' }
+        left: { type: array, items: { $ref: '#/components/schemas/ConvertLeft' }, description: 'Why, for at most 50 of them.' }
+    ConvertLeft:
+      type: object
+      required: [title, why]
+      properties:
+        title: { type: string }
+        why: { type: string }
     WittyInfoMatch:
       type: object
       required: [result, usable]

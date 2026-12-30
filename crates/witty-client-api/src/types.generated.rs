@@ -14904,6 +14904,13 @@ pub struct ConvertStart {
     /// `subtitles`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitles: Option<bool>,
+    /// Also copy the seek previews (trickplay) Jellyfin keeps beside a video. They are only ever copied where they were matched with the video, unless unsurePreviews says otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previews: Option<bool>,
+    /// Also copy seek previews that could not be matched with the video. The folder they come from is then never renamed.
+    #[serde(rename = "unsurePreviews")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsure_previews: Option<bool>,
     /// Rename what was converted from to .bak.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retire: Option<bool>,
@@ -14971,6 +14978,9 @@ pub struct ConvertCounts {
     /// `withSkips`
     #[serde(rename = "withSkips")]
     pub with_skips: i64,
+    /// With seek previews of Jellyfin beside them.
+    #[serde(rename = "withPreviews")]
+    pub with_previews: i64,
     /// `withInfo`
     #[serde(rename = "withInfo")]
     pub with_info: i64,
@@ -15042,9 +15052,39 @@ pub struct ConvertReport {
     pub failed: i64,
     /// `retired`
     pub retired: i64,
+    /// Films and episodes whose seek previews were copied.
+    pub previews: i64,
+    /// How many of them have something that stayed as it was.
+    #[serde(rename = "previewsLeft")]
+    pub previews_left: i64,
+    /// Why, for at most 50 of them.
+    pub left: Vec<ConvertLeft>,
 }
 
 impl Validate for ConvertReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.left;
+        {
+            let at = &format!("{at}/left");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ConvertLeft`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvertLeft {
+    /// `title`
+    pub title: String,
+    /// `why`
+    pub why: String,
+}
+
+impl Validate for ConvertLeft {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }

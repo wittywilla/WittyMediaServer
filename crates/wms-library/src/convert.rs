@@ -8,6 +8,7 @@
 //! them back out: skips, subtitles and pictures beside the media, and the NFO from what the title holds. What a file
 //! already says is never replaced by what lies beside it. The old files stay, unless asked to retire them: each one
 //! taken in (or the `.wittyinfo`, when spreading) is then renamed to `<name>.bak`, which a scan doesn't read.
+//! Jellyfin's seek previews, if asked, are copied beside the video ([`crate::previews`]).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -25,13 +26,19 @@ use wms_scan::subtitles::{RealFs, SubtitleFile, find_subtitles};
 use crate::describe::Sources;
 use crate::describe::metafolder::StopFlag;
 use crate::wittyinfo::{InfoTarget, LoadedInfo};
-use crate::{Error, Library};
+use crate::{Error, Library, previews};
 
 /// How to convert.
 #[derive(Debug, Clone, Default)]
 pub struct ConvertOptions {
     /// Also take in (or write out) text subtitle files.
     pub subtitles: bool,
+    /// Also take over the seek previews Jellyfin keeps beside a video.
+    pub previews: bool,
+    /// Take them over even where they couldn't be matched with the video. Such ones never retire Jellyfin's.
+    pub unsure_previews: bool,
+    /// FFmpeg, to match them with the video.
+    pub tools: Option<wms_media::Tools>,
     /// Rename what was converted from to `.bak`.
     pub retire: bool,
     /// `.wittyinfo` files may be written beside the media; otherwise the server keeps them.
@@ -79,7 +86,28 @@ pub struct ConvertReport {
     pub retired: i64,
     /// What went wrong, for the log: at most 20.
     pub errors: Vec<String>,
+    /// Films and episodes whose seek previews were taken over.
+    #[serde(default)]
+    pub previews: i64,
+    /// How many had previews, or a folder of them, that stayed as they were.
+    #[serde(default)]
+    pub previews_left: i64,
+    /// Why, for the first of them.
+    #[serde(default)]
+    pub left: Vec<Left>,
 }
+
+/// Something that stayed as it was, and why.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Left {
+    /// The title's name.
+    pub title: String,
+    /// Why, in a sentence.
+    pub why: String,
+}
+
+/// How many titles a report says why of.
+const MOST_LEFT: usize = 50;
 
 impl ConvertReport {
     fn fail(&mut self, what: &str, why: impl std::fmt::Display) {
@@ -98,6 +126,7 @@ pub struct ConvertCounts {
     pub with_nfo: i64,
     pub with_art: i64,
     pub with_skips: i64,
+    pub with_previews: i64,
     pub with_info: i64,
     pub shows: i64,
     pub shows_with_info: i64,
@@ -428,8 +457,12 @@ impl Library {
             c.with_info += i64::from(loaded.archive.is_some());
             if let Some(media) = loaded.media.clone() {
                 let episode = self.is_kind(id, "episode").await?;
-                let b =
-                    tokio::task::spawn_blocking(move || beside_item(&media, episode, false)).await.unwrap_or_default();
+                let (b, previews) = tokio::task::spawn_blocking(move || {
+                    (beside_item(&media, episode, false), previews::theirs(&media).is_some())
+                })
+                .await
+                .unwrap_or_default();
+                c.with_previews += i64::from(previews);
                 c.with_nfo += i64::from(b.nfo.is_some());
                 c.with_art += i64::from(!b.art.is_empty());
                 c.with_skips += i64::from(b.skips.is_some());
@@ -525,7 +558,8 @@ impl Library {
             songs = self.convert_ids(libs, "'track'").await?;
             albums = self.convert_ids(libs, "'album'").await?;
         }
-        let total = items.len() + shows.len() + songs.len() + albums.len();
+        let previews = if o.previews { items.clone() } else { Vec::new() };
+        let total = items.len() + shows.len() + songs.len() + albums.len() + previews.len();
         let mut g = Gather { skip: &skip, o, stop, told, total, done: 0 };
         if Box::pin(self.gather_titles(items, &mut g, &mut rep)).await?
             || Box::pin(self.gather_shows(shows, &mut g, &mut rep)).await?
@@ -533,8 +567,108 @@ impl Library {
         {
             return Ok(rep);
         }
-        Box::pin(self.gather_albums(albums, &mut g, &mut rep)).await?;
+        if Box::pin(self.gather_albums(albums, &mut g, &mut rep)).await? {
+            return Ok(rep);
+        }
+        Box::pin(self.gather_previews(previews, &mut g, &mut rep)).await?;
         Ok(rep)
+    }
+
+    /// Jellyfin's seek previews of films and episodes, copied beside each and described in its file.
+    #[inline(never)]
+    async fn gather_previews(
+        &self,
+        ids: Vec<(i64, i64)>,
+        g: &mut Gather<'_>,
+        rep: &mut ConvertReport,
+    ) -> Result<(), Error> {
+        for (id, lib) in ids {
+            if g.stop.stopped() {
+                return Ok(());
+            }
+            g.done += 1;
+            if g.skip.contains(&lib) {
+                continue;
+            }
+            (g.told)(g.done, g.total, &format!("title {id}"));
+            let why = self.gather_preview(id, lib, g, rep).await?;
+            if !why.is_empty() {
+                rep.previews_left += 1;
+                if rep.left.len() < MOST_LEFT {
+                    rep.left.push(Left { title: self.title_and_files(id).await?.0, why: why.join(". ") });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// One title's, and why anything of it stayed as it was.
+    async fn gather_preview(
+        &self,
+        id: i64,
+        lib: i64,
+        g: &Gather<'_>,
+        rep: &mut ConvertReport,
+    ) -> Result<Vec<String>, Error> {
+        let t = InfoTarget::Item(id);
+        let loaded = self.info_load(t).await?;
+        let Some(media) = loaded.media.clone() else { return Ok(Vec::new()) };
+        let at = media.clone();
+        if !tokio::task::spawn_blocking(move || previews::theirs(&at).is_some()).await.unwrap_or(false) {
+            return Ok(Vec::new());
+        }
+        if !g.o.beside {
+            return Ok(vec!["Saving next to your media is off".into()]);
+        }
+        if self.title_and_files(id).await?.1 != 1 {
+            return Ok(vec!["The title is more than one file".into()]);
+        }
+        let mut a = match (&loaded.archive, &loaded.file_error) {
+            (Some(a), _) => a.clone(),
+            (None, Some(why)) => return Ok(vec![format!("Its .wittyinfo can't be read: {why}")]),
+            (None, None) => self.info_blank(t).await?,
+        };
+        let o = g.o;
+        let mut taken =
+            previews::take(&mut a, &media, loaded.runtime_ms, o.tools.as_ref(), o.unsure_previews, &o.at, g.stop).await;
+        if taken.new {
+            if let Err(e) = self.keep_gathered(t, &loaded, a, o).await {
+                rep.fail(&format!("title {id}"), &e);
+                taken.left.push(e.to_string());
+                return Ok(taken.left);
+            }
+            rep.previews += 1;
+            rep.converted += 1;
+        }
+        if !o.retire {
+            return Ok(taken.left);
+        }
+        // Through the file as it was saved, not as it was meant.
+        let (saved, roots) = (self.info_load(t).await?.archive, self.roots_of(lib).await?);
+        let ended = tokio::task::spawn_blocking(move || {
+            match saved.ok_or("Its .wittyinfo can't be read").and_then(|a| previews::retire(&a, &media, &taken, &roots))
+            {
+                Ok(()) => (1, taken.left),
+                Err(why) => {
+                    taken.left.push(why.into());
+                    (0, taken.left)
+                }
+            }
+        });
+        let (retired, left) = ended.await.map_err(|_| Error::invalid("convert", "It was cut off."))?;
+        rep.retired += retired;
+        Ok(left)
+    }
+
+    /// A title's name, and how many files it is.
+    async fn title_and_files(&self, id: i64) -> Result<(String, i64), Error> {
+        self.db
+            .read(move |c| {
+                let sql = "SELECT title, (SELECT count(*) FROM media_files WHERE item_id = ?1 AND missing = 0)
+                           FROM items WHERE id = ?1";
+                Ok::<_, Error>(c.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?)))?)
+            })
+            .await
     }
 
     #[inline(never)]

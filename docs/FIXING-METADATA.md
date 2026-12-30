@@ -219,6 +219,13 @@ A song's lyrics editor has a **File** part too, showing what its `.wittyaudio` h
 
 **Settings → Metadata → Convert a library** (and first-time setup's **Details and artwork** step) gathers the NFO files, posters, skip files, subtitles and `.lrc` lyrics already beside your media into `.wittyinfo` and `.wittyaudio` files, or writes every one back out as those usual files. With WittyPlay installed, game lists, box art and screenshots go into `.wittyplay` files the same way. Each kind has its own progress bar; it waits for any scan to finish first and carries on in **Tasks** if you leave. **Rename the old files with .bak on the end** keeps them out of the way without deleting anything.
 
+**Copy Jellyfin's seek previews** shows when some of your videos have them: the small pictures a player shows along the time bar, which Jellyfin calls trickplay and can keep beside a video in a `.trickplay` folder. They are copied as they are to a `.wittyseek` folder beside the video and described in its `.wittyinfo`. The player doesn't show them yet.
+
+- Jellyfin writes down how far apart the pictures are only in its own database. The server works it out from the length of the video, then compares some pictures with the video. What can't be matched stays where it is, unless you say to copy it anyway.
+- With **Rename … to .bak** on, Jellyfin's folder is renamed only after every copy was read back and is the same, and the pictures were matched with the video. To go back, take `.bak` off its name.
+- If a sheet is missing or damaged, nothing of that set is copied, and the result says why.
+- Previews in Jellyfin's own data folder are never read or changed. In Jellyfin, turn on saving trickplay images next to media first.
+
 ## Bonus features, versions and moving
 
 The **Organise** section:

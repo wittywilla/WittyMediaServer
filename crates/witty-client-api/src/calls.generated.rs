@@ -1165,6 +1165,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["fs", "folder"])?, Some(body)).await
     }
 
+    /// Ask the system for an administrator's rights, to look into folders the server can't open.
+    pub async fn ask_folder_admin(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["fs", "admin"])?, None::<&()>).await
+    }
+
+    /// Give up the administrator's rights askFolderAdmin got, if this sign-in has them.
+    pub async fn end_folder_admin(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["fs", "admin"])?, None::<&()>).await
+    }
+
     /// Ask for a folder with the system's own window, on the server's screen.
     pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
         self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await

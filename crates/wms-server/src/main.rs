@@ -65,6 +65,8 @@ fn main() -> ExitCode {
     // First: this program may have been started to put a module's in its box.
     wms_modules::run_if_asked();
     wms_media::child_shim::run_if_asked();
+    // Or with an administrator's rights, only to list folders.
+    wms_http::run_if_asked();
     // Removing the program, and securing the service's folder, are done before anything else is read or opened.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = wms_update::uninstall::intercept(&args) {
@@ -492,6 +494,9 @@ async fn start(
         .repair(doctor)
         .reset(commands::reset_folders(&config))
         .shares(shares);
+    if commands::can_raise() {
+        app = app.folder_rights(commands::raise_for_folders);
+    }
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());

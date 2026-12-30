@@ -1447,7 +1447,7 @@ async fn what_is_written_beside_the_media_is_on_until_it_is_turned_off() {
 }
 
 fn at(path: &std::path::Path) -> ListFolderQuery {
-    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()), discs: None, hidden: None }
+    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()), discs: None, hidden: None, as_admin: None }
 }
 
 #[tokio::test]
@@ -1504,8 +1504,10 @@ async fn without_a_path_there_are_places_to_start_from() {
     let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
     owner.create_library(&library).await.unwrap();
 
-    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None, hidden: None }]
-    {
+    for query in [
+        ListFolderQuery::default(),
+        ListFolderQuery { path: Some(String::new()), discs: None, hidden: None, as_admin: None },
+    ] {
         let found = owner.list_folder(&query).await.unwrap();
         assert_eq!(found.path, "");
         assert_eq!(found.parent, None);
@@ -1523,7 +1525,7 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
     let file = folder.path().join("file.txt");
     std::fs::write(&file, "x").unwrap();
 
-    let relative = ListFolderQuery { path: Some("some/where".into()), discs: None, hidden: None };
+    let relative = ListFolderQuery { path: Some("some/where".into()), discs: None, hidden: None, as_admin: None };
     assert_eq!(code(owner.list_folder(&relative).await), "invalid");
     assert_eq!(code(owner.list_folder(&at(&folder.path().join("missing"))).await), "not_found");
     assert_eq!(code(owner.list_folder(&at(&file)).await), "invalid");

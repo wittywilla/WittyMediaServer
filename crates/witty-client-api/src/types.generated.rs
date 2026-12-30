@@ -9977,6 +9977,14 @@ impl Validate for PickedFolder {
 pub struct FolderListing {
     /// True when the server runs in a container, where only the folders given to the container can be seen.
     pub container: bool,
+    /// True when the server's folders may only be looked at (the setting foldersReadOnly, on to begin with), so makeFolder is refused. Always with asAdmin.
+    #[serde(rename = "readOnly")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    /// `adminRights`
+    #[serde(rename = "adminRights")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin_rights: Option<FolderAdminRights>,
     /// The folder, as the server's computer spells it. Empty when no path was asked for.
     pub path: String,
     /// The folder it is in. Left out at the top, and when no path was asked for.
@@ -9995,6 +10003,9 @@ pub struct FolderListing {
 
 impl Validate for FolderListing {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.admin_rights {
+            v.validate(&format!("{at}/adminRights"))?;
+        }
         let v = &self.entries;
         {
             let at = &format!("{at}/entries");
@@ -10012,6 +10023,40 @@ impl Validate for FolderListing {
         }
 
         Ok(())
+    }
+}
+
+/// Whether the system can be asked for an administrator's rights to look into folders (askFolderAdmin): offered, or on when this sign-in has them. Left out where it can't.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FolderAdminRights {
+    /// `offered`
+    #[serde(rename = "offered")]
+    Offered,
+    /// `on`
+    #[serde(rename = "on")]
+    On,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl FolderAdminRights {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Offered => "offered",
+            Self::On => "on",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for FolderAdminRights {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of offered, on")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -39541,6 +39586,10 @@ pub struct ListFolderQuery {
     /// List only folders and disc images, and mark the discs, to pick one for checkDisc.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discs: Option<bool>,
+    /// List it with the administrator's rights askFolderAdmin got. Answers 409 rights_ended when this sign-in has none.
+    #[serde(rename = "asAdmin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_admin: Option<bool>,
 }
 
 impl Validate for ListFolderQuery {

@@ -7931,6 +7931,14 @@
               "type": "boolean"
             },
             "description": "List only folders and disc images, and mark the discs, to pick one for checkDisc."
+          },
+          {
+            "name": "asAdmin",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "List it with the administrator's rights askFolderAdmin got. Answers 409 rights_ended when this sign-in has none."
           }
         ],
         "responses": {
@@ -8004,7 +8012,7 @@
           "fs"
         ],
         "summary": "Make a new, empty folder in a folder of the server's computer.",
-        "description": "The name is one plain name: no separators, not starting with a dot, at most 255 bytes. Nothing that is there already is ever replaced.",
+        "description": "The name is one plain name: no separators, not starting with a dot, at most 255 bytes. Nothing that is there already is ever replaced. Refused with read_only while the setting foldersReadOnly is on, as it is to begin with.",
         "x-witty-auth": "admin",
         "requestBody": {
           "required": true,
@@ -8026,6 +8034,41 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/fs/admin": {
+      "post": {
+        "operationId": "askFolderAdmin",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Ask the system for an administrator's rights, to look into folders the server can't open.",
+        "description": "The system's own prompt (a password, or User Account Control on Windows) opens on the server's screen, and this answers once it is answered. Only for someone at the server's own computer: from anywhere else, and where the server has no desktop, it answers 503. In a container nothing can ask for them, and the code is in_container. The server itself never gets the rights: a helper that can only list folders does, for this sign-in alone, until endFolderAdmin or ten minutes without use. Nothing can be made, changed or removed with them.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "They were given."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endFolderAdmin",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Give up the administrator's rights askFolderAdmin got, if this sign-in has them.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "There are none now."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -38785,6 +38828,13 @@
             "type": "boolean",
             "description": "True when the server runs in a container, where only the folders given to the container can be seen."
           },
+          "readOnly": {
+            "type": "boolean",
+            "description": "True when the server's folders may only be looked at (the setting foldersReadOnly, on to begin with), so makeFolder is refused. Always with asAdmin."
+          },
+          "adminRights": {
+            "$ref": "#/components/schemas/FolderAdminRights"
+          },
           "path": {
             "type": "string",
             "description": "The folder, as the server's computer spells it. Empty when no path was asked for."
@@ -38816,6 +38866,14 @@
             "description": "Where to start: the libraries' folders, what is mounted, the home folder, drives and the server's own top folder, in that order."
           }
         }
+      },
+      "FolderAdminRights": {
+        "type": "string",
+        "description": "Whether the system can be asked for an administrator's rights to look into folders (askFolderAdmin): offered, or on when this sign-in has them. Left out where it can't.",
+        "enum": [
+          "offered",
+          "on"
+        ]
       },
       "FolderEntry": {
         "type": "object",

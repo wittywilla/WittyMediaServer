@@ -3,9 +3,9 @@
 // Which disc: one of the libraries' discs, or a disc folder or image found by looking through the server's files. Any
 // page that wants a disc uses this, so that it is picked the same way everywhere.
 
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { t, tn } from '../../i18n'
-import { IconDisc, IconFolder } from '../../icons'
+import { IconDisc, IconExpand, IconFolder } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Input, Switch } from '../../ui/Field'
 import { Tabs } from '../../ui/Choice'
@@ -15,8 +15,12 @@ import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { why } from '../words'
-import { ServerBrowser } from './Browse'
+import { ServerBrowser, useBrowser } from './Browse'
+import { lastName } from './model'
+import { filesLevel } from './platform'
 import './discpicker.css'
+
+const FileSelector = lazy(() => import('./FileManager').then((m) => ({ default: m.FileSelector })))
 
 export type PickedDisc = { path: string; title: string; kind: string; item?: string }
 
@@ -37,6 +41,8 @@ export function DiscPicker({ discs, onPick }: { discs: DiagnoserDisc[]; onPick: 
   const [folders, setFolders] = useState(false)
   const [start, setStart] = useState('')
   const [windowed, setWindowed] = useState(false)
+  const [wide, setWide] = useState(false)
+  const browser = useBrowser()
   const shown = discs.filter((d) => (d.title + ' ' + d.library).toLocaleLowerCase().includes(find.trim().toLocaleLowerCase()))
   const names = [...new Set(shown.map((d) => d.libraryId))]
 
@@ -46,7 +52,7 @@ export function DiscPicker({ discs, onPick }: { discs: DiagnoserDisc[]; onPick: 
     setWindowed(true)
     try {
       const { path } = await pickFolder(http)
-      if (path) onPick({ path, title: path.split(/[\\/]/).filter(Boolean).at(-1) ?? path, kind: '' })
+      if (path) onPick({ path, title: lastName(path), kind: '' })
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setWindowed(false) }
   }
   const browse = (path: string) => { setStart(path); setTab('files') }
@@ -89,6 +95,8 @@ export function DiscPicker({ discs, onPick }: { discs: DiagnoserDisc[]; onPick: 
         ) : (
           <>
             <ServerBrowser key={start} start={start || undefined} discs onDisc={(path, name) => onPick({ path, title: name, kind: '' })} newFolders={false} />
+            {browser && filesLevel() !== 'none' && <Button variant="ghost" icon={<IconExpand />} onClick={() => setWide(true)}>{t('Browse in a full window')}</Button>}
+            {wide && <Suspense fallback={null}><FileSelector what="disc" onClose={() => setWide(false)} onPick={(path, title) => { setWide(false); onPick({ path, title, kind: '' }) }} /></Suspense>}
             {atTheServer && <Button variant="ghost" icon={<IconFolder />} busy={windowed} onClick={() => void inWindow()}>{windowed ? t('Waiting for the folder window…') : t('Open this computer’s folder window')}</Button>}
           </>
         )}

@@ -76,11 +76,13 @@ export function useDialogs() {
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
       } else if (e.key === 'Escape' || isBackKey(e) || (e.key === 'Backspace' && !(e.target as HTMLElement)?.matches?.('input, textarea, select, [contenteditable=true]'))) {
+        // A dialog that uses the key for itself, as a file manager goes up a folder with Backspace, stays open.
+        const handled = e.defaultPrevented
         if (e.key !== 'Escape') e.preventDefault()
         // Let the dialog's own handlers run first; close by the backdrop if
         // nothing did (a still-open dialog after this tick).
         setTimeout(() => {
-          if ((e.key === 'Escape' && e.defaultPrevented) || !d.isConnected) return
+          if (handled || (e.key === 'Escape' && e.defaultPrevented) || !d.isConnected) return
           const backdrop = d.closest('.modal-backdrop') as HTMLElement | null
           backdrop?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
         }, 0)

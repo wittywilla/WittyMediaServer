@@ -62,7 +62,10 @@ use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
 pub use api::{KaraokeSetup, StartedDisc, module_person};
-pub use folders::{FolderPicker, Picked};
+pub use folders::{
+    FolderPicker, FolderRights, Picked, Raising,
+    admin::{FLAG as FOLDERS_AS_ADMIN, run_if_asked},
+};
 pub use internet::Fake;
 pub use network::Network;
 pub use place::DataPlace;
@@ -179,6 +182,7 @@ pub struct App {
     import_folders: std::sync::Arc<[std::path::PathBuf]>,
     /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
     picker: Option<FolderPicker>,
+    rights: Option<FolderRights>,
     /// Karaoke, when the server has it.
     karaoke: Arc<std::sync::OnceLock<Arc<api::Karaoke>>>,
     /// Song lyrics. Without them, the lyrics routes answer 503.
@@ -472,6 +476,7 @@ impl App {
             downloads,
             import_folders: std::sync::Arc::default(),
             picker: None,
+            rights: None,
             web_folder: None,
             manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
             media: media::Media::new(wms_media::Locate::from_env()),
@@ -658,6 +663,12 @@ impl App {
     /// Lets someone at the server's own computer choose folders with the desktop's window, which `ask` shows and waits for.
     pub fn folder_picker(self, ask: impl Fn() -> Picked + Send + Sync + 'static) -> App {
         App { picker: Some(FolderPicker::new(ask)), ..self }
+    }
+
+    /// Lets an administrator at the server's own computer look into folders the server may not open, with rights that
+    /// `raise` asks the system for: it starts this program with [`FOLDERS_AS_ADMIN`] and the file it is given.
+    pub fn folder_rights(self, raise: impl Fn(&std::path::Path) -> Raising + Send + Sync + 'static) -> App {
+        App { rights: Some(FolderRights::new(raise)), ..self }
     }
 
     /// Lets administrators on other devices name network shares and device paths, as the config file can say.

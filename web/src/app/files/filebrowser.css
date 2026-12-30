@@ -35,6 +35,8 @@
 .fb-crumbs button[aria-current] { color: var(--fg); font-weight: 600; }
 
 .fb-list { max-block-size: 24rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.fb:focus { outline: none; }
+.fb-list.list > li { content-visibility: auto; contain-intrinsic-block-size: auto 44px; }
 .fb-list li { display: flex; align-items: center; }
 .fb-list.list li + li { border-block-start: 1px solid var(--border); }
 .fb-list li.on { background: var(--accent-soft); }

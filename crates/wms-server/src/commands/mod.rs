@@ -489,9 +489,99 @@ pub fn pick_folder() -> wms_http::Picked {
     }
 }
 
+/// Whether this desktop's system can be asked for an administrator's rights: not without a desktop, and elsewhere than on
+/// a Mac or Windows not without polkit.
+pub fn can_raise() -> bool {
+    let there = |dir: std::path::PathBuf| dir.join("pkexec").is_file();
+    let asks = cfg!(any(windows, target_os = "macos"))
+        || std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(there));
+    asks && !wittymediaserver_tray::desktop::headless()
+}
+
+/// Asks this desktop's system for an administrator's rights, for the helper that lists folders: this program again.
+pub fn raise_for_folders(meeting: &std::path::Path) -> wms_http::Raising {
+    use wms_http::Raising::{Asked, Unavailable};
+    if !can_raise() {
+        return Unavailable;
+    }
+    let Ok(me) = std::env::current_exe() else { return Unavailable };
+    let mut command = raised(&me, &[wms_http::FOLDERS_AS_ADMIN, &meeting.to_string_lossy()]);
+    let none = std::process::Stdio::null;
+    match command.stdin(none()).stdout(none()).stderr(none()).spawn() {
+        Ok(prompt) => Asked(prompt),
+        Err(error) => {
+            tracing::warn!(%error, "the system has no way to ask for an administrator");
+            Unavailable
+        }
+    }
+}
+
+/// Text in single quotes, as a shell reads it.
+#[cfg(any(target_os = "macos", test))]
+fn shell_word(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+/// What AppleScript is given to run a program as an administrator.
+#[cfg(any(target_os = "macos", test))]
+fn apple_script(me: &str, args: &[&str]) -> String {
+    let line = std::iter::once(&me).chain(args).map(|w| shell_word(w)).collect::<Vec<_>>().join(" ");
+    let script = line.replace('\\', r"\\").replace('"', "\\\"");
+    format!(
+        "do shell script \"{script}\" with prompt \"WittyMediaServer wants to look into folders it can't open. It only \
+         looks: nothing is changed.\" with administrator privileges"
+    )
+}
+
+/// What PowerShell is given to run a program as an administrator, without a window. A path can't have a `"` on Windows.
+#[cfg(any(windows, test))]
+fn powershell(me: &str, args: &[&str]) -> String {
+    let quoted = |text: &str| format!("'{}'", text.replace('\'', "''"));
+    let list = args.iter().map(|a| quoted(&format!("\"{a}\""))).collect::<Vec<_>>().join(",");
+    format!("Start-Process -Verb RunAs -WindowStyle Hidden -FilePath {} -ArgumentList {list}", quoted(me))
+}
+
+/// A program with an administrator's rights, which the system asks for: the password dialog on a Mac, User Account
+/// Control on Windows, polkit elsewhere. It ends with a failure when the answer is no.
+fn raised(me: &std::path::Path, args: &[&str]) -> std::process::Command {
+    #[cfg(target_os = "macos")]
+    {
+        let mut command = std::process::Command::new("/usr/bin/osascript");
+        command.args(["-e", &apple_script(&me.to_string_lossy(), args)]);
+        command
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("powershell");
+        command.args(["-NoProfile", "-NonInteractive", "-Command", &powershell(&me.to_string_lossy(), args)]);
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let mut command = std::process::Command::new("pkexec");
+        command.arg(me).args(args);
+        command
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::areas;
+    use super::{apple_script, areas, powershell};
+
+    #[test]
+    fn a_path_can_say_nothing_to_what_raises_the_helper() {
+        let script = apple_script("/Apps/it's \"here\"", &["x", "/tmp/a b"]);
+        assert!(
+            script.starts_with(r#"do shell script "'/Apps/it'\\''s \"here\"' 'x' '/tmp/a b'" with prompt "#),
+            "{script}"
+        );
+        assert_eq!(
+            powershell(r"C:\it's here\w.exe", &["x", r"C:\a b\s.json"]),
+            r#"Start-Process -Verb RunAs -WindowStyle Hidden -FilePath 'C:\it''s here\w.exe' -ArgumentList '"x"','"C:\a b\s.json"'"#
+        );
+    }
 
     /// Every table any area of this server keeps is in a part of a backup, or is never in one, so that a backup
     /// doesn't silently leave a table out. Every area is built here, so a new one is held to this too.

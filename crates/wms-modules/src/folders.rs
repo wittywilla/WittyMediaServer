@@ -15,8 +15,9 @@ use crate::{
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::Metadata,
+    fs::{DirEntry, Metadata},
     path::{Path, PathBuf},
+    time::Duration,
 };
 use witty_api::{
     Problem,
@@ -27,6 +28,13 @@ use witty_manifest::Manifest;
 /// The most of a folder that is read: past this the rest is left out, so a folder of millions of files doesn't fill
 /// the memory.
 const MOST_READ: usize = 50_000;
+
+/// How long a folder is waited for before it is said not to answer: a drive that sleeps needs some seconds to wake.
+const OPEN_TIME: Duration = Duration::from_secs(15);
+/// How long a page's entries are waited for. Past it, one that didn't answer is told by its name alone.
+const DETAILS_TIME: Duration = Duration::from_secs(5);
+/// How many entries are asked about at once: over a network each question waits for its own answer.
+const AT_ONCE: usize = 8;
 
 /// Whether a path is on another computer: it starts with two slashes, however they are written. Windows' own long
 /// form of a drive's path (`\\?\C:\…`) is this computer's.
@@ -54,13 +62,14 @@ fn hidden_name(name: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn hidden(name: &str, m: &Metadata) -> bool {
+fn hidden(name: &str, e: &DirEntry) -> bool {
     use std::os::windows::fs::MetadataExt;
-    m.file_attributes() & 0x2 != 0 || hidden_name(name)
+    // It came with the name, so nothing more is asked of the disk.
+    hidden_name(name) || e.metadata().is_ok_and(|m| m.file_attributes() & 0x2 != 0)
 }
 
 #[cfg(not(windows))]
-fn hidden(name: &str, _: &Metadata) -> bool {
+fn hidden(name: &str, _: &DirEntry) -> bool {
     hidden_name(name)
 }
 
@@ -166,52 +175,43 @@ fn typed(path: &str) -> String {
     if p.len() == 2 && p.ends_with(':') { p + "\\" } else { p }
 }
 
-/// One entry of a folder; none for one that went while it was read, or that is hidden and wasn't asked for.
-fn entry(e: &std::fs::DirEntry, show_hidden: bool) -> Option<FolderEntry> {
-    let (path, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
-    let own = path.symlink_metadata().ok()?;
-    let hidden = hidden(&name, &own);
-    if hidden && !show_hidden {
-        return None;
-    }
-    // What a link leads to is what counts, when it leads anywhere.
-    let to = if own.is_symlink() { path.metadata().ok() } else { None };
-    let link = own.is_symlink().then(|| match &to {
-        Some(m) if m.is_dir() => "dir",
-        Some(_) => "file",
-        None => "missing",
-    });
-    let m = to.as_ref().unwrap_or(&own);
-    Some(FolderEntry {
-        dir: m.is_dir(),
-        size: (!m.is_dir()).then(|| whole_number(m.len())),
-        modified: m.modified().ok().and_then(|t| jiff::Timestamp::try_from(t).ok()),
-        hidden,
-        link: link.map(Into::into),
-        path: path.to_string_lossy().into_owned(),
-        name,
-    })
+/// The path that is meant: as it was typed, or with the spaces at its end where there is a folder by just that name.
+fn meant(path: &str) -> String {
+    let (tidy, exact) = (typed(path), path.trim_start());
+    let spaced = !cfg!(windows) && exact != tidy && Path::new(exact).is_absolute();
+    if spaced && std::fs::symlink_metadata(exact).is_ok() { exact.to_owned() } else { tidy }
 }
 
-/// A page of a folder: folders first, then files, each by name.
-fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
+/// One name in a folder.
+struct Name {
+    name: String,
+    path: PathBuf,
+    link: bool,
+    /// A folder, or a link to one.
+    dir: bool,
+    hidden: bool,
+}
+
+/// What came of opening a folder: its names, in order, or what is said when there is nothing to list.
+enum Opened {
+    Names(String, Vec<Name>),
+    Nothing(Folder),
+}
+
+/// Opens a folder and puts its names in order: folders first, then files, each by name. Only links are asked about, for
+/// whether they lead to a folder; what kind the others are comes with their names.
+fn open(path: &str, show_hidden: bool, here: &Here) -> Result<Opened, Problem> {
     use std::io::ErrorKind::{NotFound, PermissionDenied};
-    if on_network(&q.path) {
-        let why = format!("{:?} is on the network, and only this computer's own folders are listed", q.path);
-        return Err(Problem::new(400, "WM4005", "A network path", why)
-            .fix("Mount the share on this computer and give the path it has here."));
-    }
-    let given = typed(&q.path);
+    let given = meant(path);
     let path = Path::new(&given);
-    if given.contains('\0') || !path.is_absolute() {
-        return Err(Problem::mismatch("path must be a whole path on this computer"));
-    }
     // Nothing to list, and why. `way` is the folder that is in the way.
-    let nothing = |note: &str, way: Option<&Path>| Folder {
-        path: given.clone(),
-        note: Some(note.into()),
-        access: way.and_then(|w| here.access(w)),
-        ..Default::default()
+    let nothing = |note: &str, way: Option<&Path>| {
+        Opened::Nothing(Folder {
+            path: given.clone(),
+            note: Some(note.into()),
+            access: way.and_then(|w| here.access(w)),
+            ..Default::default()
+        })
     };
     match std::fs::metadata(path) {
         Ok(m) if m.is_dir() => {}
@@ -237,15 +237,80 @@ fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
     if read.peek().is_none() && here.container && is_mount(path) {
         return Ok(nothing("empty-mount", Some(path)));
     }
-    let show = q.show_hidden.unwrap_or(false);
-    let mut all: Vec<FolderEntry> = read.filter_map(|e| entry(&e, show)).collect();
+    let mut all: Vec<Name> = read
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let hidden = hidden(&name, &e);
+            let kind = e.file_type().ok().filter(|_| show_hidden || !hidden)?;
+            Some(Name { name, path: e.path(), link: kind.is_symlink(), dir: kind.is_dir(), hidden })
+        })
+        .collect();
+    let links: Vec<usize> = (0..all.len()).filter(|&i| all[i].link).collect();
+    let asked = links.iter().map(|&i| (all[i].path.to_string_lossy().into_owned(), all[i].path.clone())).collect();
+    let folders = folder_places::some_at_once(asked, DETAILS_TIME, AT_ONCE, |path| path.is_dir());
+    for (i, dir) in links.into_iter().zip(folders) {
+        all[i].dir = dir.unwrap_or(false);
+    }
     all.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase(), e.name.clone()));
+    Ok(Opened::Names(given, all))
+}
+
+/// One entry of a folder. One that went while the folder was read, or that doesn't answer, is told by its name alone, so
+/// that a page is never shorter than what was left out of it.
+fn entry(e: Name, asked: Option<(Option<Metadata>, bool)>) -> FolderEntry {
+    let (m, there) = asked.unwrap_or((None, false));
+    let link = e.link.then_some(match there {
+        true if e.dir => "dir",
+        true => "file",
+        false => "missing",
+    });
+    FolderEntry {
+        dir: e.dir,
+        size: m.as_ref().filter(|m| !m.is_dir()).map(|m| whole_number(m.len())),
+        modified: m.and_then(|m| m.modified().ok()).and_then(|t| jiff::Timestamp::try_from(t).ok()),
+        hidden: e.hidden,
+        link: link.map(Into::into),
+        path: e.path.to_string_lossy().into_owned(),
+        name: e.name,
+    }
+}
+
+/// A page of a folder: folders first, then files, each by name.
+fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
+    if on_network(&q.path) {
+        let why = format!("{:?} is on the network, and only this computer's own folders are listed", q.path);
+        return Err(Problem::new(400, "WM4005", "A network path", why)
+            .fix("Mount the share on this computer and give the path it has here."));
+    }
+    let given = typed(&q.path);
+    if given.contains('\0') || !Path::new(&given).is_absolute() {
+        return Err(Problem::mismatch("path must be a whole path on this computer"));
+    }
+    let asked = (q.path.clone(), q.show_hidden.unwrap_or(false), here.clone());
+    let opened = folder_places::in_time(given.clone(), asked, OPEN_TIME, |(path, show, here)| open(&path, show, &here));
+    let (path, mut all) = match opened {
+        Some(Ok(Opened::Names(path, all))) => (path, all),
+        Some(Ok(Opened::Nothing(folder))) => return Ok(folder),
+        Some(Err(why)) => return Err(why),
+        None => {
+            let why = format!("{given:?} isn't answering: its drive may be asleep or disconnected");
+            return Err(Problem::new(504, "WM3005", "Not ready yet", why).fix("Try again in a moment."));
+        }
+    };
     let total = all.len();
     let limit = usize::try_from(q.limit.unwrap_or(100).clamp(1, 500)).unwrap_or(100);
-    let offset = usize::try_from(q.offset.unwrap_or(0).max(0)).unwrap_or(usize::MAX);
-    let entries: Vec<_> = all.into_iter().skip(offset).take(limit).collect();
-    let more = offset.saturating_add(entries.len()) < total;
-    Ok(Folder { path: given, more, total: whole_number(total as u64), entries, note: None, access: None })
+    let offset = usize::try_from(q.offset.unwrap_or(0).max(0)).unwrap_or(usize::MAX).min(total);
+    let page: Vec<Name> = all.drain(offset..offset.saturating_add(limit).min(total)).collect();
+    // Only what is on the page is asked about: a folder of thousands is read once for each of its pages.
+    let asked = page.iter().map(|e| (e.path.to_string_lossy().into_owned(), e.path.clone())).collect();
+    // What a link leads to is what counts, when it leads anywhere.
+    let details = folder_places::some_at_once(asked, DETAILS_TIME, AT_ONCE, |path: PathBuf| match path.metadata() {
+        Ok(m) => (Some(m), true),
+        Err(_) => (path.symlink_metadata().ok(), false),
+    });
+    let entries: Vec<_> = page.into_iter().zip(details).map(|(e, asked)| entry(e, asked)).collect();
+    let more = offset + entries.len() < total;
+    Ok(Folder { path, more, total: whole_number(total as u64), entries, note: None, access: None })
 }
 
 /// The bytes free and in all on the volume a folder is on, or will be on once it's made. Free is what is plainly free
@@ -739,6 +804,20 @@ mod tests {
         assert_eq!(code(&t.path().join("zed.mkv")), "WM4006");
         assert_eq!(code(&t.path().join("nope")), "WM4001");
         assert_eq!(code(Path::new("some/where")), "WM3002");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_a_space_at_its_end_is_opened_and_a_typed_one_too_many_is_forgiven() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir(t.path().join("Films ")).unwrap();
+        std::fs::write(t.path().join("Films ").join("a.mkv"), b"").unwrap();
+        let at =
+            |p: &str| ListFolderParams { path: format!("{}/{p}", t.path().to_string_lossy()), ..Default::default() };
+        let found = folder(&at("Films "), &Here::default()).unwrap();
+        assert_eq!((found.total, found.path.ends_with("Films ")), (1, true));
+        std::fs::create_dir(t.path().join("Shows")).unwrap();
+        assert!(folder(&at("Shows  "), &Here::default()).unwrap().path.ends_with("Shows"));
     }
 
     #[cfg(unix)]

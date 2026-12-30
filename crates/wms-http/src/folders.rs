@@ -4,20 +4,37 @@
 //! Looking into the server's folders for an administrator who is choosing a library's folders or a disc to check.
 //! Only names, sizes and times are read, never what is in a file.
 
+pub(crate) mod admin;
 mod look;
 mod make;
 
 use std::{
     fs,
     path::{Component, MAIN_SEPARATOR, Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant, SystemTime},
 };
 
+use serde::{Deserialize, Serialize};
 use wms_diag::diagnoser::discs::{self, DiscKind, ImageFormat};
 use wms_modules::folder_places as places;
 
 /// How many entries one answer holds.
 pub(crate) const LIMIT: usize = 5000;
+
+/// How many names are read of one folder. Past this the rest is left out, so a folder of millions of files doesn't fill
+/// the memory.
+const MOST_READ: usize = 200_000;
+
+/// How long a folder is waited for before it is said not to answer: a drive that sleeps needs some seconds to wake.
+const OPEN_TIME: Duration = Duration::from_secs(15);
+/// How long is spent on what a listing says besides the names. Past it, the names are answered without the rest.
+const DETAILS_TIME: Duration = Duration::from_secs(5);
+/// How many entries are asked about at once: over a network each question waits for its own answer.
+const AT_ONCE: usize = 8;
 
 /// How far one folder's entries are counted.
 const ITEMS_EACH: i32 = 1000;
@@ -26,6 +43,8 @@ const ITEMS_EACH: i32 = 1000;
 const ITEMS_ALL: usize = 20_000;
 const ITEMS_TIME: Duration = Duration::from_secs(2);
 
+pub(crate) use admin::NotRaised;
+pub use admin::{FolderRights, Raising};
 pub(crate) use look::look;
 pub(crate) use make::{NotMade, make};
 pub(crate) use places::{in_container_here, starting_places};
@@ -34,7 +53,7 @@ pub(crate) use places::{in_container_here, starting_places};
 pub(crate) const SEP: char = MAIN_SEPARATOR;
 
 /// What a listing shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Mode {
     /// Every folder and file.
     All,
@@ -43,7 +62,7 @@ pub(crate) enum Mode {
 }
 
 /// What kind of disc an entry is, in [`Mode::Discs`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Disc {
     /// A folder that is or holds `VIDEO_TS`.
     Dvd,
@@ -54,7 +73,7 @@ pub(crate) enum Disc {
 }
 
 /// One folder or file.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Entry {
     pub name: String,
     pub path: String,
@@ -73,7 +92,7 @@ pub(crate) struct Entry {
 }
 
 /// A folder, as it was found.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Listing {
     pub path: String,
     pub parent: Option<String>,
@@ -83,7 +102,7 @@ pub(crate) struct Listing {
 }
 
 /// Why a path can't be listed. Each says it in words fit to show.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Refused {
     NotAbsolute,
     Missing,
@@ -91,6 +110,8 @@ pub(crate) enum Refused {
     NotText,
     Unreadable,
     Hidden,
+    /// Its drive didn't answer in time.
+    Slow,
 }
 
 impl Refused {
@@ -102,35 +123,62 @@ impl Refused {
             Refused::NotText => "That path has characters that can't be shown.",
             Refused::Unreadable => "The server isn't allowed to open that folder.",
             Refused::Hidden => "That's a name that starts with a dot, which the list never shows.",
+            Refused::Slow => {
+                "The folder isn't answering. Its drive may be asleep, or a network drive may be disconnected. Try again \
+                 in a moment."
+            }
         }
     }
 
     /// [`Refused::words`], and for a folder that can't be opened also who the server is and what to change.
     pub(crate) fn detail(&self) -> String {
         match self {
-            Refused::Unreadable => format!(
-                "The server runs as {} and isn't allowed to open that folder. Give that user read access to it, or run \
-                 the container or service as the folder's owner.",
-                places::server_user()
-            ),
+            Refused::Unreadable => not_opened(&places::server_user(), places::in_container_here()),
             other => other.words().to_owned(),
         }
     }
 }
 
-/// The folder at `path`, with its folders first and then its files, each by name. Names that aren't text are left
-/// out, and so are names that start with a dot unless `hidden` asks for them. In [`Mode::Discs`] only folders and disc
-/// images are listed, and each disc is marked: a folder by whether it is or holds `VIDEO_TS` or `BDMV`, an image by its
-/// extension.
-pub(crate) fn list(path: &str, mode: Mode, hidden: bool) -> Result<Listing, Refused> {
-    let canonical = folder(path)?;
-    let here = plain(canonical.to_str().ok_or(Refused::NotText)?);
-    let parent = canonical.parent().and_then(Path::to_str).map(plain);
-    let read = fs::read_dir(&canonical).map_err(|_| Refused::Unreadable)?;
+/// Who the server is, and what to change so that it may open a folder. In a container that is done outside it, where
+/// the container is started.
+fn not_opened(user: &str, container: bool) -> String {
+    if container {
+        format!(
+            "The server runs in a container, as {user}, and isn't allowed to open that folder. On the computer the \
+             container runs on, let that user read the folder, or run the container as the folder's owner: the user and \
+             group in its settings, such as user: in Docker Compose. Then start the container again."
+        )
+    } else {
+        format!(
+            "The server runs as {user} and isn't allowed to open that folder. Give that user read access to it, or run \
+             the server as the folder's owner."
+        )
+    }
+}
 
-    let mut entries = Vec::new();
+/// What reading a folder's names found, before anything more is asked about each.
+struct Names {
+    canonical: PathBuf,
+    found: Vec<Name>,
+    more: bool,
+}
+
+/// One name in a folder.
+struct Name {
+    name: String,
+    /// A link: whether it leads to a folder isn't known yet.
+    link: bool,
+    dir: bool,
+}
+
+/// The names in the folder at `path`: its folders and links first, each by name, no more than [`LIMIT`]. Nothing is asked
+/// about each but what kind it is, which comes with the name, so a very large folder costs little.
+fn names(path: &str, mode: Mode, hidden: bool) -> Result<Names, Refused> {
+    let canonical = folder(path)?;
+    let read = fs::read_dir(&canonical).map_err(|_| Refused::Unreadable)?;
+    let mut found = Vec::new();
     let mut failed = false;
-    for entry in read {
+    for entry in read.take(MOST_READ) {
         let Ok(entry) = entry else {
             failed = true;
             continue;
@@ -140,41 +188,69 @@ pub(crate) fn list(path: &str, mode: Mode, hidden: bool) -> Result<Listing, Refu
             continue;
         }
         let Ok(kind) = entry.file_type() else { continue };
-        // What a link leads to, and whether that is out of this folder.
-        let mut link = None;
-        let is_link = kind.is_symlink();
-        let target = if is_link { fs::canonicalize(entry.path()).ok() } else { None };
-        if is_link {
-            let to = target.clone().or_else(|| fs::read_link(entry.path()).ok().map(|to| canonical.join(to)));
-            link = to.filter(|to| !to.starts_with(&canonical)).and_then(|to| to.to_str().map(plain));
+        let (link, dir) = (kind.is_symlink(), kind.is_dir());
+        if mode == Mode::Discs && !dir && !link && ImageFormat::of_name(&name).is_none() {
+            continue;
         }
-        // A link is a folder only when what it leads to is one.
-        let dir = if is_link { target.is_some_and(|to| to.is_dir()) } else { kind.is_dir() };
-        let found = fs::metadata(entry.path()).ok();
-        let disc = match mode {
-            Mode::All => None,
-            Mode::Discs if dir => discs::folder_kind(&entry.path()).map(mark),
-            Mode::Discs => {
-                if ImageFormat::of_name(&name).is_none() {
-                    continue;
-                }
-                Some(Disc::Image)
-            }
-        };
-        // Through a link, as what it leads to is the file.
-        let size = found.as_ref().filter(|m| m.is_file()).map(fs::Metadata::len);
-        let modified = found.and_then(|m| m.modified().ok());
-        let Some(path) = entry.path().to_str().map(plain) else { continue };
-        entries.push(Entry { name, path, dir, disc, size, readable: true, link, items: None, modified });
+        found.push(Name { name, link, dir });
     }
     // Never an empty list for a folder that couldn't be read.
-    if failed && entries.is_empty() {
+    if failed && found.is_empty() {
         return Err(Refused::Unreadable);
     }
+    found.sort_by_cached_key(|e| (!e.dir && !e.link, e.name.to_lowercase(), e.name.clone()));
+    let more = found.len() > LIMIT;
+    found.truncate(LIMIT);
+    Ok(Names { canonical, found, more })
+}
+
+/// The folder at `path`, with its folders first and then its files, each by name. Names that aren't text are left
+/// out, and so are names that start with a dot unless `hidden` asks for them. In [`Mode::Discs`] only folders and disc
+/// images are listed, and each disc is marked: a folder by whether it is or holds `VIDEO_TS` or `BDMV`, an image by its
+/// extension.
+///
+/// A folder that doesn't answer is refused as [`Refused::Slow`] rather than waited for, and one entry that doesn't, such
+/// as a network drive that is away in a folder of mounts, is listed by its name alone.
+pub(crate) fn list(path: &str, mode: Mode, hidden: bool) -> Result<Listing, Refused> {
+    let asked = (path.to_owned(), mode, hidden);
+    let Names { canonical, found, more } =
+        places::in_time(path.to_owned(), asked, OPEN_TIME, |(path, mode, hidden)| names(&path, mode, hidden))
+            .unwrap_or(Err(Refused::Slow))?;
+    let here = plain(canonical.to_str().ok_or(Refused::NotText)?);
+    let parent = canonical.parent().and_then(Path::to_str).map(plain);
+
+    let folder = Arc::new(canonical);
+    let budget = Arc::new(Budget { start: Instant::now(), left: AtomicUsize::new(ITEMS_ALL) });
+    let questions = found
+        .iter()
+        .map(|e| {
+            let path = folder.join(&e.name);
+            let question =
+                Question { path, folder: folder.clone(), link: e.link, dir: e.dir, mode, budget: budget.clone() };
+            (question.path.to_string_lossy().into_owned(), question)
+        })
+        .collect();
+    let answers = places::some_at_once(questions, DETAILS_TIME, AT_ONCE, details);
+    let mut entries: Vec<Entry> = found
+        .into_iter()
+        .zip(answers)
+        .filter_map(|(e, answer)| {
+            // A link nobody could follow in time is taken for a folder, so that it can be tried.
+            let d = answer.unwrap_or(Details { dir: e.dir || e.link, readable: true, ..Details::default() });
+            let disc = if mode == Mode::Discs && !d.dir {
+                // A link to a file that is no disc image.
+                ImageFormat::of_name(&e.name)?;
+                Some(Disc::Image)
+            } else {
+                d.disc
+            };
+            let path = plain(folder.join(&e.name).to_str()?);
+            let Details { dir, size, readable, link, items, modified, .. } = d;
+            Some(Entry { name: e.name, path, dir, disc, size, readable, link, items, modified })
+        })
+        .collect();
+    // Now it is known which links are folders.
     entries.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase(), e.name.clone()));
-    let more = entries.len() > LIMIT;
-    entries.truncate(LIMIT);
-    look_inside(&mut entries);
     Ok(Listing { path: here, parent, entries, more })
 }
 
@@ -194,35 +270,90 @@ pub(crate) fn folder(path: &str) -> Result<PathBuf, Refused> {
     Ok(canonical)
 }
 
-/// Says of each folder whether it can be opened, and counts what is in it while the answer's budget lasts. A folder a
-/// link leads out to is not counted.
-fn look_inside(entries: &mut [Entry]) {
-    let start = Instant::now();
-    let mut left = ITEMS_ALL;
-    for entry in entries.iter_mut().filter(|e| e.dir && !places::private_folder(Path::new(&e.path))) {
-        let Ok(read) = fs::read_dir(&entry.path) else {
-            entry.readable = false;
-            continue;
-        };
-        if entry.link.is_some() || left == 0 || start.elapsed() > ITEMS_TIME {
-            continue;
+/// How much more of what is in the folders of one listing may be counted.
+struct Budget {
+    start: Instant,
+    left: AtomicUsize,
+}
+
+impl Budget {
+    fn in_time(&self) -> bool {
+        self.start.elapsed() <= ITEMS_TIME
+    }
+
+    /// Takes one; false when there is none.
+    fn take(&self) -> bool {
+        self.left.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok()
+    }
+}
+
+/// What is asked about one entry.
+struct Question {
+    path: PathBuf,
+    /// The folder it is in.
+    folder: Arc<PathBuf>,
+    link: bool,
+    dir: bool,
+    mode: Mode,
+    budget: Arc<Budget>,
+}
+
+/// What a listing says of an entry besides its name.
+#[derive(Default)]
+struct Details {
+    dir: bool,
+    disc: Option<Disc>,
+    size: Option<u64>,
+    readable: bool,
+    link: Option<String>,
+    items: Option<i32>,
+    modified: Option<SystemTime>,
+}
+
+/// Asks the system about one entry.
+fn details(q: Question) -> Details {
+    // What a link leads to, and whether that is out of this folder.
+    let mut link = None;
+    let mut dir = q.dir;
+    if q.link {
+        let target = fs::canonicalize(&q.path).ok();
+        let to = target.clone().or_else(|| fs::read_link(&q.path).ok().map(|to| q.folder.join(to)));
+        link = to.filter(|to| !to.starts_with(q.folder.as_path())).and_then(|to| to.to_str().map(plain));
+        // A link is a folder only when what it leads to is one.
+        dir = target.is_some_and(|to| to.is_dir());
+    }
+    // Through a link, as what it leads to is the file.
+    let found = fs::metadata(&q.path).ok();
+    let size = found.as_ref().filter(|m| m.is_file()).map(fs::Metadata::len);
+    let modified = found.and_then(|m| m.modified().ok());
+    let disc = if dir && q.mode == Mode::Discs { discs::folder_kind(&q.path).map(mark) } else { None };
+    let (readable, items) = if dir { look_inside(&q.path, link.is_some(), &q.budget) } else { (true, None) };
+    Details { dir, disc, size, readable, link, items, modified }
+}
+
+/// Whether a folder can be opened, and how much is in it while the answer's budget lasts. Past the time, it isn't tried.
+/// A folder a link leads out to is not counted.
+fn look_inside(path: &Path, away: bool, budget: &Budget) -> (bool, Option<i32>) {
+    if places::private_folder(path) || !budget.in_time() {
+        return (true, None);
+    }
+    let Ok(mut read) = fs::read_dir(path) else { return (false, None) };
+    if away {
+        return (true, None);
+    }
+    let mut count = 0;
+    while count < ITEMS_EACH {
+        let Some(child) = read.next() else { break };
+        // Cut short, the number would be wrong.
+        if !budget.take() || !budget.in_time() {
+            return (true, None);
         }
-        let mut count = 0;
-        for child in read {
-            if count == ITEMS_EACH || left == 0 {
-                break;
-            }
-            left -= 1;
-            let Ok(child) = child else { continue };
-            if !child.file_name().to_string_lossy().starts_with('.') {
-                count += 1;
-            }
-        }
-        // Cut short by the budget, the number would be wrong.
-        if count == ITEMS_EACH || left > 0 {
-            entry.items = Some(count);
+        let Ok(child) = child else { continue };
+        if !child.file_name().to_string_lossy().starts_with('.') {
+            count += 1;
         }
     }
+    (true, Some(count))
 }
 
 fn mark(kind: DiscKind) -> Disc {
@@ -353,6 +484,20 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_link_to_a_folder_is_kept_when_files_are_cut_off() {
+        let root = tempfile::tempdir().unwrap();
+        for i in 0..LIMIT + 3 {
+            fs::write(root.path().join(format!("f{i:05}")), "").unwrap();
+        }
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("zz")).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
+        assert_eq!((listing.entries.len(), listing.more), (LIMIT, true));
+        assert_eq!((listing.entries[0].name.as_str(), listing.entries[0].dir), ("zz", true));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_link_is_a_folder_only_when_it_leads_to_one_and_keeps_its_own_path() {
         #[cfg(target_os = "linux")]
         use std::os::unix::ffi::OsStrExt;
@@ -470,6 +615,14 @@ mod tests {
         assert_eq!(why, Refused::Unreadable);
         let id = format!("(ID {})", rustix::process::geteuid().as_raw());
         assert!(why.detail().contains(&id), "{}", why.detail());
+    }
+
+    #[test]
+    fn what_to_change_is_said_for_a_container_or_for_a_computer() {
+        let (inside, outside) =
+            (not_opened("the user wms (ID 1000)", true), not_opened("the user wms (ID 1000)", false));
+        assert!(inside.contains("container") && inside.contains("Docker Compose") && inside.contains("(ID 1000)"));
+        assert!(!outside.contains("container") && outside.contains("(ID 1000)"));
     }
 
     #[test]

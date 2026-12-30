@@ -16,6 +16,7 @@ import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
 import { FileBrowser, lookOnlyWhenAsked } from './FileBrowser'
+import { lastName } from './model'
 import './filebrowser.css'
 
 const TurnOn = lazy(() => import('./TurnOn'))
@@ -79,7 +80,7 @@ function TypePath({ start, selected, onToggle, onAt, discs, onDisc }: ComponentP
 
   const take = async (path: string) => {
     setFailed('')
-    if (discs) { onDisc?.(path, path.split(/[\\/]/).filter(Boolean).at(-1) ?? path); return }
+    if (discs) { onDisc?.(path, lastName(path)); return }
     setBusy(true)
     try {
       const l = await listFolder(http, { path })

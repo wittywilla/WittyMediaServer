@@ -186,6 +186,14 @@ async fn an_administrator_looks_into_folders_and_makes_them() {
 
     let found = owner.look_folder(&look).await.unwrap();
     assert_eq!((found.music, found.videos, found.suggests.as_deref()), (3, 0, Some("music")));
+    // Folders are read-only until an administrator says otherwise, and the list says so.
+    let asked = ListFolderQuery { path: Some(path.clone()), ..Default::default() };
+    assert_eq!(code(owner.make_folder(&make).await), "read_only");
+    assert!(!root.path().join("New").exists());
+    assert_eq!(owner.list_folder(&asked).await.unwrap().read_only, Some(true));
+    let values = [("foldersReadOnly".to_owned(), serde_json::Value::Bool(false))].into_iter().collect();
+    owner.change_settings(&SettingsChange { values: Some(values), ..Default::default() }).await.unwrap();
+    assert_eq!(owner.list_folder(&asked).await.unwrap().read_only, None);
     let made = owner.make_folder(&make).await.unwrap();
     assert!(Path::new(&made.path).is_dir());
     assert_eq!(code(owner.make_folder(&make).await), "conflict");
@@ -226,6 +234,47 @@ async fn the_desktops_folder_window_opens_only_for_someone_at_the_server() {
 
     let bare = Server::start().await;
     assert_eq!(code(bare.owner().await.pick_folder().await), "no_desktop");
+}
+
+/// An administrator's rights are asked for only from the server's own computer. No system is asked for anything here.
+#[tokio::test(flavor = "multi_thread")]
+async fn administrator_rights_for_folders_are_offered_only_at_the_server() {
+    use wms_http::Raising;
+    let server = Server::start_built(|app| {
+        app.folder_rights(|_| {
+            // The prompt, closed without an answer.
+            let (shell, flag) = if cfg!(windows) { ("cmd", "/c") } else { ("sh", "-c") };
+            Raising::Asked(std::process::Command::new(shell).args([flag, "exit 1"]).spawn().unwrap())
+        })
+    })
+    .await;
+    let root = tempfile::tempdir().unwrap();
+    let owner = server.owner().await;
+    let away = server.home().with_token(server.token("owner").await);
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let start = ListFolderQuery::default();
+    assert_eq!(owner.list_folder(&start).await.unwrap().admin_rights, Some(FolderAdminRights::Offered));
+    assert_eq!(away.list_folder(&start).await.unwrap().admin_rights, None);
+    assert_eq!(code(away.ask_folder_admin().await), "no_desktop");
+    assert_eq!(code(server.sign_in("adult").await.ask_folder_admin().await), "forbidden");
+    assert_eq!(code(server.client().ask_folder_admin().await), "signed_out");
+    assert_eq!(code(owner.ask_folder_admin().await), "not_given");
+
+    // Without them, nothing is listed as if they were there.
+    let raised = ListFolderQuery {
+        path: Some(root.path().to_str().unwrap().to_owned()),
+        as_admin: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(code(owner.list_folder(&raised).await), "rights_ended");
+    owner.end_folder_admin().await.unwrap();
+
+    let bare = Server::start().await;
+    let owner = bare.owner().await;
+    assert_eq!(owner.list_folder(&start).await.unwrap().admin_rights, None);
+    assert_eq!(code(owner.ask_folder_admin().await), "no_desktop");
 }
 
 /// The owner's own picture beside the server's name: anyone sees it, only an administrator changes it, and it is

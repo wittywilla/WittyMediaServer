@@ -446,6 +446,7 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
     let sources: BTreeMap<String, String> = t.state.meta.sources.iter().map(|(k, v)| (k.clone(), v.as_str())).collect();
     let locks: Vec<&String> = t.state.meta.locks.iter().collect();
     let provider = t.state.provider.clone();
+    crate::other_titles::keep_only(&mut t.extra, provider.as_ref());
     if let Some((s, id)) = &provider
         && !id.is_empty()
     {

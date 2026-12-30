@@ -12,6 +12,7 @@ use witty_format::cut::on_cut;
 use witty_format::info;
 use wms_db::rusqlite::{self, OptionalExtension};
 use wms_scan::markers::{self, Layer, Source};
+use wms_scan::sidecars::clean;
 use wms_scan::sidecars::wittyinfo::{self, Fit, Match};
 
 use crate::wittyinfo::{InfoOrigin, InfoTarget, LoadedInfo};
@@ -214,13 +215,16 @@ impl Library {
     }
 
     /// Puts a title's name, tagline and overview in the language of who reads it (`wanted`, most wanted first), where
-    /// its `.wittyinfo` has them. Only for a title already found for that person: it changes words, nothing else.
+    /// its `.wittyinfo` or `.wittyaudio` has them. Only for a title already found for that person: it changes words, nothing else.
     pub async fn translate_item(&self, item: &mut Item, wanted: &[String]) {
         if wanted.is_empty() {
             return;
         }
         let target = match item.kind {
             ItemKind::Movie | ItemKind::Video | ItemKind::Episode => InfoTarget::Item(item.id),
+            // A song's and an album's words are in their `.wittyaudio`.
+            ItemKind::Track => InfoTarget::Item(item.id),
+            ItemKind::Album => InfoTarget::Album(item.id),
             ItemKind::Show => InfoTarget::Show(item.id),
             ItemKind::Season => match (item.parent_id, item.number.and_then(|n| u32::try_from(n).ok())) {
                 (Some(show), Some(number)) => InfoTarget::Season(show, number),
@@ -232,7 +236,9 @@ impl Library {
         let Ok(loaded) = self.info_load(target).await else { return };
         let Some(file) = loaded.archive else { return };
         let said = info::translated_details(&file.doc, wanted);
-        if let Some(title) = said.title {
+        // The file may be anyone's: its name is one line, without hidden characters.
+        let title = said.title.map(|t| clean::line(&t, 0)).filter(|t| !t.is_empty());
+        if let Some(title) = title {
             item.title = title;
         }
         if said.overview.is_some() {

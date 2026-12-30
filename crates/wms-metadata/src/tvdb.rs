@@ -202,11 +202,16 @@ impl Sources {
                 m.content_rating = format!("{two}:{}", m.content_rating);
             }
         }
+        let original = s(at(d, "originalLanguage"));
+        if original.len() == 3 {
+            m.titles.insert(original, m.title.clone());
+        }
         // English translation (the base record is in the original language).
         if let Ok(tr) = self.tvdb_get(&format!("/series/{}/translations/eng", enc(id)), &[]).await {
             let t = at(&tr, "data");
             if !s(at(t, "name")).is_empty() {
                 m.title = s(at(t, "name"));
+                m.titles.insert("en".into(), m.title.clone());
             }
             if readable(&s(at(t, "overview"))) {
                 m.overview = s(at(t, "overview"));
@@ -217,6 +222,10 @@ impl Sources {
         if let Some(code) = chosen
             && let Ok(tr) = self.tvdb_get(&format!("/series/{}/translations/{code}", enc(id)), &[]).await
         {
+            let name = s(at(at(&tr, "data"), "name"));
+            if let Some(tag) = self.cfg.other_language().filter(|_| !name.is_empty()) {
+                m.titles.insert(tag.to_owned(), name);
+            }
             let there = s(at(at(&tr, "data"), "overview"));
             if readable(&there) {
                 m.overview = there;

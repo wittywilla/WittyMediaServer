@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// "Translations" for a film, an episode, a show or a disc: the words of its .wittyinfo in other languages, each written
-// beside the original. Everything else in the file is kept. The sums are translationModel.ts.
+// "Translations" for a film, an episode, a show, a disc, a song or an album: the words of its .wittyinfo (music:
+// .wittyaudio) in other languages, each written beside the original. Everything else in the file is kept. The sums are translationModel.ts.
 
 import { useCallback, useEffect, useState } from 'react'
 import { languageNameHere, t } from '../../i18n'
@@ -78,6 +78,9 @@ function Loaded(props: TitleProps) {
 
 function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
   const { http } = useSession()
+  // An album's words are in its folder's file, which the server knows by the album.
+  const place = title.kind === 'album' ? 'album' : title.target
+  const music = title.kind === 'album' || title.kind === 'track'
   const [info, setInfo] = useState<WittyInfo | null>(null)
   const [saved, setSaved] = useState<Work | null>(null)
   const [work, setWork] = useState<Work | null>(null)
@@ -95,13 +98,13 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
   const load = useCallback(async () => {
     setFailed(null)
     try {
-      const got = await getWittyinfo(http, title.target, title.id)
+      const got = await getWittyinfo(http, place, title.id)
       const words = read(got.info)
       setInfo(got)
       setSaved(words)
       setWork(words)
     } catch (e) { setFailed(e) }
-  }, [http, title.target, title.id])
+  }, [http, place, title.id])
   useEffect(() => { void load() }, [load])
 
   const dirty = !!saved && !!work && changed(saved, work)
@@ -113,13 +116,13 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
     if (!work || !saved || busy) return
     setBusy(true); setError(null); setNotice('')
     try {
-      const fresh = await getWittyinfo(http, title.target, title.id)
-      const done = await putWittyinfo(http, title.target, title.id, { info: write(fresh.info, saved, work, fresh.version) })
+      const fresh = await getWittyinfo(http, place, title.id)
+      const done = await putWittyinfo(http, place, title.id, { info: write(fresh.info, saved, work, fresh.version, music ? 'wittyaudio' : 'wittyinfo') })
       const words = read(done.info)
       setInfo(done)
       setSaved(words)
       setWork(words)
-      setNotice(keptWords(done.keptBecause, 'video') ?? (done.origin === 'file' ? t('Saved beside the video.') : t('Saved. The server keeps it.')))
+      setNotice(keptWords(done.keptBecause, music ? 'song' : 'video') ?? (done.origin === 'file' ? (music ? t('Saved beside the music.') : t('Saved beside the video.')) : t('Saved. The server keeps it.')))
       onChanged?.()
     } catch (e) { setError(e) }
     setBusy(false)
@@ -127,7 +130,7 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
 
   const anyway = async () => {
     setBusy(true); setError(null)
-    try { await forceWittyinfo(http, title.target, title.id, { use: true }); await load(); onChanged?.() } catch (e) { setError(e) }
+    try { await forceWittyinfo(http, place, title.id, { use: true }); await load(); onChanged?.() } catch (e) { setError(e) }
     setBusy(false)
   }
 
@@ -159,7 +162,7 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
       setPicked(wanted); setAdding(''); setTyped(''); setOnlyEmpty(false)
     }
     const drop = async () => {
-      if (!await ask({ title: t('Remove {name}?', { name: languageNameHere(code) }), body: t('Everything written in this language is taken out of the title’s .wittyinfo when you save.'), confirm: t('Remove'), cancel: t('Keep it'), danger: true })) return
+      if (!await ask({ title: t('Remove {name}?', { name: languageNameHere(code) }), body: music ? t('Everything written in this language is taken out of the .wittyaudio when you save.') : t('Everything written in this language is taken out of the title’s .wittyinfo when you save.'), confirm: t('Remove'), cancel: t('Keep it'), danger: true })) return
       change(removeLanguage(work, code))
     }
     const rowKey = (r: Row) => (r.ref ?? '') + '/' + r.field
@@ -168,7 +171,7 @@ function Editor({ title, close, onChanged }: TitleProps & { title: Title }) {
 
     return (
       <div className="te-stack">
-        {info.fileError && <Notice tone="warn">{t('The .wittyinfo beside the video can’t be used: {why}', { why: info.fileError })}</Notice>}
+        {info.fileError && <Notice tone="warn">{music ? t('The .wittyaudio beside the music can’t be used: {why}', { why: info.fileError }) : t('The .wittyinfo beside the video can’t be used: {why}', { why: info.fileError })}</Notice>}
         {info.match && !info.match.usable && (
           <Notice tone="warn" action={<Button size="sm" disabled={busy || dirty} onClick={() => void anyway()}>{t('Use it anyway')}</Button>}>
             {t('This title’s .wittyinfo was made for another cut of this video, so it is not used while playing.')}

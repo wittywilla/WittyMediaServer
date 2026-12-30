@@ -60,6 +60,7 @@ mod next;
 mod notes;
 mod options;
 mod originals;
+mod other_titles;
 mod people;
 mod photos;
 mod playing;

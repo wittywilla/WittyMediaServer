@@ -333,6 +333,10 @@ pub struct Details {
     pub url: String,
     /// The name.
     pub title: String,
+    /// The name in other languages the service gave with it, by language tag. Only for the title's own file and for
+    /// search: the name shown stays the one files are matched by.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub titles: BTreeMap<String, String>,
     /// The year.
     pub year: Option<i32>,
     /// The plot.

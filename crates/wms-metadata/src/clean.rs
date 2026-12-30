@@ -13,6 +13,10 @@ use crate::text::{clean_list, clean_text, clip, is_wiki_code, plain, web_url};
 /// The most pictures one list may hold.
 pub const MAX_PICTURES: usize = 60;
 
+/// The most names in other languages kept of one title, and the longest of them, in characters.
+const MOST_TITLES: usize = 100;
+const MAX_TITLE: usize = 200;
+
 fn web_only(l: &[String]) -> Vec<String> {
     l.iter().map(|u| web_url(u)).filter(|u| !u.is_empty()).take(MAX_PICTURES).collect()
 }
@@ -20,6 +24,12 @@ fn web_only(l: &[String]) -> Vec<String> {
 /// Bounds and tidies what a source said about one title.
 pub fn clean_details(mut d: Details) -> Details {
     d.title = clean_text(&plain(&d.title), 300, false);
+    d.titles = std::mem::take(&mut d.titles)
+        .into_iter()
+        .map(|(tag, title)| (tag, clean_text(&plain(&title), MAX_TITLE + 1, false)))
+        .filter(|(tag, title)| tag.len() <= 35 && !title.is_empty() && title.chars().count() <= MAX_TITLE)
+        .take(MOST_TITLES)
+        .collect();
     d.overview = clean_text(&plain(&d.overview), 20000, true);
     d.tagline = clean_text(&plain(&d.tagline), 500, false);
     if is_wiki_code(&d.overview) {

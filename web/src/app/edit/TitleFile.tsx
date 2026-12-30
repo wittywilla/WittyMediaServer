@@ -106,12 +106,13 @@ function Loaded(props: TitleProps) {
   )
 }
 
-/** A song's editor: its lyrics, its details and picture, and its file. */
+/** A song's editor: its lyrics, its details and picture, its words in other languages, and its file. */
 export function SongEditor(props: { http: Http; songId: string; title: string; close: () => void; saved?: () => void }) {
   const parts: Part[] = [
     { id: 'lyrics', label: t('Lyrics'), body: () => <Lyrics {...props} /> },
     { id: 'details', label: t('Details'), body: () => <MusicEdit kind="song" ids={[props.songId]} part="details" close={props.close} onChanged={props.saved} /> },
     { id: 'pictures', label: t('Pictures'), body: () => <MusicEdit kind="song" ids={[props.songId]} part="pictures" close={props.close} onChanged={props.saved} /> },
+    { id: 'languages', label: t('Languages'), body: () => <Languages itemId={props.songId} close={props.close} onChanged={props.saved} /> },
     { id: 'file', label: t('File'), body: () => <FilePart target="item" id={props.songId} /> },
   ]
   return <Editor heading={t('Edit song')} name={props.title} parts={parts} close={props.close} />

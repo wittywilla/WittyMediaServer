@@ -37,6 +37,7 @@ const label = (key: ManageKey, kind: string, home = false): string => {
     case 'tidyMusic': return t('Tidy music')
     case 'musicEdit': return t('Edit details and picture')
     case 'musicSongs': return t('Edit songs')
+    case 'languages': return t('Translations')
   }
 }
 

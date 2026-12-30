@@ -6,7 +6,8 @@
 //! skips and, if asked, text subtitle files; a show's `tvshow.nfo` and pictures go in the show's file and a season's
 //! poster in the season's; an album's cover and a song's `.lrc` lyrics go in `.wittyaudio` files. Spreading writes
 //! them back out: skips, subtitles and pictures beside the media, and the NFO from what the title holds. What a file
-//! already says is never replaced by what lies beside it. The old files stay, unless asked to retire them: each one
+//! already says is never replaced by what lies beside it. The names a title's service has for it in other languages go in
+//! its file as well ([`crate::other_titles`]). The old files stay, unless asked to retire them: each one
 //! taken in (or the `.wittyinfo`, when spreading) is then renamed to `<name>.bak`, which a scan doesn't read.
 //! Jellyfin's seek previews, if asked, are copied beside the video ([`crate::previews`]).
 
@@ -26,7 +27,7 @@ use wms_scan::subtitles::{RealFs, SubtitleFile, find_subtitles};
 use crate::describe::Sources;
 use crate::describe::metafolder::StopFlag;
 use crate::wittyinfo::{InfoTarget, LoadedInfo};
-use crate::{Error, Library, previews};
+use crate::{Error, Library, other_titles, previews};
 
 /// How to convert.
 #[derive(Debug, Clone, Default)]
@@ -723,6 +724,10 @@ impl Library {
                 rep.unchanged += 1;
                 continue;
             }
+            let mut a = a;
+            if let Err(e) = self.put_titles(id, &mut a).await? {
+                rep.fail(&format!("title {id}"), e);
+            }
             if let Err(e) = self.keep_gathered(InfoTarget::Item(id), &loaded, a, g.o).await {
                 rep.fail(&format!("title {id}"), e);
                 continue;
@@ -856,6 +861,13 @@ impl Library {
         Ok(false)
     }
 
+    /// The names the title's service knows for it in other languages, into a file that is being made. What the file
+    /// says already stays. The inner error is one to tell of: the file is made without them.
+    async fn put_titles(&self, id: i64, a: &mut Package) -> Result<Result<(), String>, Error> {
+        let titles = self.db.read(move |c| Ok::<_, Error>(other_titles::of_service(c, id)?)).await?;
+        Ok(other_titles::put(a, &titles))
+    }
+
     /// A show's `tvshow.nfo` and pictures into its file, and each season's poster into the season's.
     async fn gather_show(&self, id: i64, lib: i64, o: &ConvertOptions, rep: &mut ConvertReport) -> Result<bool, Error> {
         let loaded = self.info_load(InfoTarget::Show(id)).await?;
@@ -901,6 +913,10 @@ impl Library {
         let mut changed = false;
         let roots = self.roots_of(lib).await?;
         if !used.is_empty() {
+            let mut a = a;
+            if let Err(e) = self.put_titles(id, &mut a).await? {
+                rep.fail(&format!("show {id}"), e);
+            }
             match self.keep_gathered(InfoTarget::Show(id), &loaded, a, o).await {
                 Ok(()) => {
                     changed = true;

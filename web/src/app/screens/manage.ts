@@ -12,7 +12,7 @@ export type About = { page: 'title'; id: string; kind: string } | { page: 'libra
 export type ManageKey =
   | 'edit' | 'match' | 'refresh' | 'artwork' | 'canvas' | 'markers' | 'titlefile' | 'intros' | 'save' | 'share' | 'extras'
   | 'libraryRefresh' | 'scan' | 'bulk' | 'categories' | 'matches' | 'tidyMusic'
-  | 'musicEdit' | 'musicSongs'
+  | 'musicEdit' | 'musicSongs' | 'languages'
 
 // The title pages that are about one film, show or episode (a disc or a home video is one of those).
 const TITLES = ['movie', 'show', 'episode', 'video', 'disc']
@@ -67,7 +67,7 @@ export function manageEntries(about: About | null, me: Pick<Account, 'role'> | n
     return groups
   }
   // An album's moving cover is set from the same menu.
-  if (isMusic(about)) return mayManage(me) ? [about.kind === 'track' ? ['musicEdit'] : ['musicEdit', 'musicSongs', ...(about.kind === 'album' ? ['canvas'] as const : [])]] : []
+  if (isMusic(about)) return mayManage(me) ? [about.kind === 'track' ? ['musicEdit', 'languages'] : ['musicEdit', 'musicSongs', ...(about.kind === 'album' ? ['languages', 'canvas'] as const : [])]] : []
   const mine: ManageKey[] = []
   if (maySave(me)) mine.push('save')
   if (mayShare(me, sharing.linksOn, sharing.limits)) mine.push('share')

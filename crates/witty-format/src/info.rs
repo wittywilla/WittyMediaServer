@@ -463,9 +463,9 @@ pub fn disc_titles(doc: &Document) -> Vec<DiscTitle> {
 pub const TRANSLATED_FIELDS: [&str; 7] = ["label", "title", "note", "description", "text", "alt", "about"];
 
 /// The words of `translations` nearest to what someone reads, `wanted` most wanted first: for each, the same tag, then
-/// the same language. None when the file's own words are to be shown: its own language is reached first, or nothing
-/// fits.
-fn translation_for<'a>(doc: &'a Document, wanted: &[String]) -> Option<&'a Obj> {
+/// the same language. A translation that doesn't have what is looked for (`has`) is passed over for the next nearest.
+/// None when the file's own words are to be shown: its own language is reached first, or nothing fits.
+fn translation_for<'a>(doc: &'a Document, wanted: &[String], has: impl Fn(&Obj) -> bool) -> Option<&'a Obj> {
     let all = doc.manifest.get("translations").and_then(Value::as_object)?;
     let usual = |tag: &str| crate::lang::canonical(tag).unwrap_or_else(|| tag.to_owned()).to_ascii_lowercase();
     let base = |tag: &str| tag.split('-').next().unwrap_or_default().to_owned();
@@ -475,15 +475,18 @@ fn translation_for<'a>(doc: &'a Document, wanted: &[String]) -> Option<&'a Obj> 
         if own.as_ref() == Some(&tag) {
             return None;
         }
-        let same = all.iter().find(|(t, _)| usual(t) == tag);
-        if let Some((_, v)) = same {
-            return v.as_object();
+        let fits = |(t, v): (&String, &'a Value), near: bool| {
+            let t = usual(t);
+            v.as_object().filter(|v| if near { base(&t) == base(&tag) } else { t == tag } && has(v))
+        };
+        if let Some(v) = all.iter().find_map(|e| fits(e, false)) {
+            return Some(v);
         }
         if own.as_deref().is_some_and(|o| base(o) == base(&tag)) {
             return None;
         }
-        if let Some((_, v)) = all.iter().find(|(t, _)| base(&usual(t)) == base(&tag)) {
-            return v.as_object();
+        if let Some(v) = all.iter().find_map(|e| fits(e, true)) {
+            return Some(v);
         }
     }
     None
@@ -500,17 +503,34 @@ pub struct TranslatedDetails {
     pub tagline: Option<String>,
 }
 
-/// See [`TranslatedDetails`].
+/// The longest title, in characters, as the format has it.
+pub const MAX_TITLE: usize = 200;
+
+/// A text of a translation's `details`. A title over its limit counts as not said: half a name is no name.
+fn said(translation: &Obj, key: &str) -> Option<String> {
+    text(translation.get("details")?.as_object()?, key)
+        .filter(|s| !s.trim().is_empty() && (key != "title" || s.chars().count() <= MAX_TITLE))
+}
+
+/// See [`TranslatedDetails`]. Each is looked for by itself, so a translation with only a title doesn't hide the
+/// overview of the next nearest.
 pub fn translated_details(doc: &Document, wanted: &[String]) -> TranslatedDetails {
-    let Some(d) = translation_for(doc, wanted).and_then(|t| t.get("details")).and_then(Value::as_object) else {
-        return TranslatedDetails::default();
-    };
-    TranslatedDetails { title: text(d, "title"), overview: text(d, "overview"), tagline: text(d, "tagline") }
+    let find = |key: &str| translation_for(doc, wanted, |t| said(t, key).is_some()).and_then(|t| said(t, key));
+    TranslatedDetails { title: find("title"), overview: find("overview"), tagline: find("tagline") }
+}
+
+/// Every title `translations` has, with its language.
+pub fn translated_titles(doc: &Document) -> Vec<(String, String)> {
+    let all = doc.manifest.get("translations").and_then(Value::as_object);
+    let one = |(tag, t): (&String, &Value)| Some((tag.clone(), said(t.as_object()?, "title")?));
+    all.into_iter().flatten().filter_map(one).collect()
 }
 
 /// The file with the words of its entries in the reader's language; what the translation leaves out stays as it is.
 pub fn in_language<'a>(doc: &'a Document, wanted: &[String]) -> Cow<'a, Document> {
-    let Some(entries) = translation_for(doc, wanted).and_then(|t| t.get("entries")).and_then(Value::as_object) else {
+    let has = |t: &Obj| t.get("entries").and_then(Value::as_object).is_some_and(|e| !e.is_empty());
+    let Some(entries) = translation_for(doc, wanted, has).and_then(|t| t.get("entries")).and_then(Value::as_object)
+    else {
         return Cow::Borrowed(doc);
     };
     fn say(v: &mut Value, entries: &Obj) {
@@ -536,4 +556,51 @@ pub fn in_language<'a>(doc: &'a Document, wanted: &[String]) -> Cow<'a, Document
         }
     }
     Cow::Owned(out)
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+    use crate::{Package, WITTYAUDIO};
+    use serde_json::json;
+
+    fn wanted(tags: &[&str]) -> Vec<String> {
+        tags.iter().map(|t| (*t).to_owned()).collect()
+    }
+
+    #[test]
+    fn each_word_is_looked_for_in_the_nearest_language_that_has_it() {
+        let mut a = Package::new(&WITTYAUDIO);
+        a.change(|m| {
+            m.insert("language".into(), "en".into());
+            m.insert("details".into(), json!({"title": "Harbour Song"}));
+            m.insert(
+                "translations".into(),
+                json!({
+                    "de-AT": {"details": {"tagline": "Am Hafen."}},
+                    "de": {"details": {"title": "Hafenlied", "tagline": "Vom Meer."}},
+                    "fr": {"details": {"title": "Chanson du port", "overview": "Une chanson."}},
+                    "it": {"details": {"title": " "}},
+                }),
+            );
+        })
+        .expect("a file");
+        let said = |tags: &[&str]| translated_details(&a.doc, &wanted(tags));
+        let austrian = said(&["de-AT", "fr"]);
+        assert_eq!(austrian.title.as_deref(), Some("Hafenlied"), "the language itself has it, its region doesn't");
+        assert_eq!(austrian.tagline.as_deref(), Some("Am Hafen."));
+        assert_eq!(austrian.overview.as_deref(), Some("Une chanson."), "the next language they read");
+        assert_eq!(said(&["de-CH"]).title.as_deref(), Some("Hafenlied"));
+        assert_eq!(said(&["it"]).title, None, "an empty name is none");
+        assert_eq!(said(&["en", "de"]), TranslatedDetails::default(), "the file's own language is reached first");
+        assert_eq!(said(&["it", "en", "fr"]).title, None);
+        assert_eq!(translated_titles(&a.doc).len(), 2);
+    }
+
+    #[test]
+    fn a_title_over_the_limit_is_left_out() {
+        let t = |n: usize| json!({"details": {"title": "x".repeat(n)}}).as_object().cloned().unwrap_or_default();
+        assert!(said(&t(MAX_TITLE), "title").is_some());
+        assert_eq!(said(&t(MAX_TITLE + 1), "title"), None);
+    }
 }

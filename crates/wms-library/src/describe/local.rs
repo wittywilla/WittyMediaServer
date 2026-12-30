@@ -35,6 +35,8 @@ pub(crate) struct Local {
     /// Pictures beside the media: field and file.
     pub art: Vec<(&'static str, PathBuf)>,
     pub problems: Vec<Problem>,
+    /// The title's names in other languages, from its `.wittyinfo`.
+    pub titles: Vec<(String, String)>,
 }
 
 /// Where a title is on disk, as far as describing needs.
@@ -162,6 +164,7 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
         let name = loaded.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         out.problems.push(Problem::warning(&name, 0, "", format!("This file can't be read: {}", e.0)));
     }
+    out.titles = loaded.info.as_ref().map(witty_format::info::translated_titles).unwrap_or_default();
     if let Some(m) = loaded.info.map(|doc| witty_format::info::details(&doc))
         && m != witty_format::info::Details::default()
     {

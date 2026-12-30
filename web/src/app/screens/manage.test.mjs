@@ -34,9 +34,9 @@ test('an administrator gets the editing entries', () => {
 test('music has its own editor, for administrators', () => {
   const at = (kind, itemId = '7') => aboutPage({ kind: 'detail', params: { library: '2', album: 'A' } }, { itemId, kind }, libraries)
   assert.deepEqual(at('album'), { page: 'title', id: '7', kind: 'album' })
-  assert.deepEqual(all(at('album'), 'admin', shared), ['musicEdit', 'musicSongs', 'canvas'])
+  assert.deepEqual(all(at('album'), 'admin', shared), ['musicEdit', 'musicSongs', 'languages', 'canvas'])
   assert.deepEqual(all(at('artist'), 'admin', shared), ['musicEdit', 'musicSongs'])
-  assert.deepEqual(all(at('track'), 'admin', shared), ['musicEdit'])
+  assert.deepEqual(all(at('track'), 'admin', shared), ['musicEdit', 'languages'])
   for (const role of ['adult', 'kids', 'guest', null]) assert.deepEqual(all(at('album'), role, shared), [])
   assert.equal(at('album', ''), null, 'no number, no menu')
   assert.ok(isMusic(at('artist')) && !isMusic(film) && !isMusic(music))

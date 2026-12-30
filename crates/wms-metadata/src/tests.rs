@@ -688,3 +688,37 @@ fn a_raw_extract_leaves_the_short_description() {
     let d = run(s.details(&Source::Wikidata, "Q9")).unwrap();
     assert_eq!(d.overview, "2011 film");
 }
+
+// The names in other languages come with the answers that are asked for anyway.
+#[test]
+fn names_in_other_languages_come_with_a_match() {
+    let film = json!({"id": 12, "title": "The Paper Lantern", "original_title": "紙のあかり", "original_language": "ja",
+        "translations": {"translations": [
+            {"iso_639_1": "de", "iso_3166_1": "DE", "data": {"title": "Die <b>Papierlaterne</b>"}},
+            {"iso_639_1": "pt", "iso_3166_1": "PT", "data": {"title": "A lanterna"}},
+            {"iso_639_1": "pt", "iso_3166_1": "BR", "data": {"title": "A luz de papel"}},
+            {"iso_639_1": "fr", "iso_3166_1": "FR", "data": {"title": ""}},
+            {"iso_639_1": "it", "iso_3166_1": "IT", "data": {"title": "x".repeat(201)}}]}});
+    let (s, f) = sources(cfg(), FixtureFetch::new().json("/movie/12", film));
+    let d = run(s.details(&Source::Tmdb, "12")).expect("film");
+    let got: Vec<(&str, &str)> = d.titles.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let want = [
+        ("de", "Die Papierlaterne"),
+        ("en", "The Paper Lantern"),
+        ("ja", "紙のあかり"),
+        ("pt", "A lanterna"),
+        ("pt-BR", "A luz de papel"),
+    ];
+    assert_eq!(got, want, "a missing name and one that is too long are left out");
+    assert_eq!(f.requests().len(), 1, "no further request");
+
+    let only = json!({"id": 13, "title": "紙のあかり", "original_title": "紙のあかり", "original_language": "ja"});
+    let (s, _) = sources(cfg(), FixtureFetch::new().json("/movie/13", only));
+    let d = run(s.details(&Source::Tmdb, "13")).expect("film");
+    assert_eq!(d.titles.keys().collect::<Vec<_>>(), ["ja"], "an original name isn't taken for an English one");
+
+    let mut c = cfg();
+    c.tvdb = Some((Secret::new("tvdbsecret"), Secret::new("")));
+    let (s, _) = sources(c, tvdb_fixture());
+    assert_eq!(run(s.details(&Source::Tvdb, "1")).expect("series").titles["en"], "Harbour Nights");
+}

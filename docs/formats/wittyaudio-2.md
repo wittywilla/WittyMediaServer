@@ -6,7 +6,7 @@ The companion of a song, an album, an artist, an audiobook, a podcast or a radio
 
 **used** means the server or a player acts on it today; **kept** means it is only stored.
 
-**What is used today, honestly.** Little: how loud a song or album is, where a song starts, its volume, and the check of length and fingerprint, and a song's lyrics: the words sung, their line and word times, and "no words". They come before an `.lrc`, the tags and online. Voices, sides, background lines, translations and pronunciations are kept and not shown yet. Tags and covers are not read from the file yet.
+**What is used today, honestly.** Little: how loud a song or album is, where a song starts, its volume, and the check of length and fingerprint, and a song's lyrics: the words sung, their line and word times, and "no words", and the title, tagline and overview of a song or album in other languages. They come before an `.lrc`, the tags and online. Voices, sides, background lines, translations and pronunciations are kept and not shown yet. Tags and covers are not read from the file yet.
 
 ## Where it lies
 
@@ -86,7 +86,7 @@ A song's file beats the album's, which beats the tags. An audiobook in several f
 | `narration` | Narrators by part. | kept |
 | `station` | A radio station. | kept |
 | `notes` | Free text. | kept |
-| `translations` | The file's words in other languages. | kept |
+| `translations` | The file's words in other languages. | used: the title, tagline and overview |
 | `extensions` | A tool's own data under its own name (`tool.key`). Kept, never used, left out of a copy to share. | kept |
 
 ## Details, people, credits

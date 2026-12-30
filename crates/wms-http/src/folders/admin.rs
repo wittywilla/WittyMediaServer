@@ -59,7 +59,10 @@ pub(crate) enum NotRaised {
 #[derive(Serialize, Deserialize)]
 struct Meeting {
     port: u16,
+    /// What the helper says, so that the server knows it.
     token: String,
+    /// What the server answers, so that the helper knows it: were the server gone, another program could have its port.
+    answer: String,
 }
 
 /// The one question there is.
@@ -130,9 +133,7 @@ impl FolderRights {
     fn meet(&self) -> std::io::Result<Result<BufReader<TcpStream>, NotRaised>> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
-        let mut secret = [0u8; 32];
-        getrandom::fill(&mut secret).map_err(|e| std::io::Error::other(e.to_string()))?;
-        let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+        let (token, answer) = (secret()?, secret()?);
         // A folder of its own that only this user can open; it goes when this returns, and the token with it.
         let mut private = tempfile::Builder::new();
         private.prefix("wittymediaserver-folders-");
@@ -140,7 +141,7 @@ impl FolderRights {
         private.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
         let folder = private.tempdir()?;
         let file = folder.path().join("server.json");
-        let meeting = Meeting { port: listener.local_addr()?.port(), token: token.clone() };
+        let meeting = Meeting { port: listener.local_addr()?.port(), token: token.clone(), answer: answer.clone() };
         std::fs::write(&file, serde_json::to_vec(&meeting)?)?;
 
         let Raising::Asked(mut prompt) = (self.raise)(&file) else { return Ok(Err(NotRaised::Unavailable)) };
@@ -149,7 +150,7 @@ impl FolderRights {
         let met = loop {
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(line) = known(stream, &token) {
+                    if let Some(line) = known(stream, &token, &answer) {
                         break Ok(line);
                     }
                 }
@@ -200,8 +201,15 @@ fn alive(stream: &TcpStream) -> bool {
     stream.set_nonblocking(false).is_ok() && there
 }
 
-/// The connection, when what called shows the token.
-fn known(stream: TcpStream, token: &str) -> Option<BufReader<TcpStream>> {
+/// Text nobody can guess.
+fn secret() -> std::io::Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The connection, when what called shows the token. It is told `answer`.
+fn known(stream: TcpStream, token: &str, answer: &str) -> Option<BufReader<TcpStream>> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut line = BufReader::new(stream);
@@ -210,6 +218,7 @@ fn known(stream: TcpStream, token: &str) -> Option<BufReader<TcpStream>> {
     if said.trim_end() != token {
         return None;
     }
+    line.get_mut().write_all(format!("{answer}\n").as_bytes()).ok()?;
     line.get_ref().set_read_timeout(Some(LISTED)).ok()?;
     Some(line)
 }
@@ -244,8 +253,14 @@ fn serve(file: &Path, idle: Duration) -> std::io::Result<()> {
     let meeting: Meeting = serde_json::from_slice(&std::fs::read(file)?)?;
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, meeting.port))?;
     stream.write_all(format!("{}\n", meeting.token).as_bytes())?;
-    stream.set_read_timeout(Some(idle))?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = BufReader::new(stream);
+    let mut said = String::new();
+    line.by_ref().take(meeting.answer.len() as u64 + 1).read_line(&mut said)?;
+    if meeting.answer.is_empty() || said.trim_end() != meeting.answer {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    line.get_ref().set_read_timeout(Some(idle))?;
     while let Ok(ask) = hear::<Ask>(&mut line) {
         let answer = super::list(&ask.path, ask.mode, ask.hidden);
         say(line.get_mut(), &answer)?;
@@ -301,6 +316,27 @@ mod tests {
         let none = FolderRights::new(|_| Raising::Unavailable);
         assert_eq!(none.ask(1), Err(NotRaised::Unavailable));
         assert!(!no.on(1) && !none.on(1));
+    }
+
+    #[test]
+    fn the_helper_does_nothing_for_a_program_that_isnt_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("server.json");
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let meeting = Meeting { port, token: secret().unwrap(), answer: secret().unwrap() };
+        std::fs::write(&file, serde_json::to_vec(&meeting).unwrap()).unwrap();
+        let helper = std::thread::spawn(move || serve(&file, IDLE));
+        let mut line = BufReader::new(listener.accept().unwrap().0);
+        // It has the helper's token now, and gives that back with a question.
+        let mut token = String::new();
+        line.read_line(&mut token).unwrap();
+        line.get_mut().write_all(token.as_bytes()).unwrap();
+        let _ = say(line.get_mut(), &Ask { path: "/".into(), mode: Mode::All, hidden: true });
+        assert_eq!(helper.join().unwrap().unwrap_err().kind(), ErrorKind::PermissionDenied);
+        let mut rest = String::new();
+        let _ = line.read_to_string(&mut rest);
+        assert_eq!(rest, "", "nothing was listed for it");
     }
 
     #[test]

@@ -52,3 +52,7 @@ export const byName = (a: { name: string }, b: { name: string }) => names.compar
 /** Whether a name has the words looked for in it. A Mac writes é as e and a mark, where a keyboard gives one letter. */
 export const matches = (name: string, find: string) => plain(name).includes(plain(find.trim()))
 const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase()
+
+/** A name as it is shown. Characters that turn the direction of text make a name read as another one ("gpj.exe" as
+    "exe.jpg"), and control characters can hide a part of it: each is shown as a mark. What is copied or opened stays as it is. */
+export const asShown = (name: string) => name.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, '\ufffd')

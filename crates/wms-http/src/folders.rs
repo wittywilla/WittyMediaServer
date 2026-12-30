@@ -259,6 +259,9 @@ pub(crate) fn folder(path: &str) -> Result<PathBuf, Refused> {
     if !Path::new(path).is_absolute() {
         return Err(Refused::NotAbsolute);
     }
+    if path.contains('\0') {
+        return Err(Refused::NotText);
+    }
     let canonical = fs::canonicalize(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => Refused::Missing,
         std::io::ErrorKind::NotADirectory => Refused::NotFolder,

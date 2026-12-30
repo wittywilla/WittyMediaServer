@@ -18,7 +18,7 @@ import { copyText } from '../screens/files'
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
-import { byName, crumbs, lastName, matches } from './model'
+import { asShown, byName, crumbs, lastName, matches } from './model'
 import './filebrowser.css'
 
 const RECENT = 'wms.folders.recent'
@@ -255,7 +255,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
                   <button type="button" className={'fb-place' + (listing?.path === p.path ? ' on' : '')} aria-current={listing?.path === p.path || undefined} onClick={() => open(p.path)}>
                     {p.readable === false ? <IconLock /> : placeIcon(p)}
                     <span>
-                      <bdi>{p.name}</bdi>
+                      <bdi>{asShown(p.name)}</bdi>
                       <small>{[p.readable === false ? t('The server can’t open it') : '', p.readOnly ? t('Read-only') : '', room.has(p) ? t('{size} free', { size: driveSizeText(p.free!) }) : ''].filter(Boolean).join(' · ')}</small>
                     </span>
                   </button>
@@ -270,7 +270,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         {recent.length > 0 && (
           <section>
             <h3>{t('Recent')}</h3>
-            <ul>{recent.map((p) => <li key={p}><button type="button" className="fb-place" onClick={() => open(p)}><IconFolder /><span><bdi>{lastName(p)}</bdi><small><bdi>{p}</bdi></small></span></button></li>)}</ul>
+            <ul>{recent.map((p) => <li key={p}><button type="button" className="fb-place" onClick={() => open(p)}><IconFolder /><span><bdi>{asShown(lastName(p))}</bdi><small><bdi>{p}</bdi></small></span></button></li>)}</ul>
           </section>
         )}
         {!container && places.some((p) => p.aside) && <Button size="sm" variant="ghost" aria-pressed={everything} onClick={() => setEverything(!everything)}>{everything ? t('Show less') : t('Show everything')}</Button>}
@@ -282,7 +282,7 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
         </form>}
         {listing?.path && (
           <nav className="fb-crumbs" aria-label={t('Where you are')}>
-            <ol>{crumbs(listing.path, listing.sep).map((c, i, all) => <li key={c.path}><button type="button" aria-current={i === all.length - 1 ? 'page' : undefined} onClick={() => open(c.path)}><bdi>{c.name}</bdi></button></li>)}</ol>
+            <ol>{crumbs(listing.path, listing.sep).map((c, i, all) => <li key={c.path}><button type="button" aria-current={i === all.length - 1 ? 'page' : undefined} onClick={() => open(c.path)}><bdi>{asShown(c.name)}</bdi></button></li>)}</ol>
           </nav>
         )}
         <div className="fb-tools">
@@ -322,10 +322,10 @@ export function FileBrowser({ start, selected, onToggle, onAt, newFolders = true
                   <button type="button" className="fb-open" data-path={f.path} onClick={() => (f.dir ? open(f.path) : onDisc?.(f.path, f.name))}>
                     {f.readable === false ? <IconLock /> : f.disc ? <IconDisc /> : f.link ? <IconLink /> : <IconFolder />}
                     <span>
-                      <bdi>{f.name}</bdi>
+                      <bdi>{asShown(f.name)}</bdi>
                       {(() => {
                         const about = f.readable === false ? t('The server can’t open it') : f.disc ? discWords(f.disc) + (f.size != null ? ' · ' + fileSizeText(f.size) : '') : f.items != null ? countItems(f.items) : ''
-                        return <small>{about}{about && f.link ? ' · ' : ''}{f.link && <bdi>{t('Leads to {path}', { path: f.link })}</bdi>}</small>
+                        return <small>{about}{about && f.link ? ' · ' : ''}{f.link && <bdi>{t('Leads to {path}', { path: asShown(f.link) })}</bdi>}</small>
                       })()}
                     </span>
                   </button>

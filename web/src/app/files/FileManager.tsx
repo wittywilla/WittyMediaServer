@@ -26,7 +26,7 @@ import { Row, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { BROWSER, GetBrowser, useBrowser, useModuleOff } from './Browse'
 import { ContainerRights, countItems, discWords, keepFocus, placeIcon, placesWithRoom, recentFolders, stepRows } from './FileBrowser'
-import { byName, crumbs, kindOf, lastName, matches, sepOf, type Kind } from './model'
+import { asShown, byName, crumbs, kindOf, lastName, matches, sepOf, type Kind } from './model'
 import { filesLevel } from './platform'
 import './filemanager.css'
 
@@ -154,7 +154,7 @@ export function FileManager({ onClose, choosing, filled }: { onClose: () => void
       <button type="button" aria-current={listing?.path === p.path || undefined} onClick={() => go(p.path)} title={p.path}>
         {placeIcon(p)}
         <span>
-          <bdi>{p.name}</bdi>
+          <bdi>{asShown(p.name)}</bdi>
           {full && p.kind === 'drive' && !!p.size && p.free != null && <meter min={0} max={p.size} value={p.size - p.free} aria-label={t('How full {name} is', { name: p.name })} />}
           {full && room.has(p) && <small>{t('{size} free', { size: driveSizeText(p.free!) })}</small>}
         </span>
@@ -180,7 +180,7 @@ export function FileManager({ onClose, choosing, filled }: { onClose: () => void
           ) : (
             <nav className="fm-path" ref={pathBar} aria-label={t('Where you are')} onClick={(e) => { if (full && e.target === e.currentTarget) setTyped(here) }}>
               <button type="button" autoFocus={full && from.current === undefined} onClick={() => go('')}>{t('This server')}</button>
-              {way.map((c, i) => <button key={c.path} type="button" aria-current={i === way.length - 1 ? 'page' : undefined} onClick={() => go(c.path)}><bdi>{c.name}</bdi></button>)}
+              {way.map((c, i) => <button key={c.path} type="button" aria-current={i === way.length - 1 ? 'page' : undefined} onClick={() => go(c.path)}><bdi>{asShown(c.name)}</bdi></button>)}
             </nav>
           )}
           {full && <IconButton label={t('Type a path')} size="sm" onClick={() => setTyped(here)}><IconLink /></IconButton>}
@@ -199,7 +199,7 @@ export function FileManager({ onClose, choosing, filled }: { onClose: () => void
               return g.folded ? <details key={g.title} open><summary>{g.title}</summary><ul>{inside.map(place)}</ul></details> : <section key={g.title}><h3>{g.title}</h3><ul>{inside.map(place)}</ul></section>
             })}
             {full && recent.length > 0 && (
-              <section><h3>{t('Recent')}</h3><ul>{recent.map((p) => <li key={p}><button type="button" onClick={() => go(p)} title={p}><IconFolder /><span><bdi>{lastName(p)}</bdi></span></button></li>)}</ul></section>
+              <section><h3>{t('Recent')}</h3><ul>{recent.map((p) => <li key={p}><button type="button" onClick={() => go(p)} title={p}><IconFolder /><span><bdi>{asShown(lastName(p))}</bdi></span></button></li>)}</ul></section>
             )}
           </nav>
 
@@ -226,7 +226,7 @@ export function FileManager({ onClose, choosing, filled }: { onClose: () => void
                 <ul className="fm-tiles" aria-label={t('Drives and folders')}>
                   {places.filter((p) => !p.aside && p.kind !== 'library' && p.kind !== 'system').map((p) => (
                     <li key={p.path}><button type="button" onClick={() => go(p.path)}>
-                      {placeIcon(p, 28)}<b><bdi>{p.name}</bdi></b>
+                      {placeIcon(p, 28)}<b><bdi>{asShown(p.name)}</bdi></b>
                       {!!p.size && room.has(p) && <><meter min={0} max={p.size} value={p.size - p.free!} aria-label={t('How full {name} is', { name: p.name })} /><small>{t('{free} free of {size}', { free: driveSizeText(p.free!), size: driveSizeText(p.size) })}</small></>}
                     </button></li>
                   ))}
@@ -243,7 +243,7 @@ export function FileManager({ onClose, choosing, filled }: { onClose: () => void
                           <button type="button" className="fm-row" data-path={e.path} aria-pressed={chooses(e) ? picked?.path === e.path : undefined}
                             onClick={() => (chooses(e) ? setPicked(e) : go(e.path))} onDoubleClick={() => { if (chooses(e)) choose(e) }}>
                             {e.readable === false ? <IconLock /> : e.disc ? <IconDisc /> : kindIcon(kind)}
-                            <span className="fm-name"><bdi>{e.name}</bdi>{!full && <small>{[e.disc && e.dir ? discWords(e.disc) : '', about(e), e.dir ? '' : day(e.modified)].filter(Boolean).join(' · ')}</small>}</span>
+                            <span className="fm-name"><bdi>{asShown(e.name)}</bdi>{!full && <small>{[e.disc && e.dir ? discWords(e.disc) : '', about(e), e.dir ? '' : day(e.modified)].filter(Boolean).join(' · ')}</small>}</span>
                             {full && <><span>{e.disc ? discWords(e.disc) : kindName(kind)}</span><span>{day(e.modified)}</span><span>{about(e)}</span></>}
                           </button>
                         </li>
@@ -258,7 +258,7 @@ export function FileManager({ onClose, choosing, filled }: { onClose: () => void
         <div className="fm-foot">
           {picked || listing?.path ? (
             <>
-              <code><bdi>{picked?.path ?? listing?.path}</bdi></code>
+              <code><bdi>{asShown(picked?.path ?? listing?.path ?? '')}</bdi></code>
               <Button size="sm" onClick={() => void copy(picked?.path ?? listing!.path)}>{t('Copy path')}</Button>
             </>
           ) : <span>{t('Choose a drive or folder to look inside.')}</span>}

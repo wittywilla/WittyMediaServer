@@ -8,7 +8,7 @@
 
 # The app's WebAssembly, built here because the web stage has no Rust: the frame, from the WittyMediaSDK commit
 # web/sdui-sdk.json pins, the visualizer and voice removal.
-FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS frame
+FROM --platform=$BUILDPLATFORM rust:1.101.0-slim-trixie@sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97 AS frame
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git nodejs
 WORKDIR /src/web
 COPY web/sdui-sdk.json web/visualizer.json ./
@@ -48,7 +48,7 @@ COPY CHANGELOG.md SECURITY.md /src/
 COPY scripts/changelog.mjs /src/scripts/
 RUN npm run build:app
 
-FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS build
+FROM --platform=$BUILDPLATFORM rust:1.101.0-slim-trixie@sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97 AS build
 ARG TARGETARCH TARGETVARIANT
 # Zig is the C compiler and linker for whichever processor the image is for (SQLite and the cryptography are C).
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \
